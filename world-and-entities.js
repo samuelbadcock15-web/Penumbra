@@ -8,16 +8,8 @@ let redemptionCanvas = null;
 let redemptionTexture = null;
 
 function getGroundHeightAt(x, z, currentY = 0) {
-    if (currentMap === 'space') {
-        const onMainDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 95 && Math.abs(z - SPACE_STATION_CENTER.z) <= 130;
-        if (onMainDeck && currentY >= SPACE_DECK_Y - 12) {
-            return SPACE_DECK_Y;
-        }
-        const onHubDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 34 && Math.abs(z - SPACE_STATION_CENTER.z) <= 34;
-        if (onHubDeck && currentY >= SPACE_DECK_Y + 14) {
-            return SPACE_DECK_Y + 16;
-        }
-        return SPACE_DECK_Y - 18;
+    if (currentMap === 'space' && typeof getSpaceGroundHeightAt === 'function') {
+        return getSpaceGroundHeightAt(x, z, currentY);
     }
 
     const halfW = MEGA_WIDTH / 2;
@@ -474,6 +466,8 @@ function buildSpaceStation() {
 function enterSpaceStationMap() {
     buildSpaceStation();
     currentMap = 'space';
+    if (typeof spaceInteriorActive !== 'undefined') spaceInteriorActive = false;
+    if (typeof spaceStationState !== 'undefined') spaceStationState.currentZone = 'EXTERIOR_DECK';
     if (secretMissionActive) {
         secretMissionStage = 'orbit_reached';
     }
@@ -512,6 +506,9 @@ function enterSpaceStationMap() {
 
 function returnToEarthMap() {
     currentMap = 'earth';
+    if (typeof spaceInteriorActive !== 'undefined') spaceInteriorActive = false;
+    if (typeof spaceStationState !== 'undefined') spaceStationState.currentZone = 'EXTERIOR_DECK';
+
     scene.background = new THREE.Color(earthSkyColor);
     scene.fog = new THREE.FogExp2(earthSkyColor, earthFogDensity);
     if (spaceStarfield) spaceStarfield.visible = false;
