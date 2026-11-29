@@ -2,10 +2,6 @@
 // SPACE STATION, TARDIS POCKET INTERIOR & WARP SUB-WORLDS STATE
 // =========================================================================
 
-// Note: SPACE_WARP_ALTITUDE, SPACE_STATION_CENTER, SPACE_DECK_Y,
-// spaceStationGroup, spaceStationBuilt, spaceStationColliders, and
-// spaceStarfield are already declared in game-state.js.
-
 const SPACE_AIRLOCK_POS = new THREE.Vector3(0, SPACE_DECK_Y, -45);
 
 const SPACE_INTERIOR_ORIGIN = new THREE.Vector3(0, 2000, -180);
@@ -20,7 +16,7 @@ const SPACE_SUB_WORLDS = {
     bridge: {
         id: 'bridge',
         name: 'COMMAND BRIDGE',
-        subtitle: 'TACTICAL CONSOLE & DEEP-SPACE VIEWPORT',
+        subtitle: 'BREACHED BRIDGE // HULL SCARS & FLICKERING CONSOLES',
         origin: new THREE.Vector3(-900, 2000, -180),
         floorY: 2000,
         portalPos: new THREE.Vector3(
@@ -29,7 +25,7 @@ const SPACE_SUB_WORLDS = {
             SPACE_INTERIOR_ORIGIN.z - 52
         ),
         portalRadius: 6.5,
-        portalLabel: '[R] WARP TO COMMAND BRIDGE',
+        portalLabel: '[R] ENTER COMMAND BRIDGE HATCH',
         spawnOffset: new THREE.Vector3(0, 0, 52),
         returnPos: new THREE.Vector3(
             SPACE_INTERIOR_ORIGIN.x,
@@ -43,7 +39,7 @@ const SPACE_SUB_WORLDS = {
     west_wing: {
         id: 'west_wing',
         name: 'WEST HABITATION WING',
-        subtitle: 'CREW QUARTERS, CRYO BAYS & COURTYARD',
+        subtitle: 'BLOODSTAINED QUARTERS // ALIEN RUSH ZONE',
         origin: new THREE.Vector3(0, 2000, -1100),
         floorY: 2000,
         portalPos: new THREE.Vector3(
@@ -52,7 +48,7 @@ const SPACE_SUB_WORLDS = {
             SPACE_INTERIOR_ORIGIN.z
         ),
         portalRadius: 6.5,
-        portalLabel: '[R] WARP TO WEST HABITATION WING',
+        portalLabel: '[R] ENTER WEST HABITATION HATCH',
         spawnOffset: new THREE.Vector3(52, 0, 0),
         returnPos: new THREE.Vector3(
             SPACE_INTERIOR_ORIGIN.x - 46,
@@ -66,7 +62,7 @@ const SPACE_SUB_WORLDS = {
     east_wing: {
         id: 'east_wing',
         name: 'EAST ENGINEERING WING',
-        subtitle: 'WARP TURBINES, REACTOR CONDUITS & CATWALKS',
+        subtitle: 'DAMAGED REACTOR BAY // POWER SURGES',
         origin: new THREE.Vector3(900, 2000, -180),
         floorY: 2000,
         portalPos: new THREE.Vector3(
@@ -75,7 +71,7 @@ const SPACE_SUB_WORLDS = {
             SPACE_INTERIOR_ORIGIN.z
         ),
         portalRadius: 6.5,
-        portalLabel: '[R] WARP TO EAST ENGINEERING WING',
+        portalLabel: '[R] ENTER EAST ENGINEERING HATCH',
         spawnOffset: new THREE.Vector3(-52, 0, 0),
         returnPos: new THREE.Vector3(
             SPACE_INTERIOR_ORIGIN.x + 46,
@@ -95,6 +91,20 @@ let spaceInteriorActive = false;
 let spaceInteriorGroup = null;
 let spaceInteriorColliders = [];
 let spaceCoreMesh = null;
+
+// Alien attack aftermath state
+let spaceAftermathBuilt = false;
+let flickeringSpaceLights = [];
+let woundedSoldierGroup = null;
+let woundedSoldierTorso = null;
+let woundedSoldierHead = null;
+let woundedSoldierAlive = true;
+let woundedSoldierTriggered = false;
+const WOUNDED_SOLDIER_POS = new THREE.Vector3(
+    SPACE_INTERIOR_ORIGIN.x + 18,
+    SPACE_INTERIOR_FLOOR_Y,
+    SPACE_INTERIOR_ORIGIN.z + 24
+);
 
 const subWorldBuilt = {
     bridge: false,
