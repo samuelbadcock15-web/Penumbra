@@ -3,17 +3,17 @@
 // =========================================================================
 
 function getActiveSubWorldConfig() {
-    if (!spaceStationState.activeSubWorld) return null;
+    if (typeof spaceStationState === 'undefined' || !spaceStationState.activeSubWorld) return null;
     return SPACE_SUB_WORLDS[spaceStationState.activeSubWorld] || null;
 }
 
 function getSpaceGroundHeightAt(x, z, currentY = 0) {
     const activeWorld = getActiveSubWorldConfig();
-    if (spaceInteriorActive && activeWorld) {
+    if (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive && activeWorld) {
         return activeWorld.floorY;
     }
 
-    if (spaceInteriorActive) {
+    if (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive) {
         const distFromCenter = Math.hypot(x - SPACE_INTERIOR_ORIGIN.x, z - SPACE_INTERIOR_ORIGIN.z);
         if (distFromCenter <= 16 && currentY >= SPACE_INTERIOR_FLOOR_Y + 2.5) {
             return SPACE_INTERIOR_FLOOR_Y + 3.0;
@@ -43,9 +43,9 @@ function buildSpaceAirlockPortal() {
     portalGroup.position.set(localX, localY, localZ);
     portalGroup.lookAt(0, localY, 0);
 
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b2c38, metalness: 0.7, roughness: 0.35 });
+    const frameMat = new THREE.MeshBasicMaterial({ color: 0x2c4559 });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
-    const padMat = new THREE.MeshStandardMaterial({ color: 0x10242c, emissive: 0x051820, roughness: 0.5 });
+    const padMat = new THREE.MeshBasicMaterial({ color: 0x163240 });
 
     const pad = new THREE.Mesh(new THREE.BoxGeometry(14, 0.35, 14), padMat);
     pad.position.y = 0.18;
@@ -79,9 +79,11 @@ function buildSpaceAirlockPortal() {
     beaconRing.position.set(0, 4.2, 1.3);
     portalGroup.add(beaconRing);
 
-    const sign = createStationSign('TARDIS AIRLOCK // BAY-01', 'PRESS [R] ON FOOT TO ENTER INTERIOR', '#00ffff');
-    sign.position.set(0, 10.6, 0);
-    portalGroup.add(sign);
+    if (typeof createStationSign === 'function') {
+        const sign = createStationSign('TARDIS AIRLOCK // BAY-01', 'PRESS [R] ON FOOT TO ENTER INTERIOR', '#00ffff');
+        sign.position.set(0, 10.6, 0);
+        portalGroup.add(sign);
+    }
 
     spaceStationGroup.add(portalGroup);
     spaceAirlockBeacon = beaconRing;
@@ -93,22 +95,11 @@ function buildBlackedOutSpaceCraft() {
     derelictShipGroup = new THREE.Group();
     derelictShipGroup.position.copy(DERELICT_SHIP_POS);
 
-    const voidHullMat = new THREE.MeshStandardMaterial({
-        color: 0x050608,
-        roughness: 0.85,
-        metalness: 0.45
-    });
-    const darkRibMat = new THREE.MeshStandardMaterial({
-        color: 0x0a0d12,
-        roughness: 0.75,
-        metalness: 0.6
-    });
-    const faintBeaconMat = new THREE.MeshBasicMaterial({
-        color: 0x330808
-    });
+    const voidHullMat = new THREE.MeshBasicMaterial({ color: 0x06080c });
+    const darkRibMat = new THREE.MeshBasicMaterial({ color: 0x111622 });
+    const faintBeaconMat = new THREE.MeshBasicMaterial({ color: 0x551010 });
 
     const mainHull = new THREE.Mesh(new THREE.BoxGeometry(240, 58, 420), voidHullMat);
-    mainHull.position.set(0, 0, 0);
     derelictShipGroup.add(mainHull);
 
     const bowWedge = new THREE.Mesh(new THREE.ConeGeometry(135, 190, 4), voidHullMat);
@@ -158,10 +149,10 @@ function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
     );
     grp.lookAt(target.x, SPACE_INTERIOR_FLOOR_Y, target.z);
 
-    const bulkheadMat = new THREE.MeshStandardMaterial({ color: 0x1d2a36, metalness: 0.75, roughness: 0.35 });
-    const ribMat = new THREE.MeshStandardMaterial({ color: 0x2b3c4d, metalness: 0.8, roughness: 0.3 });
-    const scorchMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.95, metalness: 0.1 });
-    const bloodMat = new THREE.MeshStandardMaterial({ color: 0x5c060c, roughness: 0.45, metalness: 0.1 });
+    const bulkheadMat = new THREE.MeshBasicMaterial({ color: 0x2a3d4f });
+    const ribMat = new THREE.MeshBasicMaterial({ color: 0x435e78 });
+    const scorchMat = new THREE.MeshBasicMaterial({ color: 0x101216 });
+    const bloodMat = new THREE.MeshBasicMaterial({ color: 0x7a0810 });
 
     const deckPlate = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.35, 9.5), bulkheadMat);
     deckPlate.position.y = 0.18;
@@ -170,7 +161,6 @@ function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
     [-4.3, 4.3].forEach(xOff => {
         const wall = new THREE.Mesh(new THREE.BoxGeometry(1.3, 8.2, 2.6), bulkheadMat);
         wall.position.set(xOff, 4.1, 0);
-        wall.castShadow = true;
         grp.add(wall);
 
         for (let r = 1.6; r <= 6.8; r += 1.7) {
@@ -186,7 +176,7 @@ function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
 
     const conduit = new THREE.Mesh(
         new THREE.CylinderGeometry(0.26, 0.26, 9.8, 10),
-        new THREE.MeshStandardMaterial({ color: 0x3a4d5c, metalness: 0.75, roughness: 0.3 })
+        new THREE.MeshBasicMaterial({ color: 0x56738c })
     );
     conduit.rotation.z = Math.PI / 2;
     conduit.position.set(0, 7.3, 1.45);
@@ -228,15 +218,15 @@ function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
 }
 
 function addFloorBloodPool(parentGroup, x, z, radiusX = 2.6, radiusZ = 1.9) {
-    const bloodMat = new THREE.MeshBasicMaterial({ color: 0x66060c });
+    const bloodMat = new THREE.MeshBasicMaterial({ color: 0x77070e });
     const pool = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.06, 16), bloodMat);
     pool.scale.set(radiusX, 1, radiusZ);
-    pool.position.set(x, 0.06, z);
+    pool.position.set(x, 0.08, z);
     parentGroup.add(pool);
 }
 
 function addWallBloodStreaks(parentGroup, x, z, rotY = 0, count = 4) {
-    const bloodMat = new THREE.MeshBasicMaterial({ color: 0x77070e });
+    const bloodMat = new THREE.MeshBasicMaterial({ color: 0x880810 });
     const streakGroup = new THREE.Group();
     streakGroup.position.set(x, 0, z);
     streakGroup.rotation.y = rotY;
@@ -245,7 +235,7 @@ function addWallBloodStreaks(parentGroup, x, z, rotY = 0, count = 4) {
         const h = 2.2 + ((i * 1.15) % 3.6);
         const w = 0.24 + (i % 2) * 0.14;
         const streak = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), bloodMat);
-        streak.position.set((i - (count - 1) / 2) * 0.65, h / 2 + 0.3, 0.05);
+        streak.position.set((i - (count - 1) / 2) * 0.65, h / 2 + 0.3, 0.06);
         streak.rotation.z = ((i % 3) - 1) * 0.14;
         streakGroup.add(streak);
     }
@@ -259,8 +249,8 @@ function buildFallenSoldierBody(parentGroup, x, z, rotY = 0.5) {
     bodyGrp.rotation.y = rotY;
     bodyGrp.rotation.x = Math.PI / 2;
 
-    const suitMat = new THREE.MeshBasicMaterial({ color: 0x2c4a38 });
-    const skinMat = new THREE.MeshBasicMaterial({ color: 0xd9a077 });
+    const suitMat = new THREE.MeshBasicMaterial({ color: 0x2e523d });
+    const skinMat = new THREE.MeshBasicMaterial({ color: 0xe0a87e });
 
     const torso = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.45, 0.6), suitMat);
     torso.position.y = 1.2;
@@ -287,9 +277,9 @@ function buildWoundedLeglessSoldier(parentGroup, localX, localZ) {
     woundedSoldierGroup.position.set(localX, 0.08, localZ);
     woundedSoldierGroup.rotation.y = -0.6;
 
-    const suitMat = new THREE.MeshBasicMaterial({ color: 0x2c4a38 });
-    const skinMat = new THREE.MeshBasicMaterial({ color: 0xd9a077 });
-    const stumpMat = new THREE.MeshBasicMaterial({ color: 0x66060c });
+    const suitMat = new THREE.MeshBasicMaterial({ color: 0x2e523d });
+    const skinMat = new THREE.MeshBasicMaterial({ color: 0xe0a87e });
+    const stumpMat = new THREE.MeshBasicMaterial({ color: 0x77070e });
 
     const lowerTorso = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.55, 0.62), suitMat);
     lowerTorso.position.set(0, 0.35, 0);
@@ -357,8 +347,8 @@ function buildEastEngineeringCrewman(parentGroup, localX, localZ) {
     eastCrewmanGroup.rotation.y = 0.7;
     eastCrewmanGroup.rotation.x = Math.PI / 2 - 0.15;
 
-    const suitMat = new THREE.MeshBasicMaterial({ color: 0x3a566b });
-    const skinMat = new THREE.MeshBasicMaterial({ color: 0xd9a077 });
+    const suitMat = new THREE.MeshBasicMaterial({ color: 0x456882 });
+    const skinMat = new THREE.MeshBasicMaterial({ color: 0xe0a87e });
 
     const torso = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.45, 0.6), suitMat);
     torso.position.y = 1.2;
@@ -424,45 +414,35 @@ function buildStarWarsHangarCraft(parentGroup, x, z, rotY, colorHex, isBoardable
     ship.rotation.y = rotY;
 
     const hullMat = new THREE.MeshBasicMaterial({
-        color: isBoardable ? 0xdbe5eb : 0x7d92a3
+        color: isBoardable ? 0xe8f1f5 : 0x8ea6b8
     });
     const trimMat = new THREE.MeshBasicMaterial({ color: colorHex });
-    const canopyMat = new THREE.MeshBasicMaterial({ color: 0x162d3d });
+    const canopyMat = new THREE.MeshBasicMaterial({ color: 0x1a364a });
 
-    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(2.6, 15, 6), hullMat);
+    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(2.8, 16, 6), hullMat);
     fuselage.rotation.x = -Math.PI / 2;
-    fuselage.position.set(0, 2.2, 0);
+    fuselage.position.set(0, 2.4, 0);
     ship.add(fuselage);
 
-    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.3, 4.2), canopyMat);
-    cockpit.position.set(0, 3.2, -0.6);
+    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.4, 4.4), canopyMat);
+    cockpit.position.set(0, 3.4, -0.6);
     ship.add(cockpit);
 
     [-1, 1].forEach(side => {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.35, 4.8), hullMat);
-        wing.position.set(side * 4.8, 2.2, 1.8);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.4, 5.0), hullMat);
+        wing.position.set(side * 5.2, 2.4, 1.8);
         wing.rotation.z = side * 0.22;
         ship.add(wing);
 
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.4, 1.0), trimMat);
-        stripe.position.set(side * 4.8, 2.22, 1.8);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(9.3, 0.45, 1.1), trimMat);
+        stripe.position.set(side * 5.2, 2.42, 1.8);
         stripe.rotation.z = side * 0.22;
         ship.add(stripe);
 
-        const thruster = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 2.2, 12), trimMat);
+        const thruster = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.0, 2.4, 12), trimMat);
         thruster.rotation.x = Math.PI / 2;
-        thruster.position.set(side * 2.1, 2.2, 7.2);
+        thruster.position.set(side * 2.2, 2.4, 7.6);
         ship.add(thruster);
-    });
-
-    [
-        [-2.2, 0.7, -3.5],
-        [2.2, 0.7, -3.5],
-        [0, 0.7, 4.2]
-    ].forEach(([lx, ly, lz]) => {
-        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.4, 8), trimMat);
-        strut.position.set(lx, ly, lz);
-        ship.add(strut);
     });
 
     parentGroup.add(ship);
@@ -551,44 +531,25 @@ function buildAlienStasisPod(parentGroup, x, y, z, podIndex = 0) {
     const podGrp = new THREE.Group();
     podGrp.position.set(x, y, z);
 
-    const capMat = new THREE.MeshStandardMaterial({
-        color: 0x1b2832,
-        metalness: 0.75,
-        roughness: 0.35
-    });
-    const fluidMat = new THREE.MeshStandardMaterial({
-        color: 0x9eff24,
-        emissive: 0x3b6608,
-        emissiveIntensity: 0.45,
+    const capMat = new THREE.MeshBasicMaterial({ color: 0x253745 });
+    const fluidMat = new THREE.MeshBasicMaterial({
+        color: 0xa6ff26,
         transparent: true,
-        opacity: 0.36,
-        roughness: 0.15,
-        metalness: 0.05,
+        opacity: 0.38,
         depthWrite: false
     });
-    const alienMat = new THREE.MeshStandardMaterial({
-        color: 0x141a18,
-        roughness: 0.5,
-        metalness: 0.25
-    });
-    const alienAccentMat = new THREE.MeshStandardMaterial({
-        color: 0x2d3b22,
-        emissive: 0x142408,
-        roughness: 0.45
-    });
+    const alienMat = new THREE.MeshBasicMaterial({ color: 0x16211c });
+    const alienAccentMat = new THREE.MeshBasicMaterial({ color: 0x3b522c });
 
     const bottomCap = new THREE.Mesh(new THREE.CylinderGeometry(4.7, 4.9, 1.1, 20), capMat);
     bottomCap.position.y = -4.95;
-    bottomCap.castShadow = true;
     podGrp.add(bottomCap);
 
     const topCap = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.7, 1.1, 20), capMat);
     topCap.position.y = 4.95;
-    topCap.castShadow = true;
     podGrp.add(topCap);
 
-    const tankGlass = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.3, 8.8, 24, 1, false), fluidMat);
-    tankGlass.position.y = 0;
+    const tankGlass = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.3, 8.8, 24), fluidMat);
     podGrp.add(tankGlass);
 
     const specimenGrp = new THREE.Group();
@@ -640,8 +601,6 @@ function buildPerimeterWalls(parentGroup, origin, halfSpan, wallHeight, wallThic
     const addSeg = (lx, lz, w, d) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, wallHeight, d), wallMat);
         mesh.position.set(lx, wallHeight / 2, lz);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
         parentGroup.add(mesh);
         registerBoxFn(ox + lx - w / 2, ox + lx + w / 2, oz + lz - d / 2, oz + lz + d / 2, wallHeight);
     };
@@ -666,18 +625,17 @@ function buildTardisPocketInterior() {
     const ox = SPACE_INTERIOR_ORIGIN.x;
     const oz = SPACE_INTERIOR_ORIGIN.z;
 
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x131d26, roughness: 0.65, metalness: 0.35 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1c2b38, roughness: 0.55, metalness: 0.45 });
-    const accentAmber = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x382000, roughness: 0.35 });
+    const floorMat = new THREE.MeshBasicMaterial({ color: 0x1b2a38 });
+    const wallMat = new THREE.MeshBasicMaterial({ color: 0x2b4054 });
+    const accentAmber = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
 
     const interiorFloor = new THREE.Mesh(new THREE.BoxGeometry(220, 3, 220), floorMat);
     interiorFloor.position.set(0, -1.5, 0);
-    interiorFloor.receiveShadow = true;
     spaceInteriorGroup.add(interiorFloor);
-    buildableMeshes.push(interiorFloor);
+    if (typeof buildableMeshes !== 'undefined') buildableMeshes.push(interiorFloor);
 
-    const innerGrid = new THREE.GridHelper(210, 42, 0x1e485c, 0x0e222c);
-    innerGrid.position.y = 0.04;
+    const innerGrid = new THREE.GridHelper(210, 42, 0x00ffff, 0x264457);
+    innerGrid.position.y = 0.05;
     spaceInteriorGroup.add(innerGrid);
 
     const wallHeight = 26;
@@ -730,12 +688,10 @@ function buildTardisPocketInterior() {
 
     spaceCoreMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(3.2, 3.2, 22, 16),
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshBasicMaterial({
             color: 0x00ffff,
-            emissive: 0x0088aa,
             transparent: true,
-            opacity: 0.72,
-            roughness: 0.2
+            opacity: 0.72
         })
     );
     spaceCoreMesh.position.y = 12;
@@ -746,45 +702,26 @@ function buildTardisPocketInterior() {
     coreRing.rotation.x = Math.PI / 2;
     spaceInteriorGroup.add(coreRing);
 
-    const foyerSign = createStationSign('AIRLOCK EXIT', 'PRESS [R] TO RETURN TO EXTERIOR DECK', '#00ffff');
-    foyerSign.position.set(0, 6.5, 62);
-    foyerSign.rotation.y = Math.PI;
-    spaceInteriorGroup.add(foyerSign);
+    if (typeof createStationSign === 'function') {
+        const foyerSign = createStationSign('AIRLOCK EXIT', 'PRESS [R] TO RETURN TO EXTERIOR DECK', '#00ffff');
+        foyerSign.position.set(0, 6.5, 62);
+        foyerSign.rotation.y = Math.PI;
+        spaceInteriorGroup.add(foyerSign);
 
-    const bridgeSign = createStationSign('COMMAND BRIDGE', 'WARP HATCH // NORTH SECTOR', '#ffaa00');
-    bridgeSign.position.set(0, 9.8, -52);
-    spaceInteriorGroup.add(bridgeSign);
+        const bridgeSign = createStationSign('COMMAND BRIDGE', 'WARP HATCH // NORTH SECTOR', '#ffaa00');
+        bridgeSign.position.set(0, 9.8, -52);
+        spaceInteriorGroup.add(bridgeSign);
 
-    const westSign = createStationSign('WEST HABITATION WING', 'WARP HATCH // WEST SECTOR', '#20c20e');
-    westSign.position.set(-58, 9.8, 0);
-    westSign.rotation.y = Math.PI / 2;
-    spaceInteriorGroup.add(westSign);
+        const westSign = createStationSign('WEST HABITATION WING', 'WARP HATCH // WEST SECTOR', '#20c20e');
+        westSign.position.set(-58, 9.8, 0);
+        westSign.rotation.y = Math.PI / 2;
+        spaceInteriorGroup.add(westSign);
 
-    const eastSign = createStationSign('EAST ENGINEERING WING', 'WARP HATCH // EAST SECTOR', '#00ffff');
-    eastSign.position.set(58, 9.8, 0);
-    eastSign.rotation.y = -Math.PI / 2;
-    spaceInteriorGroup.add(eastSign);
-
-    const flickerSpecs = [
-        { x: -32, y: 15, z: -48, color: 0xff3b30, baseIntensity: 2.6, speed: 17.5 },
-        { x: 34, y: 15, z: -46, color: 0x00ffff, baseIntensity: 2.2, speed: 23.0 },
-        { x: -24, y: 14, z: 24, color: 0xff2222, baseIntensity: 2.4, speed: 13.5 }
-    ];
-    flickerSpecs.forEach((spec, idx) => {
-        const ptLight = new THREE.PointLight(spec.color, spec.baseIntensity, 85);
-        ptLight.position.set(spec.x, spec.y, spec.z);
-        spaceInteriorGroup.add(ptLight);
-        flickeringSpaceLights.push({
-            light: ptLight,
-            baseIntensity: spec.baseIntensity,
-            speed: spec.speed,
-            phase: idx * 2.1
-        });
-    });
-
-    const coreLight = new THREE.PointLight(0x00ffff, 2.0, 140);
-    coreLight.position.set(0, 16, 0);
-    spaceInteriorGroup.add(coreLight);
+        const eastSign = createStationSign('EAST ENGINEERING WING', 'WARP HATCH // EAST SECTOR', '#00ffff');
+        eastSign.position.set(58, 9.8, 0);
+        eastSign.rotation.y = -Math.PI / 2;
+        spaceInteriorGroup.add(eastSign);
+    }
 
     spaceStationState.interactables.push({
         id: 'tardis_exit',
@@ -813,7 +750,7 @@ function getSubWorldBannerPlacement(worldId) {
         return { x: -48, y: 8.5, z: 0, rotY: Math.PI / 2 };
     }
     if (worldId === 'east_wing') {
-        return { x: 0, y: 24.5, z: HANGAR_DOOR_LOCAL_Z + 1.5, rotY: 0 };
+        return { x: 0, y: 24.5, z: HANGAR_DOOR_LOCAL_Z + 2.5, rotY: 0 };
     }
     return { x: 0, y: 8.5, z: -48, rotY: 0 };
 }
@@ -834,26 +771,20 @@ function buildSubWorld(worldId) {
     const oz = cfg.origin.z;
 
     const isEastHangar = (worldId === 'east_wing');
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x101a24, roughness: 0.6, metalness: 0.4 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1c2b3a, roughness: 0.5, metalness: 0.5 });
-    const accentMat = new THREE.MeshStandardMaterial({
-        color: cfg.accentColor,
-        emissive: cfg.accentColor,
-        emissiveIntensity: 0.25,
-        roughness: 0.35
-    });
+    const floorMat = new THREE.MeshBasicMaterial({ color: isEastHangar ? 0x35495c : 0x182533 });
+    const wallMat = new THREE.MeshBasicMaterial({ color: isEastHangar ? 0x48627a : 0x263a4d });
+    const accentMat = new THREE.MeshBasicMaterial({ color: cfg.accentColor });
 
     const floorDepth = isEastHangar ? 240 : 200;
     const floorZCenter = isEastHangar ? -20 : 0;
 
     const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(200, 3, floorDepth), floorMat);
     floorMesh.position.set(0, -1.5, floorZCenter);
-    floorMesh.receiveShadow = true;
     grp.add(floorMesh);
-    buildableMeshes.push(floorMesh);
+    if (typeof buildableMeshes !== 'undefined') buildableMeshes.push(floorMesh);
 
-    const grid = new THREE.GridHelper(190, 38, cfg.accentColor, 0x10222e);
-    grid.position.set(0, 0.04, floorZCenter);
+    const grid = new THREE.GridHelper(190, 38, cfg.accentColor, isEastHangar ? 0x5c7d99 : 0x223d4f);
+    grid.position.set(0, 0.06, floorZCenter);
     grp.add(grid);
 
     if (isEastHangar) {
@@ -861,26 +792,14 @@ function buildSubWorld(worldId) {
         const wThick = 4;
         const halfW = 96;
 
-        const hangarFloorMat = new THREE.MeshBasicMaterial({ color: 0x2d3b48 });
-        const hangarWallMat = new THREE.MeshBasicMaterial({ color: 0x3b4e60 });
-        const hangarDoorMat = new THREE.MeshBasicMaterial({ color: 0x526b82 });
-        const hangarTrimMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
-
-        floorMesh.material = hangarFloorMat;
-        floorMesh.receiveShadow = false;
-
-        const bayGrid = new THREE.GridHelper(190, 38, 0x00ffff, 0x465d73);
-        bayGrid.position.set(0, 0.06, floorZCenter);
-        grp.add(bayGrid);
-
         [-14, 14].forEach(rx => {
-            const runway = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 175), hangarTrimMat);
-            runway.position.set(rx, 0.1, -10);
+            const runway = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 175), accentMat);
+            runway.position.set(rx, 0.12, -10);
             grp.add(runway);
         });
 
         const addSeg = (lx, lz, w, d) => {
-            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, wHeight, d), hangarWallMat);
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, wHeight, d), wallMat);
             mesh.position.set(lx, wHeight / 2, lz);
             grp.add(mesh);
             registerSubWorldBox(worldId, ox + lx - w / 2, ox + lx + w / 2, oz + lz - d / 2, oz + lz + d / 2, wHeight, cfg.floorY);
@@ -892,14 +811,14 @@ function buildSubWorld(worldId) {
 
         for (let rz = -70; rz <= 70; rz += 28) {
             [-halfW + 2.4, halfW - 2.4].forEach(rx => {
-                const rib = new THREE.Mesh(new THREE.BoxGeometry(1.8, wHeight, 3.0), hangarTrimMat);
+                const rib = new THREE.Mesh(new THREE.BoxGeometry(2.0, wHeight, 3.2), accentMat);
                 rib.position.set(rx, wHeight / 2, rz);
                 grp.add(rib);
             });
         }
 
-        [50, 10, -30, -75].forEach(lz => {
-            const bar = new THREE.Mesh(new THREE.BoxGeometry(44, 0.8, 2.5), hangarTrimMat);
+        [50, 15, -20, -60].forEach(lz => {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(44, 0.9, 2.5), accentMat);
             bar.position.set(0, 26.5, lz);
             grp.add(bar);
         });
@@ -911,7 +830,7 @@ function buildSubWorld(worldId) {
         addSeg(doorHalfOpenW + sideWallW / 2, HANGAR_DOOR_LOCAL_Z, sideWallW, wThick);
 
         const headerHeight = wHeight - doorOpenH;
-        const headerMesh = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW * 2, headerHeight, wThick), hangarWallMat);
+        const headerMesh = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW * 2, headerHeight, wThick), wallMat);
         headerMesh.position.set(0, doorOpenH + headerHeight / 2, HANGAR_DOOR_LOCAL_Z);
         grp.add(headerMesh);
         registerSubWorldBox(
@@ -924,11 +843,12 @@ function buildSubWorld(worldId) {
             cfg.floorY + doorOpenH
         );
 
-        hangarLeftPanel = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW, doorOpenH, 2.2), hangarDoorMat);
+        const doorPanelMat = new THREE.MeshBasicMaterial({ color: 0x62809c });
+        hangarLeftPanel = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW, doorOpenH, 2.2), doorPanelMat);
         hangarLeftPanel.position.set(-doorHalfOpenW / 2, doorOpenH / 2, HANGAR_DOOR_LOCAL_Z);
         grp.add(hangarLeftPanel);
 
-        hangarRightPanel = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW, doorOpenH, 2.2), hangarDoorMat);
+        hangarRightPanel = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW, doorOpenH, 2.2), doorPanelMat);
         hangarRightPanel.position.set(doorHalfOpenW / 2, doorOpenH / 2, HANGAR_DOOR_LOCAL_Z);
         grp.add(hangarRightPanel);
 
@@ -942,7 +862,7 @@ function buildSubWorld(worldId) {
             cfg.floorY
         );
 
-        const btnPedestal = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.2, 2.6), hangarDoorMat);
+        const btnPedestal = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.2, 2.6), doorPanelMat);
         btnPedestal.position.set(HANGAR_BUTTON_LOCAL_POS.x, 1.6, HANGAR_BUTTON_LOCAL_POS.z);
         grp.add(btnPedestal);
         registerSubWorldBox(
@@ -962,21 +882,25 @@ function buildSubWorld(worldId) {
         hangarButtonMesh.position.set(HANGAR_BUTTON_LOCAL_POS.x, 3.5, HANGAR_BUTTON_LOCAL_POS.z + 1.1);
         grp.add(hangarButtonMesh);
 
-        const btnSign = createStationSign('HANGAR BAY DOOR', 'PRESS [R] AT BUTTON TO OPEN', '#ffaa00');
-        btnSign.scale.set(0.65, 0.65, 1);
-        btnSign.position.set(HANGAR_BUTTON_LOCAL_POS.x, 5.4, HANGAR_BUTTON_LOCAL_POS.z);
-        grp.add(btnSign);
+        if (typeof createStationSign === 'function') {
+            const btnSign = createStationSign('HANGAR BAY DOOR', 'PRESS [R] AT BUTTON TO OPEN', '#ffaa00');
+            btnSign.scale.set(0.75, 0.75, 1);
+            btnSign.position.set(HANGAR_BUTTON_LOCAL_POS.x, 5.6, HANGAR_BUTTON_LOCAL_POS.z);
+            grp.add(btnSign);
+        }
 
-        buildStarWarsHangarCraft(grp, -34, -22, 0.25, 0xff5522, false);
-        buildStarWarsHangarCraft(grp, 34, -26, -0.25, 0x00ffff, false);
+        buildStarWarsHangarCraft(grp, -30, 8, 0.25, 0xff6633, false);
+        buildStarWarsHangarCraft(grp, 30, 8, -0.25, 0x00ffff, false);
         hangarJetGroup = buildStarWarsHangarCraft(grp, HANGAR_JET_LOCAL_POS.x, HANGAR_JET_LOCAL_POS.z, 0, 0x20c20e, true);
 
-        const jetSign = createStationSign('STARFIGHTER // BAY-02', 'PRESS [R] TO BOARD SPACE JET', '#20c20e');
-        jetSign.scale.set(0.85, 0.85, 1);
-        jetSign.position.set(HANGAR_JET_LOCAL_POS.x, 7.2, HANGAR_JET_LOCAL_POS.z + 4);
-        grp.add(jetSign);
+        if (typeof createStationSign === 'function') {
+            const jetSign = createStationSign('STARFIGHTER // BAY-02', 'PRESS [R] TO BOARD SPACE JET', '#20c20e');
+            jetSign.scale.set(0.95, 0.95, 1);
+            jetSign.position.set(HANGAR_JET_LOCAL_POS.x, 7.6, HANGAR_JET_LOCAL_POS.z + 4);
+            grp.add(jetSign);
+        }
 
-        buildWallBloodStreaks(grp, -24, 16, Math.PI / 2, 5);
+        buildWallBloodStreaks(grp, -24, 24, Math.PI / 2, 5);
         buildEastEngineeringCrewman(grp, EAST_CREWMAN_LOCAL_POS.x, EAST_CREWMAN_LOCAL_POS.z);
 
         spaceStationState.interactables.push({
@@ -1053,18 +977,16 @@ function buildSubWorld(worldId) {
             buildFallenSoldierBody(grp, -18, 6, 0.4);
             buildFallenSoldierBody(grp, -16, -18, -0.9);
         }
-
-        const light = new THREE.PointLight(cfg.accentColor, 2.4, 150);
-        light.position.set(0, 18, 0);
-        grp.add(light);
     }
 
-    const bannerPlacement = getSubWorldBannerPlacement(worldId);
-    const banner = createStationSign(cfg.name, cfg.subtitle, `#${cfg.accentColor.toString(16).padStart(6, '0')}`);
-    banner.scale.set(1.5, 1.5, 1);
-    banner.position.set(bannerPlacement.x, bannerPlacement.y, bannerPlacement.z);
-    banner.rotation.y = bannerPlacement.rotY;
-    grp.add(banner);
+    if (typeof createStationSign === 'function') {
+        const bannerPlacement = getSubWorldBannerPlacement(worldId);
+        const banner = createStationSign(cfg.name, cfg.subtitle, `#${cfg.accentColor.toString(16).padStart(6, '0')}`);
+        banner.scale.set(1.5, 1.5, 1);
+        banner.position.set(bannerPlacement.x, bannerPlacement.y, bannerPlacement.z);
+        banner.rotation.y = bannerPlacement.rotY;
+        grp.add(banner);
+    }
 
     const returnLocalPos = isEastHangar
         ? new THREE.Vector3(0, 0, 74)
@@ -1100,7 +1022,7 @@ function enterSubWorld(worldId) {
     spaceStationState.currentZone = worldId.toUpperCase();
 
     scene.background = new THREE.Color(cfg.skyColor);
-    scene.fog = new THREE.FogExp2(cfg.skyColor, worldId === 'east_wing' ? 0.00015 : 0.002);
+    scene.fog = new THREE.FogExp2(cfg.skyColor, worldId === 'east_wing' ? 0.0001 : 0.002);
 
     if (worldId === 'east_wing') {
         soldierGroup.position.set(cfg.origin.x, cfg.floorY, cfg.origin.z + 60);
@@ -1115,9 +1037,11 @@ function enterSubWorld(worldId) {
     soldierGroup.rotation.order = 'YXZ';
     soldierGroup.rotation.set(0, yaw, 0);
 
-    updateStatusHud();
+    if (typeof updateStatusHud === 'function') updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-    showEntryBanner(cfg.name, cfg.subtitle, `#${cfg.accentColor.toString(16).padStart(6, '0')}`, 'rgba(5, 16, 26, 0.95)');
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(cfg.name, cfg.subtitle, `#${cfg.accentColor.toString(16).padStart(6, '0')}`, 'rgba(5, 16, 26, 0.95)');
+    }
 }
 
 function exitSubWorld(worldId) {
@@ -1136,9 +1060,11 @@ function exitSubWorld(worldId) {
     soldierGroup.rotation.order = 'YXZ';
     soldierGroup.rotation.set(0, yaw, 0);
 
-    updateStatusHud();
+    if (typeof updateStatusHud === 'function') updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-    showEntryBanner('RETURNED TO TARDIS HUB', 'THREE SPACECRAFT WARP HATCHES READY', '#00ffff', 'rgba(0, 20, 32, 0.95)');
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner('RETURNED TO TARDIS HUB', 'THREE SPACECRAFT WARP HATCHES READY', '#00ffff', 'rgba(0, 20, 32, 0.95)');
+    }
 }
 
 function enterTardisInterior() {
@@ -1159,12 +1085,14 @@ function enterTardisInterior() {
     }
 
     if (controlMode !== 'soldier' || !soldierGroup) {
-        showEntryBanner(
-            'ON-FOOT AIRLOCK REQUIRED',
-            'EXIT VEHICLE & WALK INTO THE TARDIS AIRLOCK TO ENTER',
-            '#ffaa00',
-            'rgba(28, 16, 0, 0.94)'
-        );
+        if (typeof showEntryBanner === 'function') {
+            showEntryBanner(
+                'ON-FOOT AIRLOCK REQUIRED',
+                'EXIT VEHICLE & WALK INTO THE TARDIS AIRLOCK TO ENTER',
+                '#ffaa00',
+                'rgba(28, 16, 0, 0.94)'
+            );
+        }
         return;
     }
 
@@ -1182,15 +1110,17 @@ function enterTardisInterior() {
     soldierGroup.rotation.order = 'YXZ';
     soldierGroup.rotation.set(0, yaw, 0);
 
-    updateStatusHud();
+    if (typeof updateStatusHud === 'function') updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
     if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
-    showEntryBanner(
-        'BREACH DETECTED — ALIEN AFTERMATH',
-        'CHECK WOUNDED SOLDIER [R] // THREE SPACECRAFT HATCHES AHEAD',
-        '#ff3b30',
-        'rgba(28, 4, 8, 0.95)'
-    );
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            'BREACH DETECTED — ALIEN AFTERMATH',
+            'CHECK WOUNDED SOLDIER [R] // THREE SPACECRAFT HATCHES AHEAD',
+            '#ff3b30',
+            'rgba(28, 4, 8, 0.95)'
+        );
+    }
 }
 
 function exitTardisInterior() {
@@ -1208,17 +1138,19 @@ function exitTardisInterior() {
     soldierGroup.rotation.order = 'YXZ';
     soldierGroup.rotation.set(0, yaw, 0);
 
-    updateStatusHud();
+    if (typeof updateStatusHud === 'function') updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-    showEntryBanner(
-        'EXITED TO ALPHA-9 DECK',
-        'RETURNED TO EXTERIOR STATION PLATFORM',
-        '#20c20e',
-        'rgba(4, 22, 8, 0.94)'
-    );
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            'EXITED TO ALPHA-9 DECK',
+            'RETURNED TO EXTERIOR STATION PLATFORM',
+            '#20c20e',
+            'rgba(4, 22, 8, 0.94)'
+        );
+    }
 }
 
-const _baseBuildSpaceStation = buildSpaceStation;
+const _baseBuildSpaceStation = typeof buildSpaceStation === 'function' ? buildSpaceStation : function () {};
 buildSpaceStation = function () {
     _baseBuildSpaceStation();
     buildSpaceAirlockPortal();
