@@ -7,9 +7,12 @@ function getSpaceInteractableAtPos(pos) {
         return null;
     }
 
-    if (!spaceInteriorActive) {
-        const distAirlock = pos.distanceTo(SPACE_AIRLOCK_POS);
-        if (distAirlock <= 9.5) {
+    if (typeof spaceInteriorActive !== 'undefined' && !spaceInteriorActive) {
+        const airlockPos = typeof SPACE_AIRLOCK_POS !== 'undefined'
+            ? SPACE_AIRLOCK_POS
+            : new THREE.Vector3(0, (typeof SPACE_DECK_Y !== 'undefined' ? SPACE_DECK_Y : 326), -45);
+        const distAirlock = pos.distanceTo(airlockPos);
+        if (distAirlock <= 60 && typeof enterTardisInterior === 'function') {
             return {
                 id: 'tardis_airlock_enter',
                 label: '[R] ENTER TARDIS STATION INTERIOR',
@@ -46,7 +49,8 @@ function getSpaceInteractableAtPos(pos) {
 }
 
 function handleSpaceInteract() {
-    const pos = getActivePlayerPos();
+    const pos = typeof getActivePlayerPos === 'function' ? getActivePlayerPos() : null;
+    if (!pos) return false;
     const item = getSpaceInteractableAtPos(pos);
     if (!item || typeof item.action !== 'function') return false;
     item.action();
@@ -88,7 +92,8 @@ function pushPointOutOfBoxXZ(pt, b, radius) {
 }
 
 function resolveSpaceCollisions(prevPos, nextPos, radius = 1.6) {
-    // Allow flying out into open space from the East Engineering Hangar once the door is open
+    const doorLocalZ = typeof HANGAR_DOOR_LOCAL_Z !== 'undefined' ? HANGAR_DOOR_LOCAL_Z : -94;
+
     if (
         typeof hangarDoorOpen !== 'undefined' &&
         hangarDoorOpen &&
@@ -100,7 +105,7 @@ function resolveSpaceCollisions(prevPos, nextPos, radius = 1.6) {
         const eastOrigin = SPACE_SUB_WORLDS.east_wing.origin;
         const inHangarCorridor =
             Math.abs(nextPos.x - eastOrigin.x) < 20 &&
-            nextPos.z < eastOrigin.z + HANGAR_DOOR_LOCAL_Z + 6;
+            nextPos.z < eastOrigin.z + doorLocalZ + 6;
         if (inHangarCorridor) {
             return nextPos.clone();
         }
@@ -147,6 +152,7 @@ function resolveSpaceCollisions(prevPos, nextPos, radius = 1.6) {
 
 function updateSpaceGame(dt) {
     const t = performance.now() * 0.002;
+    const doorLocalZ = typeof HANGAR_DOOR_LOCAL_Z !== 'undefined' ? HANGAR_DOOR_LOCAL_Z : -94;
 
     if (typeof spaceAirlockBeacon !== 'undefined' && spaceAirlockBeacon) {
         spaceAirlockBeacon.rotation.z = t * 1.4;
@@ -164,7 +170,6 @@ function updateSpaceGame(dt) {
         }
     }
 
-    // Slide massive East Engineering hangar door open/closed
     if (typeof hangarDoorOpen !== 'undefined' && typeof hangarDoorProgress !== 'undefined') {
         const targetProg = hangarDoorOpen ? 1 : 0;
         hangarDoorProgress = THREE.MathUtils.lerp(hangarDoorProgress, targetProg, dt * 2.2);
@@ -177,8 +182,8 @@ function updateSpaceGame(dt) {
         }
     }
 
-    // Keep space interior / hangar active when flying out of East Hangar into space
     if (
+        typeof currentMap !== 'undefined' &&
         currentMap === 'space' &&
         typeof spaceInteriorActive !== 'undefined' &&
         spaceInteriorActive &&
@@ -192,39 +197,47 @@ function updateSpaceGame(dt) {
         SPACE_SUB_WORLDS.east_wing
     ) {
         const eastOrigin = SPACE_SUB_WORLDS.east_wing.origin;
-        if (singleJet.position.z < eastOrigin.z + HANGAR_DOOR_LOCAL_Z - 14) {
+        if (singleJet.position.z < eastOrigin.z + doorLocalZ - 14) {
             spaceInteriorActive = false;
             spaceStationState.activeSubWorld = null;
             spaceStationState.currentZone = 'DEEP_SPACE_SECTOR';
-            scene.background = new THREE.Color(0x010308);
-            scene.fog = new THREE.FogExp2(0x010308, 0.00035);
+            if (typeof scene !== 'undefined' && scene) {
+                scene.background = new THREE.Color(0x010308);
+                scene.fog = new THREE.FogExp2(0x010308, 0.00035);
+            }
             if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-            showEntryBanner(
-                'EXITED HANGAR INTO DEEP SPACE',
-                'SEARCH FOR THE BLACKED-OUT DERELICT CRAFT',
-                '#ff3b30',
-                'rgba(24, 4, 8, 0.95)'
-            );
+            if (typeof showEntryBanner === 'function') {
+                showEntryBanner(
+                    'EXITED HANGAR INTO DEEP SPACE',
+                    'SEARCH FOR THE BLACKED-OUT DERELICT CRAFT',
+                    '#ff3b30',
+                    'rgba(24, 4, 8, 0.95)'
+                );
+            }
         }
     }
 
-    // Detect massive blacked-out derelict craft in space
     if (
+        typeof currentMap !== 'undefined' &&
         currentMap === 'space' &&
         typeof derelictShipGroup !== 'undefined' &&
         derelictShipGroup &&
+        typeof DERELICT_SHIP_POS !== 'undefined' &&
         typeof derelictShipDetected !== 'undefined' &&
-        !derelictShipDetected
+        !derelictShipDetected &&
+        typeof getActivePlayerPos === 'function'
     ) {
         const pPos = getActivePlayerPos();
         if (pPos && pPos.distanceTo(DERELICT_SHIP_POS) < 420) {
             derelictShipDetected = true;
-            showEntryBanner(
-                'MASSIVE BLACKED-OUT CRAFT DETECTED!',
-                'DERELICT HULL AHEAD // READY FOR NEXT CHAPTER',
-                '#ff3b30',
-                'rgba(28, 4, 8, 0.95)'
-            );
+            if (typeof showEntryBanner === 'function') {
+                showEntryBanner(
+                    'MASSIVE BLACKED-OUT CRAFT DETECTED!',
+                    'DERELICT HULL AHEAD // READY FOR NEXT CHAPTER',
+                    '#ff3b30',
+                    'rgba(28, 4, 8, 0.95)'
+                );
+            }
         }
     }
 
@@ -248,7 +261,13 @@ function updateSpaceGame(dt) {
         });
     }
 
-    if (currentMap === 'space' && typeof spaceStarfield !== 'undefined' && spaceStarfield && spaceStarfield.visible) {
+    if (
+        typeof currentMap !== 'undefined' &&
+        currentMap === 'space' &&
+        typeof spaceStarfield !== 'undefined' &&
+        spaceStarfield &&
+        spaceStarfield.visible
+    ) {
         spaceStarfield.rotation.y += 0.012 * dt;
     }
 }
