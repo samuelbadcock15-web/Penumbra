@@ -62,7 +62,7 @@ function switchControlMode(nextMode) {
         const startY = Math.max(getGroundHeightAt(singleJet.position.x, singleJet.position.z, singleJet.position.y), singleJet.position.y);
         singleJet.position.set(singleJet.position.x, startY, singleJet.position.z);
         singleJet.rotation.y = yaw;
-        jetSpeed = 1.2;
+        jetSpeed = 0;
         controlMode = 'jet';
         attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
     } else if (nextMode === 'heli') {
@@ -182,10 +182,16 @@ function spawnExplosion(pt) {
 }
 
 function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
-    if (currentMap !== 'earth') return nextPos.clone();
     const res = nextPos.clone();
-    for (const b of cachedObstacleBounds) {
-        if (res.y > b.height) continue;
+    const boundsList = currentMap === 'space' ? spaceStationColliders : cachedObstacleBounds;
+
+    for (const b of boundsList) {
+        if (currentMap === 'space') {
+            if (res.y < b.minY || res.y > b.maxY) continue;
+        } else if (res.y > b.height) {
+            continue;
+        }
+
         const closestX = Math.max(b.minX, Math.min(res.x, b.maxX));
         const closestZ = Math.max(b.minZ, Math.min(res.z, b.maxZ));
         const dx = res.x - closestX;
@@ -320,6 +326,7 @@ function updateSoldierMovement(dt) {
 function updateFighterJet(dt) {
     if (!singleJet || isAnyOverlayOpen()) return;
     const prevX = singleJet.position.x;
+    const prevPos = singleJet.position.clone();
 
     let turnInput = 0;
     if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
@@ -328,9 +335,14 @@ function updateFighterJet(dt) {
     yaw += turnInput * 0.032 * (dt * 60);
     jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
 
-    if (keys['KeyW'] || keys['ArrowUp']) jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
-    else if (keys['KeyS'] || keys['ArrowDown']) jetSpeed = Math.max(0.4, jetSpeed - 2.2 * dt);
-    else jetSpeed = THREE.MathUtils.lerp(jetSpeed, 1.8, dt * 2);
+    if (keys['KeyW'] || keys['ArrowUp']) {
+        jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
+    } else if (keys['KeyS'] || keys['ArrowDown']) {
+        jetSpeed = Math.max(0, jetSpeed - 2.8 * dt);
+    } else {
+        jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 3.5);
+        if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
+    }
 
     let climbInput = 0;
     if (keys['KeyQ']) climbInput += 1;
@@ -338,10 +350,20 @@ function updateFighterJet(dt) {
 
     jetPitch = THREE.MathUtils.lerp(jetPitch, climbInput * 0.35, dt * 6);
 
-    singleJet.position.x -= Math.sin(yaw) * jetSpeed * (dt * 60);
-    singleJet.position.z -= Math.cos(yaw) * jetSpeed * (dt * 60);
-    const floorY = getGroundHeightAt(singleJet.position.x, singleJet.position.z, singleJet.position.y);
-    singleJet.position.y = Math.max(floorY, singleJet.position.y + climbInput * 16 * dt);
+    const candidate = singleJet.position.clone();
+    candidate.x -= Math.sin(yaw) * jetSpeed * (dt * 60);
+    candidate.z -= Math.cos(yaw) * jetSpeed * (dt * 60);
+
+    const floorY = getGroundHeightAt(candidate.x, candidate.z, singleJet.position.y);
+    candidate.y = Math.max(floorY, singleJet.position.y + climbInput * 16 * dt);
+
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 5.2);
+    singleJet.position.copy(resolved);
+
+    if (singleJet.position.y <= floorY + 0.01 && climbInput <= 0 && !(keys['KeyW'] || keys['ArrowUp'])) {
+        jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 6);
+        if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
+    }
 
     singleJet.rotation.order = 'YXZ';
     singleJet.rotation.y = yaw;
@@ -365,6 +387,7 @@ function updateFighterJet(dt) {
 function updateHelicopter(dt) {
     if (!singleHeli || isAnyOverlayOpen()) return;
     const prevX = singleHeli.position.x;
+    const prevPos = singleHeli.position.clone();
 
     heliRotors.forEach((r, idx) => {
         if (idx === 0) r.rotation.y += 28 * dt;
@@ -391,11 +414,15 @@ function updateHelicopter(dt) {
 
     heliVerticalSpeed = THREE.MathUtils.lerp(heliVerticalSpeed, vertInput * 14, dt * 5);
 
-    singleHeli.position.x -= Math.sin(yaw) * heliSpeed * (dt * 60);
-    singleHeli.position.z -= Math.cos(yaw) * heliSpeed * (dt * 60);
+    const candidate = singleHeli.position.clone();
+    candidate.x -= Math.sin(yaw) * heliSpeed * (dt * 60);
+    candidate.z -= Math.cos(yaw) * heliSpeed * (dt * 60);
 
-    const floorY = getGroundHeightAt(singleHeli.position.x, singleHeli.position.z, singleHeli.position.y);
-    singleHeli.position.y = Math.max(floorY, singleHeli.position.y + heliVerticalSpeed * dt);
+    const floorY = getGroundHeightAt(candidate.x, candidate.z, singleHeli.position.y);
+    candidate.y = Math.max(floorY, singleHeli.position.y + heliVerticalSpeed * dt);
+
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 4.5);
+    singleHeli.position.copy(resolved);
 
     singleHeli.rotation.order = 'YXZ';
     singleHeli.rotation.y = yaw;
