@@ -90,14 +90,14 @@ function buildStealthMothership() {
         mothershipGroup.add(seam);
     });
 
-    // Register main hull & towers in exterior colliders
+    // Register main hull & towers in exterior colliders (maxY just below deck surface so landed rigs aren't pushed sideways)
     registerMothershipExteriorBox(
         MOTHERSHIP_CENTER.x - 262,
         MOTHERSHIP_CENTER.x + 262,
         MOTHERSHIP_CENTER.z - 362,
         MOTHERSHIP_CENTER.z + 362,
         MOTHERSHIP_DECK_Y - 30,
-        MOTHERSHIP_DECK_Y + 2
+        MOTHERSHIP_DECK_Y - 0.5
     );
     registerMothershipExteriorBox(
         MOTHERSHIP_CENTER.x - 96,
