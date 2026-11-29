@@ -46,8 +46,41 @@ function handleSpaceInteract() {
     return true;
 }
 
-function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
-    const res = nextPos.clone();
+function pushPointOutOfBoxXZ(pt, b, radius) {
+    const closestX = Math.max(b.minX, Math.min(pt.x, b.maxX));
+    const closestZ = Math.max(b.minZ, Math.min(pt.z, b.maxZ));
+    const dx = pt.x - closestX;
+    const dz = pt.z - closestZ;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq === 0 && pt.x >= b.minX && pt.x <= b.maxX && pt.z >= b.minZ && pt.z <= b.maxZ) {
+        const penLeft = Math.abs(pt.x - b.minX);
+        const penRight = Math.abs(b.maxX - pt.x);
+        const penBack = Math.abs(pt.z - b.minZ);
+        const penFront = Math.abs(b.maxZ - pt.z);
+        const minPen = Math.min(penLeft, penRight, penBack, penFront);
+
+        if (minPen === penLeft) {
+            pt.x = b.minX - radius;
+        } else if (minPen === penRight) {
+            pt.x = b.maxX + radius;
+        } else if (minPen === penBack) {
+            pt.z = b.minZ - radius;
+        } else {
+            pt.z = b.maxZ + radius;
+        }
+        return;
+    }
+
+    if (distSq < radius * radius) {
+        const dist = Math.sqrt(distSq) || 0.0001;
+        const push = radius - dist;
+        pt.x += (dx / dist) * push;
+        pt.z += (dz / dist) * push;
+    }
+}
+
+function resolveSpaceCollisions(prevPos, nextPos, radius = 1.6) {
     let boundsList = typeof spaceStationColliders !== 'undefined' ? spaceStationColliders : [];
 
     if (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive) {
@@ -63,26 +96,28 @@ function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
         }
     }
 
-    for (const b of boundsList) {
-        if (typeof b.minY === 'number' && typeof b.maxY === 'number') {
-            if (res.y < b.minY || res.y > b.maxY) continue;
-        }
+    const dist = prevPos.distanceTo(nextPos);
+    const steps = Math.max(1, Math.ceil(dist / 0.5));
+    const current = prevPos.clone();
 
-        const closestX = Math.max(b.minX, Math.min(res.x, b.maxX));
-        const closestZ = Math.max(b.minZ, Math.min(res.z, b.maxZ));
-        const dx = res.x - closestX;
-        const dz = res.z - closestZ;
-        const distSq = dx * dx + dz * dz;
+    for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        current.x = THREE.MathUtils.lerp(prevPos.x, nextPos.x, t);
+        current.z = THREE.MathUtils.lerp(prevPos.z, nextPos.z, t);
+        current.y = THREE.MathUtils.lerp(prevPos.y, nextPos.y, t);
 
-        if (distSq < radius * radius) {
-            const dist = Math.sqrt(distSq) || 0.001;
-            const push = radius - dist;
-            res.x += (dx / dist) * push;
-            res.z += (dz / dist) * push;
+        for (let pass = 0; pass < 2; pass++) {
+            for (const b of boundsList) {
+                if (typeof b.minY === 'number' && typeof b.maxY === 'number') {
+                    if (current.y < b.minY || current.y > b.maxY) continue;
+                }
+                pushPointOutOfBoxXZ(current, b, radius);
+            }
         }
     }
 
-    return res;
+    current.y = nextPos.y;
+    return current;
 }
 
 function updateSpaceGame(dt) {
