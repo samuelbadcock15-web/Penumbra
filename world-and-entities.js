@@ -578,7 +578,78 @@ function buildArenaEnvironment() {
     heldCrowbarMesh.add(hShaft);
     heldCrowbarMesh.visible = false;
 }
+function buildReceptionist() {
+    receptionistGroup = new THREE.Group();
+    // Stand just behind the desk (desk is at receptionZonePos.x + 2.5)
+    receptionistGroup.position.set(receptionZonePos.x + 4.6, 0, receptionZonePos.z);
+    // Face -X toward the incoming player
+    receptionistGroup.rotation.y = Math.PI / 2;
 
+    const blazerMat = new THREE.MeshStandardMaterial({ color: 0x0f241d, roughness: 0.55, metalness: 0.2 });
+    const shirtMat  = new THREE.MeshStandardMaterial({ color: 0xe6f7f0, roughness: 0.5 });
+    const tieMat    = new THREE.MeshStandardMaterial({ color: 0x20c20e, emissive: 0x083804, roughness: 0.4 });
+    const skinMat   = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
+    const hairMat   = new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.8 });
+    const visorMat  = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+
+    // Legs (mostly behind desk, visible from side angles)
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.45), blazerMat);
+    leftLeg.position.set(-0.28, 0.675, 0);
+    receptionistGroup.add(leftLeg);
+
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.45), blazerMat);
+    rightLeg.position.set(0.28, 0.675, 0);
+    receptionistGroup.add(rightLeg);
+
+    // Torso & Shirt Front
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.55, 0.65), blazerMat);
+    torso.position.y = 2.1;
+    torso.castShadow = true;
+    receptionistGroup.add(torso);
+
+    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.08), shirtMat);
+    shirt.position.set(0, 2.2, 0.31);
+    receptionistGroup.add(shirt);
+
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.1), tieMat);
+    tie.position.set(0, 2.1, 0.34);
+    receptionistGroup.add(tie);
+
+    // Head & Hair
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 3.25, 0);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.72), skinMat);
+    head.castShadow = true;
+    headGroup.add(head);
+
+    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.28, 0.78), hairMat);
+    hair.position.set(0, 0.3, -0.02);
+    headGroup.add(hair);
+
+    // Cyber headset / visor strip
+    const headset = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.12, 0.16), visorMat);
+    headset.position.set(0, 0.06, 0.32);
+    headGroup.add(headset);
+
+    receptionistGroup.add(headGroup);
+
+    // Arms resting toward the desk/monitor
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
+    leftArm.position.set(-0.74, 2.15, 0.28);
+    leftArm.rotation.x = -0.55;
+    leftArm.castShadow = true;
+    receptionistGroup.add(leftArm);
+
+    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
+    rightArm.position.set(0.74, 2.15, 0.28);
+    rightArm.rotation.x = -0.55;
+    rightArm.castShadow = true;
+    receptionistGroup.add(rightArm);
+
+    scene.add(receptionistGroup);
+    receptionistParts = { torso, headGroup, leftArm, rightArm };
+}
 function buildCheckInStations() {
     renderReceptionMonitor();
     renderKioskTouchScreen();
