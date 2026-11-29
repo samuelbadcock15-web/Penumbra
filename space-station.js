@@ -87,7 +87,6 @@ function buildSpaceAirlockPortal() {
     spaceAirlockBeacon = beaconRing;
 }
 
-// Spacecraft-style portal frame (ribbed ship bulkhead, overhead hatch & breach scars)
 function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
     const grp = new THREE.Group();
     grp.position.set(worldPos.x, SPACE_INTERIOR_FLOOR_Y, worldPos.z);
@@ -104,19 +103,16 @@ function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
     const scorchMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.95, metalness: 0.1 });
     const bloodMat = new THREE.MeshStandardMaterial({ color: 0x5c060c, roughness: 0.45, metalness: 0.1 });
 
-    // Deck grating plate
     const deckPlate = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.35, 9.5), bulkheadMat);
     deckPlate.position.y = 0.18;
     grp.add(deckPlate);
 
-    // Left & right ship bulkhead walls
     [-4.3, 4.3].forEach(xOff => {
         const wall = new THREE.Mesh(new THREE.BoxGeometry(1.3, 8.2, 2.6), bulkheadMat);
         wall.position.set(xOff, 4.1, 0);
         wall.castShadow = true;
         grp.add(wall);
 
-        // Ribbed hull strakes
         for (let r = 1.6; r <= 6.8; r += 1.7) {
             const rib = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.35, 2.9), ribMat);
             rib.position.set(xOff, r, 0);
@@ -124,7 +120,6 @@ function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
         }
     });
 
-    // Overhead spacecraft hatch header + conduit pipe
     const header = new THREE.Mesh(new THREE.BoxGeometry(10.2, 1.5, 2.8), bulkheadMat);
     header.position.set(0, 8.3, 0);
     grp.add(header);
@@ -137,7 +132,6 @@ function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
     conduit.position.set(0, 7.3, 1.45);
     grp.add(conduit);
 
-    // Alien slash / scorch & blood smear on bulkhead
     const scorch = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.4, 0.12), scorchMat);
     scorch.position.set(3.5, 3.6, 1.32);
     scorch.rotation.z = -0.22;
@@ -245,7 +239,6 @@ function buildWoundedLeglessSoldier(parentGroup, localX, localZ) {
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
     const stumpMat = new THREE.MeshStandardMaterial({ color: 0x59050a, roughness: 0.35 });
 
-    // Lower torso / waist stump (no legs)
     const lowerTorso = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.55, 0.62), suitMat);
     lowerTorso.position.set(0, 0.35, 0);
     woundedSoldierGroup.add(lowerTorso);
@@ -378,7 +371,6 @@ function buildTardisPocketInterior() {
     addWallSegment(38, -18, wallThick, 24);
     addWallSegment(38, 18, wallThick, 24);
 
-    // Blood streaks up walls & fallen soldiers in the aftermath
     addWallBloodStreaks(spaceInteriorGroup, -42, 33.9, 0, 5);
     addWallBloodStreaks(spaceInteriorGroup, 44, -33.9, 0, 4);
     addWallBloodStreaks(spaceInteriorGroup, -35.9, 0, Math.PI / 2, 5);
@@ -388,7 +380,6 @@ function buildTardisPocketInterior() {
     buildFallenSoldierBody(spaceInteriorGroup, 28, -22, -1.1);
     buildFallenSoldierBody(spaceInteriorGroup, -54, -12, 2.1);
 
-    // Wounded legless soldier near the foyer path
     buildWoundedLeglessSoldier(spaceInteriorGroup, 18, 24);
     spaceStationState.interactables.push({
         id: 'wounded_soldier_check',
@@ -440,7 +431,6 @@ function buildTardisPocketInterior() {
     eastSign.rotation.y = -Math.PI / 2;
     spaceInteriorGroup.add(eastSign);
 
-    // Flickering background lights
     const flickerSpecs = [
         { x: -32, y: 15, z: -48, color: 0xff3b30, baseIntensity: 2.6, speed: 17.5 },
         { x: 34, y: 15, z: -46, color: 0x00ffff, baseIntensity: 2.2, speed: 23.0 },
@@ -482,6 +472,16 @@ function buildTardisPocketInterior() {
     });
 
     scene.add(spaceInteriorGroup);
+}
+
+function getSubWorldBannerPlacement(worldId) {
+    if (worldId === 'west_wing') {
+        return { x: -48, y: 8.5, z: 0, rotY: Math.PI / 2 };
+    }
+    if (worldId === 'east_wing') {
+        return { x: 48, y: 8.5, z: 0, rotY: -Math.PI / 2 };
+    }
+    return { x: 0, y: 8.5, z: -48, rotY: 0 };
 }
 
 function buildSubWorld(worldId) {
@@ -574,9 +574,11 @@ function buildSubWorld(worldId) {
         buildFallenSoldierBody(grp, 10, -4, 2.4);
     }
 
+    const bannerPlacement = getSubWorldBannerPlacement(worldId);
     const banner = createStationSign(cfg.name, cfg.subtitle, `#${cfg.accentColor.toString(16).padStart(6, '0')}`);
     banner.scale.set(1.5, 1.5, 1);
-    banner.position.set(0, 8.5, -52);
+    banner.position.set(bannerPlacement.x, bannerPlacement.y, bannerPlacement.z);
+    banner.rotation.y = bannerPlacement.rotY;
     grp.add(banner);
 
     const light = new THREE.PointLight(cfg.accentColor, 2.0, 140);
