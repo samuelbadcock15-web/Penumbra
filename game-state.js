@@ -18,6 +18,7 @@ const SPACE_STATION_CENTER = new THREE.Vector3(0, 340, 0);
 const SPACE_DECK_Y = 326;
 let spaceStationGroup = null;
 let spaceStationBuilt = false;
+let spaceStationColliders = [];
 let spaceStarfield = null;
 let earthSkyColor = 0x05080b;
 let earthFogDensity = 0.0022;
