@@ -193,7 +193,7 @@ function addWallBloodStreaks(parentGroup, x, z, rotY = 0, count = 4) {
         const h = 2.2 + ((i * 1.15) % 3.6);
         const w = 0.24 + (i % 2) * 0.14;
         const streak = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), bloodMat);
-        streak.position.set((i - (count - 1) / 2) * 0.65, h / 2 + 0.3, 0.04);
+        streak.position.set((i - (count - 1) / 2) * 0.65, h / 2 + 0.3, 0.05);
         streak.rotation.z = ((i % 3) - 1) * 0.14;
         streakGroup.add(streak);
     }
