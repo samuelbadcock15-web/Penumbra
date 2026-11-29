@@ -7,6 +7,12 @@ let lastCeilingWarningTime = 0;
 
 function getEffectiveFloorHeight(x, z, fallbackY = 0) {
     if (currentMap === 'space') {
+        if (typeof mothershipInteriorActive !== 'undefined' && mothershipInteriorActive) {
+            return typeof MOTHERSHIP_INTERIOR_FLOOR_Y !== 'undefined' ? MOTHERSHIP_INTERIOR_FLOOR_Y : 3200;
+        }
+        if (typeof isNearMothershipExterior === 'function' && isNearMothershipExterior() && typeof getMothershipGroundHeightAt === 'function') {
+            return getMothershipGroundHeightAt(x, z, fallbackY);
+        }
         if (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive) {
             if (
                 typeof spaceStationState !== 'undefined' &&
@@ -67,9 +73,13 @@ function updateVesselHudLabel() {
     if (!labelEl || !ctrlEl) return;
 
     const sectorTag = currentMap === 'space'
-        ? (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive
-            ? `TARDIS_INTERIOR//${spaceStationState.currentZone}`
-            : 'ORBITAL_SPACE_STATION')
+        ? (typeof mothershipInteriorActive !== 'undefined' && mothershipInteriorActive
+            ? `MOTHERSHIP//${mothershipState.zone}`
+            : (typeof isNearMothershipExterior === 'function' && isNearMothershipExterior()
+                ? 'STEALTH_MOTHERSHIP_HULL'
+                : (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive
+                    ? `TARDIS_INTERIOR//${spaceStationState.currentZone}`
+                    : 'ORBITAL_SPACE_STATION')))
         : 'QUANTUM_HIGH_STREET';
 
     if (controlMode === 'soldier') {
@@ -205,6 +215,10 @@ function handleInteractAction() {
     }
 
     if (handleCollectKeyR()) return;
+
+    if (currentMap === 'space' && typeof handleMothershipInteract === 'function') {
+        if (handleMothershipInteract()) return;
+    }
 
     if (currentMap === 'space' && typeof handleSpaceInteract === 'function') {
         if (handleSpaceInteract()) return;
@@ -692,6 +706,15 @@ function updateStationPrompts() {
         return;
     }
 
+    if (currentMap === 'space' && typeof getMothershipInteractableAtPos === 'function') {
+        const msItem = getMothershipInteractableAtPos(pos);
+        if (msItem) {
+            promptEl.innerText = msItem.label;
+            promptEl.style.display = 'block';
+            return;
+        }
+    }
+
     if (currentMap === 'space' && typeof getSpaceInteractableAtPos === 'function') {
         const spaceItem = getSpaceInteractableAtPos(pos);
         if (spaceItem) {
@@ -744,6 +767,10 @@ function animate() {
 
     if (typeof updateSpaceGame === 'function') {
         updateSpaceGame(dt);
+    }
+
+    if (typeof updateMothershipGame === 'function') {
+        updateMothershipGame(dt);
     }
 
     const activePos = getActivePlayerPos();
