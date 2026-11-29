@@ -2,6 +2,10 @@
 // SPACE STATION, TARDIS POCKET INTERIOR, EAST HANGAR & WARP SUB-WORLDS STATE
 // =========================================================================
 
+// Note: SPACE_WARP_ALTITUDE, SPACE_STATION_CENTER, SPACE_DECK_Y,
+// spaceStationGroup, spaceStationBuilt, spaceStationColliders, and
+// spaceStarfield are already declared in game-state.js.
+
 const SPACE_AIRLOCK_POS = new THREE.Vector3(0, SPACE_DECK_Y, -45);
 
 const SPACE_INTERIOR_ORIGIN = new THREE.Vector3(0, 2000, -180);
@@ -109,7 +113,7 @@ const WOUNDED_SOLDIER_POS = new THREE.Vector3(
 let eastCrewmanGroup = null;
 let eastCrewmanHead = null;
 let eastCrewmanAlive = true;
-const EAST_CREWMAN_LOCAL_POS = new THREE.Vector3(-12, 0.08, 18);
+const EAST_CREWMAN_LOCAL_POS = new THREE.Vector3(-12, 0.08, 34);
 
 let hangarDoorOpen = false;
 let hangarDoorProgress = 0; // 0 = closed, 1 = open
@@ -118,11 +122,11 @@ let hangarRightPanel = null;
 let hangarButtonMesh = null;
 let hangarDoorColliderIndex = -1;
 const HANGAR_DOOR_LOCAL_Z = -94;
-const HANGAR_BUTTON_LOCAL_POS = new THREE.Vector3(24, 2.2, HANGAR_DOOR_LOCAL_Z + 4);
+const HANGAR_BUTTON_LOCAL_POS = new THREE.Vector3(24, 2.2, HANGAR_DOOR_LOCAL_Z + 6);
 
 let hangarJetGroup = null;
 let hangarJetLaunched = false;
-const HANGAR_JET_LOCAL_POS = new THREE.Vector3(0, 0, -42);
+const HANGAR_JET_LOCAL_POS = new THREE.Vector3(0, 0, -24);
 
 let derelictShipGroup = null;
 let derelictShipDetected = false;
