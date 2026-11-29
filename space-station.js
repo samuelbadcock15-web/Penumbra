@@ -494,6 +494,58 @@ function exitTardisInterior() {
     );
 }
 
+function teleportToThreePortalsTest() {
+    if (typeof buildSpaceStation === 'function') {
+        buildSpaceStation();
+    }
+    buildTardisPocketInterior();
+
+    currentMap = 'space';
+    if (typeof spaceStarfield !== 'undefined' && spaceStarfield) {
+        spaceStarfield.visible = true;
+    }
+
+    if (typeof switchControlMode === 'function' && controlMode !== 'soldier' && soldierGroup) {
+        switchControlMode('soldier');
+    } else if (soldierGroup) {
+        soldierGroup.visible = true;
+        controlMode = 'soldier';
+        if (typeof attachCameraToRig === 'function') {
+            attachCameraToRig(soldierGroup, 0, 5.2, 8.5, -0.22);
+        }
+    }
+
+    spaceInteriorActive = true;
+    spaceStationState.activeSubWorld = null;
+    spaceStationState.currentZone = 'TARDIS_FOYER';
+
+    scene.background = new THREE.Color(0x010308);
+    scene.fog = new THREE.FogExp2(0x010308, 0.00045);
+
+    if (soldierGroup) {
+        soldierGroup.position.set(
+            SPACE_INTERIOR_ORIGIN.x,
+            SPACE_INTERIOR_FLOOR_Y,
+            SPACE_INTERIOR_ORIGIN.z + 22
+        );
+        yaw = 0;
+        soldierGroup.rotation.order = 'YXZ';
+        soldierGroup.rotation.set(0, yaw, 0);
+    }
+
+    if (typeof updateStatusHud === 'function') updateStatusHud();
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+    if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            'TEST TELEPORT: TARDIS HUB',
+            'WALK TO ANY OF THE 3 PORTALS (N / W / E) & PRESS [R]',
+            '#00ffff',
+            'rgba(0, 20, 32, 0.95)'
+        );
+    }
+}
+
 const _baseBuildSpaceStation = buildSpaceStation;
 buildSpaceStation = function () {
     _baseBuildSpaceStation();
