@@ -5,6 +5,28 @@
 const MAX_EARTH_FLIGHT_ALTITUDE = 135;
 let lastCeilingWarningTime = 0;
 
+function getEffectiveFloorHeight(x, z, fallbackY = 0) {
+    if (currentMap === 'space') {
+        if (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive) {
+            if (
+                typeof spaceStationState !== 'undefined' &&
+                spaceStationState.activeSubWorld &&
+                typeof SPACE_SUB_WORLDS !== 'undefined' &&
+                SPACE_SUB_WORLDS[spaceStationState.activeSubWorld]
+            ) {
+                return SPACE_SUB_WORLDS[spaceStationState.activeSubWorld].floorY;
+            }
+            return typeof SPACE_INTERIOR_FLOOR_Y !== 'undefined' ? SPACE_INTERIOR_FLOOR_Y : 2000;
+        }
+        return typeof SPACE_DECK_Y !== 'undefined' ? SPACE_DECK_Y : 0;
+    }
+
+    if (typeof getGroundHeightAt === 'function') {
+        return getGroundHeightAt(x, z, fallbackY);
+    }
+    return fallbackY;
+}
+
 function hasSpaceFlightClearance() {
     const excluded = Boolean(
         (typeof isSelfExcluded !== 'undefined' && isSelfExcluded) ||
@@ -78,7 +100,7 @@ function updateVesselHudLabel() {
 
 function parkAircraftOnGround(aircraft, fallbackX, fallbackZ) {
     if (!aircraft) return;
-    const targetY = currentMap === 'space' ? SPACE_DECK_Y : getGroundHeightAt(fallbackX, fallbackZ, 0);
+    const targetY = getEffectiveFloorHeight(fallbackX, fallbackZ, 0);
     aircraft.position.set(fallbackX, targetY, fallbackZ);
     aircraft.rotation.order = 'YXZ';
     aircraft.rotation.set(0, yaw, 0);
@@ -100,7 +122,7 @@ function switchControlMode(nextMode) {
     const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
 
     if ((controlMode === 'jet' || controlMode === 'heli') && nextMode === 'soldier') {
-        const floorAtPos = getGroundHeightAt(prevPos.x, prevPos.z, prevPos.y);
+        const floorAtPos = getEffectiveFloorHeight(prevPos.x, prevPos.z, prevPos.y);
         if (prevPos.y - floorAtPos > 6) {
             if (typeof showEntryBanner === 'function') {
                 showEntryBanner(
@@ -117,7 +139,7 @@ function switchControlMode(nextMode) {
 
     if (nextMode === 'soldier') {
         if (!soldierGroup) return;
-        const landY = getGroundHeightAt(prevPos.x, prevPos.z, prevPos.y);
+        const landY = getEffectiveFloorHeight(prevPos.x, prevPos.z, prevPos.y);
         soldierGroup.position.set(prevPos.x, landY, prevPos.z);
         soldierGroup.rotation.y = yaw;
         soldierGroup.visible = true;
@@ -126,7 +148,7 @@ function switchControlMode(nextMode) {
     } else if (nextMode === 'jet') {
         if (!singleJet) return;
         if (soldierGroup) soldierGroup.visible = false;
-        const startY = Math.max(getGroundHeightAt(singleJet.position.x, singleJet.position.z, singleJet.position.y), singleJet.position.y);
+        const startY = Math.max(getEffectiveFloorHeight(singleJet.position.x, singleJet.position.z, singleJet.position.y), singleJet.position.y);
         singleJet.position.set(singleJet.position.x, startY, singleJet.position.z);
         singleJet.rotation.y = yaw;
         jetSpeed = 0;
@@ -135,7 +157,7 @@ function switchControlMode(nextMode) {
     } else if (nextMode === 'heli') {
         if (!singleHeli) return;
         if (soldierGroup) soldierGroup.visible = false;
-        const startY = Math.max(getGroundHeightAt(singleHeli.position.x, singleHeli.position.z, singleHeli.position.y), singleHeli.position.y);
+        const startY = Math.max(getEffectiveFloorHeight(singleHeli.position.x, singleHeli.position.z, singleHeli.position.y), singleHeli.position.y);
         singleHeli.position.set(singleHeli.position.x, startY, singleHeli.position.z);
         singleHeli.rotation.y = yaw;
         heliSpeed = 0;
@@ -144,7 +166,7 @@ function switchControlMode(nextMode) {
         attachCameraToRig(singleHeli, 0, 6.5, 16.0, -0.18);
     } else {
         if (soldierGroup) soldierGroup.visible = false;
-        const groundY = getGroundHeightAt(playerGroup.position.x, playerGroup.position.z, playerGroup.position.y);
+        const groundY = getEffectiveFloorHeight(playerGroup.position.x, playerGroup.position.z, playerGroup.position.y);
         playerGroup.position.set(playerGroup.position.x, groundY, playerGroup.position.z);
         playerGroup.rotation.y = yaw;
         controlMode = 'vehicle';
@@ -262,7 +284,9 @@ function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
 
     for (const b of boundsList) {
         if (currentMap === 'space') {
-            if (res.y < b.minY || res.y > b.maxY) continue;
+            if (typeof b.minY === 'number' && typeof b.maxY === 'number') {
+                if (res.y < b.minY || res.y > b.maxY) continue;
+            }
         } else if (res.y > b.height) {
             continue;
         }
@@ -309,7 +333,7 @@ function updateVehicleMovement(dt) {
     const resolved = resolveHorizontalCollisions(prevPos, candidate, 2.2);
     playerGroup.position.x = resolved.x;
     playerGroup.position.z = resolved.z;
-    playerGroup.position.y = getGroundHeightAt(resolved.x, resolved.z, playerGroup.position.y);
+    playerGroup.position.y = getEffectiveFloorHeight(resolved.x, resolved.z, playerGroup.position.y);
 
     vehicleWheels.forEach(w => { w.rotation.x -= speed * 0.55; });
     frontWheelSteerPivots.forEach(p => { p.rotation.y = turning * 0.35; });
@@ -362,11 +386,11 @@ function updateSoldierMovement(dt) {
     candidate.x -= Math.sin(yaw) * walkSpeed;
     candidate.z -= Math.cos(yaw) * walkSpeed;
 
-    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.1);
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.15);
     soldierGroup.position.x = resolved.x;
     soldierGroup.position.z = resolved.z;
 
-    const groundY = getGroundHeightAt(resolved.x, resolved.z, soldierGroup.position.y);
+    const groundY = getEffectiveFloorHeight(resolved.x, resolved.z, soldierGroup.position.y);
     soldierGroup.position.y = groundY;
 
     if (Math.abs(moveInput) > 0.01) {
@@ -435,7 +459,7 @@ function updateFighterJet(dt) {
     candidate.x -= Math.sin(yaw) * jetSpeed * (dt * 60);
     candidate.z -= Math.cos(yaw) * jetSpeed * (dt * 60);
 
-    const floorY = getGroundHeightAt(candidate.x, candidate.z, singleJet.position.y);
+    const floorY = getEffectiveFloorHeight(candidate.x, candidate.z, singleJet.position.y);
     let nextY = Math.max(floorY, singleJet.position.y + climbInput * 16 * dt);
     if (!unlockedHighFlight && nextY > MAX_EARTH_FLIGHT_ALTITUDE) {
         nextY = Math.max(floorY, MAX_EARTH_FLIGHT_ALTITUDE);
@@ -510,7 +534,7 @@ function updateHelicopter(dt) {
     candidate.x -= Math.sin(yaw) * heliSpeed * (dt * 60);
     candidate.z -= Math.cos(yaw) * heliSpeed * (dt * 60);
 
-    const floorY = getGroundHeightAt(candidate.x, candidate.z, singleHeli.position.y);
+    const floorY = getEffectiveFloorHeight(candidate.x, candidate.z, singleHeli.position.y);
     let nextY = Math.max(floorY, singleHeli.position.y + heliVerticalSpeed * dt);
     if (!unlockedHighFlight && nextY > MAX_EARTH_FLIGHT_ALTITUDE) {
         nextY = Math.max(floorY, MAX_EARTH_FLIGHT_ALTITUDE);
@@ -599,9 +623,7 @@ function updateDoorsAndHatch(dt) {
 }
 
 function updateProjectilesAndParticles(dt) {
-    const minSurfaceY = currentMap === 'space'
-        ? (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive ? SPACE_INTERIOR_FLOOR_Y : SPACE_DECK_Y)
-        : 0;
+    const minSurfaceY = getEffectiveFloorHeight(0, 0, 0);
 
     for (let i = projectiles.length - 1; i >= 0; i--) {
         const b = projectiles[i];
@@ -796,7 +818,9 @@ function bindEvents() {
     if (spinBtn) {
         spinBtn.addEventListener('pointerdown', (ev) => {
             ev.preventDefault();
-            triggerSlotSpin();
+            if (typeof triggerSlotSpin === 'function') {
+                triggerSlotSpin();
+            }
         });
     }
 }
