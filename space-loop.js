@@ -26,6 +26,19 @@ function getSpaceInteractableAtPos(pos) {
         if (item.id && item.id.startsWith('return_')) {
             const expectedWorld = item.id.replace('return_', '');
             if (spaceStationState.activeSubWorld !== expectedWorld) continue;
+        } else if (item.id === 'east_door_panel') {
+            if (spaceStationState.activeSubWorld !== 'east_wing') continue;
+            const d = pos.distanceTo(item.pos);
+            if (d <= (item.radius || 6.5) && d < bestDist) {
+                best = {
+                    ...item,
+                    label: eastWingDoorState.isOpen
+                        ? '[R] CLOSE EAST BLAST DOOR'
+                        : '[R] OPEN EAST BLAST DOOR'
+                };
+                bestDist = d;
+            }
+            continue;
         } else if (spaceStationState.activeSubWorld) {
             continue;
         }
@@ -123,6 +136,16 @@ function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
 
 function updateSpaceGame(dt) {
     const t = performance.now() * 0.002;
+
+    if (typeof eastWingDoorState !== 'undefined' && eastWingDoorState.mesh) {
+        const targetY = eastWingDoorState.isOpen ? eastWingDoorState.openY : eastWingDoorState.closedY;
+        eastWingDoorState.currentY = THREE.MathUtils.lerp(
+            eastWingDoorState.currentY,
+            targetY,
+            Math.min(1, dt * 4.5)
+        );
+        eastWingDoorState.mesh.position.y = eastWingDoorState.currentY;
+    }
 
     if (typeof spaceAirlockBeacon !== 'undefined' && spaceAirlockBeacon) {
         spaceAirlockBeacon.rotation.z = t * 1.4;
