@@ -78,7 +78,9 @@ function updateVesselHudLabel() {
     } else if (controlMode === 'jet') {
         labelEl.innerText = `Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
-            ? 'MODE: ORBITAL FIGHTER — DIVE BELOW ALT 270 FOR EARTH RE-ENTRY'
+            ? (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive
+                ? 'MODE: EAST WING FIGHTER — FLY OUT OPEN DOOR OR PRESS [R] TO LAUNCH TO SPACE'
+                : 'MODE: ORBITAL FIGHTER — DIVE BELOW ALT 270 FOR EARTH RE-ENTRY')
             : (hasSpaceFlightClearance()
                 ? `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`
                 : `MODE: FIGHTER JET — LIMIT REACHED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE}`);
@@ -629,8 +631,29 @@ function updateProjectilesAndParticles(dt) {
         const b = projectiles[i];
         b.mesh.position.addScaledVector(b.vel, dt * 60);
         b.life--;
-        if (b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
-            if (b.mesh.position.y <= minSurfaceY + 0.25) spawnExplosion(b.mesh.position);
+
+        let hitEastPanel = false;
+        if (
+            typeof eastWingDoorState !== 'undefined' &&
+            eastWingDoorState.touchScreenMesh &&
+            typeof spaceInteriorActive !== 'undefined' &&
+            spaceInteriorActive &&
+            typeof spaceStationState !== 'undefined' &&
+            spaceStationState.activeSubWorld === 'east_wing'
+        ) {
+            const panelPos = new THREE.Vector3();
+            eastWingDoorState.touchScreenMesh.getWorldPosition(panelPos);
+            if (b.mesh.position.distanceTo(panelPos) <= 3.6) {
+                hitEastPanel = true;
+                spawnExplosion(b.mesh.position);
+                if (typeof toggleEastWingBlastDoor === 'function') {
+                    toggleEastWingBlastDoor();
+                }
+            }
+        }
+
+        if (hitEastPanel || b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
+            if (!hitEastPanel && b.mesh.position.y <= minSurfaceY + 0.25) spawnExplosion(b.mesh.position);
             scene.remove(b.mesh);
             projectiles.splice(i, 1);
         }
@@ -782,6 +805,7 @@ function bindEvents() {
     renderer.domElement.addEventListener('pointerdown', (e) => {
         updatePointerFromClientXY(e.clientX, e.clientY);
         if (handleKioskScreenClick(e.clientX, e.clientY)) return;
+        if (typeof handleEastWingTouchScreenClick === 'function' && handleEastWingTouchScreenClick(e.clientX, e.clientY)) return;
         if (handleSceneObjectClick(e.clientX, e.clientY)) return;
         if (!isAnyOverlayOpen()) {
             fireProjectile();
