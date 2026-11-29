@@ -115,7 +115,7 @@ const subWorldSpinners = {
 const westWingAliens = [];
 const tardisPortalBeacons = [];
 
-// East Wing Blast Door & Side Panel State
+// East Wing Blast Door, Touch Screen Panel & Hangar Jet State
 const eastWingDoorState = {
     isOpen: false,
     currentY: 8.0,
@@ -123,7 +123,16 @@ const eastWingDoorState = {
     openY: 23.5,
     mesh: null,
     statusLightMesh: null,
-    collider: null
+    collider: null,
+    touchScreenMesh: null,
+    touchCanvas: null,
+    touchTexture: null,
+    hitRegions: [],
+    jetGroup: null,
+    jetSpawnLocalPos: new THREE.Vector3(36, 0, 0),
+    jetUnlocked: false,
+    jetActive: false,
+    lockBeaconMesh: null
 };
 
 const spaceStationState = {
