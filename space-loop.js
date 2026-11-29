@@ -28,15 +28,26 @@ function getSpaceInteractableAtPos(pos) {
             if (spaceStationState.activeSubWorld !== expectedWorld) continue;
         } else if (item.id === 'east_door_panel') {
             if (spaceStationState.activeSubWorld !== 'east_wing') continue;
-            const d = pos.distanceTo(item.pos);
-            if (d <= (item.radius || 6.5) && d < bestDist) {
-                best = {
-                    ...item,
-                    label: eastWingDoorState.isOpen
-                        ? '[R] CLOSE EAST BLAST DOOR'
-                        : '[R] OPEN EAST BLAST DOOR'
-                };
-                bestDist = d;
+            const cfg = SPACE_SUB_WORLDS.east_wing;
+            const nearPanel = pos.distanceTo(item.pos) <= (item.radius || 8.5);
+            const nearDoor = cfg &&
+                Math.abs(pos.x - (cfg.origin.x + 92)) <= 12 &&
+                Math.abs(pos.z - cfg.origin.z) <= 16;
+
+            if (nearPanel || nearDoor) {
+                const d = Math.min(
+                    pos.distanceTo(item.pos),
+                    cfg ? Math.hypot(pos.x - (cfg.origin.x + 92), pos.z - cfg.origin.z) : 999
+                );
+                if (d < bestDist) {
+                    best = {
+                        ...item,
+                        label: eastWingDoorState.isOpen
+                            ? '[R / TAP SCREEN] CLOSE EAST BLAST DOOR'
+                            : '[R / TAP SCREEN] OPEN EAST BLAST DOOR'
+                    };
+                    bestDist = d;
+                }
             }
             continue;
         } else if (spaceStationState.activeSubWorld) {
