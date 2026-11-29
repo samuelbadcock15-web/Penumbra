@@ -115,6 +115,17 @@ const subWorldSpinners = {
 const westWingAliens = [];
 const tardisPortalBeacons = [];
 
+// East Wing Blast Door & Side Panel State
+const eastWingDoorState = {
+    isOpen: false,
+    currentY: 8.0,
+    closedY: 8.0,
+    openY: 23.5,
+    mesh: null,
+    statusLightMesh: null,
+    collider: null
+};
+
 const spaceStationState = {
     currentZone: 'EXTERIOR_DECK',
     activeSubWorld: null,
@@ -134,12 +145,14 @@ function registerSpaceInteriorBox(minX, maxX, minZ, maxZ, height = 26, baseY = S
 
 function registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, height = 26, baseY = SPACE_INTERIOR_FLOOR_Y) {
     if (!subWorldColliders[worldId]) subWorldColliders[worldId] = [];
-    subWorldColliders[worldId].push({
+    const box = {
         minX,
         maxX,
         minZ,
         maxZ,
         minY: baseY - 2,
         maxY: baseY + height
-    });
+    };
+    subWorldColliders[worldId].push(box);
+    return box;
 }
