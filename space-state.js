@@ -1,5 +1,5 @@
 // =========================================================================
-// SPACE STATION, TARDIS POCKET INTERIOR & WARP SUB-WORLDS STATE
+// SPACE STATION, TARDIS POCKET INTERIOR, EAST HANGAR & WARP SUB-WORLDS STATE
 // =========================================================================
 
 const SPACE_AIRLOCK_POS = new THREE.Vector3(0, SPACE_DECK_Y, -45);
@@ -39,7 +39,7 @@ const SPACE_SUB_WORLDS = {
     west_wing: {
         id: 'west_wing',
         name: 'WEST HABITATION WING',
-        subtitle: 'BLOODSTAINED QUARTERS // ALIEN RUSH ZONE',
+        subtitle: 'STASIS CONTAINMENT // ALIEN SPECIMEN BAY',
         origin: new THREE.Vector3(0, 2000, -1100),
         floorY: 2000,
         portalPos: new THREE.Vector3(
@@ -61,8 +61,8 @@ const SPACE_SUB_WORLDS = {
     },
     east_wing: {
         id: 'east_wing',
-        name: 'EAST ENGINEERING WING',
-        subtitle: 'DAMAGED REACTOR BAY // POWER SURGES',
+        name: 'EAST ENGINEERING HANGAR',
+        subtitle: 'STARFIGHTER BAY // MAIN HANGAR DOOR & JET LAUNCH',
         origin: new THREE.Vector3(900, 2000, -180),
         floorY: 2000,
         portalPos: new THREE.Vector3(
@@ -93,7 +93,6 @@ let spaceInteriorColliders = [];
 let spaceCoreMesh = null;
 
 // Alien attack aftermath state
-let spaceAftermathBuilt = false;
 let flickeringSpaceLights = [];
 let woundedSoldierGroup = null;
 let woundedSoldierTorso = null;
@@ -105,6 +104,29 @@ const WOUNDED_SOLDIER_POS = new THREE.Vector3(
     SPACE_INTERIOR_FLOOR_Y,
     SPACE_INTERIOR_ORIGIN.z + 24
 );
+
+// East Engineering Hangar: dying crewman, hangar door button, hangar jet & derelict craft
+let eastCrewmanGroup = null;
+let eastCrewmanHead = null;
+let eastCrewmanAlive = true;
+const EAST_CREWMAN_LOCAL_POS = new THREE.Vector3(-12, 0.08, 18);
+
+let hangarDoorOpen = false;
+let hangarDoorProgress = 0; // 0 = closed, 1 = open
+let hangarLeftPanel = null;
+let hangarRightPanel = null;
+let hangarButtonMesh = null;
+let hangarDoorColliderIndex = -1;
+const HANGAR_DOOR_LOCAL_Z = -94;
+const HANGAR_BUTTON_LOCAL_POS = new THREE.Vector3(24, 2.2, HANGAR_DOOR_LOCAL_Z + 4);
+
+let hangarJetGroup = null;
+let hangarJetLaunched = false;
+const HANGAR_JET_LOCAL_POS = new THREE.Vector3(0, 0, -42);
+
+let derelictShipGroup = null;
+let derelictShipDetected = false;
+const DERELICT_SHIP_POS = new THREE.Vector3(0, SPACE_DECK_Y + 35, -720);
 
 const subWorldBuilt = {
     bridge: false,
@@ -141,7 +163,7 @@ function registerSpaceInteriorBox(minX, maxX, minZ, maxZ, height = 26, baseY = S
     });
 }
 
-function registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, height = 26, baseY = SPACE_INTERIOR_FLOOR_Y) {
+function registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, height = 28, baseY = SPACE_INTERIOR_FLOOR_Y) {
     if (!subWorldColliders[worldId]) subWorldColliders[worldId] = [];
     subWorldColliders[worldId].push({
         minX,
@@ -151,4 +173,5 @@ function registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, height = 26, baseY
         minY: baseY - 2,
         maxY: baseY + height
     });
+    return subWorldColliders[worldId].length - 1;
 }
