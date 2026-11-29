@@ -1,132 +1,64 @@
 // =========================================================================
-// SHARED STATE, PENUMBRA OS, CHECK-IN, DIALOGUE & ENTRY / BREACH LOGIC
+// SHARED GAME STATE, DOM / HUD / DIALOGUE / EXCLUSION & MISSION FLOW
 // =========================================================================
-let scene, camera, renderer, clock, playerGroup, hull, spotLight;
-let buildableMeshes = [], venueColliders = [], checkInBarriers = [], heliRotors = [], turrets = [], keys = {};
-let projectiles = [], explosionParticles = [];
-let gameActive = true;
-let yaw = 0;
-let lastFireTime = 0;
-let isAimFiring = false;
 
-let receptionZonePos = new THREE.Vector3(52.0, 0, -155);
-let mobileZonePos    = new THREE.Vector3(52.0, 0, -106);
-let kioskZonePos     = new THREE.Vector3(52.0, 0, -56);
-
-let leftSneakGapPos  = new THREE.Vector3(53.25, 0, -166.0);
-let rightSneakGapPos = new THREE.Vector3(53.25, 0, -46.5);
-const sneakHalfX = 3.25;
-const sneakHalfZ = 4.5;
-
-const MEGA_WIDTH = 72;
-const MEGA_HEIGHT = 28;
-const MEGA_DEPTH = 820;
-const MEGA_CENTER_Z = 60;
 const MEGA_X = 86;
-const WALL_THICK = 2.5;
-const ROOF_THICK = 1.4;
+const MEGA_CENTER_Z = -106;
+const MEGA_WIDTH = 72;
+const MEGA_DEPTH = 148;
+const MEGA_HEIGHT = 28;
+const WALL_THICK = 2.0;
+const ROOF_THICK = 1.6;
 const ROOF_TOP_Y = MEGA_HEIGHT + ROOF_THICK;
 const DOOR_OPENING_Z = -106;
-const DOOR_HALF_WIDTH_Z = 64;
+const DOOR_HALF_WIDTH_Z = 5.5;
 
-let sneakCount = 0;
-let flownInCount = 0;
-let brokenInCount = 0;
-let hasCheckedIn = false;
-let sneakBannerTimeout = null;
+let scene = null;
+let camera = null;
+let renderer = null;
+let clock = null;
+let spotLight = null;
 
-let fireExitPivot = null;
-let fireExitDoorMesh = null;
-let fireExitLatchMesh = null;
-let fireExitOpen = false;
-let fireExitTargetAngle = 0;
-let fireExitAutoCloseArmed = false;
-let fireExitOpenedFromSide = 0;
-let fireExitJimmyTimer = 0;
-let pendingFireExitPryDelay = 0;
-const fireExitWorldPos = new THREE.Vector3(MEGA_X + MEGA_WIDTH / 2, 0, DOOR_OPENING_Z);
+let playerGroup = null;
+let vehicleChassisGroup = null;
+let hull = null;
+let whipAntenna = null;
+let vehicleWheels = [];
+let frontWheelSteerPivots = [];
 
-let hasCrowbar = false;
-let activeCrowbarHomeGroup = null;
-let backCrowbarGroup = null;
-let roofCrowbarGroup = null;
-let heldCrowbarMesh = null;
-let crowbarSwingTimer = 0;
-let pendingRoofHatchPryDelay = 0;
-const backCrowbarWorldPos = new THREE.Vector3(MEGA_X + MEGA_WIDTH / 2 + 2.4, 0, DOOR_OPENING_Z + 5.2);
-const roofCrowbarWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, DOOR_OPENING_Z + 12);
-
-let roofHatchPivot = null;
-let roofHatchLidMesh = null;
-let roofHatchOpen = false;
-let roofHatchTargetAngle = 0;
-let roofHatchAutoCloseArmed = false;
-let ropeCutPending = false;
-let ropeSeveredAndFalling = false;
-let ropeFallVelY = 0;
-let ropeFadeOpacity = 1.0;
-let rappelRopeGroup = null;
-let isRappelling = false;
-let rappelTargetY = 0;
-const roofHatchWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, DOOR_OPENING_Z);
-
-let dialogueActive = false;
-let mobileCheckinActive = false;
-let kioskTouchActive = false;
-let scanInterval = null;
-let kioskScanTimer = null;
-let currentStation = 'reception';
-let currentDialogueOptions = [];
-let isSelfExcluded = false;
-let isMember = false;
-let membershipNumber = null;
-let userType = '';
-
-let receptionMonitorCanvas = null;
-let receptionMonitorTexture = null;
-let showMemberDossierOnMonitor = false;
-
-let kioskScreenMesh = null;
-let kioskScreenCanvas = null;
-let kioskScreenTexture = null;
-let kioskCameraLens = null;
-let kioskCameraFlashLight = null;
-let kioskScreenState = 'start';
-let kioskUserType = '';
-let kioskScanStep = 0;
-let kioskHitRegions = [];
-
-let controlMode = 'vehicle';
 let soldierGroup = null;
 let soldierParts = null;
 let soldierWalkPhase = 0;
 let rifleRecoilOffset = 0;
 
 let singleJet = null;
+let jetSpeed = 0;
 let jetPitch = 0;
 let jetRoll = 0;
-let jetSpeed = 0;
 
 let singleHeli = null;
+let heliRotors = [];
 let heliSpeed = 0;
-let heliVerticalSpeed = 0;
 let heliPitch = 0;
 let heliRoll = 0;
+let heliVerticalSpeed = 0;
 
-let vehicleWheels = [];
-let frontWheelSteerPivots = [];
-let vehicleChassisGroup = null;
-let whipAntenna = null;
+let controlMode = 'vehicle';
+let yaw = 0;
+const boatSpeed = 1.45;
+const turnSpeed = 0.042;
+const keys = {};
+
+let projectiles = [];
+let explosionParticles = [];
+let lastFireTime = 0;
+let isMobileDevice = false;
+
+let venueColliders = [];
+let buildableMeshes = [];
 let cachedObstacleBounds = [];
+let checkInBarriers = [];
 
-const boatSpeed = 2.2;
-const turnSpeed = 0.045;
-const raycaster = new THREE.Raycaster();
-const pointerNDC = new THREE.Vector2(0, 0);
-
-// =========================================================================
-// PENUMBRA OS + PENUMBRA SLOTS + VOUCHER REDEMPTION KIOSK
-// =========================================================================
 let penumbraGroup = null;
 let penumbraGroup2 = null;
 let arcadeScreen = null;
@@ -134,1765 +66,150 @@ let arcadeScreen2 = null;
 let redemptionGroup = null;
 let redemptionScreen = null;
 
-let phoneActive = false;
-let isScanning = false;
-let scanBeam = null;
-let currentUserEmail = null;
-let balance = 0;
-let isUnlocked = false;
-let readyToPlaySpin = false;
-let sessionLimit = Infinity;
-let isLimitLocked = false;
-let history = [];
-const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "💎", "⭐", "7️⃣"];
-let reels = ["🍒", "🍋", "🔔"];
+let balance = 100;
+let reels = ['🍒', '🍋', '🔔'];
 let isSpinning = false;
-let spinResultMsg = "APPROACH TO SYNC";
-
-let satseVenues = [];
-let satseHistory = [];
-let satseTrack = [];
-let satseExpiry = null;
+let spinResultMsg = 'INSERT COIN OR SPIN (£10)';
+let hasCheckedIn = false;
+let isMember = false;
+let membershipNumber = '';
+let isSelfExcluded = false;
 let hasSelfExcluded = false;
+let isUnlocked = false;
+let hasVisitedPenumbra = false;
 
-let isGuestMode = false;
-let initialFloorCashGiven = false;
-let cashOnFloorMesh = null;
+let guestVoucherHeld = 0;
+let guestCashHeld = 0;
+let guestVoucherValue = 20;
+let voucherAvailableToCollect = false;
 let cashOnFloorAvailable = false;
 let cashOnFloorAmount = 0;
-let guestCashHeld = 0;
-let guestLimit = Infinity;
-let guestSpent = 0;
-let voucherMesh = null;
-let voucherAvailableToCollect = false;
-let guestVoucherValue = 0;
-let guestVoucherHeld = 0;
-let guestLimitLockedUntilCashOut = false;
 
-let wasInPenumbraRange = false;
-let inRedemptionRange = false;
-const PENUMBRA_ENTER_DIST = 12;
-const PENUMBRA_EXIT_DIST = 17;
-const KIOSK_ENTER_DIST = 24;
-const KIOSK_EXIT_DIST = 32;
+let phoneActive = false;
+let mobileCheckinActive = false;
+let kioskTouchActive = false;
+let kioskScreenState = 'start';
+let kioskUserType = 'guest';
+let kioskScanStep = 0;
+let kioskHitRegions = [];
+let kioskScreenCanvas = null;
+let kioskScreenTexture = null;
+let kioskScreenMesh = null;
+let kioskCameraLens = null;
+let kioskCameraFlashLight = null;
 
-let isMobileDevice = false;
+let receptionMonitorCanvas = null;
+let receptionMonitorTexture = null;
+let showMemberDossierOnMonitor = false;
+
+let dialogueActive = false;
+let currentDialogueOptions = [];
+let bannerTimeoutId = null;
+
+let hasCrowbar = false;
+let heldCrowbarMesh = null;
+let backCrowbarGroup = null;
+let roofCrowbarGroup = null;
+let backCrowbarWorldPos = new THREE.Vector3(124, 0, -98);
+let roofCrowbarWorldPos = new THREE.Vector3(86, ROOF_TOP_Y, -90);
+let crowbarSwingTimer = 0;
+
+let fireExitOpen = false;
+let fireExitPivot = null;
+let fireExitDoorMesh = null;
+let fireExitLatchMesh = null;
+let fireExitTargetAngle = 0;
+let pendingFireExitPryDelay = 0;
+
+let roofHatchOpen = false;
+let roofHatchPivot = null;
+let roofHatchLidMesh = null;
+let roofHatchTargetAngle = 0;
+let pendingRoofHatchPryDelay = 0;
+let roofHatchWorldPos = new THREE.Vector3(86, ROOF_TOP_Y, -106);
+
+let hasRappelGear = false;
+let rappelRopeGroup = null;
+let isRappelling = false;
+let rappelTargetY = 0;
+let ropeCutPending = false;
+let ropeSeveredAndFalling = false;
+let ropeFallVelY = 0;
+let ropeFadeOpacity = 1.0;
+
+let receptionZonePos = new THREE.Vector3(48, 0, -124);
+let mobileZonePos = new THREE.Vector3(48, 0, -106);
+let kioskZonePos = new THREE.Vector3(48, 0, -88);
+let leftSneakGapPos = new THREE.Vector3(48, 0, -135);
+let rightSneakGapPos = new THREE.Vector3(48, 0, -76);
+let hasSneakedThrough = false;
+let lastSneakTriggerTime = 0;
+let lastAircraftFlyThroughTime = 0;
+let hasBrokenIn = false;
+
+// Mission stranger, alien photo, airport rocket & space station state
+let missionManGroup = null;
+let missionManSpawned = false;
+let missionManPos = new THREE.Vector3(62, 0, -106);
+let alienPhotoMesh = null;
+let missionCreditsOffer = 800000;
+let missionAccepted = false;
+let missionLiedAboutFlying = false;
+
+let rocketGroup = null;
+let rocketPos = new THREE.Vector3(240, 0, -106);
+let rocketSpeed = 0;
+let rocketClimbSpeed = 0;
+let spaceStationGroup = null;
+let spaceStationPos = new THREE.Vector3(240, 145, -106);
+let reachedSpaceStation = false;
+
+const pointerNDC = new THREE.Vector2(0, 0);
+const raycaster = new THREE.Raycaster();
 
 function detectMobilePlayer() {
-    const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    const touchCapable = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-    const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    isMobileDevice = Boolean(coarsePointer || (touchCapable && mobileUA));
-    return isMobileDevice;
+    isMobileDevice = (
+        ('ontouchstart' in window) ||
+        (navigator.maxTouchPoints > 0) ||
+        window.innerWidth <= 900
+    );
+}
+
+function updateMobileControlVisibility() {
+    const pad = document.getElementById('touch-crosshair');
+    if (!pad) return;
+    const anyOverlay = isAnyOverlayOpen();
+    if (anyOverlay) {
+        pad.style.display = 'none';
+    } else if (pad.classList.contains('visible') || isMobileDevice) {
+        pad.style.display = 'flex';
+    } else {
+        pad.style.display = 'none';
+    }
+}
+
+function isAnyOverlayOpen() {
+    return Boolean(phoneActive || mobileCheckinActive || kioskTouchActive || dialogueActive);
 }
 
 function getActiveRigObject() {
     if (controlMode === 'soldier' && soldierGroup) return soldierGroup;
     if (controlMode === 'jet' && singleJet) return singleJet;
     if (controlMode === 'heli' && singleHeli) return singleHeli;
+    if (controlMode === 'rocket' && rocketGroup) return rocketGroup;
     return playerGroup;
 }
 
-function refreshSpinButtonVisibility() {
-    const spinBtn = document.getElementById("spin-touch-btn");
-    if (!spinBtn) return;
-
-    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
-    const canShowSpin = Boolean(
-        wasInPenumbraRange &&
-        !phoneActive &&
-        readyToPlaySpin &&
-        !excluded &&
-        balance > 0
-    );
-
-    spinBtn.style.display = canShowSpin ? "flex" : "none";
-    updateMobileControlVisibility();
-}
-
-function updateMobileControlVisibility() {
-    const pad = document.getElementById('touch-crosshair');
-    const spinBtn = document.getElementById('spin-touch-btn');
-    if (!pad) return;
-
-    const showVertical = (controlMode === 'jet' || controlMode === 'heli');
-    pad.classList.toggle('can-vertical', showVertical);
-
-    const spinVisible = Boolean(
-        spinBtn &&
-        spinBtn.offsetParent !== null &&
-        window.getComputedStyle(spinBtn).display !== 'none'
-    );
-    pad.classList.toggle('hide-movement', isMobileDevice && spinVisible);
-}
-
-function updateTorchAim(defaultAimPoint) {
-    const rig = getActiveRigObject();
-    if (!rig || !spotLight) return;
-
-    if (isMobileDevice) {
-        const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.2 : 2.8, 0));
-        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(rig.quaternion).normalize();
-        const fixedTarget = origin.clone().addScaledVector(forward, 120);
-        fixedTarget.y = Math.max(0.5, origin.y - 4);
-        spotLight.position.copy(origin);
-        spotLight.target.position.copy(fixedTarget);
-        spotLight.target.updateMatrixWorld();
-    } else {
-        spotLight.position.copy(rig.position).add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.2 : 3.2, 0));
-        spotLight.target.position.copy(defaultAimPoint);
-        spotLight.target.updateMatrixWorld();
-    }
-}
-
 function getActivePlayerPos() {
-    if (controlMode === 'soldier' && soldierGroup) return soldierGroup.position;
-    return playerGroup.position;
-}
-
-function getNearestPenumbraMachinePos(pos) {
-    let best = null;
-    let bestDist = Infinity;
-    [penumbraGroup, penumbraGroup2].forEach(grp => {
-        if (!grp) return;
-        const d = pos.distanceTo(grp.position);
-        if (d < bestDist) {
-            bestDist = d;
-            best = grp.position;
-        }
-    });
-    return { pos: best, dist: bestDist };
-}
-
-function setGuestLimitControlsDisabled(disabled) {
-    document.querySelectorAll(".gm-limit-ctrl").forEach(el => {
-        el.disabled = disabled;
-    });
-}
-
-function endGuestSessionOnLeave() {
-    if (!isGuestMode) return;
-    isGuestMode = false;
-    guestLimit = Infinity;
-    guestSpent = 0;
-    guestLimitLockedUntilCashOut = false;
-    const limInp = document.getElementById("gm-custom-limit");
-    if (limInp) limInp.value = "";
-    setGuestLimitControlsDisabled(false);
-    document.getElementById("guest-machine-panel").style.display = "none";
-    if (balance <= 0) {
-        isUnlocked = false;
-        spinResultMsg = "APPROACH TO SYNC";
-    } else {
-        spinResultMsg = "GUEST LEFT — LIMIT FORGOTTEN";
-    }
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updatePenumbraHud();
-    updateMobileControlVisibility();
-}
-
-function spawnCashOnFloor(amount = 100, x = null, z = null) {
-    if (cashOnFloorMesh) {
-        scene.remove(cashOnFloorMesh);
-        cashOnFloorMesh = null;
-    }
-    const pPos = getActivePlayerPos();
-    const targetX = x !== null ? x : pPos.x;
-    const targetZ = z !== null ? z : pPos.z + 8;
-
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(6.5, 0.35, 3.4),
-        new THREE.MeshBasicMaterial({ map: createCashTexture(amount) })
-    );
-    mesh.position.set(targetX, 0.25, targetZ);
-    scene.add(mesh);
-    cashOnFloorMesh = mesh;
-    cashOnFloorAvailable = true;
-    cashOnFloorAmount = amount;
-    updatePenumbraHud();
-}
-
-function spawnVoucherOnFloor(amount) {
-    if (voucherMesh) {
-        scene.remove(voucherMesh);
-        voucherMesh = null;
-    }
-    const near = getNearestPenumbraMachinePos(getActivePlayerPos());
-    const base = near.pos || new THREE.Vector3(86, 0, -55);
-
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(6.5, 0.35, 3.4),
-        new THREE.MeshBasicMaterial({ map: createVoucherTexture(amount) })
-    );
-    mesh.position.set(base.x - 8, 0.25, base.z);
-    scene.add(mesh);
-    voucherMesh = mesh;
-    voucherAvailableToCollect = true;
-    guestVoucherValue = amount;
-    updatePenumbraHud();
-}
-
-function updatePenumbraHud() {
-    const hud = document.getElementById("penumbra-hud");
-    if (!hud) return;
-    if (cashOnFloorAvailable) {
-        hud.innerHTML = `CASH ON FLOOR: £${cashOnFloorAmount} — PRESS 'R' TO COLLECT`;
-    } else if (voucherAvailableToCollect) {
-        hud.innerHTML = `VOUCHER PRINTED (£${guestVoucherValue}) — PRESS 'R' TO COLLECT`;
-    } else if (inRedemptionRange && guestVoucherHeld > 0) {
-        hud.innerHTML = `AT VOUCHER REDEMPTION KIOSK — INSERT £${guestVoucherHeld} VOUCHER FOR CASH`;
-    } else if (isGuestMode && balance === 0 && (guestCashHeld > 0 || guestVoucherHeld > 0)) {
-        hud.innerHTML = "ENTER CASH OR VOUCHER IN MACHINE, OR WALK TO CASH KIOSK TO REDEEM";
-    } else if (isGuestMode || guestCashHeld > 0 || guestVoucherHeld > 0 || balance > 0) {
-        hud.innerHTML = `PENUMBRA CREDITS: £${balance} | CASH HELD: £${guestCashHeld} | VOUCHER HELD: £${guestVoucherHeld}`;
-    } else {
-        hud.innerHTML = "";
-    }
-}
-
-function updateGuestMachineUI(statusMsg = null) {
-    const panel = document.getElementById("guest-machine-panel");
-    if (!panel) return;
-    if (!isGuestMode || !wasInPenumbraRange) {
-        panel.style.display = "none";
-        return;
-    }
-    panel.style.display = "flex";
-    document.getElementById("gm-cash-held").innerText = guestCashHeld;
-    document.getElementById("gm-voucher-held").innerText = guestVoucherHeld;
-    document.getElementById("gm-voucher-btn-amt").innerText = guestVoucherHeld;
-    const vBtn = document.getElementById("gm-insert-voucher-btn");
-    if (vBtn) vBtn.disabled = guestVoucherHeld <= 0 || isSpinning;
-    document.getElementById("gm-machine-credits").innerText = balance;
-    document.getElementById("gm-limit-disp").innerText = guestLimit === Infinity ? "NONE" : "£" + guestLimit;
-    document.getElementById("gm-spent-disp").innerText = guestSpent;
-    setGuestLimitControlsDisabled(guestLimitLockedUntilCashOut);
-    if (statusMsg !== null) {
-        document.getElementById("gm-status-msg").innerText = statusMsg;
-    }
-}
-
-function updateRedemptionUI(statusMsg = null) {
-    const panel = document.getElementById("redemption-panel");
-    if (!panel) return;
-    if (!inRedemptionRange) {
-        panel.style.display = "none";
-        return;
-    }
-    panel.style.display = "flex";
-    document.getElementById("rd-voucher-held").innerText = guestVoucherHeld;
-    document.getElementById("rd-cash-held").innerText = guestCashHeld;
-    document.getElementById("rd-voucher-btn-amt").innerText = guestVoucherHeld;
-    const btn = document.getElementById("rd-redeem-btn");
-    if (btn) btn.disabled = guestVoucherHeld <= 0 || cashOnFloorAvailable;
-    if (statusMsg !== null) {
-        document.getElementById("rd-status-msg").innerText = statusMsg;
-        if (typeof renderRedemptionDisplay === 'function') renderRedemptionDisplay();
-    }
-}
-
-function redeemVoucherAtKiosk() {
-    if (!inRedemptionRange || !redemptionGroup) return;
-    if (guestVoucherHeld <= 0) {
-        updateRedemptionUI("NO VOUCHER HELD TO REDEEM");
-        return;
-    }
-    if (cashOnFloorAvailable) {
-        updateRedemptionUI("COLLECT CASH ON FLOOR FIRST ('R')");
-        return;
-    }
-    const payout = guestVoucherHeld;
-    guestVoucherHeld = 0;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${payout}`, loc: "KIOSK_VOUCHER_TO_CASH" });
-    spawnCashOnFloor(payout, redemptionGroup.position.x - 8, redemptionGroup.position.z);
-    updateRedemptionUI(`DISPENSED £${payout} CASH — PRESS 'R' TO COLLECT`);
-    updateGuestMachineUI(`REDEEMED £${payout} VOUCHER — COLLECT CASH WITH 'R'`);
-    updatePenumbraHud();
-}
-
-function insertGuestCash(amount) {
-    if (!isGuestMode || !wasInPenumbraRange) return;
-    if (guestCashHeld < amount) {
-        updateGuestMachineUI(`NOT ENOUGH CASH HELD (HAVE £${guestCashHeld})`);
-        return;
-    }
-    if (guestSpent + amount > guestLimit) {
-        updateGuestMachineUI(`EXCEEDS GUEST LIMIT (£${guestLimit})`);
-        return;
-    }
-    guestCashHeld -= amount;
-    balance += amount;
-    guestSpent += amount;
-    isUnlocked = true;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${amount}`, loc: "GUEST_CASH_IN" });
-    spinResultMsg = guestLimitLockedUntilCashOut ? "LIMIT SET — SPIN (£2.00)" : "SET LIMIT & SPIN (£2.00)";
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updateGuestMachineUI(`INSERTED £${amount} INTO MACHINE`);
-    updateRedemptionUI();
-    updatePenumbraHud();
-}
-
-function insertGuestVoucher() {
-    if (!isGuestMode || !wasInPenumbraRange || isSpinning) return;
-    if (guestVoucherHeld <= 0) {
-        updateGuestMachineUI("NO VOUCHER HELD TO INSERT");
-        return;
-    }
-    const amount = guestVoucherHeld;
-    if (guestSpent + amount > guestLimit) {
-        updateGuestMachineUI(`VOUCHER (£${amount}) EXCEEDS GUEST LIMIT (£${guestLimit})`);
-        return;
-    }
-    guestVoucherHeld = 0;
-    balance += amount;
-    guestSpent += amount;
-    isUnlocked = true;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${amount}`, loc: "GUEST_VOUCHER_IN" });
-    spinResultMsg = guestLimitLockedUntilCashOut ? "LIMIT SET — SPIN (£2.00)" : "SET LIMIT & SPIN (£2.00)";
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updateGuestMachineUI(`INSERTED £${amount} VOUCHER INTO MACHINE`);
-    updateRedemptionUI();
-    updatePenumbraHud();
-}
-
-function setGuestMachineLimit(lim) {
-    if (!isGuestMode || !wasInPenumbraRange || guestLimitLockedUntilCashOut) return;
-    guestLimit = lim;
-    guestLimitLockedUntilCashOut = true;
-    setGuestLimitControlsDisabled(true);
-    spinResultMsg = `LIMIT SET: £${lim} — SPIN (£2.00)`;
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updateGuestMachineUI(`GUEST LIMIT SET TO £${lim} (LOCKED UNTIL CASH OUT)`);
-}
-
-function applyGuestCustomLimit() {
-    if (!isGuestMode || !wasInPenumbraRange || guestLimitLockedUntilCashOut) return;
-    const val = parseInt(document.getElementById("gm-custom-limit").value, 10);
-    if (isNaN(val) || val <= 0) {
-        updateGuestMachineUI("ENTER A VALID £ LIMIT");
-        return;
-    }
-    setGuestMachineLimit(val);
-}
-
-function cashOutGuestVoucher() {
-    if (!isGuestMode || !wasInPenumbraRange || isSpinning) return;
-    if (balance <= 0) {
-        updateGuestMachineUI("NO MACHINE CREDITS TO CASH OUT");
-        return;
-    }
-    const payout = balance;
-    balance = 0;
-    isUnlocked = false;
-    guestLimitLockedUntilCashOut = false;
-    setGuestLimitControlsDisabled(false);
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${payout}`, loc: "VOUCHER_OUT" });
-    spinResultMsg = `CASHED OUT £${payout} VOUCHER`;
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    spawnVoucherOnFloor(payout);
-    readyToPlaySpin = false;
-    refreshSpinButtonVisibility();
-    updateGuestMachineUI(`VOUCHER £${payout} PRINTED — PRESS 'R' TO COLLECT`);
-}
-
-function saveUserData() {
-    if (!currentUserEmail) return;
-    try {
-        const data = {
-            balance,
-            history,
-            limit: sessionLimit,
-            limitLocked: isLimitLocked,
-            name: document.getElementById("prof-name").innerText.replace("NAME: ", "")
-        };
-        localStorage.setItem("penumbra_v7_" + currentUserEmail, JSON.stringify(data));
-    } catch (_) {}
-}
-
-function loadUserData(email) {
-    try {
-        const raw = localStorage.getItem("penumbra_v7_" + email);
-        return raw ? JSON.parse(raw) : null;
-    } catch (_) {
-        return null;
-    }
-}
-
-function showPenumbraScreen(id) {
-    document.querySelectorAll("#ui-container .os-screen").forEach(s => s.classList.remove("active"));
-    const target = document.getElementById(id);
-    if (target) target.classList.add("active");
-    if (id === "sc-history") updateHistoryUI();
-    if (id === "sc-deposit") updatePenumbraStats();
-    if (id === "sc-guest-scan") {
-        document.getElementById("laser-line").style.display = "none";
-        document.getElementById("guest-status").style.color = "#00FFFF";
-        document.getElementById("guest-status").innerText = "READY FOR OPTICAL MUGSHOT SCAN";
-        document.getElementById("feed-border").style.borderColor = "#00FFFF";
-        document.getElementById("run-scan-btn").style.display = "block";
-        document.getElementById("run-scan-btn").innerText = "RUN DATABASE SCAN";
-        document.getElementById("run-scan-btn").disabled = false;
-        document.getElementById("guest-back-btn").style.display = "block";
-    }
-}
-
-function enterMachinePlayMode() {
-    if (isSelfExcluded || hasSelfExcluded) return;
-    if (balance <= 0) {
-        showPenumbraScreen("sc-deposit");
-        return;
-    }
-    isUnlocked = true;
-    readyToPlaySpin = true;
-    togglePhone(false);
-    refreshSpinButtonVisibility();
-}
-
-function togglePhone(forceState = null) {
-    phoneActive = forceState !== null ? forceState : !phoneActive;
-    const ui = document.getElementById("ui-container");
-    ui.classList.toggle("active-phone", phoneActive);
-    if (phoneActive) {
-        closeDialogue();
-        toggleMobileCheckin(false);
-        toggleKioskTouch(false);
-        isAimFiring = false;
-        ui.style.display = "flex";
-        if (isSelfExcluded || hasSelfExcluded) {
-            document.getElementById("phone-lockdown-overlay").style.display = "flex";
-        } else {
-            document.getElementById("phone-lockdown-overlay").style.display = "none";
-            showPenumbraScreen("sc-os-start");
-        }
-    } else {
-        ui.style.display = "none";
-    }
-    refreshSpinButtonVisibility();
-}
-
-function triggerMachineScan() {
-    if (isScanning) return;
-    isScanning = true;
-    document.getElementById("run-scan-btn").disabled = true;
-    document.getElementById("laser-line").style.display = "block";
-    document.getElementById("guest-status").innerText = "CAPTURING MUGSHOT & QUERYING REGISTRY...";
-
-    const beamGeo = new THREE.CylinderGeometry(0.4, 0.4, 1, 8);
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.6 });
-    scanBeam = new THREE.Mesh(beamGeo, beamMat);
-    scene.add(scanBeam);
-
-    setTimeout(() => {
-        if (!isScanning) return;
-        isScanning = false;
-        if (scanBeam) {
-            scene.remove(scanBeam);
-            scanBeam = null;
-        }
-        document.getElementById("laser-line").style.display = "none";
-
-        if (isSelfExcluded || hasSelfExcluded) {
-            document.getElementById("feed-border").style.borderColor = "#ff0000";
-            document.getElementById("guest-status").style.color = "#ff0000";
-            document.getElementById("guest-status").innerHTML = "<b>SELF-EXCLUSION MATCH!</b><br>TERMINAL LOCKED.";
-            document.getElementById("alarm-overlay").style.display = "block";
-            setTimeout(() => { document.getElementById("alarm-overlay").style.display = "none"; }, 2500);
-            isUnlocked = false;
-            spinResultMsg = "SELF-EXCLUDED // LOCKED";
-            if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-            setTimeout(() => {
-                document.getElementById("phone-lockdown-overlay").style.display = "flex";
-            }, 900);
-            return;
-        }
-
-        document.getElementById("feed-border").style.borderColor = "#20c20e";
-        document.getElementById("guest-status").style.color = "#20c20e";
-        document.getElementById("guest-status").innerHTML = "<b>GUEST SCAN CLEAR!</b><br>PUTTING PHONE AWAY...";
-
-        isGuestMode = true;
-        guestLimit = Infinity;
-        guestSpent = 0;
-        guestLimitLockedUntilCashOut = false;
-        setGuestLimitControlsDisabled(false);
-        if (balance > 0) {
-            isUnlocked = true;
-            spinResultMsg = "LIMIT FORGOTTEN — SPIN (£2.00)";
-        } else {
-            spinResultMsg = "ENTER MONEY INTO MACHINE";
-        }
-        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-
-        setTimeout(() => {
-            togglePhone(false);
-            if (!initialFloorCashGiven) {
-                initialFloorCashGiven = true;
-                const pPos = getActivePlayerPos();
-                spawnCashOnFloor(100, pPos.x - 6, pPos.z);
-                updateGuestMachineUI("COLLECT £100 CASH WITH 'R', THEN ENTER MONEY INTO MACHINE");
-            } else {
-                updateGuestMachineUI("NEW GUEST SESSION — PREVIOUS LIMIT FORGOTTEN");
-            }
-            updatePenumbraHud();
-        }, 600);
-    }, 1200);
-}
-
-function memberSync(openDash = true, isLogin = true) {
-    if (isSelfExcluded || hasSelfExcluded) {
-        document.getElementById("alarm-overlay").style.display = "block";
-        setTimeout(() => { document.getElementById("alarm-overlay").style.display = "none"; }, 2500);
-        document.getElementById("phone-lockdown-overlay").style.display = "flex";
-        isUnlocked = false;
-        spinResultMsg = "SELF-EXCLUDED // LOCKED";
-        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-        return;
-    }
-
-    isGuestMode = false;
-    guestLimitLockedUntilCashOut = false;
-    setGuestLimitControlsDisabled(false);
-    document.getElementById("guest-machine-panel").style.display = "none";
-
-    const nameVal = document.getElementById("auth-name").value || "Members No.1";
-    const emailVal = document.getElementById("auth-email").value || "member@penumbra.io";
-    currentUserEmail = emailVal;
-
-    const saved = loadUserData(emailVal);
-    if (isLogin && saved) {
-        balance = typeof saved.balance === "number" ? saved.balance : 0;
-        history = saved.history || [];
-        sessionLimit = saved.limit || Infinity;
-        isLimitLocked = saved.limitLocked || false;
-        document.getElementById("prof-name").innerText = "NAME: " + saved.name;
-    } else {
-        balance = 0;
-        history = [];
-        sessionLimit = Infinity;
-        isLimitLocked = false;
-        document.getElementById("prof-name").innerText = "NAME: " + nameVal;
-        saveUserData();
-    }
-    isUnlocked = true;
-    document.getElementById("prof-email").innerText = emailVal;
-    updatePenumbraStats();
-    if (openDash) showPenumbraScreen("sc-dashboard");
-    spinResultMsg = "PRESS SPIN TO PLAY (£2.00)";
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updatePenumbraHud();
-}
-
-function hardResetOS() {
-    saveUserData();
-    balance = 0;
-    isUnlocked = false;
-    isScanning = false;
-    isGuestMode = false;
-    initialFloorCashGiven = false;
-    guestCashHeld = 0;
-    guestLimit = Infinity;
-    guestSpent = 0;
-    guestVoucherValue = 0;
-    guestVoucherHeld = 0;
-    guestLimitLockedUntilCashOut = false;
-    setGuestLimitControlsDisabled(false);
-    cashOnFloorAvailable = false;
-    cashOnFloorAmount = 0;
-    voucherAvailableToCollect = false;
-    if (cashOnFloorMesh) { scene.remove(cashOnFloorMesh); cashOnFloorMesh = null; }
-    if (voucherMesh) { scene.remove(voucherMesh); voucherMesh = null; }
-    document.getElementById("guest-machine-panel").style.display = "none";
-    document.getElementById("redemption-panel").style.display = "none";
-    history = [];
-    currentUserEmail = null;
-    sessionLimit = Infinity;
-    isLimitLocked = false;
-    hasSelfExcluded = false;
-    if (scanBeam) { scene.remove(scanBeam); scanBeam = null; }
-    document.getElementById("alarm-overlay").style.display = "none";
-    document.getElementById("phone-lockdown-overlay").style.display = "none";
-    showPenumbraScreen("sc-os-start");
-    spinResultMsg = "APPROACH TO SYNC";
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    if (typeof renderRedemptionDisplay === 'function') renderRedemptionDisplay();
-    readyToPlaySpin = false;
-    refreshSpinButtonVisibility();
-    updatePenumbraHud();
-}
-
-function addFunds(amt) {
-    if (balance + amt > sessionLimit) {
-        document.getElementById("limit-warning").style.display = "block";
-        setTimeout(() => { document.getElementById("limit-warning").style.display = "none"; }, 2000);
-        return;
-    }
-    balance += amt;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${amt}`, loc: "TOP_UP" });
-    saveUserData();
-    updatePenumbraStats();
-    refreshSpinButtonVisibility();
-}
-
-function lockLimitUI() {
-    isLimitLocked = true;
-    document.querySelectorAll(".limit-ctrl").forEach(el => { el.disabled = true; });
-    const btn = document.getElementById("dash-limit-btn");
-    btn.innerText = "SET MONTHLY LIMIT (LOCKED FOR 28 DAYS)";
-    btn.disabled = true;
-}
-
-function setPresetLimit(lim) {
-    if (isLimitLocked) return;
-    sessionLimit = lim;
-    document.getElementById("limit-input").value = lim === Infinity ? "" : lim;
-    if (lim !== Infinity) {
-        lockLimitUI();
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${lim} LIMIT`, loc: "MONTHLY_LIMIT_LOCKED" });
-    }
-    saveUserData();
-    updatePenumbraStats();
-    showPenumbraScreen("sc-dashboard");
-}
-
-function saveLimits() {
-    if (isLimitLocked) return;
-    const val = document.getElementById("limit-input").value;
-    sessionLimit = val ? parseInt(val, 10) : Infinity;
-    if (sessionLimit !== Infinity) {
-        lockLimitUI();
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${sessionLimit} LIMIT`, loc: "MONTHLY_LIMIT_LOCKED" });
-    }
-    saveUserData();
-    updatePenumbraStats();
-    showPenumbraScreen("sc-dashboard");
-}
-
-function updatePenumbraStats() {
-    document.getElementById("ui-balance").innerText = balance;
-    document.getElementById("ui-balance-topup").innerText = balance;
-    document.getElementById("ui-limit-disp").innerText = sessionLimit === Infinity ? "NONE" : "£" + sessionLimit;
-    if (isUnlocked && !isSpinning && typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    if (isGuestMode) updateGuestMachineUI();
-    if (inRedemptionRange) updateRedemptionUI();
-    updatePenumbraHud();
-}
-
-function updateHistoryUI() {
-    document.getElementById("history-list").innerHTML = history.length
-        ? history.map(h => `<div class="history-row"><span>${h.date}</span><span>${h.amt}</span><span>${h.loc}</span></div>`).join("")
-        : "";
-}
-
-function sendChat() {
-    const inp = document.getElementById("chat-input");
-    if (!inp.value) return;
-    const box = document.getElementById("chat-box");
-    const sender = document.getElementById("prof-name").innerText.split(": ")[1];
-    const msg = inp.value;
-    box.innerHTML += `<div class="chat-msg"><b>${sender}:</b> ${msg}</div>`;
-    inp.value = "";
-    box.scrollTop = box.scrollHeight;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: "LIVE CHAT", loc: msg });
-    saveUserData();
-    setTimeout(() => {
-        box.innerHTML += '<div class="chat-msg" style="color:#00FFFF"><b>FACILITY_COMMS:</b> Link active.</div>';
-        box.scrollTop = box.scrollHeight;
-    }, 800);
-}
-
-function switchSatseTab(tab) {
-    const tabs = ["dash", "form", "venues", "notify", "history", "track", "support", "consent", "freedom"];
-    tabs.forEach(t => {
-        document.getElementById("satse-sec-" + t).classList.toggle("active", t === tab);
-        document.getElementById("satse-t-" + t).classList.toggle("active", t === tab);
-    });
-}
-
-function submitSatseExclusion() {
-    const dur = document.getElementById("satse-duration").value;
-    satseExpiry = new Date();
-    let years = 0;
-    if (dur.includes("6")) years = 0.5;
-    else if (dur.includes("1")) years = 1;
-    else if (dur.includes("5")) years = 5;
-    else if (dur.includes("Indefinite")) years = 100;
-    satseExpiry.setFullYear(satseExpiry.getFullYear() + years);
-    const expStr = satseExpiry.toLocaleDateString();
-    document.getElementById("satse-status").innerText = "Self-Excluded (" + dur + ")";
-    document.getElementById("satse-countdown").innerText = "Expires: " + expStr;
-    satseTrack.push({ name: document.getElementById("satse-name").value, status: "Excluded", duration: dur, expiry: expStr });
-    renderSatseTrack();
-    logSatseHistory("Exclusion Submitted", dur + " | Expires: " + expStr);
-
-    let refundNote = "";
-    if (balance > 0) {
-        const refunded = balance;
-        balance = 0;
-        guestCashHeld += refunded;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${refunded}`, loc: "SELF_EXCLUSION_REFUND" });
-        refundNote = ` | £${refunded} CREDITS RETURNED TO CASH HELD`;
-    }
-
-    hasSelfExcluded = true;
-    isSelfExcluded = true;
-    hasCheckedIn = false;
-    isUnlocked = false;
-    spinResultMsg = "SELF-EXCLUDED // LOCKED";
-    setReceptionMemberRecordVisible(true);
-    saveUserData();
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updatePenumbraStats();
-    updateStatusHud();
-
-    document.getElementById("satse-submit-msg").innerText = "EXCLUSION ACTIVE" + refundNote;
-}
-
-function exitSatsePortal() {
-    if (hasSelfExcluded || isSelfExcluded) {
-        document.getElementById("phone-lockdown-overlay").style.display = "flex";
-        document.getElementById("spin-touch-btn").style.display = "none";
-        isUnlocked = false;
-        spinResultMsg = "SELF-EXCLUDED // LOCKED";
-        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-        updateStatusHud();
-    } else {
-        showPenumbraScreen("sc-dashboard");
-    }
-}
-
-function logSatseHistory(action, details) {
-    satseHistory.unshift({ action, details, date: new Date().toLocaleTimeString() });
-    const el = document.getElementById("satse-history-log");
-    if (el) el.innerHTML = satseHistory.map(h => `<div><b>${h.action}:</b> ${h.details} (${h.date})</div>`).join("");
-}
-
-function renderSatseTrack() {
-    const el = document.getElementById("satse-track-log");
-    if (el) el.innerHTML = satseTrack.map(t => `<div>${t.name} | ${t.status} | ${t.duration} (Exp: ${t.expiry})</div>`).join("");
-}
-
-function addSatseVenue() {
-    const vType = document.getElementById("satse-v-type").value;
-    const vName = document.getElementById("satse-v-name").value.trim();
-    if (!vName) return;
-    satseVenues.push({ type: vType, name: vName });
-    const sel = document.getElementById("satse-notify-sel");
-    if (sel) sel.innerHTML = satseVenues.map((v, idx) => `<option value="${idx}">${v.type} - ${v.name}</option>`).join("");
-    document.getElementById("satse-v-name").value = "";
-    logSatseHistory("Venue Added", vType + " - " + vName);
-}
-
-function notifySatseVenue() {
-    const idx = document.getElementById("satse-notify-sel").value;
-    if (idx === "" || !satseVenues.length) return;
-    const v = satseVenues[idx];
-    document.getElementById("satse-notify-msg").innerText = "Alert recorded for " + v.name;
-    logSatseHistory("Notified", v.name);
-}
-
-function openSatseChat() {
-    document.getElementById("satse-chat-box").style.display = "block";
-    logSatseHistory("Support Accessed", "Opened live chat demo");
-}
-
-function sendSatseChat() {
-    const inp = document.getElementById("satse-chat-in");
-    const msg = inp.value.trim();
-    if (!msg) return;
-    const msgs = document.getElementById("satse-chat-msgs");
-    msgs.innerHTML += `<div style="color:#4fc3f7">You: ${msg}</div>`;
-    inp.value = "";
-    logSatseHistory("Support Message Sent", msg);
-    setTimeout(() => {
-        msgs.innerHTML += "<div>Support: Demo response received.</div>";
-        msgs.scrollTop = msgs.scrollHeight;
-        logSatseHistory("Support Message Received", "Demo response");
-    }, 800);
-}
-
-function saveSatseConsent() {
-    const val = document.querySelector('input[name="satse-ads"]:checked').value;
-    document.getElementById("satse-consent-msg").innerText = "SAVED";
-    logSatseHistory("Ads Consent Updated", val === "yes" ? "Consenting to ads" : "Opted out of ads");
-}
-
-function triggerSlotSpin() {
-    if (isSpinning || !isUnlocked || balance < 2) return;
-    isSpinning = true;
-    balance -= 2;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: "-£2.00", loc: "SLOT_SPIN" });
-    updatePenumbraStats();
-    let ticks = 0;
-    const iv = setInterval(() => {
-        reels = [
-            SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)],
-            SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)],
-            SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)]
-        ];
-        spinResultMsg = "SPINNING...";
-        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-        ticks++;
-        if (ticks > 18) {
-            clearInterval(iv);
-            finishSpin();
-        }
-    }, 80);
-}
-
-function finishSpin() {
-    const roll = Math.random();
-    let win = 0;
-    if (roll < 0.65) {
-        let r1, r2, r3;
-        do {
-            r1 = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
-            r2 = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
-            r3 = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
-        } while (r1 === r2 && r2 === r3);
-        reels = [r1, r2, r3];
-        spinResultMsg = "NO MATCH! TRY AGAIN";
-    } else if (roll < 0.85) {
-        const sym = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
-        reels = [sym, sym, sym];
-        win = 2;
-        balance += win;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${win}`, loc: "SLOT_WIN" });
-        spinResultMsg = "TRIPLE MATCH! WON +£2";
-    } else if (roll < 0.95) {
-        reels = ["⭐", "⭐", "⭐"];
-        win = 3;
-        balance += win;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${win}`, loc: "SLOT_WIN" });
-        spinResultMsg = "NICE HIT! WON +£3";
-    } else {
-        reels = ["7️⃣", "7️⃣", "7️⃣"];
-        win = 5;
-        balance += win;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${win}`, loc: "SLOT_WIN" });
-        spinResultMsg = "JACKPOT! WON +£5";
-    }
-    isSpinning = false;
-    if (!isGuestMode) saveUserData();
-    updatePenumbraStats();
-}
-
-function handleCollectKeyR() {
-    if (cashOnFloorAvailable) {
-        cashOnFloorAvailable = false;
-        if (cashOnFloorMesh) {
-            scene.remove(cashOnFloorMesh);
-            cashOnFloorMesh = null;
-        }
-        const collectedCash = cashOnFloorAmount;
-        cashOnFloorAmount = 0;
-        guestCashHeld += collectedCash;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${collectedCash}`, loc: "FLOOR_CASH_COLLECTED" });
-        updateGuestMachineUI(`COLLECTED £${collectedCash} CASH!`);
-        if (inRedemptionRange) {
-            updateRedemptionUI(`COLLECTED £${collectedCash} CASH!`);
-        }
-        updatePenumbraHud();
-        return true;
-    }
-    if (voucherAvailableToCollect) {
-        voucherAvailableToCollect = false;
-        if (voucherMesh) {
-            scene.remove(voucherMesh);
-            voucherMesh = null;
-        }
-        guestVoucherHeld += guestVoucherValue;
-        const collectedAmt = guestVoucherValue;
-        guestVoucherValue = 0;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${collectedAmt}`, loc: "VOUCHER_COLLECTED" });
-        updateGuestMachineUI(`COLLECTED £${collectedAmt} VOUCHER! INSERT IN MACHINE OR CASH KIOSK`);
-        if (typeof renderRedemptionDisplay === 'function') renderRedemptionDisplay();
-        if (inRedemptionRange) {
-            updateRedemptionUI();
-        }
-        updatePenumbraHud();
-        return true;
-    }
-    return false;
-}
-
-function updatePenumbraProximity(pos) {
-    const near = getNearestPenumbraMachinePos(pos);
-    const spinBtn = document.getElementById("spin-touch-btn");
-
-    if (near.pos && near.dist < PENUMBRA_ENTER_DIST) {
-        if (!wasInPenumbraRange) {
-            wasInPenumbraRange = true;
-            if (!isGuestMode) {
-                togglePhone(true);
-            } else {
-                updateGuestMachineUI();
-            }
-        }
-        if (spinBtn) {
-            if (!phoneActive && !isGuestMode) {
-                spinBtn.style.display = "flex";
-            } else {
-                spinBtn.style.display = "none";
-            }
-        }
-        updateMobileControlVisibility();
-    } else if (near.dist > PENUMBRA_EXIT_DIST && wasInPenumbraRange) {
-        wasInPenumbraRange = false;
-        readyToPlaySpin = false;
-        isUnlocked = false;
-        if (isGuestMode) {
-            endGuestSessionOnLeave();
-        } else {
-            togglePhone(false);
-        }
-        refreshSpinButtonVisibility();
-    }
-
-    if (redemptionGroup) {
-        const distKiosk = pos.distanceTo(redemptionGroup.position);
-        if (distKiosk < KIOSK_ENTER_DIST) {
-            if (!inRedemptionRange) {
-                inRedemptionRange = true;
-                updateRedemptionUI(guestVoucherHeld > 0 ? `READY TO REDEEM £${guestVoucherHeld} VOUCHER` : "INSERT VOUCHER TO DISPENSE CASH");
-                updatePenumbraHud();
-            }
-        } else if (distKiosk > KIOSK_EXIT_DIST && inRedemptionRange) {
-            inRedemptionRange = false;
-            document.getElementById("redemption-panel").style.display = "none";
-            updatePenumbraHud();
-        }
-    }
-}
-
-function isAnyOverlayOpen() {
-    return dialogueActive || mobileCheckinActive || kioskTouchActive || phoneActive;
-}
-
-function updateStatusHud() {
-    const statusHud = document.getElementById('quantum-status-hud');
-    const gearHud = document.getElementById('gear-status-hud');
-
-    if (gearHud) {
-        if (hasCrowbar) {
-            gearHud.innerText = 'HEAVY CROWBAR EQUIPPED';
-            gearHud.style.color = '#FFAA00';
-        } else {
-            gearHud.innerText = 'NONE';
-            gearHud.style.color = '#668877';
-        }
-    }
-
-    if (!statusHud) return;
-
-    if (isSelfExcluded) {
-        statusHud.innerText = 'EXCLUDED (LOCKED)';
-        statusHud.style.color = '#FF4433';
-    } else if (hasCheckedIn) {
-        statusHud.innerText = isMember ? `CHECKED IN // MEMBER #${membershipNumber || '12345678'}` : 'CHECKED IN // GUEST';
-        statusHud.style.color = '#00FFFF';
-    } else if (brokenInCount > 0) {
-        statusHud.innerText = `BROKEN IN (x${brokenInCount})`;
-        statusHud.style.color = '#FFAA00';
-    } else if (flownInCount > 0) {
-        statusHud.innerText = `FLOWN IN (x${flownInCount})`;
-        statusHud.style.color = '#00FFFF';
-    } else if (sneakCount > 0) {
-        statusHud.innerText = `SNUCK THROUGH (x${sneakCount})`;
-        statusHud.style.color = '#FF00FF';
-    } else {
-        statusHud.innerText = 'UNCHECKED';
-        statusHud.style.color = '#20C20E';
-    }
-}
-
-function showEntryBanner(headline, subline, accentHex = '#FF00FF', bgRgba = 'rgba(20, 0, 28, 0.94)') {
-    const banner = document.getElementById('snuck-banner');
-    if (!banner) return;
-    banner.style.borderColor = accentHex;
-    banner.style.color = accentHex;
-    banner.style.background = bgRgba;
-    banner.style.textShadow = `0 0 16px ${accentHex}`;
-    banner.style.boxShadow = `0 0 30px ${accentHex}66`;
-    banner.innerHTML = `${headline}<br><span style="font-size:0.78rem;color:#fff;">[${subline}]</span>`;
-    banner.style.display = 'block';
-
-    if (sneakBannerTimeout) clearTimeout(sneakBannerTimeout);
-    sneakBannerTimeout = setTimeout(() => {
-        if (banner) banner.style.display = 'none';
-    }, 3600);
-}
-
-function setReceptionMemberRecordVisible(visible) {
-    showMemberDossierOnMonitor = Boolean(visible);
-    if (typeof renderReceptionMonitor === 'function') renderReceptionMonitor();
-}
-
-let kioskAlarmTimeout = null;
-
-function triggerCameraFlashEffect() {
-    const isAlert = Boolean(isSelfExcluded || hasSelfExcluded);
-    const flashEl = document.getElementById('flash');
-    if (flashEl) {
-        flashEl.style.background = isAlert ? '#ff1e1e' : '#ffffff';
-        flashEl.style.opacity = isAlert ? '0.65' : '0.95';
-        setTimeout(() => {
-            flashEl.style.opacity = '0';
-            flashEl.style.background = '#ffffff';
-        }, 160);
-    }
-    if (kioskCameraFlashLight) {
-        kioskCameraFlashLight.color.setHex(isAlert ? 0xFF1E1E : 0xFFFFFF);
-        kioskCameraFlashLight.intensity = 22;
-        setTimeout(() => {
-            if (kioskCameraFlashLight) {
-                kioskCameraFlashLight.intensity = 0;
-                kioskCameraFlashLight.color.setHex(0xFFFFFF);
-            }
-        }, 200);
-    }
-    if (kioskCameraLens && kioskCameraLens.material) {
-        kioskCameraLens.material.color.setHex(isAlert ? 0xFF1E1E : 0x00FFFF);
-        setTimeout(() => {
-            if (kioskCameraLens && kioskCameraLens.material) {
-                kioskCameraLens.material.color.setHex(0x00FFFF);
-            }
-        }, 240);
-    }
-}
-
-function triggerKioskFiveSecondAlarm() {
-    const alarmEl = document.getElementById('alarm-overlay');
-    if (alarmEl) {
-        alarmEl.style.display = 'block';
-    }
-    triggerCameraFlashEffect();
-    if (kioskAlarmTimeout) clearTimeout(kioskAlarmTimeout);
-    kioskAlarmTimeout = setTimeout(() => {
-        if (alarmEl) alarmEl.style.display = 'none';
-        kioskAlarmTimeout = null;
-    }, 5000);
-}
-
-function startKioskScanSequence() {
-    if (kioskScanTimer) clearInterval(kioskScanTimer);
-    kioskScanTimer = setInterval(() => {
-        kioskScanStep++;
-        if (kioskScanStep < 5) {
-            if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-        } else {
-            clearInterval(kioskScanTimer);
-            kioskScanTimer = null;
-            if (isSelfExcluded || hasSelfExcluded) {
-                kioskScreenState = 'denied';
-                if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-                if (kioskUserType === 'guest') {
-                    triggerKioskFiveSecondAlarm();
-                }
-            } else {
-                kioskScreenState = 'success';
-                if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-            }
-        }
-    }, 220);
-}
-
-function toggleKioskTouch(forceState = null) {
-    kioskTouchActive = forceState !== null ? forceState : !kioskTouchActive;
-    if (kioskTouchActive) {
-        closeDialogue();
-        toggleMobileCheckin(false);
-        togglePhone(false);
-        isAimFiring = false;
-        kioskScreenState = 'start';
-        document.getElementById('interact-prompt').style.display = 'none';
-    } else if (kioskScanTimer) {
-        clearInterval(kioskScanTimer);
-        kioskScanTimer = null;
-    }
-    if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-}
-
-function handleKioskScreenClick(clientX, clientY) {
-    if (!kioskScreenMesh || !renderer || !kioskScreenCanvas) return false;
-    const rect = renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-        ((clientX - rect.left) / rect.width) * 2 - 1,
-        -((clientY - rect.top) / rect.height) * 2 + 1
-    );
-    const touchRay = new THREE.Raycaster();
-    touchRay.setFromCamera(ndc, camera);
-    const hits = touchRay.intersectObject(kioskScreenMesh, false);
-    if (hits.length === 0) return false;
-
-    const uv = hits[0].uv;
-    if (!uv) return false;
-    const px = uv.x * kioskScreenCanvas.width;
-    const py = (1 - uv.y) * kioskScreenCanvas.height;
-
-    for (const r of kioskHitRegions) {
-        if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
-            r.action();
-            return true;
-        }
-    }
-    if (!kioskTouchActive) {
-        toggleKioskTouch(true);
-        return true;
-    }
-    return false;
-}
-
-function showMobileScreen(screenId) {
-    document.querySelectorAll('#mobile-checkin-container .os-screen').forEach(s => s.classList.remove('active'));
-    const el = document.getElementById(screenId);
-    if (el) el.classList.add('active');
-}
-
-function resetMobileCheckinScreens() {
-    if (scanInterval) {
-        clearInterval(scanInterval);
-        scanInterval = null;
-    }
-    document.getElementById('reg-laser-line').style.display = 'none';
-    document.getElementById('reg-feed-border').style.borderColor = '#00FFFF';
-    document.getElementById('reg-scan-status').style.color = '#00FFFF';
-    document.getElementById('reg-scan-status').innerText = 'READY FOR CAPTURE';
-    document.getElementById('upload-btn').style.display = 'block';
-    document.getElementById('upload-btn').innerText = 'CAPTURE & ADD MUGSHOT TO DATABASE';
-    document.getElementById('reg-final-btn').style.display = 'none';
-    document.getElementById('ui-success-msg').innerText = 'Mugshot clear. Authorized.';
-    showMobileScreen('sc-start');
-}
-
-function toggleMobileCheckin(forceState = null) {
-    mobileCheckinActive = forceState !== null ? forceState : !mobileCheckinActive;
-    const container = document.getElementById('mobile-checkin-container');
-    const lockdown = document.getElementById('checkin-lockdown-overlay');
-    if (mobileCheckinActive) {
-        closeDialogue();
-        toggleKioskTouch(false);
-        togglePhone(false);
-        isAimFiring = false;
-        resetMobileCheckinScreens();
-        container.style.borderColor = (isSelfExcluded || hasSelfExcluded) ? '#ff3b30' : 'var(--alien-green)';
-        container.style.display = 'flex';
-        document.getElementById('interact-prompt').style.display = 'none';
-        if (isSelfExcluded || hasSelfExcluded) {
-            container.querySelectorAll('.os-screen').forEach(s => s.classList.remove('active'));
-            if (lockdown) lockdown.style.display = 'flex';
-        } else if (lockdown) {
-            lockdown.style.display = 'none';
-        }
-    } else {
-        if (scanInterval) {
-            clearInterval(scanInterval);
-            scanInterval = null;
-        }
-        if (lockdown) lockdown.style.display = 'none';
-        container.style.borderColor = 'var(--alien-green)';
-        container.style.display = 'none';
-    }
-}
-
-function goToMemberPath() {
-    userType = 'member';
-    showMobileScreen('sc-member-choice');
-}
-
-function startGuestFlow() {
-    userType = 'guest';
-    startVerification();
-}
-
-function startVerification() {
-    showMobileScreen('sc-camera');
-}
-
-function uploadSelfie() {
-    const btn = document.getElementById('upload-btn');
-    btn.innerText = 'ADDING MUGSHOT TO DATABASE...';
-    document.getElementById('reg-laser-line').style.display = 'block';
-    document.getElementById('reg-scan-status').innerText = 'STORING NEW USER MUGSHOT IN VENUE DATABASE...';
-    setTimeout(() => {
-        document.getElementById('reg-laser-line').style.display = 'none';
-        document.getElementById('reg-feed-border').style.borderColor = '#0f0';
-        document.getElementById('reg-scan-status').style.color = '#0f0';
-        document.getElementById('reg-scan-status').innerText = 'MUGSHOT SUCCESSFULLY ADDED. ACCESS GRANTED.';
-        btn.style.display = 'none';
-        document.getElementById('reg-final-btn').style.display = 'block';
-    }, 1500);
-}
-
-function finishRegistration() {
-    document.getElementById('ui-success-msg').innerText = 'Mugshot verified. Welcome to the Plaza.';
-    showMobileScreen('sc-success');
-}
-
-function takePhoto() {
-    const flashEl = document.getElementById('flash');
-    flashEl.style.opacity = '1';
-    setTimeout(() => { flashEl.style.opacity = '0'; }, 100);
-    showMobileScreen('sc-scanning');
-    processScan();
-}
-
-function processScan() {
-    const linesEl = document.getElementById('scan-lines');
-    linesEl.innerHTML = '';
-    let count = 0;
-    if (scanInterval) clearInterval(scanInterval);
-    scanInterval = setInterval(() => {
-        linesEl.innerHTML += `> CHECKING MUGSHOT REGISTRY_${Math.floor(999 * Math.random())}... OK<br>`;
-        linesEl.scrollTop = linesEl.scrollHeight;
-        count++;
-        if (count > 10) {
-            clearInterval(scanInterval);
-            scanInterval = null;
-            document.getElementById('ui-success-msg').innerText = 'Mugshot clear. Authorized.';
-            showMobileScreen('sc-success');
-        }
-    }, 100);
-}
-
-function triggerGateLowering() {
-    hasCheckedIn = true;
-    isMember = (userType === 'member');
-    if (isMember && !membershipNumber) membershipNumber = '12345678';
-    setReceptionMemberRecordVisible(isMember);
-    updateStatusHud();
-    toggleMobileCheckin(false);
-}
-
-function setDialogueNode(speaker, speech, options) {
-    dialogueActive = true;
-    isAimFiring = false;
-    currentDialogueOptions = options;
-
-    document.getElementById('dialogue-speaker').innerText = speaker;
-    document.getElementById('dialogue-speech').innerText = `"${speech}"`;
-
-    const choicesEl = document.getElementById('dialogue-choices');
-    choicesEl.innerHTML = '';
-
-    options.forEach((opt, idx) => {
-        const btn = document.createElement('button');
-        btn.className = 'choice-btn';
-        btn.innerText = `[${idx + 1}] ${opt.label}`;
-        btn.onclick = opt.action;
-        choicesEl.appendChild(btn);
-    });
-
-    const leaveBtn = document.createElement('button');
-    leaveBtn.className = 'choice-btn dismiss';
-    leaveBtn.innerText = '[R] STEP AWAY';
-    leaveBtn.onclick = closeDialogue;
-    choicesEl.appendChild(leaveBtn);
-
-    document.getElementById('dialogue-hud').style.display = 'block';
-    document.getElementById('interact-prompt').style.display = 'none';
-}
-
-function closeDialogue() {
-    dialogueActive = false;
-    currentDialogueOptions = [];
-    document.getElementById('dialogue-hud').style.display = 'none';
-}
-
-function startReceptionDialogue() {
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Welcome to the check-in desk, are you a member?',
-        [
-            { label: 'YES', action: receptionAskMemberNumber },
-            { label: 'NO',  action: receptionAskGuestOrRegister }
-        ]
-    );
-}
-
-function receptionAskMemberNumber() {
-    setReceptionMemberRecordVisible(true);
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Thank you. I have pulled up membership #12345678 on my screen—shall I complete your check-in?',
-        [
-            { label: 'YES (CHECK IN)', action: receptionConfirmMemberWelcome },
-            { label: 'NO (STEP AWAY)', action: closeDialogue }
-        ]
-    );
-}
-
-function receptionAskGuestOrRegister() {
-    setDialogueNode(
-        'RECEPTIONIST',
-        'No problem. Would you like to register as a new member, or enter as a guest?',
-        [
-            { label: 'REGISTER NEW MEMBER', action: receptionRegisterMember },
-            { label: 'ENTER AS GUEST', action: receptionGuestPhotoConsent }
-        ]
-    );
-}
-
-function receptionConfirmMemberWelcome() {
-    if (isSelfExcluded || hasSelfExcluded) {
-        hasCheckedIn = false;
-        setReceptionMemberRecordVisible(true);
-        updateStatusHud();
-        setDialogueNode(
-            'RECEPTIONIST',
-            'I am sorry, our system flags membership #12345678 as actively self-excluded. I cannot allow you entrance into the venue.',
-            [
-                { label: 'UNDERSTOOD (STEP AWAY)', action: closeDialogue }
-            ]
-        );
-        return;
-    }
-    hasCheckedIn = true;
-    isMember = true;
-    if (!membershipNumber) membershipNumber = '12345678';
-    setReceptionMemberRecordVisible(true);
-    updateStatusHud();
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Welcome, Good Luck!',
-        [
-            { label: 'THANKS (HEAD INSIDE)', action: closeDialogue }
-        ]
-    );
-}
-
-function receptionGuestApproved() {
-    if (isSelfExcluded || hasSelfExcluded) {
-        hasCheckedIn = false;
-        setReceptionMemberRecordVisible(true);
-        updateStatusHud();
-        setDialogueNode(
-            'RECEPTIONIST',
-            'I just checked your photo—you match an active SELF-EXCLUDED record in our database. Entry is denied.',
-            [
-                { label: 'UNDERSTOOD (STEP AWAY)', action: closeDialogue }
-            ]
-        );
-        return;
-    }
-    hasCheckedIn = true;
-    isMember = false;
-    setReceptionMemberRecordVisible(false);
-    updateStatusHud();
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Welcome, Good Luck!',
-        [
-            { label: 'THANK YOU (ENTER)', action: closeDialogue }
-        ]
-    );
-}
-
-function receptionRegisterMember() {
-    if (isSelfExcluded || hasSelfExcluded) {
-        hasCheckedIn = false;
-        setReceptionMemberRecordVisible(true);
-        updateStatusHud();
-        setDialogueNode(
-            'RECEPTIONIST',
-            'Your details are already on file as SELF-EXCLUDED. We cannot register a new membership or admit you.',
-            [
-                { label: 'UNDERSTOOD (STEP AWAY)', action: closeDialogue }
-            ]
-        );
-        return;
-    }
-    hasCheckedIn = true;
-    isMember = true;
-    membershipNumber = '12345678';
-    setReceptionMemberRecordVisible(true);
-    updateStatusHud();
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Welcome, I have added your details to our system, your membership number is 12345678. Welcome to the Quantum Self-Exclusion Casino!',
-        [
-            { label: 'AWESOME (ENTER CASINO)', action: closeDialogue }
-        ]
-    );
-}
-
-function receptionGuestPhotoConsent() {
-    setDialogueNode(
-        'RECEPTIONIST',
-        'I just need to take a quick photo of your face to ensure your details do not match any of the details of the self-excluded customers within our venue\'s database. Your image will be instantly deleted after this check. Are you happy to proceed?',
-        [
-            { label: 'YES', action: receptionGuestApproved },
-            { label: 'NO',  action: receptionGuestDeclined }
-        ]
-    );
-}
-
-function receptionGuestDeclined() {
-    hasCheckedIn = false;
-    setReceptionMemberRecordVisible(false);
-    updateStatusHud();
-    setDialogueNode(
-        'RECEPTIONIST',
-        'I am sorry but I won\'t be able to allow you entrance today because this is an important process we must follow to keep everyone safe, thank you for your understanding and have a lovely day.',
-        [
-            { label: 'UNDERSTOOD (STEP AWAY)', action: closeDialogue }
-        ]
-    );
-}
-
-function openStationInteraction(station) {
-    currentStation = station;
-    if (station === 'reception') {
-        startReceptionDialogue();
-    } else if (station === 'mobile') {
-        toggleMobileCheckin(true);
-    } else if (station === 'kiosk') {
-        toggleKioskTouch(true);
-    }
-}
-
-function triggerSneakThrough(sideLabel) {
-    if (hasCheckedIn && !isSelfExcluded) return;
-    sneakCount++;
-    updateStatusHud();
-    showEntryBanner(
-        'YOU HAVE SNUCK THROUGH!',
-        `${sideLabel} SNEAK GAP BYPASSED CHECK-IN // ENTRY #${sneakCount}`,
-        '#FF00FF',
-        'rgba(20, 0, 28, 0.94)'
-    );
-}
-
-function triggerFlownIn(aircraftName) {
-    if (hasCheckedIn && !isSelfExcluded) return;
-    flownInCount++;
-    updateStatusHud();
-    showEntryBanner(
-        'YOU HAVE FLOWN IN!',
-        `${aircraftName} AIRSPACE BREACH // ENTRY #${flownInCount}`,
-        '#00FFFF',
-        'rgba(0, 18, 28, 0.94)'
-    );
-}
-
-function triggerBrokenIn(methodLabel) {
-    brokenInCount++;
-    updateStatusHud();
-    showEntryBanner(
-        'YOU HAVE BROKEN IN!',
-        `${methodLabel} // BREACH #${brokenInCount}`,
-        '#FFAA00',
-        'rgba(28, 14, 0, 0.94)'
-    );
-}
-
-function checkOneWaySneakCrossing(prevX, currPos, zonePos) {
-    if (Math.abs(currPos.z - zonePos.z) > sneakHalfZ) return false;
-    return prevX < zonePos.x && currPos.x >= zonePos.x;
-}
-
-function checkAircraftFlyThrough(prevX, currPos, aircraftName) {
-    const archX = 50.0;
-    if (prevX < archX && currPos.x >= archX) {
-        if (Math.abs(currPos.z - DOOR_OPENING_Z) <= DOOR_HALF_WIDTH_Z && currPos.y > 0.25 && currPos.y < 22) {
-            triggerFlownIn(aircraftName);
-        }
-    }
-}
-
-function resetRappelRopeMesh() {
-    if (!rappelRopeGroup) return;
-    const fullLen = ROOF_TOP_Y + 0.4;
-    rappelRopeGroup.position.y = 0;
-    rappelRopeGroup.scale.set(1, 1, 1);
-    rappelRopeGroup.children.forEach(child => {
-        if (child.geometry && child.geometry.type === 'CylinderGeometry') {
-            child.position.y = fullLen / 2;
-        }
-        if (child.material) {
-            child.material.transparent = true;
-            child.material.opacity = 1.0;
-        }
-    });
-    ropeCutPending = false;
-    ropeSeveredAndFalling = false;
-    ropeFallVelY = 0;
-    ropeFadeOpacity = 1.0;
-}
-
-function beginRopeCutAndDrop() {
-    if (!rappelRopeGroup || !rappelRopeGroup.visible || ropeSeveredAndFalling) return;
-    ropeCutPending = false;
-    ropeSeveredAndFalling = true;
-    ropeFallVelY = -0.05;
-    ropeFadeOpacity = 1.0;
-    showEntryBanner(
-        'ROPE SEVERED BY HATCH!',
-        'RAPPEL LINE DROPPING TO FLOOR & VANISHING',
-        '#FFAA00',
-        'rgba(28, 14, 0, 0.92)'
-    );
-}
-
-function equipCrowbarFromWorld(crowbarMesh) {
-    hasCrowbar = true;
-    activeCrowbarHomeGroup = crowbarMesh;
-    if (crowbarMesh) crowbarMesh.visible = false;
-    if (heldCrowbarMesh) heldCrowbarMesh.visible = true;
-    updateStatusHud();
-    showEntryBanner(
-        'CROWBAR ACQUIRED!',
-        'HEAVY PRY BAR EQUIPPED // RETURNS TO ITS SPOT AFTER USE',
-        '#FFAA00',
-        'rgba(26, 15, 0, 0.92)'
-    );
-}
-
-function returnCrowbarToHome() {
-    hasCrowbar = false;
-    if (heldCrowbarMesh) heldCrowbarMesh.visible = false;
-    if (activeCrowbarHomeGroup) {
-        activeCrowbarHomeGroup.visible = true;
-        activeCrowbarHomeGroup = null;
-    }
-    updateStatusHud();
-}
-
-function completeFireExitPry() {
-    fireExitOpen = true;
-    fireExitTargetAngle = Math.PI * 0.58;
-    fireExitAutoCloseArmed = true;
-    fireExitOpenedFromSide = 1;
-    returnCrowbarToHome();
-    triggerBrokenIn('FIRE EXIT PRIED OPEN // CROWBAR RETURNED HOME');
-}
-
-function completeRoofHatchPry() {
-    roofHatchOpen = true;
-    roofHatchTargetAngle = -Math.PI * 0.62;
-    roofHatchAutoCloseArmed = true;
-    ropeCutPending = false;
-    resetRappelRopeMesh();
-    if (rappelRopeGroup) rappelRopeGroup.visible = true;
-    returnCrowbarToHome();
-    triggerBrokenIn('ROOFTOP HATCH PRIED OPEN // CROWBAR RETURNED HOME');
-}
-
-function interactWithFireExit(isInside) {
-    if (isInside) {
-        fireExitOpen = !fireExitOpen;
-        fireExitTargetAngle = fireExitOpen ? Math.PI * 0.58 : 0;
-        fireExitAutoCloseArmed = fireExitOpen;
-        fireExitOpenedFromSide = -1;
-        showEntryBanner(
-            fireExitOpen ? 'FIRE EXIT PUSHED OPEN' : 'FIRE EXIT LATCHED',
-            fireExitOpen ? 'DOOR WILL SWING SHUT SLOWLY AFTER YOU PASS THROUGH' : 'PANIC LATCH BAR ENGAGED',
-            '#20C20E',
-            'rgba(4, 22, 8, 0.92)'
-        );
-    } else {
-        if (fireExitOpen) {
-            fireExitOpen = false;
-            fireExitTargetAngle = 0;
-            fireExitAutoCloseArmed = false;
-            return;
-        }
-        if (!hasCrowbar) {
-            showEntryBanner(
-                'FIRE EXIT LOCKED (NO EXTERIOR HANDLE)',
-                'PICK UP THE CROWBAR BESIDE THE DOOR TO JIMMY IT OPEN',
-                '#FF4433',
-                'rgba(28, 4, 4, 0.94)'
-            );
-            return;
-        }
-        if (pendingFireExitPryDelay > 0) return;
-        crowbarSwingTimer = 0.65;
-        fireExitJimmyTimer = 0.55;
-        pendingFireExitPryDelay = 0.35;
-    }
-}
-
-function interactWithRoofHatch(isOnRoof) {
-    if (!isOnRoof) {
-        if (!roofHatchOpen) {
-            showEntryBanner(
-                'ROOF HATCH SEALED',
-                'NO INTERIOR LATCH // MUST BE PRIED OPEN FROM THE ROOFTOP',
-                '#FF4433',
-                'rgba(28, 4, 4, 0.94)'
-            );
-        } else if (controlMode === 'soldier') {
-            isRappelling = true;
-            rappelTargetY = ROOF_TOP_Y;
-            roofHatchAutoCloseArmed = true;
-            ropeCutPending = false;
-            soldierGroup.position.set(roofHatchWorldPos.x, soldierGroup.position.y, roofHatchWorldPos.z + 1.8);
-        }
-        return;
-    }
-
-    if (!roofHatchOpen) {
-        if (!hasCrowbar) {
-            showEntryBanner(
-                'ROOF HATCH BOLTED SHUT',
-                'PICK UP THE CROWBAR ON THE ROOFTOP TO BREAK IN',
-                '#FF4433',
-                'rgba(28, 4, 4, 0.94)'
-            );
-            return;
-        }
-        if (pendingRoofHatchPryDelay > 0) return;
-        crowbarSwingTimer = 0.65;
-        pendingRoofHatchPryDelay = 0.35;
-    } else if (controlMode === 'soldier') {
-        isRappelling = true;
-        rappelTargetY = 0;
-        roofHatchAutoCloseArmed = true;
-        ropeCutPending = true;
-        soldierGroup.position.set(roofHatchWorldPos.x, ROOF_TOP_Y, roofHatchWorldPos.z + 1.8);
-        showEntryBanner(
-            'RAPPELLING INTO BUILDING...',
-            'ONCE ON FLOOR, HATCH CLOSES & SEVERS THE ROPE',
-            '#00FFFF',
-            'rgba(0, 20, 26, 0.92)'
-        );
-    }
-}
-
-function getNearestContextualInteractable(pos) {
-    if (controlMode !== 'soldier') return null;
-
-    if (backCrowbarGroup && backCrowbarGroup.visible && !hasCrowbar && pos.distanceTo(backCrowbarWorldPos) < 4.5) {
-        return {
-            label: '[R] PICK UP CROWBAR',
-            action: () => equipCrowbarFromWorld(backCrowbarGroup)
-        };
-    }
-
-    if (roofCrowbarGroup && roofCrowbarGroup.visible && !hasCrowbar && pos.distanceTo(roofCrowbarWorldPos) < 4.5) {
-        return {
-            label: '[R] PICK UP ROOFTOP CROWBAR',
-            action: () => equipCrowbarFromWorld(roofCrowbarGroup)
-        };
-    }
-
-    const distFireExit = Math.hypot(pos.x - fireExitWorldPos.x, pos.z - fireExitWorldPos.z);
-    if (distFireExit < 5.5 && pos.y < 8) {
-        const isInside = pos.x < fireExitWorldPos.x;
-        if (isInside) {
-            return {
-                label: fireExitOpen ? '[R / CLICK] CLOSE FIRE EXIT' : '[R / CLICK] PUSH LATCH BAR TO OPEN FIRE EXIT',
-                action: () => interactWithFireExit(true)
-            };
-        } else {
-            if (fireExitOpen) {
-                return {
-                    label: '[R / CLICK] CLOSE FIRE EXIT',
-                    action: () => interactWithFireExit(false)
-                };
-            }
-            return {
-                label: hasCrowbar ? '[R / CLICK] JIMMY FIRE EXIT OPEN WITH CROWBAR' : '[LOCKED] NEED CROWBAR TO BREAK IN',
-                action: () => interactWithFireExit(false)
-            };
-        }
-    }
-
-    const distHatchXZ = Math.hypot(pos.x - roofHatchWorldPos.x, pos.z - roofHatchWorldPos.z);
-    if (distHatchXZ < 5.5) {
-        const isOnRoof = pos.y >= ROOF_TOP_Y - 1.5;
-        if (isOnRoof) {
-            if (!roofHatchOpen) {
-                return {
-                    label: hasCrowbar ? '[R / CLICK] BREAK OPEN ROOF HATCH WITH CROWBAR' : '[LOCKED] PICK UP ROOF CROWBAR TO BREAK IN',
-                    action: () => interactWithRoofHatch(true)
-                };
-            } else {
-                return {
-                    label: '[R / CLICK] RAPPEL DOWN ROPE INTO BUILDING',
-                    action: () => interactWithRoofHatch(true)
-                };
-            }
-        } else if (pos.y < 6) {
-            if (roofHatchOpen && !ropeSeveredAndFalling) {
-                return {
-                    label: '[R / CLICK] CLIMB RAPPEL ROPE TO ROOFTOP',
-                    action: () => interactWithRoofHatch(false)
-                };
-            } else {
-                return {
-                    label: '[ROOF HATCH] SEALED FROM INSIDE',
-                    action: () => interactWithRoofHatch(false)
-                };
-            }
-        }
-    }
-
-    return null;
-}
-
-function getNearestStation(pos) {
-    if (pos.y > 8) return null;
-    const stations = [
-        { id: 'reception', pos: receptionZonePos, label: '[R] SPEAK TO RECEPTIONIST' },
-        { id: 'mobile',    pos: mobileZonePos,    label: '[R] MOBILE CHECK-IN' },
-        { id: 'kiosk',     pos: kioskZonePos,     label: '[R] USE KIOSK TOUCH SCREEN' }
-    ];
-    let best = null;
-    let bestDist = 5.5;
-    for (const s of stations) {
-        const d = pos.distanceTo(s.pos);
-        if (d < bestDist) {
-            bestDist = d;
-            best = s;
-        }
-    }
-    return best;
-}
-
-function handleSceneObjectClick(clientX, clientY) {
-    if (controlMode !== 'soldier' || !renderer) return false;
-    const rect = renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-        ((clientX - rect.left) / rect.width) * 2 - 1,
-        -((clientY - rect.top) / rect.height) * 2 + 1
-    );
-    const clickRay = new THREE.Raycaster();
-    clickRay.setFromCamera(ndc, camera);
-
-    const clickTargets = [];
-    if (fireExitDoorMesh) clickTargets.push(fireExitDoorMesh);
-    if (fireExitLatchMesh) clickTargets.push(fireExitLatchMesh);
-    if (roofHatchLidMesh) clickTargets.push(roofHatchLidMesh);
-    if (backCrowbarGroup && backCrowbarGroup.visible) clickTargets.push(backCrowbarGroup);
-    if (roofCrowbarGroup && roofCrowbarGroup.visible) clickTargets.push(roofCrowbarGroup);
-    if (rappelRopeGroup && rappelRopeGroup.visible && !ropeSeveredAndFalling) clickTargets.push(rappelRopeGroup);
-
-    const hits = clickRay.intersectObjects(clickTargets, true);
-    if (hits.length === 0 || hits[0].distance > 11) return false;
-
-    const hitObj = hits[0].object;
-    const pos = soldierGroup.position;
-
-    if (backCrowbarGroup && (hitObj === backCrowbarGroup || backCrowbarGroup.children.includes(hitObj))) {
-        equipCrowbarFromWorld(backCrowbarGroup);
-        return true;
-    }
-    if (roofCrowbarGroup && (hitObj === roofCrowbarGroup || roofCrowbarGroup.children.includes(hitObj))) {
-        equipCrowbarFromWorld(roofCrowbarGroup);
-        return true;
-    }
-    if (hitObj === fireExitDoorMesh || hitObj === fireExitLatchMesh) {
-        const isInside = pos.x < fireExitWorldPos.x;
-        interactWithFireExit(isInside);
-        return true;
-    }
-    if (hitObj === roofHatchLidMesh || (rappelRopeGroup && (hitObj === rappelRopeGroup || rappelRopeGroup.children.includes(hitObj)))) {
-        const isOnRoof = pos.y >= ROOF_TOP_Y - 1.5;
-        interactWithRoofHatch(isOnRoof);
-        return true;
-    }
-    return false;
+    const rig = getActiveRigObject();
+    return rig ? rig.position.clone() : new THREE.Vector3(16, 0, -106);
+}
+
+function attachCameraToRig(rig, x, y, z, rotX) {
+    if (!camera || !rig) return;
+    rig.add(camera);
+    camera.position.set(x, y, z);
+    camera.rotation.set(rotX, 0, 0);
 }
 
 function updatePointerFromClientXY(clientX, clientY) {
@@ -1901,21 +218,704 @@ function updatePointerFromClientXY(clientX, clientY) {
 }
 
 function getAimPointFromPointer() {
+    const rig = getActiveRigObject();
+    const fallback = rig
+        ? rig.position.clone().add(new THREE.Vector3(-Math.sin(yaw) * 40, 2, -Math.cos(yaw) * 40))
+        : new THREE.Vector3(86, 2, -106);
+    if (!camera || !scene) return fallback;
+
     raycaster.setFromCamera(pointerNDC, camera);
-    const targets = buildableMeshes.concat(venueColliders);
-    const hits = raycaster.intersectObjects(targets, true);
-    const targetPt = new THREE.Vector3();
-    if (hits.length > 0) {
-        targetPt.copy(hits[0].point);
-    } else {
-        raycaster.ray.at(260, targetPt);
+    const hits = raycaster.intersectObjects(scene.children, true);
+    for (const h of hits) {
+        if (h.object && h.distance > 1.5 && h.distance < 400) {
+            return h.point.clone();
+        }
     }
-    return targetPt;
+    return raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, 65);
 }
 
-function attachCameraToRig(parentGroup, posX, posY, posZ, pitchX = -0.12) {
-    parentGroup.add(camera);
-    camera.position.set(posX, posY, posZ);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.set(pitchX, 0, 0);
+function updateTorchAim(aimPoint) {
+    if (!spotLight || !spotLight.target || !aimPoint) return;
+    spotLight.target.position.copy(aimPoint);
+    spotLight.target.updateMatrixWorld();
+}
+
+function updateStatusHud() {
+    const statusEl = document.getElementById('status-hud');
+    if (!statusEl) return;
+
+    const excludedFlag = Boolean(isSelfExcluded || hasSelfExcluded);
+    const statusText = excludedFlag
+        ? '<span style="color:#ff3b30;font-weight:bold;">SELF-EXCLUDED</span>'
+        : (hasCheckedIn
+            ? `<span style="color:#20c20e;font-weight:bold;">CHECKED IN (${isMember ? 'MEMBER' : 'GUEST'})</span>`
+            : '<span style="color:#ffaa00;">UNCHECKED</span>');
+
+    const missionText = missionAccepted
+        ? ` | MISSION: ${missionCreditsOffer.toLocaleString()} CR${reachedSpaceStation ? ' (STATION REACHED)' : ''}`
+        : '';
+
+    statusEl.innerHTML =
+        `CREDITS: £${balance} | STATUS: ${statusText}` +
+        (guestVoucherHeld > 0 ? ` | VOUCHER: £${guestVoucherHeld}` : '') +
+        (guestCashHeld > 0 ? ` | CASH: £${guestCashHeld}` : '') +
+        (hasCrowbar ? ' | [CROWBAR]' : '') +
+        (hasRappelGear ? ' | [RAPPEL]' : '') +
+        missionText;
+}
+
+function updatePenumbraHud() {
+    const penEl = document.getElementById('penumbra-hud');
+    if (!penEl) return;
+    penEl.innerText =
+        `PENUMBRA SLOTS: £${balance} | ` +
+        ((isSelfExcluded || hasSelfExcluded) ? 'LOCKED (SELF-EXCLUDED)' : (isUnlocked ? 'UNLOCKED' : 'CHECK-IN REQUIRED'));
+}
+
+function showEntryBanner(title, subtitle = '', borderColor = '#00FFFF', bgColor = 'rgba(0, 20, 30, 0.94)') {
+    const banner = document.getElementById('entry-banner');
+    const titleEl = document.getElementById('entry-banner-title');
+    const subEl = document.getElementById('entry-banner-sub');
+    if (!banner || !titleEl) return;
+
+    titleEl.innerText = title;
+    if (subEl) {
+        subEl.innerText = subtitle;
+        subEl.style.display = subtitle ? 'block' : 'none';
+    }
+    banner.style.borderColor = borderColor;
+    banner.style.background = bgColor;
+    banner.style.display = 'block';
+
+    if (bannerTimeoutId) clearTimeout(bannerTimeoutId);
+    bannerTimeoutId = setTimeout(() => {
+        banner.style.display = 'none';
+    }, 3400);
+}
+
+function setDialogueNode(speaker, text, options = []) {
+    dialogueActive = true;
+    currentDialogueOptions = options;
+    updateMobileControlVisibility();
+
+    const box = document.getElementById('dialogue-box');
+    const spEl = document.getElementById('dialogue-speaker');
+    const txEl = document.getElementById('dialogue-text');
+    const optsEl = document.getElementById('dialogue-options');
+    if (!box || !txEl || !optsEl) return;
+
+    if (spEl) spEl.innerText = speaker || 'SYSTEM';
+    txEl.innerText = text || '';
+    optsEl.innerHTML = '';
+
+    options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'dialogue-opt-btn';
+        btn.innerHTML = `[${idx + 1}] ${opt.label}`;
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            opt.action();
+        };
+        optsEl.appendChild(btn);
+    });
+
+    box.style.display = 'block';
+}
+
+function closeDialogue() {
+    dialogueActive = false;
+    currentDialogueOptions = [];
+    const box = document.getElementById('dialogue-box');
+    if (box) box.style.display = 'none';
+    updateMobileControlVisibility();
+}
+
+function setReceptionMemberRecordVisible(visible) {
+    showMemberDossierOnMonitor = Boolean(visible);
+    if (typeof renderReceptionMonitor === 'function') {
+        renderReceptionMonitor();
+    }
+}
+
+function togglePhone(forceState) {
+    phoneActive = typeof forceState === 'boolean' ? forceState : !phoneActive;
+    const ui = document.getElementById('ui-container');
+    if (ui) ui.style.display = phoneActive ? 'flex' : 'none';
+    updateMobileControlVisibility();
+}
+
+function openSatsePortalInPhone() {
+    togglePhone(true);
+    const screen = document.getElementById('phone-screen');
+    if (screen) {
+        screen.innerHTML = `
+            <div style="padding:12px;color:#e0f7fa;font-family:'Courier New',monospace;font-size:12px;">
+                <div style="color:#00ffff;font-weight:bold;margin-bottom:8px;">NATIONAL SELF-EXCLUSION PORTAL</div>
+                <p style="margin:0 0 10px 0;line-height:1.4;">Register a national self-exclusion to lock gambling access across participating venues.</p>
+                <button id="confirm-satse-btn" style="width:100%;padding:10px;background:#ff3b30;color:#fff;border:none;font-weight:bold;cursor:pointer;border-radius:4px;">
+                    CONFIRM EXCLUSION
+                </button>
+                <button id="close-satse-btn" style="width:100%;margin-top:8px;padding:8px;background:#1a2a33;color:#a8dadc;border:1px solid #335;cursor:pointer;border-radius:4px;">
+                    CANCEL
+                </button>
+            </div>
+        `;
+        const confirmBtn = document.getElementById('confirm-satse-btn');
+        const closeBtn = document.getElementById('close-satse-btn');
+        if (confirmBtn) confirmBtn.onclick = () => submitSatseExclusion();
+        if (closeBtn) closeBtn.onclick = () => togglePhone(false);
+    }
+}
+
+function submitSatseExclusion() {
+    isSelfExcluded = true;
+    hasSelfExcluded = true;
+    isUnlocked = false;
+    spinResultMsg = 'SELF-EXCLUDED — ACCESS DENIED';
+    setReceptionMemberRecordVisible(true);
+    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+    updateStatusHud();
+    updatePenumbraHud();
+    showEntryBanner(
+        'SELF-EXCLUSION REGISTERED',
+        'NATIONAL REGISTRY UPDATED // ACCESS LOCKED',
+        '#FF3B30',
+        'rgba(35, 6, 6, 0.95)'
+    );
+
+    setTimeout(() => {
+        triggerMissionManAfterExclusion();
+    }, 350);
+}
+
+function spawnAlienPhotoDrop() {
+    if (!scene || !missionManGroup) return;
+    if (alienPhotoMesh) {
+        scene.remove(alienPhotoMesh);
+        alienPhotoMesh = null;
+    }
+
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#07140d';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#20c20e';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 120, 120);
+
+    ctx.fillStyle = '#39ff14';
+    ctx.beginPath();
+    ctx.ellipse(64, 62, 26, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.ellipse(53, 56, 7, 11, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(75, 56, 7, 11, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(c);
+    alienPhotoMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.08, 1.1),
+        new THREE.MeshBasicMaterial({ map: tex })
+    );
+    alienPhotoMesh.position.set(
+        missionManGroup.position.x - 1.4,
+        0.15,
+        missionManGroup.position.z + 1.2
+    );
+    scene.add(alienPhotoMesh);
+
+    setTimeout(() => {
+        if (alienPhotoMesh && scene) {
+            scene.remove(alienPhotoMesh);
+            alienPhotoMesh = null;
+        }
+    }, 1400);
+}
+
+function triggerMissionManAfterExclusion() {
+    const pPos = getActivePlayerPos();
+    missionManPos.set(pPos.x + 6, Math.max(0, pPos.y), pPos.z - 2);
+
+    if (!missionManGroup && typeof buildMissionManAndRocket === 'function') {
+        buildMissionManAndRocket();
+    } else if (missionManGroup) {
+        missionManGroup.position.copy(missionManPos);
+        missionManGroup.visible = true;
+    }
+    missionManSpawned = true;
+
+    phoneActive = false;
+    const phoneUi = document.getElementById('ui-container');
+    if (phoneUi) phoneUi.style.display = 'none';
+    const lockOverlay = document.getElementById('phone-lockdown-overlay');
+    if (lockOverlay) lockOverlay.style.display = 'none';
+    const spinBtn = document.getElementById('spin-touch-btn');
+    if (spinBtn) spinBtn.style.display = 'none';
+    toggleMobileCheckin(false);
+    toggleKioskTouch(false);
+
+    startMissionManIntro();
+}
+
+function startMissionManIntro() {
+    setDialogueNode(
+        'STRANGER',
+        'Been playing long?',
+        [
+            { label: "I'M FINE", action: missionManPitch },
+            { label: 'YOU KNOW HOW IT GOES', action: missionManPitch },
+            { label: 'NOT GREAT ACTUALLY', action: missionManPitch }
+        ]
+    );
+}
+
+function missionManPitch() {
+    spawnAlienPhotoDrop();
+    setDialogueNode(
+        'STRANGER',
+        "I have a mission for you worth 800,000 credits. *A picture of an alien slips from his pocket—he quickly picks it up and hides it.* There is some lost company property. I was scheduled to be the pilot, but I ermm... can't make it. They won't notice another pilot as long as you can fly.",
+        [
+            { label: 'YES', action: () => missionManFlyResponse(false) },
+            { label: '<span style="color:#ff3b30">NO (LIE)</span>', action: () => missionManFlyResponse(true) }
+        ]
+    );
+}
+
+function missionManFlyResponse(lied) {
+    missionLiedAboutFlying = lied;
+    missionAccepted = true;
+    updateStatusHud();
+    const openingLine = lied
+        ? "I'm sure I've seen you flying..."
+        : 'Ok. Deal.';
+
+    setDialogueNode(
+        'STRANGER',
+        `${openingLine} You need to travel over to the rocket at the airport. Head over there, get in the rocket, and fly it up to the space station.`,
+        [
+            {
+                label: 'HEAD TO THE AIRPORT ROCKET',
+                action: () => {
+                    closeDialogue();
+                    showEntryBanner(
+                        'MISSION ACTIVE // 800,000 CR',
+                        'TRAVEL TO THE ROCKET AT THE AIRPORT & FLY TO THE SPACE STATION',
+                        '#00FFFF',
+                        'rgba(0, 20, 30, 0.94)'
+                    );
+                }
+            }
+        ]
+    );
+}
+
+function toggleMobileCheckin(forceState) {
+    mobileCheckinActive = typeof forceState === 'boolean' ? forceState : !mobileCheckinActive;
+    const modal = document.getElementById('mobile-checkin-modal');
+    if (modal) modal.style.display = mobileCheckinActive ? 'flex' : 'none';
+    updateMobileControlVisibility();
+}
+
+function toggleKioskTouch(forceState) {
+    kioskTouchActive = typeof forceState === 'boolean' ? forceState : !kioskTouchActive;
+    if (kioskTouchActive) {
+        kioskScreenState = 'start';
+        kioskScanStep = 0;
+    }
+    if (typeof renderKioskTouchScreen === 'function') {
+        renderKioskTouchScreen();
+    }
+    updateMobileControlVisibility();
+}
+
+function startKioskScanSequence() {
+    if (kioskScanStep >= 5) {
+        kioskScreenState = (isSelfExcluded || hasSelfExcluded) ? 'denied' : 'success';
+        if (kioskCameraFlashLight) {
+            kioskCameraFlashLight.intensity = 4.0;
+            setTimeout(() => { if (kioskCameraFlashLight) kioskCameraFlashLight.intensity = 0; }, 140);
+        }
+        if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
+        return;
+    }
+    setTimeout(() => {
+        if (!kioskTouchActive || kioskScreenState !== 'scanning') return;
+        kioskScanStep++;
+        if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
+        startKioskScanSequence();
+    }, 350);
+}
+
+function handleKioskScreenClick(clientX, clientY) {
+    if (!kioskScreenMesh || !camera || isAnyOverlayOpen()) return false;
+    updatePointerFromClientXY(clientX, clientY);
+    raycaster.setFromCamera(pointerNDC, camera);
+    const hits = raycaster.intersectObject(kioskScreenMesh, false);
+    if (!hits.length || !hits[0].uv) return false;
+
+    const canvasX = hits[0].uv.x * 512;
+    const canvasY = (1 - hits[0].uv.y) * 384;
+
+    if (!kioskTouchActive) {
+        toggleKioskTouch(true);
+        return true;
+    }
+
+    for (const r of kioskHitRegions) {
+        if (canvasX >= r.x && canvasX <= r.x + r.w && canvasY >= r.y && canvasY <= r.y + r.h) {
+            r.action();
+            return true;
+        }
+    }
+    return true;
+}
+
+function handleSceneObjectClick(clientX, clientY) {
+    if (!camera || !scene || isAnyOverlayOpen()) return false;
+    updatePointerFromClientXY(clientX, clientY);
+    raycaster.setFromCamera(pointerNDC, camera);
+
+    const targets = [penumbraGroup, penumbraGroup2, redemptionGroup].filter(Boolean);
+    if (!targets.length) return false;
+
+    const hits = raycaster.intersectObjects(targets, true);
+    if (!hits.length) return false;
+
+    const pPos = getActivePlayerPos();
+    if (pPos.distanceTo(hits[0].point) < 28) {
+        triggerSlotSpin();
+        return true;
+    }
+    return false;
+}
+
+function triggerSlotSpin() {
+    if (isSpinning) return;
+    if (isSelfExcluded || hasSelfExcluded) {
+        spinResultMsg = 'SELF-EXCLUDED — CANNOT PLAY';
+        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+        updatePenumbraHud();
+        return;
+    }
+    if (!hasCheckedIn && !isUnlocked) {
+        spinResultMsg = 'COMPLETE CHECK-IN FIRST';
+        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+        updatePenumbraHud();
+        return;
+    }
+    if (balance < 10) {
+        spinResultMsg = 'INSUFFICIENT CREDITS (£10)';
+        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+        return;
+    }
+
+    isSpinning = true;
+    balance -= 10;
+    spinResultMsg = 'SPINNING...';
+    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+    updateStatusHud();
+    updatePenumbraHud();
+
+    const syms = ['🍒', '🍋', '🔔', '💎', '7️⃣'];
+    let ticks = 0;
+    const iv = setInterval(() => {
+        ticks++;
+        reels = [
+            syms[Math.floor(Math.random() * syms.length)],
+            syms[Math.floor(Math.random() * syms.length)],
+            syms[Math.floor(Math.random() * syms.length)]
+        ];
+        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+
+        if (ticks >= 8) {
+            clearInterval(iv);
+            isSpinning = false;
+            if (reels[0] === reels[1] && reels[1] === reels[2]) {
+                balance += 60;
+                guestVoucherHeld += 20;
+                spinResultMsg = 'JACKPOT! +£60 & £20 VOUCHER';
+            } else if (reels[0] === reels[1] || reels[1] === reels[2]) {
+                balance += 20;
+                spinResultMsg = 'PAIR WIN! +£20 CREDITS';
+            } else {
+                spinResultMsg = 'NO WIN — SPIN AGAIN (£10)';
+            }
+            if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+            updateStatusHud();
+            updatePenumbraHud();
+        }
+    }, 90);
+}
+
+function getNearestStation(pos) {
+    const stations = [
+        { id: 'reception', pos: receptionZonePos, radius: 9, label: '[R] RECEPTION DESK CHECK-IN' },
+        { id: 'mobile', pos: mobileZonePos, radius: 9, label: '[R] MOBILE CHECK-IN PYLON' },
+        { id: 'kiosk', pos: kioskZonePos, radius: 9, label: '[R] SELF-EXCLUSION KIOSK' }
+    ];
+    for (const s of stations) {
+        if (pos.distanceTo(s.pos) <= s.radius) return s;
+    }
+    return null;
+}
+
+function openStationInteraction(stationId) {
+    if (stationId === 'kiosk') {
+        toggleKioskTouch(true);
+        return;
+    }
+    if (stationId === 'mobile') {
+        setDialogueNode(
+            'MOBILE CHECK-IN',
+            'Use your device to verify entry or open the National Self-Exclusion Portal.',
+            [
+                {
+                    label: 'OPEN NATIONAL SELF-EXCLUSION PORTAL',
+                    action: () => {
+                        closeDialogue();
+                        openSatsePortalInPhone();
+                    }
+                },
+                {
+                    label: 'COMPLETE GUEST CHECK-IN',
+                    action: () => {
+                        hasCheckedIn = true;
+                        isUnlocked = true;
+                        updateStatusHud();
+                        updatePenumbraHud();
+                        closeDialogue();
+                    }
+                },
+                { label: 'CLOSE', action: () => closeDialogue() }
+            ]
+        );
+        return;
+    }
+
+    setDialogueNode(
+        'RECEPTION DESK',
+        'Welcome to Penumbra High Street. Register as a member, check in as a guest, or open the Self-Exclusion Portal.',
+        [
+            {
+                label: 'MEMBER CHECK-IN (#12345678)',
+                action: () => {
+                    hasCheckedIn = true;
+                    isMember = true;
+                    membershipNumber = '12345678';
+                    isUnlocked = !(isSelfExcluded || hasSelfExcluded);
+                    setReceptionMemberRecordVisible(true);
+                    updateStatusHud();
+                    updatePenumbraHud();
+                    closeDialogue();
+                }
+            },
+            {
+                label: 'OPEN NATIONAL SELF-EXCLUSION PORTAL',
+                action: () => {
+                    closeDialogue();
+                    openSatsePortalInPhone();
+                }
+            },
+            { label: 'CLOSE', action: () => closeDialogue() }
+        ]
+    );
+}
+
+function getNearestContextualInteractable(pos) {
+    if (missionManSpawned && missionManGroup && missionManGroup.visible && pos.distanceTo(missionManGroup.position) < 8) {
+        return {
+            label: '[R] SPEAK TO STRANGER',
+            action: () => startMissionManIntro()
+        };
+    }
+
+    if (backCrowbarGroup && backCrowbarGroup.visible && pos.distanceTo(backCrowbarGroup.position) < 7.5) {
+        return {
+            label: '[R] PICK UP CROWBAR',
+            action: () => {
+                hasCrowbar = true;
+                backCrowbarGroup.visible = false;
+                if (heldCrowbarMesh) heldCrowbarMesh.visible = true;
+                updateStatusHud();
+            }
+        };
+    }
+
+    if (roofCrowbarGroup && roofCrowbarGroup.visible && pos.distanceTo(roofCrowbarGroup.position) < 7.5) {
+        return {
+            label: '[R] PICK UP ROOF CROWBAR',
+            action: () => {
+                hasCrowbar = true;
+                roofCrowbarGroup.visible = false;
+                if (heldCrowbarMesh) heldCrowbarMesh.visible = true;
+                updateStatusHud();
+            }
+        };
+    }
+
+    const fireExitPos = new THREE.Vector3(MEGA_X + MEGA_WIDTH / 2, 0, DOOR_OPENING_Z);
+    if (!fireExitOpen && pos.distanceTo(fireExitPos) < 9.5) {
+        return {
+            label: hasCrowbar ? '[R] PRY FIRE EXIT WITH CROWBAR' : '[R] INSPECT LOCKED FIRE EXIT',
+            action: () => {
+                if (hasCrowbar) {
+                    crowbarSwingTimer = 0.65;
+                    pendingFireExitPryDelay = 0.35;
+                } else {
+                    showEntryBanner('FIRE EXIT LOCKED', 'FIND A CROWBAR TO PRY IT OPEN', '#FFAA00');
+                }
+            }
+        };
+    }
+
+    if (!roofHatchOpen && pos.distanceTo(roofHatchWorldPos) < 9.5) {
+        return {
+            label: hasCrowbar ? '[R] PRY ROOF HATCH WITH CROWBAR' : '[R] INSPECT ROOF HATCH',
+            action: () => {
+                if (hasCrowbar) {
+                    crowbarSwingTimer = 0.65;
+                    pendingRoofHatchPryDelay = 0.35;
+                } else {
+                    showEntryBanner('ROOF HATCH SEALED', 'FIND A CROWBAR TO PRY IT OPEN', '#FFAA00');
+                }
+            }
+        };
+    }
+
+    if (roofHatchOpen && pos.distanceTo(roofHatchWorldPos) < 10 && pos.y >= MEGA_HEIGHT - 2) {
+        return {
+            label: '[R] RAPPEL DOWN THROUGH ROOF HATCH',
+            action: () => {
+                hasRappelGear = true;
+                if (rappelRopeGroup) rappelRopeGroup.visible = true;
+                isRappelling = true;
+                rappelTargetY = 0;
+                ropeCutPending = true;
+                updateStatusHud();
+            }
+        };
+    }
+
+    return null;
+}
+
+function handleCollectKeyR() {
+    if (cashOnFloorAvailable) {
+        cashOnFloorAvailable = false;
+        guestCashHeld += cashOnFloorAmount;
+        balance += cashOnFloorAmount;
+        cashOnFloorAmount = 0;
+        updateStatusHud();
+        updatePenumbraHud();
+        return true;
+    }
+    if (voucherAvailableToCollect) {
+        voucherAvailableToCollect = false;
+        guestVoucherHeld += guestVoucherValue;
+        updateStatusHud();
+        return true;
+    }
+    return false;
+}
+
+function completeFireExitPry() {
+    fireExitOpen = true;
+    fireExitTargetAngle = -Math.PI / 2.2;
+    triggerBrokenIn('FIRE EXIT BREACHED');
+}
+
+function completeRoofHatchPry() {
+    roofHatchOpen = true;
+    roofHatchTargetAngle = Math.PI / 2.1;
+    hasRappelGear = true;
+    if (rappelRopeGroup) rappelRopeGroup.visible = true;
+    updateStatusHud();
+    showEntryBanner('ROOF HATCH OPEN', 'RAPPEL LINE DEPLOYED', '#00FFFF');
+}
+
+function beginRopeCutAndDrop() {
+    ropeCutPending = false;
+    ropeSeveredAndFalling = true;
+    ropeFallVelY = -2.5;
+    ropeFadeOpacity = 1.0;
+}
+
+function resetRappelRopeMesh() {
+    ropeSeveredAndFalling = false;
+    ropeFallVelY = 0;
+    ropeFadeOpacity = 1.0;
+    if (rappelRopeGroup) {
+        rappelRopeGroup.position.set(roofHatchWorldPos.x, 0, roofHatchWorldPos.z);
+        rappelRopeGroup.children.forEach(ch => {
+            if (ch.material) ch.material.opacity = 1.0;
+        });
+    }
+}
+
+function checkOneWaySneakCrossing(prevX, nextPos, gapPos) {
+    if (Math.abs(nextPos.z - gapPos.z) > 7.5) return false;
+    const crossedLeftToRight = prevX < gapPos.x - 1.5 && nextPos.x >= gapPos.x - 1.5;
+    const crossedRightToLeft = prevX > gapPos.x + 1.5 && nextPos.x <= gapPos.x + 1.5;
+    return crossedLeftToRight || crossedRightToLeft;
+}
+
+function triggerSneakThrough(laneSide) {
+    const now = performance.now();
+    if (now - lastSneakTriggerTime < 2500) return;
+    lastSneakTriggerTime = now;
+    hasSneakedThrough = true;
+    isUnlocked = !(isSelfExcluded || hasSelfExcluded);
+    updatePenumbraHud();
+    showEntryBanner(
+        `SNEAKED PAST ${laneSide} CHECK-IN`,
+        isUnlocked ? 'FLOOR ACCESS UNLOCKED' : 'SELF-EXCLUSION ACTIVE',
+        '#20C20E',
+        'rgba(8, 28, 14, 0.94)'
+    );
+}
+
+function checkAircraftFlyThrough(prevX, nextPos, craftName) {
+    const now = performance.now();
+    if (now - lastAircraftFlyThroughTime < 3000) return;
+    const archX = MEGA_X - MEGA_WIDTH / 2;
+    const nearArch = Math.abs(nextPos.z - DOOR_OPENING_Z) < 12 && nextPos.y < MEGA_HEIGHT + 4;
+    const crossed = (prevX < archX && nextPos.x >= archX) || (prevX > archX && nextPos.x <= archX);
+    if (nearArch && crossed) {
+        lastAircraftFlyThroughTime = now;
+        isUnlocked = !(isSelfExcluded || hasSelfExcluded);
+        updatePenumbraHud();
+        showEntryBanner(
+            `${craftName} FLY-THROUGH`,
+            'AIR ARCH CLEARED',
+            '#00FFFF',
+            'rgba(0, 24, 34, 0.94)'
+        );
+    }
+}
+
+function triggerBrokenIn(sourceLabel) {
+    if (hasBrokenIn) return;
+    hasBrokenIn = true;
+    isUnlocked = !(isSelfExcluded || hasSelfExcluded);
+    updatePenumbraHud();
+    showEntryBanner(
+        'ENTRY BREACHED',
+        sourceLabel,
+        '#FFAA00',
+        'rgba(32, 18, 2, 0.94)'
+    );
+}
+
+function updatePenumbraProximity(activePos) {
+    const nearSlot =
+        (penumbraGroup && activePos.distanceTo(penumbraGroup.position) < 12) ||
+        (penumbraGroup2 && activePos.distanceTo(penumbraGroup2.position) < 12);
+    const spinBtn = document.getElementById('spin-touch-btn');
+    if (spinBtn) {
+        spinBtn.style.display = nearSlot && !isAnyOverlayOpen() ? 'block' : 'none';
+    }
 }
