@@ -37,7 +37,6 @@ function isCraftLandedOnMothership(pos) {
         return spd <= 0.65 && vSpd <= 2.5;
     }
 
-    // On foot or ground vehicle on the solid deck
     return true;
 }
 
@@ -65,33 +64,51 @@ function getMothershipInteractableAtPos(pos) {
     buildStealthMothership();
 
     const onDeck = isOnMothershipDorsalDeck(pos);
-    const nearAirlock = pos.distanceTo(MOTHERSHIP_AIRLOCK_POS) <= 45.0;
+    const distAirlock = pos.distanceTo(MOTHERSHIP_AIRLOCK_POS);
+    const nearAirlockDoor = distAirlock <= 22.0;
 
-    if (!onDeck && !nearAirlock) {
+    if (!onDeck && !nearAirlockDoor) {
         return null;
     }
 
-    if (!isCraftLandedOnMothership(pos)) {
-        return {
-            id: 'mothership_land_first',
-            label: '[LAND CRAFT ON MOTHERSHIP DECK TO BOARD]',
-            action: () => {
-                if (typeof showEntryBanner === 'function') {
-                    showEntryBanner(
-                        'LAND CRAFT FIRST',
-                        'TOUCH DOWN ON THE MOTHERSHIP DECK BEFORE PRESSING [R] TO BOARD',
-                        '#ffaa00',
-                        'rgba(28, 16, 0, 0.94)'
-                    );
+    // While inside a jet/heli/vehicle, do not board the alien ship directly—land and exit craft first
+    if (controlMode === 'jet' || controlMode === 'heli' || controlMode === 'vehicle') {
+        if (!isCraftLandedOnMothership(pos)) {
+            return {
+                id: 'mothership_land_first',
+                label: '[LAND CRAFT ON MOTHERSHIP DECK]',
+                action: () => {
+                    if (typeof showEntryBanner === 'function') {
+                        showEntryBanner(
+                            'LAND CRAFT FIRST',
+                            'TOUCH DOWN ON THE MOTHERSHIP DECK, THEN PRESS [R] TO EXIT CRAFT',
+                            '#ffaa00',
+                            'rgba(28, 16, 0, 0.94)'
+                        );
+                    }
                 }
-            }
+            };
+        }
+        return {
+            id: 'mothership_exit_craft_first',
+            label: '[R] EXIT CRAFT ON DECK FIRST',
+            action: () => switchControlMode('soldier')
+        };
+    }
+
+    // On foot: walk up to the airlock door and press [R] to enter
+    if (nearAirlockDoor) {
+        return {
+            id: 'mothership_airlock_enter',
+            label: '[R] ENTER MOTHERSHIP AIRLOCK',
+            action: () => enterMothershipInterior()
         };
     }
 
     return {
-        id: 'mothership_airlock_enter',
-        label: '[R] ENTER MOTHERSHIP AIRLOCK',
-        action: () => enterMothershipInterior()
+        id: 'mothership_walk_to_door',
+        label: '[WALK TO AIRLOCK DOOR TO ENTER]',
+        action: () => {}
     };
 }
 
