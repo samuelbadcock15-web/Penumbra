@@ -9,6 +9,19 @@ let yaw = 0;
 let lastFireTime = 0;
 let isAimFiring = false;
 
+// Secret Mission & Orbital Space Station State
+let currentMap = 'earth'; // 'earth' | 'space'
+let secretMissionActive = false;
+let secretMissionStage = 'none'; // 'none' | 'launch_to_orbit' | 'orbit_reached'
+const SPACE_WARP_ALTITUDE = 160;
+const SPACE_STATION_CENTER = new THREE.Vector3(0, 340, 0);
+const SPACE_DECK_Y = 326;
+let spaceStationGroup = null;
+let spaceStationBuilt = false;
+let spaceStarfield = null;
+let earthSkyColor = 0x05080b;
+let earthFogDensity = 0.0022;
+
 let receptionZonePos = new THREE.Vector3(52.0, 0, -155);
 let mobileZonePos    = new THREE.Vector3(52.0, 0, -106);
 let kioskZonePos     = new THREE.Vector3(52.0, 0, -56);
@@ -253,6 +266,8 @@ function updateTorchAim(defaultAimPoint) {
 
 function getActivePlayerPos() {
     if (controlMode === 'soldier' && soldierGroup) return soldierGroup.position;
+    if (controlMode === 'jet' && singleJet) return singleJet.position;
+    if (controlMode === 'heli' && singleHeli) return singleHeli.position;
     return playerGroup.position;
 }
 
@@ -714,6 +729,8 @@ function hardResetOS() {
     sessionLimit = Infinity;
     isLimitLocked = false;
     hasSelfExcluded = false;
+    secretMissionActive = false;
+    secretMissionStage = 'none';
     if (scanBeam) { scene.remove(scanBeam); scanBeam = null; }
     document.getElementById("alarm-overlay").style.display = "none";
     document.getElementById("phone-lockdown-overlay").style.display = "none";
@@ -724,6 +741,7 @@ function hardResetOS() {
     readyToPlaySpin = false;
     refreshSpinButtonVisibility();
     updatePenumbraHud();
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
 }
 
 function addFunds(amt) {
@@ -1022,6 +1040,7 @@ function handleCollectKeyR() {
 }
 
 function updatePenumbraProximity(pos) {
+    if (currentMap !== 'earth') return;
     const near = getNearestPenumbraMachinePos(pos);
     const spinBtn = document.getElementById("spin-touch-btn");
 
@@ -1114,7 +1133,13 @@ function updateStatusHud() {
 
     if (!statusHud) return;
 
-    if (isSelfExcluded) {
+    if (secretMissionActive && secretMissionStage === 'launch_to_orbit') {
+        statusHud.innerText = `SECRET MISSION: FLY VIPER-1 ABOVE ALT ${SPACE_WARP_ALTITUDE}`;
+        statusHud.style.color = '#00FFFF';
+    } else if (currentMap === 'space') {
+        statusHud.innerText = 'SECTOR: ORBITAL SPACE STATION';
+        statusHud.style.color = '#00FFFF';
+    } else if (isSelfExcluded) {
         statusHud.innerText = 'EXCLUDED (LOCKED)';
         statusHud.style.color = '#FF4433';
     } else if (hasCheckedIn) {
@@ -1428,6 +1453,40 @@ function closeDialogue() {
     document.getElementById('dialogue-hud').style.display = 'none';
 }
 
+function acceptSecretSpaceMission() {
+    secretMissionActive = true;
+    secretMissionStage = 'launch_to_orbit';
+    updateStatusHud();
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+    showEntryBanner(
+        'SECRET MISSION ACCEPTED!',
+        `BOARD VIPER-1 JET & CLIMB ABOVE ALTITUDE ${SPACE_WARP_ALTITUDE} INTO SPACE`,
+        '#00FFFF',
+        'rgba(0, 22, 34, 0.95)'
+    );
+    setDialogueNode(
+        'RECEPTIONIST [COVERT LINK]',
+        `Quietly—security is already tracing your exclusion ping. Head out to the VIPER-1 jet, hit [W] + [Q] to climb past altitude ${SPACE_WARP_ALTITUDE}, and break orbit to the deep-space station.`,
+        [
+            { label: 'COPY THAT — MOVING TO JET', action: closeDialogue }
+        ]
+    );
+}
+
+function receptionCaughtSelfExcluded(reasonText) {
+    hasCheckedIn = false;
+    setReceptionMemberRecordVisible(true);
+    updateStatusHud();
+    setDialogueNode(
+        'RECEPTIONIST',
+        `${reasonText} Wait... hold on. My terminal just flashed an off-the-record orbital extraction channel. Since you're already flagged, do you want a secret mission?`,
+        [
+            { label: 'ACCEPT SECRET SPACE MISSION (VIPER-1)', action: acceptSecretSpaceMission },
+            { label: 'NO THANKS (STEP AWAY)', action: closeDialogue }
+        ]
+    );
+}
+
 function startReceptionDialogue() {
     setDialogueNode(
         'RECEPTIONIST',
@@ -1464,16 +1523,7 @@ function receptionAskGuestOrRegister() {
 
 function receptionConfirmMemberWelcome() {
     if (isSelfExcluded || hasSelfExcluded) {
-        hasCheckedIn = false;
-        setReceptionMemberRecordVisible(true);
-        updateStatusHud();
-        setDialogueNode(
-            'RECEPTIONIST',
-            'I am sorry, our system flags membership #12345678 as actively self-excluded. I cannot allow you entrance into the venue.',
-            [
-                { label: 'UNDERSTOOD (STEP AWAY)', action: closeDialogue }
-            ]
-        );
+        receptionCaughtSelfExcluded('I am sorry, our system flags membership #12345678 as actively self-excluded. I cannot allow you entrance into the venue.');
         return;
     }
     hasCheckedIn = true;
@@ -1492,16 +1542,7 @@ function receptionConfirmMemberWelcome() {
 
 function receptionGuestApproved() {
     if (isSelfExcluded || hasSelfExcluded) {
-        hasCheckedIn = false;
-        setReceptionMemberRecordVisible(true);
-        updateStatusHud();
-        setDialogueNode(
-            'RECEPTIONIST',
-            'I just checked your photo—you match an active SELF-EXCLUDED record in our database. Entry is denied.',
-            [
-                { label: 'UNDERSTOOD (STEP AWAY)', action: closeDialogue }
-            ]
-        );
+        receptionCaughtSelfExcluded('I just checked your photo—you match an active SELF-EXCLUDED record in our database. Entry is denied.');
         return;
     }
     hasCheckedIn = true;
@@ -1519,16 +1560,7 @@ function receptionGuestApproved() {
 
 function receptionRegisterMember() {
     if (isSelfExcluded || hasSelfExcluded) {
-        hasCheckedIn = false;
-        setReceptionMemberRecordVisible(true);
-        updateStatusHud();
-        setDialogueNode(
-            'RECEPTIONIST',
-            'Your details are already on file as SELF-EXCLUDED. We cannot register a new membership or admit you.',
-            [
-                { label: 'UNDERSTOOD (STEP AWAY)', action: closeDialogue }
-            ]
-        );
+        receptionCaughtSelfExcluded('Your details are already on file as SELF-EXCLUDED. We cannot register a new membership or admit you.');
         return;
     }
     hasCheckedIn = true;
@@ -1621,6 +1653,7 @@ function checkOneWaySneakCrossing(prevX, currPos, zonePos) {
 }
 
 function checkAircraftFlyThrough(prevX, currPos, aircraftName) {
+    if (currentMap !== 'earth') return;
     const archX = 50.0;
     if (prevX < archX && currPos.x >= archX) {
         if (Math.abs(currPos.z - DOOR_OPENING_Z) <= DOOR_HALF_WIDTH_Z && currPos.y > 0.25 && currPos.y < 22) {
@@ -1796,7 +1829,7 @@ function interactWithRoofHatch(isOnRoof) {
 }
 
 function getNearestContextualInteractable(pos) {
-    if (controlMode !== 'soldier') return null;
+    if (controlMode !== 'soldier' || currentMap !== 'earth') return null;
 
     if (backCrowbarGroup && backCrowbarGroup.visible && !hasCrowbar && pos.distanceTo(backCrowbarWorldPos) < 4.5) {
         return {
@@ -1868,7 +1901,7 @@ function getNearestContextualInteractable(pos) {
 }
 
 function getNearestStation(pos) {
-    if (pos.y > 8) return null;
+    if (currentMap !== 'earth' || pos.y > 8) return null;
     const stations = [
         { id: 'reception', pos: receptionZonePos, label: '[R] SPEAK TO RECEPTIONIST' },
         { id: 'mobile',    pos: mobileZonePos,    label: '[R] MOBILE CHECK-IN' },
@@ -1887,7 +1920,7 @@ function getNearestStation(pos) {
 }
 
 function handleSceneObjectClick(clientX, clientY) {
-    if (controlMode !== 'soldier' || !renderer) return false;
+    if (controlMode !== 'soldier' || currentMap !== 'earth' || !renderer) return false;
     const rect = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(
         ((clientX - rect.left) / rect.width) * 2 - 1,
