@@ -12,7 +12,11 @@ function getGroundHeightAt(x, z, currentY = 0) {
     const halfD = MEGA_DEPTH / 2;
     const withinX = Math.abs(x - MEGA_X) <= halfW;
     const withinZ = Math.abs(z - MEGA_CENTER_Z) <= halfD;
-    const isOpenFrontArch = (x >= MEGA_X - halfW - 2 && x <= MEGA_X - halfW + 8 && Math.abs(z - DOOR_OPENING_Z) <= DOOR_HALF_WIDTH_Z);
+    const isOpenFrontArch = (
+        x >= MEGA_X - halfW - 2 &&
+        x <= MEGA_X - halfW + 8 &&
+        Math.abs(z - DOOR_OPENING_Z) <= DOOR_HALF_WIDTH_Z
+    );
 
     if (withinX && withinZ && !isOpenFrontArch) {
         if (currentY >= MEGA_HEIGHT - 1.5 || isRappelling) {
@@ -109,7 +113,11 @@ function renderRedemptionDisplay() {
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '16px Courier New';
-    ctx.fillText(guestVoucherHeld > 0 ? 'REDEEM VOUCHER FOR CASH' : 'INSERT VOUCHER TO DISPENSE CASH', redemptionCanvas.width / 2, 212);
+    ctx.fillText(
+        guestVoucherHeld > 0 ? 'REDEEM VOUCHER FOR CASH' : 'INSERT VOUCHER TO DISPENSE CASH',
+        redemptionCanvas.width / 2,
+        212
+    );
 
     redemptionTexture.needsUpdate = true;
     if (redemptionScreen) {
@@ -342,7 +350,13 @@ function buildArenaEnvironment() {
     frontSouthWall.receiveShadow = true;
     scene.add(frontSouthWall);
     venueColliders.push(frontSouthWall);
-    registerObstacleBox(leftWallX - WALL_THICK / 2, leftWallX + WALL_THICK / 2, frontWallZ, frontWallZ + frontSouthLen, MEGA_HEIGHT);
+    registerObstacleBox(
+        leftWallX - WALL_THICK / 2,
+        leftWallX + WALL_THICK / 2,
+        frontWallZ,
+        frontWallZ + frontSouthLen,
+        MEGA_HEIGHT
+    );
 
     const frontNorthLen = Math.max(4, maxZ - openMaxZ);
     const frontNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontNorthLen), wallMat);
@@ -351,7 +365,13 @@ function buildArenaEnvironment() {
     frontNorthWall.receiveShadow = true;
     scene.add(frontNorthWall);
     venueColliders.push(frontNorthWall);
-    registerObstacleBox(leftWallX - WALL_THICK / 2, leftWallX + WALL_THICK / 2, openMaxZ, openMaxZ + frontNorthLen, MEGA_HEIGHT);
+    registerObstacleBox(
+        leftWallX - WALL_THICK / 2,
+        leftWallX + WALL_THICK / 2,
+        openMaxZ,
+        openMaxZ + frontNorthLen,
+        MEGA_HEIGHT
+    );
 
     const archLintel = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, 6.5, DOOR_HALF_WIDTH_Z * 2), trimMat);
     archLintel.position.set(leftWallX, MEGA_HEIGHT - 3.25, DOOR_OPENING_Z);
@@ -366,7 +386,13 @@ function buildArenaEnvironment() {
     backSouthWall.receiveShadow = true;
     scene.add(backSouthWall);
     venueColliders.push(backSouthWall);
-    registerObstacleBox(rightWallX - WALL_THICK / 2, rightWallX + WALL_THICK / 2, frontWallZ, frontWallZ + backSouthLen, MEGA_HEIGHT);
+    registerObstacleBox(
+        rightWallX - WALL_THICK / 2,
+        rightWallX + WALL_THICK / 2,
+        frontWallZ,
+        frontWallZ + backSouthLen,
+        MEGA_HEIGHT
+    );
 
     const backNorthLen = Math.max(4, maxZ - (DOOR_OPENING_Z + fireDoorHalfW));
     const backNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backNorthLen), wallMat);
@@ -375,7 +401,13 @@ function buildArenaEnvironment() {
     backNorthWall.receiveShadow = true;
     scene.add(backNorthWall);
     venueColliders.push(backNorthWall);
-    registerObstacleBox(rightWallX - WALL_THICK / 2, rightWallX + WALL_THICK / 2, DOOR_OPENING_Z + fireDoorHalfW, DOOR_OPENING_Z + fireDoorHalfW + backNorthLen, MEGA_HEIGHT);
+    registerObstacleBox(
+        rightWallX - WALL_THICK / 2,
+        rightWallX + WALL_THICK / 2,
+        DOOR_OPENING_Z + fireDoorHalfW,
+        DOOR_OPENING_Z + fireDoorHalfW + backNorthLen,
+        MEGA_HEIGHT
+    );
 
     const southSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
     southSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, frontWallZ);
@@ -383,7 +415,13 @@ function buildArenaEnvironment() {
     southSideWall.receiveShadow = true;
     scene.add(southSideWall);
     venueColliders.push(southSideWall);
-    registerObstacleBox(leftWallX - WALL_THICK, rightWallX + WALL_THICK, frontWallZ - WALL_THICK / 2, frontWallZ + WALL_THICK / 2, MEGA_HEIGHT);
+    registerObstacleBox(
+        leftWallX - WALL_THICK,
+        rightWallX + WALL_THICK,
+        frontWallZ - WALL_THICK / 2,
+        frontWallZ + WALL_THICK / 2,
+        MEGA_HEIGHT
+    );
 
     const northSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
     northSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, maxZ);
@@ -391,7 +429,13 @@ function buildArenaEnvironment() {
     northSideWall.receiveShadow = true;
     scene.add(northSideWall);
     venueColliders.push(northSideWall);
-    registerObstacleBox(leftWallX - WALL_THICK, rightWallX + WALL_THICK, maxZ - WALL_THICK / 2, maxZ + WALL_THICK / 2, MEGA_HEIGHT);
+    registerObstacleBox(
+        leftWallX - WALL_THICK,
+        rightWallX + WALL_THICK,
+        maxZ - WALL_THICK / 2,
+        maxZ + WALL_THICK / 2,
+        MEGA_HEIGHT
+    );
 
     const roofGroup = new THREE.Group();
     const roofSouth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, 110), roofMat);
@@ -457,7 +501,13 @@ function buildArenaEnvironment() {
     const ropeHeight = ROOF_TOP_Y + 0.4;
     const ropeMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(0.14, 0.14, ropeHeight, 8),
-        new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.6, transparent: true, opacity: 1.0 })
+        new THREE.MeshStandardMaterial({
+            color: 0x00ffff,
+            emissive: 0x003344,
+            roughness: 0.6,
+            transparent: true,
+            opacity: 1.0
+        })
     );
     ropeMesh.position.y = ropeHeight / 2;
     rappelRopeGroup.add(ropeMesh);
@@ -791,6 +841,8 @@ function buildHelicopter() {
 
 function initScene() {
     const container = document.getElementById('container');
+    if (!container || typeof THREE === 'undefined') return;
+
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x05080b);
     scene.fog = new THREE.FogExp2(0x05080b, 0.0022);
