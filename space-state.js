@@ -2,10 +2,11 @@
 // SPACE STATION, TARDIS POCKET INTERIOR & WARP SUB-WORLDS STATE
 // =========================================================================
 
-const SPACE_WARP_ALTITUDE = 320;
-const SPACE_STATION_CENTER = new THREE.Vector3(0, 2200, -1200);
-const SPACE_DECK_Y = 2200;
-const SPACE_AIRLOCK_POS = new THREE.Vector3(0, SPACE_DECK_Y, -1245);
+// Note: SPACE_WARP_ALTITUDE, SPACE_STATION_CENTER, SPACE_DECK_Y,
+// spaceStationGroup, spaceStationBuilt, spaceStationColliders, and
+// spaceStarfield are already declared in game-state.js.
+
+const SPACE_AIRLOCK_POS = new THREE.Vector3(0, SPACE_DECK_Y, -45);
 
 const SPACE_INTERIOR_ORIGIN = new THREE.Vector3(0, 2000, -180);
 const SPACE_INTERIOR_FLOOR_Y = 2000;
@@ -87,10 +88,6 @@ const SPACE_SUB_WORLDS = {
     }
 };
 
-let spaceStationBuilt = false;
-let spaceStationGroup = null;
-let spaceStarfield = null;
-let spaceStationColliders = [];
 let spaceAirlockBeacon = null;
 
 let spaceInteriorBuilt = false;
