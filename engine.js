@@ -1,6 +1,3 @@
-// =========================================================================
-// COMPLETE ENGINE: WASTELANDER, MARINE, JET, HELI, ROCKET & DREADNOUGHT
-// =========================================================================
 const boatSpeed = 2.2, turnSpeed = 0.045;
 const raycaster = new THREE.Raycaster(), pointerNDC = new THREE.Vector2(0, 0);
 
