@@ -26,6 +26,35 @@ function getGroundHeightAt(x, z, currentY = 0) {
     return 0;
 }
 
+function createStationSign(title, subtitle, borderColor = '#00ffff') {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = 'rgba(4, 14, 12, 0.92)';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, c.width - 12, c.height - 12);
+
+    ctx.fillStyle = borderColor;
+    ctx.font = 'bold 28px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, c.width / 2, 54);
+
+    ctx.fillStyle = '#d8fff0';
+    ctx.font = 'bold 18px Courier New';
+    ctx.fillText(subtitle, c.width / 2, 94);
+
+    const tex = new THREE.CanvasTexture(c);
+    const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(7.2, 1.8),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+    );
+    return mesh;
+}
+
 function renderSlotDisplay() {
     if (!slotCanvas) {
         slotCanvas = document.createElement('canvas');
@@ -571,6 +600,11 @@ function buildCheckInStations() {
     pcScreen.rotation.y = -Math.PI / 2;
     scene.add(pcScreen);
 
+    const recSign = createStationSign('RECEPTION DESK', 'MEMBER / GUEST CHECK-IN', '#20c20e');
+    recSign.position.set(receptionZonePos.x + 2.5, 6.2, receptionZonePos.z);
+    recSign.rotation.y = -Math.PI / 2;
+    scene.add(recSign);
+
     const mobilePylon = new THREE.Mesh(
         new THREE.BoxGeometry(1.6, 4.2, 1.6),
         new THREE.MeshStandardMaterial({ color: 0x142622, roughness: 0.4, metalness: 0.3 })
@@ -578,6 +612,11 @@ function buildCheckInStations() {
     mobilePylon.position.set(mobileZonePos.x + 1.8, 2.1, mobileZonePos.z);
     scene.add(mobilePylon);
     venueColliders.push(mobilePylon);
+
+    const mobSign = createStationSign('MOBILE CHECK-IN', 'ID & MUGSHOT PYLON', '#00ffff');
+    mobSign.position.set(mobileZonePos.x + 1.8, 6.2, mobileZonePos.z);
+    mobSign.rotation.y = -Math.PI / 2;
+    scene.add(mobSign);
 
     const kioskBody = new THREE.Mesh(
         new THREE.BoxGeometry(2.2, 4.8, 3.2),
@@ -607,6 +646,11 @@ function buildCheckInStations() {
     kioskCameraFlashLight = new THREE.PointLight(0xffffff, 0, 18);
     kioskCameraFlashLight.position.set(kioskZonePos.x + 0.5, 4.7, kioskZonePos.z);
     scene.add(kioskCameraFlashLight);
+
+    const kioskSign = createStationSign('EXCLUSION KIOSK', 'BIOMETRIC SCAN TERMINAL', '#00ffff');
+    kioskSign.position.set(kioskZonePos.x + 2.2, 6.8, kioskZonePos.z);
+    kioskSign.rotation.y = -Math.PI / 2;
+    scene.add(kioskSign);
 
     const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x221100, roughness: 0.5 });
     [-130, -81].forEach(zPos => {
@@ -651,9 +695,19 @@ function buildPenumbraMachinesAndKiosk() {
     penumbraGroup = s1.grp;
     arcadeScreen = s1.scr;
 
+    const slotSign1 = createStationSign('PENUMBRA SLOTS', 'SYNC & SPIN TERMINAL', '#20c20e');
+    slotSign1.position.set(98, 9.2, -55);
+    slotSign1.rotation.y = -Math.PI / 2;
+    scene.add(slotSign1);
+
     const s2 = makeSlotCabinet(98, 0, -15);
     penumbraGroup2 = s2.grp;
     arcadeScreen2 = s2.scr;
+
+    const slotSign2 = createStationSign('PENUMBRA SLOTS', 'SYNC & SPIN TERMINAL', '#20c20e');
+    slotSign2.position.set(98, 9.2, -15);
+    slotSign2.rotation.y = -Math.PI / 2;
+    scene.add(slotSign2);
 
     redemptionGroup = new THREE.Group();
     redemptionGroup.position.set(98, 0, 35);
@@ -676,6 +730,11 @@ function buildPenumbraMachinesAndKiosk() {
 
     scene.add(redemptionGroup);
     venueColliders.push(rBody);
+
+    const redempSign = createStationSign('REDEMPTION KIOSK', 'VOUCHER TO CASH', '#ffdd00');
+    redempSign.position.set(98, 9.2, 35);
+    redempSign.rotation.y = -Math.PI / 2;
+    scene.add(redempSign);
 }
 
 function buildWastelanderVehicle() {
