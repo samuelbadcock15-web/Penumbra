@@ -106,11 +106,7 @@ function getMothershipInteractableAtPos(pos) {
         };
     }
 
-    return {
-        id: 'mothership_walk_to_door',
-        label: '[WALK TO CYAN AIRLOCK PAD TO ENTER]',
-        action: () => {}
-    };
+    return null;
 }
 
 function handleMothershipInteract() {
