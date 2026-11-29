@@ -1,19 +1,6 @@
 // =========================================================================
 // COMPLETE ENGINE: WASTELANDER, MARINE, JET, HELI, ROCKET & DREADNOUGHT
 // =========================================================================
-let scene, camera, renderer, clock, playerGroup, hull, spotLight;
-let buildableMeshes = [], venueColliders = [], checkInBarriers = [], heliRotors = [], turrets = [], keys = {};
-let projectiles = [], explosionParticles = [];
-let gameActive = true, yaw = 0, lastFireTime = 0, isAimFiring = false;
-
-let controlMode = "vehicle"; // 'vehicle' | 'soldier' | 'jet' | 'heli' | 'rocket' | 'space_flight'
-let soldierGroup = null, soldierParts = null, soldierWalkPhase = 0, rifleRecoilOffset = 0;
-let singleJet = null, jetPitch = 0, jetRoll = 0, jetSpeed = 0;
-let singleHeli = null, heliSpeed = 0, heliVerticalSpeed = 0, heliPitch = 0, heliRoll = 0;
-let vehicleWheels = [], frontWheelSteerPivots = [], vehicleChassisGroup = null, whipAntenna = null, driftSmokePuffs = [], driftSmokeTimer = 0;
-let cachedObstacleBounds = [];
-let rocketVelocityY = 0;
-
 const boatSpeed = 2.2, turnSpeed = 0.045;
 const raycaster = new THREE.Raycaster(), pointerNDC = new THREE.Vector2(0, 0);
 
