@@ -157,6 +157,25 @@ function buildStealthMothership() {
     airlockGroup.add(beacon);
     mothershipAirlockBeacon = beacon;
 
+    // Obvious glowing docking ring & approach runway strip leading straight into the airlock
+    const outerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(6.5, 0.35, 12, 36),
+        airlockGlowMat
+    );
+    outerRing.position.set(0, 6.2, 2.2);
+    airlockGroup.add(outerRing);
+
+    const runwayStrip = new THREE.Mesh(
+        new THREE.BoxGeometry(6.0, 0.35, 85),
+        airlockGlowMat
+    );
+    runwayStrip.position.set(0, 0.25, 48);
+    airlockGroup.add(runwayStrip);
+
+    const approachLight = new THREE.PointLight(0x00ffff, 4.0, 90);
+    approachLight.position.set(0, 14, 18);
+    airlockGroup.add(approachLight);
+
     if (typeof createStationSign === 'function') {
         const sign = createStationSign('MOTHERSHIP // VOID-01', 'PRESS [R] TO BOARD MOTHERSHIP', '#00ffff');
         sign.position.set(0, 13.2, 0);
