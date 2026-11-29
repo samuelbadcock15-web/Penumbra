@@ -18,7 +18,7 @@ function getEffectiveFloorHeight(x, z, fallbackY = 0) {
             }
             return typeof SPACE_INTERIOR_FLOOR_Y !== 'undefined' ? SPACE_INTERIOR_FLOOR_Y : 2000;
         }
-        return typeof SPACE_DECK_Y !== 'undefined' ? SPACE_DECK_Y : 326;
+        return typeof SPACE_DECK_Y !== 'undefined' ? SPACE_DECK_Y : 0;
     }
 
     if (typeof getGroundHeightAt === 'function') {
@@ -59,25 +59,6 @@ function toggleTouchPad() {
     if (!pad) return;
     pad.classList.toggle('visible');
     updateMobileControlVisibility();
-}
-
-function warpToSpaceForTest() {
-    if (typeof enterSpaceStationMap !== 'function') return;
-
-    if (typeof controlMode !== 'undefined' && controlMode === 'vehicle' && typeof switchControlMode === 'function') {
-        switchControlMode('soldier');
-    }
-
-    enterSpaceStationMap();
-
-    if (typeof controlMode !== 'undefined' && controlMode === 'soldier' && typeof soldierGroup !== 'undefined' && soldierGroup) {
-        const deckY = typeof SPACE_DECK_Y !== 'undefined' ? SPACE_DECK_Y : 326;
-        const airlockPos = typeof SPACE_AIRLOCK_POS !== 'undefined' ? SPACE_AIRLOCK_POS : new THREE.Vector3(0, deckY, -45);
-        soldierGroup.position.set(airlockPos.x, deckY, airlockPos.z + 12);
-        yaw = Math.PI;
-        soldierGroup.rotation.order = 'YXZ';
-        soldierGroup.rotation.set(0, yaw, 0);
-    }
 }
 
 function updateVesselHudLabel() {
