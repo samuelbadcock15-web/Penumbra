@@ -87,9 +87,16 @@ function buildSpaceAirlockPortal() {
     spaceAirlockBeacon = beaconRing;
 }
 
-function createWarpPadVisual(worldPos, colorHex) {
+function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
     const grp = new THREE.Group();
     grp.position.set(worldPos.x, SPACE_INTERIOR_FLOOR_Y, worldPos.z);
+
+    const target = centerTarget || new THREE.Vector3(
+        SPACE_INTERIOR_ORIGIN.x,
+        SPACE_INTERIOR_FLOOR_Y,
+        SPACE_INTERIOR_ORIGIN.z
+    );
+    grp.lookAt(target.x, SPACE_INTERIOR_FLOOR_Y, target.z);
 
     const base = new THREE.Mesh(
         new THREE.CylinderGeometry(4.2, 4.6, 0.45, 24),
@@ -98,12 +105,15 @@ function createWarpPadVisual(worldPos, colorHex) {
     base.position.y = 0.225;
     grp.add(base);
 
+    const gatePivot = new THREE.Group();
+    gatePivot.position.set(0, 2.6, 0);
+    grp.add(gatePivot);
+
     const ring = new THREE.Mesh(
         new THREE.TorusGeometry(2.6, 0.18, 10, 28),
         new THREE.MeshBasicMaterial({ color: colorHex })
     );
-    ring.position.y = 2.6;
-    grp.add(ring);
+    gatePivot.add(ring);
 
     const vortex = new THREE.Mesh(
         new THREE.CircleGeometry(2.3, 24),
@@ -114,8 +124,7 @@ function createWarpPadVisual(worldPos, colorHex) {
             side: THREE.DoubleSide
         })
     );
-    vortex.position.y = 2.6;
-    grp.add(vortex);
+    gatePivot.add(vortex);
 
     scene.add(grp);
     tardisPortalBeacons.push(ring);
@@ -195,7 +204,7 @@ function buildTardisPocketInterior() {
     const corePedestal = new THREE.Mesh(new THREE.CylinderGeometry(11, 12, 3, 24), floorMat);
     corePedestal.position.y = 1.5;
     spaceInteriorGroup.add(corePedestal);
-    registerSpaceInteriorBox(ox - 11.5, ox + 11.5, oz - 11.5, oz + 11.5, wallHeight);
+    registerSpaceInteriorBox(ox - 12.2, ox + 12.2, oz - 12.2, oz + 12.2, wallHeight);
 
     spaceCoreMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(3.2, 3.2, 22, 16),
@@ -247,7 +256,7 @@ function buildTardisPocketInterior() {
     });
 
     Object.values(SPACE_SUB_WORLDS).forEach(cfg => {
-        createWarpPadVisual(cfg.portalPos, cfg.accentColor);
+        createWarpPadVisual(cfg.portalPos, cfg.accentColor, SPACE_INTERIOR_ORIGIN);
         spaceStationState.interactables.push({
             id: `warp_${cfg.id}`,
             pos: cfg.portalPos.clone(),
