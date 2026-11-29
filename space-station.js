@@ -152,7 +152,6 @@ function buildPerimeterWalls(parentGroup, origin, halfSpan, wallHeight, wallThic
     if (!skipEastDoor) {
         addSeg(halfSpan, 0, wallThick, halfSpan * 2 + wallThick);
     } else {
-        // Leave a 28-unit wide doorway centered at lz = 0 on the +X East wall
         const doorHalfGap = 14;
         const sideLen = (halfSpan + wallThick / 2) - doorHalfGap;
         addSeg(halfSpan, -(doorHalfGap + sideLen / 2), wallThick, sideLen);
@@ -162,18 +161,152 @@ function buildPerimeterWalls(parentGroup, origin, halfSpan, wallHeight, wallThic
     return addSeg;
 }
 
+function renderEastWingTouchScreen() {
+    if (!eastWingDoorState.touchCanvas) {
+        eastWingDoorState.touchCanvas = document.createElement('canvas');
+        eastWingDoorState.touchCanvas.width = 512;
+        eastWingDoorState.touchCanvas.height = 384;
+        eastWingDoorState.touchTexture = new THREE.CanvasTexture(eastWingDoorState.touchCanvas);
+    }
+
+    const canvas = eastWingDoorState.touchCanvas;
+    const ctx = canvas.getContext('2d');
+    eastWingDoorState.hitRegions = [];
+
+    const isOpen = Boolean(eastWingDoorState.isOpen);
+    const accent = isOpen ? '#20c20e' : '#ffaa00';
+
+    ctx.fillStyle = '#061118';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 24px Courier New';
+    ctx.fillText('EAST BULKHEAD TOUCH PANEL', canvas.width / 2, 52);
+
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 22px Courier New';
+    ctx.fillText(isOpen ? 'DOOR STATUS: OPEN' : 'DOOR STATUS: SEALED', canvas.width / 2, 104);
+
+    // Touch button 1: OPEN DOOR
+    const openBtn = { x: 66, y: 142, w: 380, h: 72 };
+    ctx.fillStyle = isOpen ? '#0c2914' : '#122430';
+    ctx.fillRect(openBtn.x, openBtn.y, openBtn.w, openBtn.h);
+    ctx.strokeStyle = '#20c20e';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(openBtn.x, openBtn.y, openBtn.w, openBtn.h);
+    ctx.fillStyle = '#20c20e';
+    ctx.font = 'bold 24px Courier New';
+    ctx.fillText('TAP / [R]: OPEN DOOR', canvas.width / 2, openBtn.y + 45);
+    eastWingDoorState.hitRegions.push({
+        ...openBtn,
+        action: () => setEastWingBlastDoorOpen(true)
+    });
+
+    // Touch button 2: CLOSE DOOR
+    const closeBtn = { x: 66, y: 234, w: 380, h: 72 };
+    ctx.fillStyle = !isOpen ? '#2b1b06' : '#122430';
+    ctx.fillRect(closeBtn.x, closeBtn.y, closeBtn.w, closeBtn.h);
+    ctx.strokeStyle = '#ffaa00';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(closeBtn.x, closeBtn.y, closeBtn.w, closeBtn.h);
+    ctx.fillStyle = '#ffaa00';
+    ctx.font = 'bold 24px Courier New';
+    ctx.fillText('TAP / [R]: CLOSE DOOR', canvas.width / 2, closeBtn.y + 45);
+    eastWingDoorState.hitRegions.push({
+        ...closeBtn,
+        action: () => setEastWingBlastDoorOpen(false)
+    });
+
+    ctx.fillStyle = '#9bd8e8';
+    ctx.font = '15px Courier New';
+    ctx.fillText('TOUCH SCREEN ACTIVE // CLICK OR PRESS [R]', canvas.width / 2, 344);
+
+    eastWingDoorState.touchTexture.needsUpdate = true;
+    if (eastWingDoorState.touchScreenMesh && eastWingDoorState.touchScreenMesh.material) {
+        eastWingDoorState.touchScreenMesh.material.map = eastWingDoorState.touchTexture;
+        eastWingDoorState.touchScreenMesh.material.needsUpdate = true;
+    }
+}
+
+function handleEastWingTouchScreenClick(clientX, clientY) {
+    if (!eastWingDoorState.touchScreenMesh || !renderer || !eastWingDoorState.touchCanvas) return false;
+    if (!spaceInteriorActive || spaceStationState.activeSubWorld !== 'east_wing') return false;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    const touchRay = new THREE.Raycaster();
+    touchRay.setFromCamera(ndc, camera);
+    const hits = touchRay.intersectObject(eastWingDoorState.touchScreenMesh, false);
+    if (hits.length === 0) return false;
+
+    const uv = hits[0].uv;
+    if (!uv) return false;
+    const px = uv.x * eastWingDoorState.touchCanvas.width;
+    const py = (1 - uv.y) * eastWingDoorState.touchCanvas.height;
+
+    for (const r of eastWingDoorState.hitRegions) {
+        if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
+            r.action();
+            return true;
+        }
+    }
+
+    toggleEastWingBlastDoor();
+    return true;
+}
+
+function setEastWingBlastDoorOpen(nextOpen) {
+    eastWingDoorState.isOpen = Boolean(nextOpen);
+    renderEastWingTouchScreen();
+
+    if (eastWingDoorState.statusLightMesh && eastWingDoorState.statusLightMesh.material) {
+        eastWingDoorState.statusLightMesh.material.color.setHex(
+            eastWingDoorState.isOpen ? 0x20c20e : 0xffaa00
+        );
+    }
+
+    const colliders = subWorldColliders.east_wing || [];
+    const idx = eastWingDoorState.collider ? colliders.indexOf(eastWingDoorState.collider) : -1;
+    if (eastWingDoorState.isOpen && idx !== -1) {
+        colliders.splice(idx, 1);
+    } else if (!eastWingDoorState.isOpen && eastWingDoorState.collider && idx === -1) {
+        colliders.push(eastWingDoorState.collider);
+    }
+
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            eastWingDoorState.isOpen ? 'EAST BLAST DOOR OPENING' : 'EAST BLAST DOOR CLOSING',
+            eastWingDoorState.isOpen ? 'BULKHEAD RETRACTING // PASSAGE CLEAR' : 'BULKHEAD SEALING // BARRIER ACTIVE',
+            eastWingDoorState.isOpen ? '#20c20e' : '#ffaa00',
+            'rgba(4, 20, 16, 0.95)'
+        );
+    }
+}
+
+function toggleEastWingBlastDoor() {
+    setEastWingBlastDoorOpen(!eastWingDoorState.isOpen);
+}
+
 function buildEastWingBlastDoor(grp, cfg, wallMat, accentMat) {
     const ox = cfg.origin.x;
     const oz = cfg.origin.z;
     const halfSpan = 96;
 
-    // Frame header above doorway so the door slides up cleanly into a housing
+    renderEastWingTouchScreen();
+
     const header = new THREE.Mesh(new THREE.BoxGeometry(5, 8, 32), wallMat);
     header.position.set(halfSpan, 20, 0);
     grp.add(header);
     registerSubWorldBox('east_wing', ox + halfSpan - 2.5, ox + halfSpan + 2.5, oz - 16, oz + 16, 24, cfg.floorY);
 
-    // Big blast door slab (28 wide x 16 tall x 2.6 thick)
     const doorGroup = new THREE.Group();
     doorGroup.position.set(halfSpan - 1.5, eastWingDoorState.currentY, 0);
 
@@ -200,7 +333,6 @@ function buildEastWingBlastDoor(grp, cfg, wallMat, accentMat) {
     eastWingDoorState.mesh = doorGroup;
     eastWingDoorState.statusLightMesh = statusLight;
 
-    // Collision box for closed door
     eastWingDoorState.collider = registerSubWorldBox(
         'east_wing',
         ox + halfSpan - 4.0,
@@ -211,71 +343,45 @@ function buildEastWingBlastDoor(grp, cfg, wallMat, accentMat) {
         cfg.floorY
     );
 
-    // Side control panel console near the doorway
+    // Touch screen console panel on the side of the doorway
     const panelX = halfSpan - 10;
     const panelZ = -18;
     const panelGroup = new THREE.Group();
     panelGroup.position.set(panelX, 0, panelZ);
 
     const pedestal = new THREE.Mesh(
-        new THREE.BoxGeometry(2.4, 4.2, 3.0),
+        new THREE.BoxGeometry(2.4, 4.4, 3.6),
         new THREE.MeshStandardMaterial({ color: 0x16222c, metalness: 0.6, roughness: 0.4 })
     );
-    pedestal.position.y = 2.1;
+    pedestal.position.y = 2.2;
     pedestal.castShadow = true;
     panelGroup.add(pedestal);
 
-    const screen = new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 1.5, 2.1),
-        new THREE.MeshBasicMaterial({ color: 0x00ffff })
+    const screenMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.2, 2.4),
+        new THREE.MeshBasicMaterial({ map: eastWingDoorState.touchTexture, side: THREE.DoubleSide })
     );
-    screen.position.set(-1.25, 3.3, 0);
-    panelGroup.add(screen);
+    screenMesh.position.set(-1.26, 3.35, 0);
+    screenMesh.rotation.y = -Math.PI / 2;
+    panelGroup.add(screenMesh);
+    eastWingDoorState.touchScreenMesh = screenMesh;
 
-    const panelSign = createStationSign('BLAST DOOR PANEL', 'PRESS [R] TO TOGGLE EAST DOOR', '#00ffff');
+    const panelSign = createStationSign('TOUCH SCREEN PANEL', 'TAP SCREEN OR PRESS [R]', '#00ffff');
     panelSign.scale.set(0.75, 0.75, 1);
-    panelSign.position.set(-1.3, 5.6, 0);
+    panelSign.position.set(-1.3, 5.8, 0);
     panelSign.rotation.y = -Math.PI / 2;
     panelGroup.add(panelSign);
 
     grp.add(panelGroup);
-    registerSubWorldBox('east_wing', ox + panelX - 1.5, ox + panelX + 1.5, oz + panelZ - 1.8, oz + panelZ + 1.8, 24, cfg.floorY);
+    registerSubWorldBox('east_wing', ox + panelX - 1.5, ox + panelX + 1.5, oz + panelZ - 2.1, oz + panelZ + 2.1, 24, cfg.floorY);
 
     spaceStationState.interactables.push({
         id: 'east_door_panel',
-        pos: new THREE.Vector3(ox + panelX - 3.5, cfg.floorY, oz + panelZ),
-        radius: 6.5,
+        pos: new THREE.Vector3(ox + panelX - 4.5, cfg.floorY, oz + panelZ),
+        radius: 8.5,
         label: '[R] TOGGLE EAST BLAST DOOR',
         action: () => toggleEastWingBlastDoor()
     });
-}
-
-function toggleEastWingBlastDoor() {
-    eastWingDoorState.isOpen = !eastWingDoorState.isOpen;
-
-    if (eastWingDoorState.statusLightMesh && eastWingDoorState.statusLightMesh.material) {
-        eastWingDoorState.statusLightMesh.material.color.setHex(
-            eastWingDoorState.isOpen ? 0x20c20e : 0xffaa00
-        );
-    }
-
-    // Update collision box immediately when opening/closing
-    const colliders = subWorldColliders.east_wing || [];
-    const idx = eastWingDoorState.collider ? colliders.indexOf(eastWingDoorState.collider) : -1;
-    if (eastWingDoorState.isOpen && idx !== -1) {
-        colliders.splice(idx, 1);
-    } else if (!eastWingDoorState.isOpen && eastWingDoorState.collider && idx === -1) {
-        colliders.push(eastWingDoorState.collider);
-    }
-
-    if (typeof showEntryBanner === 'function') {
-        showEntryBanner(
-            eastWingDoorState.isOpen ? 'EAST BLAST DOOR OPENING' : 'EAST BLAST DOOR CLOSING',
-            eastWingDoorState.isOpen ? 'BULKHEAD RETRACTING // PASSAGE CLEAR' : 'BULKHEAD SEALING // BARRIER ACTIVE',
-            eastWingDoorState.isOpen ? '#20c20e' : '#ffaa00',
-            'rgba(4, 20, 16, 0.95)'
-        );
-    }
 }
 
 function buildTardisPocketInterior() {
