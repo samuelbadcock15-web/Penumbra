@@ -4,7 +4,7 @@
 
 // Note: SPACE_WARP_ALTITUDE, SPACE_STATION_CENTER, SPACE_DECK_Y,
 // spaceStationGroup, spaceStationBuilt, spaceStationColliders, and
-// spaceStarfield are already declared in game-state.js.
+// spaceStarfield are declared in game-state.js.
 
 const SPACE_AIRLOCK_POS = new THREE.Vector3(0, SPACE_DECK_Y, -45);
 
