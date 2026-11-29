@@ -1,446 +1,279 @@
 // =========================================================================
-// TEXTURES, WORLD GEOMETRY, CASINO STATIONS, VEHICLES, AIRCRAFT & SOLDIER
+// THREE.JS SCENE SETUP, WORLD GEOMETRY, DISPLAYS, VEHICLES & STATIONS
 // =========================================================================
-function createCashTexture(amount = 100) {
-    const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 256;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#165b29";
-    ctx.fillRect(0, 0, 512, 256);
-    ctx.strokeStyle = "#9ef0a8";
-    ctx.lineWidth = 10;
-    ctx.strokeRect(14, 14, 484, 228);
-    ctx.fillStyle = "#e6ffe8";
-    ctx.font = 'bold 54px "Courier New"';
-    ctx.textAlign = "center";
-    ctx.fillText(`CASH £${amount}`, 256, 118);
-    ctx.font = 'bold 26px "Courier New"';
-    ctx.fillStyle = "#9ef0a8";
-    ctx.fillText("PRESS R TO COLLECT", 256, 175);
-    return new THREE.CanvasTexture(c);
+
+// Shared canvas textures for slot machines & redemption kiosk
+let slotCanvas = null;
+let slotTexture = null;
+let redemptionCanvas = null;
+let redemptionTexture = null;
+
+// Ground level helper (accounts for casino/building roof vs open ground)
+function getGroundHeightAt(x, z, currentY = 0) {
+    const halfW = MEGA_WIDTH / 2;
+    const halfD = MEGA_DEPTH / 2;
+    const withinX = Math.abs(x - MEGA_X) <= halfW;
+    const withinZ = Math.abs(z - MEGA_CENTER_Z) <= halfD;
+    const isOpenFrontArch = (x >= MEGA_X - halfW - 2 && x <= MEGA_X - halfW + 8 && Math.abs(z - DOOR_OPENING_Z) <= DOOR_HALF_WIDTH_Z);
+
+    if (withinX && withinZ && !isOpenFrontArch) {
+        if (currentY >= MEGA_HEIGHT - 1.5 || isRappelling) {
+            return ROOF_TOP_Y;
+        }
+    }
+    return 0;
 }
 
-function createVoucherTexture(amount) {
-    const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 256;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#1a1400";
-    ctx.fillRect(0, 0, 512, 256);
-    ctx.strokeStyle = "#ffdd00";
-    ctx.lineWidth = 10;
-    ctx.strokeRect(14, 14, 484, 228);
-    ctx.fillStyle = "#ffdd00";
-    ctx.font = 'bold 46px "Courier New"';
-    ctx.textAlign = "center";
-    ctx.fillText(`VOUCHER £${amount}`, 256, 115);
-    ctx.font = 'bold 24px "Courier New"';
-    ctx.fillStyle = "#00ffff";
-    ctx.fillText("PRESS R TO COLLECT", 256, 175);
-    return new THREE.CanvasTexture(c);
-}
-
+// =========================================================================
+// PROCEDURAL TEXTURES (SLOT SCREEN, REDEMPTION SCREEN, CASH, VOUCHER)
+// =========================================================================
 function renderSlotDisplay() {
-    const screens = [arcadeScreen, arcadeScreen2].filter(Boolean);
-    if (!screens.length) return;
-    const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 512;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#050508";
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = "#20C20E";
-    ctx.lineWidth = 12;
-    ctx.strokeRect(8, 8, 496, 492);
-    ctx.fillStyle = "#20C20E";
-    ctx.font = 'bold 36px "Courier New"';
-    ctx.textAlign = "center";
-    ctx.fillText("PENUMBRA SLOTS", 256, 56);
-    ctx.font = 'bold 24px "Courier New"';
-    ctx.fillText(`CREDITS: £${balance}`, 256, 96);
-    if (isGuestMode) {
-        ctx.fillStyle = "#00ffff";
-        ctx.font = 'bold 18px "Courier New"';
-        ctx.fillText(`GUEST LIMIT: ${guestLimit === Infinity ? "NONE" : "£" + guestLimit}`, 256, 124);
+    if (!slotCanvas) {
+        slotCanvas = document.createElement('canvas');
+        slotCanvas.width = 512;
+        slotCanvas.height = 320;
+        slotTexture = new THREE.CanvasTexture(slotCanvas);
     }
-    for (let a = 0; a < 3; a++) {
-        const rx = 56 + 140 * a;
-        ctx.fillStyle = "#0f1a0f";
-        ctx.fillRect(rx, 140, 120, 160);
-        ctx.strokeStyle = "#20C20E";
-        ctx.lineWidth = 4;
-        ctx.strokeRect(rx, 140, 120, 160);
-        ctx.fillStyle = isSpinning ? "#00ffff" : "#ffffff";
-        ctx.font = 'bold 48px "Segoe UI Emoji", "Courier New"';
-        ctx.fillText(reels[a], rx + 60, 242);
-    }
-    ctx.fillStyle = "#112211";
-    ctx.fillRect(40, 330, 432, 70);
-    ctx.strokeStyle = "#20C20E";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(40, 330, 432, 70);
-    ctx.fillStyle = "#20C20E";
-    ctx.font = 'bold 20px "Courier New"';
-    ctx.fillText(spinResultMsg, 256, 372);
-    ctx.fillStyle = "#00ffff";
-    ctx.font = 'bold 18px "Courier New"';
-    ctx.fillText("COST PER SPIN: £2.00", 256, 445);
-    ctx.fillStyle = "#ffdd00";
-    ctx.font = '15px "Courier New"';
-    ctx.fillText(isGuestMode ? "USE TERMINAL: LIMIT / SPIN / CASH OUT" : "CLICK SPIN BUTTON TO PLAY", 256, 480);
+    const ctx = slotCanvas.getContext('2d');
+    ctx.fillStyle = '#050b08';
+    ctx.fillRect(0, 0, slotCanvas.width, slotCanvas.height);
 
-    const tex = new THREE.CanvasTexture(c);
-    screens.forEach(scr => {
-        scr.material.map = tex;
-        scr.material.needsUpdate = true;
+    ctx.strokeStyle = isSelfExcluded || hasSelfExcluded ? '#ff3b30' : (isUnlocked ? '#00ffff' : '#20c20e');
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, slotCanvas.width - 20, slotCanvas.height - 20);
+
+    ctx.fillStyle = '#20c20e';
+    ctx.font = 'bold 26px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('PENUMBRA QUANTUM SLOTS', slotCanvas.width / 2, 48);
+
+    const reelW = 126;
+    const reelH = 104;
+    const gap = 18;
+    const startX = (slotCanvas.width - (reelW * 3 + gap * 2)) / 2;
+    const reelY = 74;
+
+    reels.forEach((sym, i) => {
+        const rx = startX + i * (reelW + gap);
+        ctx.fillStyle = '#0e1a14';
+        ctx.fillRect(rx, reelY, reelW, reelH);
+        ctx.strokeStyle = '#ffdd00';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(rx, reelY, reelW, reelH);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '56px sans-serif';
+        ctx.fillText(sym, rx + reelW / 2, reelY + 72);
+    });
+
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 22px Courier New';
+    ctx.fillText(`CREDITS: £${balance}`, slotCanvas.width / 2, 222);
+
+    ctx.fillStyle = (isSelfExcluded || hasSelfExcluded) ? '#ff3b30' : '#ffdd00';
+    ctx.font = 'bold 18px Courier New';
+    ctx.fillText(spinResultMsg, slotCanvas.width / 2, 266);
+
+    slotTexture.needsUpdate = true;
+
+    [arcadeScreen, arcadeScreen2].forEach(scr => {
+        if (scr) {
+            scr.material.map = slotTexture;
+            scr.material.needsUpdate = true;
+        }
     });
 }
 
 function renderRedemptionDisplay() {
-    if (!redemptionScreen) return;
-    const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 512;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#120e00";
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = "#ffdd00";
-    ctx.lineWidth = 14;
-    ctx.strokeRect(10, 10, 492, 492);
-    ctx.fillStyle = "#ffdd00";
-    ctx.font = 'bold 34px "Courier New"';
-    ctx.textAlign = "center";
-    ctx.fillText("CASH REDEMPTION", 256, 68);
-    ctx.fillStyle = "#00ffff";
-    ctx.font = 'bold 28px "Courier New"';
-    ctx.fillText(`VOUCHER HELD: £${guestVoucherHeld}`, 256, 130);
+    if (!redemptionCanvas) {
+        redemptionCanvas = document.createElement('canvas');
+        redemptionCanvas.width = 512;
+        redemptionCanvas.height = 256;
+        redemptionTexture = new THREE.CanvasTexture(redemptionCanvas);
+    }
+    const ctx = redemptionCanvas.getContext('2d');
+    ctx.fillStyle = '#120e02';
+    ctx.fillRect(0, 0, redemptionCanvas.width, redemptionCanvas.height);
 
-    ctx.fillStyle = "#221a00";
-    ctx.fillRect(46, 175, 420, 130);
-    ctx.strokeStyle = "#ffdd00";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(46, 175, 420, 130);
+    ctx.strokeStyle = '#ffdd00';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, redemptionCanvas.width - 20, redemptionCanvas.height - 20);
 
-    ctx.fillStyle = "#ffffff";
-    ctx.font = 'bold 24px "Courier New"';
-    ctx.fillText("TICKET-IN -> CASH-OUT", 256, 225);
-    ctx.fillStyle = "#20C20E";
-    ctx.font = 'bold 22px "Courier New"';
-    ctx.fillText(guestVoucherHeld > 0 ? `READY TO PAY £${guestVoucherHeld}` : "INSERT TICKET VOUCHER", 256, 275);
+    ctx.fillStyle = '#ffdd00';
+    ctx.font = 'bold 24px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('VOUCHER REDEMPTION KIOSK', redemptionCanvas.width / 2, 52);
 
-    ctx.fillStyle = "#ffdd00";
-    ctx.font = 'bold 20px "Courier New"';
-    ctx.fillText("APPROACH TO REDEEM", 256, 380);
-    ctx.fillStyle = "#00ffff";
-    ctx.font = '18px "Courier New"';
-    ctx.fillText("PRESS 'R' TO COLLECT CASH", 256, 430);
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 28px Courier New';
+    ctx.fillText(`VOUCHER HELD: £${guestVoucherHeld}`, redemptionCanvas.width / 2, 115);
 
-    redemptionScreen.material.map = new THREE.CanvasTexture(c);
-    redemptionScreen.material.needsUpdate = true;
+    ctx.fillStyle = '#20c20e';
+    ctx.font = 'bold 20px Courier New';
+    ctx.fillText(`CASH HELD: £${guestCashHeld}`, redemptionCanvas.width / 2, 165);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '16px Courier New';
+    ctx.fillText(guestVoucherHeld > 0 ? 'REDEEM VOUCHER FOR CASH' : 'INSERT VOUCHER TO DISPENSE CASH', redemptionCanvas.width / 2, 212);
+
+    redemptionTexture.needsUpdate = true;
+    if (redemptionScreen) {
+        redemptionScreen.material.map = redemptionTexture;
+        redemptionScreen.material.needsUpdate = true;
+    }
+}
+
+function createCashTexture(amount = 100) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#134e26';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#8ef5a8';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+    ctx.fillStyle = '#d9ffe3';
+    ctx.font = 'bold 38px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(`£${amount} CASH`, c.width / 2, 76);
+    return new THREE.CanvasTexture(c);
+}
+
+function createVoucherTexture(amount = 20) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#261d04';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#ffdd00';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+    ctx.fillStyle = '#ffdd00';
+    ctx.font = 'bold 30px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(`VOUCHER £${amount}`, c.width / 2, 62);
+    ctx.fillStyle = '#00ffff';
+    ctx.font = '16px Courier New';
+    ctx.fillText('PENUMBRA PAYOUT', c.width / 2, 96);
+    return new THREE.CanvasTexture(c);
 }
 
 function renderReceptionMonitor() {
     if (!receptionMonitorCanvas) {
         receptionMonitorCanvas = document.createElement('canvas');
         receptionMonitorCanvas.width = 512;
-        receptionMonitorCanvas.height = 320;
+        receptionMonitorCanvas.height = 256;
+        receptionMonitorTexture = new THREE.CanvasTexture(receptionMonitorCanvas);
     }
     const ctx = receptionMonitorCanvas.getContext('2d');
-    const excludedNow = Boolean(isSelfExcluded || hasSelfExcluded);
+    ctx.fillStyle = '#04120c';
+    ctx.fillRect(0, 0, receptionMonitorCanvas.width, receptionMonitorCanvas.height);
 
-    ctx.fillStyle = excludedNow ? '#140505' : '#040c09';
-    ctx.fillRect(0, 0, 512, 320);
-
-    ctx.fillStyle = 'rgba(0, 255, 255, 0.03)';
-    for (let y = 0; y < 320; y += 4) {
-        ctx.fillRect(0, y, 512, 1);
-    }
-
-    ctx.strokeStyle = excludedNow ? '#FF3B30' : (showMemberDossierOnMonitor ? '#00FFFF' : '#20C20E');
+    ctx.strokeStyle = showMemberDossierOnMonitor && (isSelfExcluded || hasSelfExcluded) ? '#ff3b30' : '#00ffff';
     ctx.lineWidth = 4;
-    ctx.strokeRect(8, 8, 496, 304);
+    ctx.strokeRect(8, 8, receptionMonitorCanvas.width - 16, receptionMonitorCanvas.height - 16);
 
-    ctx.fillStyle = excludedNow ? '#330808' : '#08241d';
-    ctx.fillRect(12, 12, 488, 30);
-    ctx.fillStyle = excludedNow ? '#FF3B30' : '#00FFFF';
-    ctx.font = 'bold 15px "Courier New", monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('QUANTUM_RECEPTION_OS // MEMBER TERMINAL', 20, 32);
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 20px Courier New';
+    ctx.fillText('RECEPTION DESK // REGISTRY LINK', 24, 42);
 
-    if (!showMemberDossierOnMonitor && !excludedNow) {
-        ctx.fillStyle = '#FFAA00';
-        ctx.font = 'bold 13px "Courier New", monospace';
-        ctx.textAlign = 'right';
-        ctx.fillText('STANDBY', 490, 32);
-
-        ctx.strokeStyle = 'rgba(32, 194, 14, 0.35)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(44, 72, 424, 184);
-
-        ctx.fillStyle = '#20C20E';
-        ctx.font = 'bold 20px "Courier New", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('NO ACTIVE MEMBER RECORD', 256, 134);
-
-        ctx.fillStyle = '#88aa99';
-        ctx.font = 'bold 14px "Courier New", monospace';
-        ctx.fillText('AWAITING MEMBER NUMBER OR', 256, 174);
-        ctx.fillText('NEW MEMBERSHIP REGISTRATION...', 256, 196);
-
-        ctx.fillStyle = '#00FFFF';
-        ctx.font = 'bold 12px "Courier New", monospace';
-        ctx.fillText('SELF-EXCLUSION REGISTRY LINK: ONLINE', 256, 236);
-
-        if (receptionMonitorTexture) receptionMonitorTexture.needsUpdate = true;
-        return;
+    if (showMemberDossierOnMonitor) {
+        const excludedFlag = Boolean(isSelfExcluded || hasSelfExcluded);
+        ctx.fillStyle = excludedFlag ? '#ff4433' : '#20c20e';
+        ctx.font = 'bold 22px Courier New';
+        ctx.fillText(`MEMBER #${membershipNumber || '12345678'}`, 24, 84);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '18px Courier New';
+        ctx.fillText(`STATUS: ${excludedFlag ? 'SELF-EXCLUDED (DENIED)' : 'ACTIVE MEMBER'}`, 24, 124);
+        ctx.fillText(`CHECK-IN: ${hasCheckedIn ? 'VERIFIED' : 'PENDING'}`, 24, 162);
+    } else {
+        ctx.fillStyle = '#20c20e';
+        ctx.font = '18px Courier New';
+        ctx.fillText('LANE 01: READY FOR MEMBER / GUEST', 24, 92);
+        ctx.fillText('SCANNER: STANDBY', 24, 128);
+        ctx.fillText('EXCLUSION DB: SYNCED', 24, 164);
     }
 
-    ctx.fillStyle = excludedNow ? '#FF3B30' : '#20C20E';
-    ctx.font = 'bold 13px "Courier New", monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(excludedNow ? 'SELF-EXCLUDED' : 'VERIFIED', 490, 32);
-
-    const px = 358, py = 54, pw = 132, ph = 132;
-    ctx.fillStyle = '#081410';
-    ctx.fillRect(px, py, pw, ph);
-    ctx.strokeStyle = excludedNow ? '#FF3B30' : '#20C20E';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(px, py, pw, ph);
-
-    ctx.strokeStyle = 'rgba(32, 194, 14, 0.18)';
-    ctx.lineWidth = 1;
-    for (let gx = px + 16; gx < px + pw; gx += 16) {
-        ctx.beginPath(); ctx.moveTo(gx, py); ctx.lineTo(gx, py + ph); ctx.stroke();
-    }
-    for (let gy = py + 16; gy < py + ph; gy += 16) {
-        ctx.beginPath(); ctx.moveTo(px, gy); ctx.lineTo(px + pw, gy); ctx.stroke();
-    }
-
-    ctx.fillStyle = '#1b3d18';
-    ctx.beginPath();
-    ctx.ellipse(px + pw / 2, py + ph - 8, 44, 26, 0, Math.PI, 0);
-    ctx.fill();
-    ctx.strokeStyle = '#20C20E';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = '#00FFFF';
-    ctx.fillRect(px + pw / 2 - 7, py + ph - 22, 14, 7);
-
-    ctx.fillStyle = '#234a1f';
-    ctx.beginPath();
-    ctx.arc(px + pw / 2, py + 58, 25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#20C20E';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    ctx.fillStyle = '#00FFFF';
-    ctx.fillRect(px + pw / 2 - 19, py + 50, 38, 11);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(px + pw / 2 - 13, py + 53, 10, 4);
-
-    ctx.fillStyle = excludedNow ? '#FF3B30' : '#00FFFF';
-    ctx.font = 'bold 11px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(excludedNow ? 'FLAG: SELF-EXCLUDED' : 'CAM_01 // OPERATIVE', px + pw / 2, py + ph + 15);
-
-    ctx.textAlign = 'left';
-    const drawField = (label, value, yPos, valColor = '#f2fff9') => {
-        ctx.fillStyle = '#20C20E';
-        ctx.font = 'bold 12px "Courier New", monospace';
-        ctx.fillText(label, 22, yPos);
-
-        ctx.fillStyle = valColor;
-        ctx.font = 'bold 15px "Courier New", monospace';
-        ctx.fillText(value, 22, yPos + 18);
-    };
-
-    drawField('NAME', 'Kaelen "Vex" Vance', 66, '#00FFFF');
-    drawField('ADDRESS', '404 Glitch Alley, Sector 7,', 114, '#e6f5ec');
-    ctx.fillStyle = '#e6f5ec';
-    ctx.font = 'bold 14px "Courier New", monospace';
-    ctx.fillText('Neon Wasteland', 22, 150);
-
-    drawField('TELEPHONE', '+44 191 496 0123', 176, '#f2fff9');
-    drawField('EMAIL', 'k.vance@penumbra-recon.qnt', 224, '#20C20E');
-
-    ctx.fillStyle = excludedNow ? '#2c0808' : '#0b1e16';
-    ctx.fillRect(20, 264, 472, 34);
-    ctx.strokeStyle = excludedNow ? '#FF3B30' : '#FFAA00';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(20, 264, 472, 34);
-
-    ctx.fillStyle = excludedNow ? '#FF3B30' : '#FFAA00';
-    ctx.font = 'bold 15px "Courier New", monospace';
-    ctx.fillText(excludedNow ? 'STATUS: SELF-EXCLUDED' : 'PIN NUMBER:', 34, 286);
-
-    ctx.fillStyle = excludedNow ? '#FF3B30' : '#00FFFF';
-    ctx.font = 'bold 18px "Courier New", monospace';
-    ctx.fillText(excludedNow ? 'DENY ENTRY' : (membershipNumber || '12345678'), 235, 286);
-
-    if (receptionMonitorTexture) receptionMonitorTexture.needsUpdate = true;
-}
-
-function createReceptionMonitorTexture() {
-    renderReceptionMonitor();
-    receptionMonitorTexture = new THREE.CanvasTexture(receptionMonitorCanvas);
-    return receptionMonitorTexture;
-}
-
-function drawKioskButton(ctx, x, y, w, h, label, accent = '#20C20E', action = null) {
-    ctx.fillStyle = '#07120c';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x, y, w, h);
-
-    ctx.fillStyle = accent;
-    ctx.font = 'bold 20px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
-
-    if (action) {
-        kioskHitRegions.push({ x, y, w, h, action });
-    }
+    receptionMonitorTexture.needsUpdate = true;
 }
 
 function renderKioskTouchScreen() {
-    if (!kioskScreenCanvas || !kioskScreenTexture) return;
+    if (!kioskScreenCanvas) {
+        kioskScreenCanvas = document.createElement('canvas');
+        kioskScreenCanvas.width = 512;
+        kioskScreenCanvas.height = 384;
+        kioskScreenTexture = new THREE.CanvasTexture(kioskScreenCanvas);
+    }
     const ctx = kioskScreenCanvas.getContext('2d');
-    const W = kioskScreenCanvas.width;
-    const H = kioskScreenCanvas.height;
     kioskHitRegions = [];
 
-    ctx.fillStyle = kioskScreenState === 'denied' ? '#140404' : '#040807';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#061014';
+    ctx.fillRect(0, 0, kioskScreenCanvas.width, kioskScreenCanvas.height);
 
-    ctx.strokeStyle = kioskScreenState === 'denied' ? '#ff3b30' : (kioskTouchActive ? '#00FFFF' : '#20C20E');
+    ctx.strokeStyle = kioskTouchActive ? '#00ffff' : '#20c20e';
     ctx.lineWidth = 6;
-    ctx.strokeRect(8, 8, W - 16, H - 16);
+    ctx.strokeRect(10, 10, kioskScreenCanvas.width - 20, kioskScreenCanvas.height - 20);
 
-    ctx.fillStyle = kioskScreenState === 'denied' ? '#ff3b30' : '#00FFFF';
-    ctx.font = 'bold 22px "Courier New", monospace';
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 24px Courier New';
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText('KIOSK TOUCH TERMINAL', W / 2, 42);
+    ctx.fillText('QUANTUM SELF-EXCLUSION KIOSK', kioskScreenCanvas.width / 2, 48);
 
-    ctx.fillStyle = '#8aa899';
-    ctx.font = 'bold 14px "Courier New", monospace';
-    ctx.fillText(kioskTouchActive ? 'TOUCH SCREEN ACTIVE // TAP OPTION' : 'PRESS [R] OR TAP SCREEN TO ACTIVATE', W / 2, 66);
-
-    if (!kioskTouchActive) {
-        drawKioskButton(ctx, 44, 105, W - 88, 56, 'MEMBER ACCESS', '#20C20E', () => {
-            toggleKioskTouch(true);
-            kioskUserType = 'member';
-            kioskScreenState = 'member-choice';
-            renderKioskTouchScreen();
-        });
-        drawKioskButton(ctx, 44, 180, W - 88, 56, 'GUEST ACCESS', '#00FFFF', () => {
-            toggleKioskTouch(true);
-            kioskUserType = 'guest';
-            kioskScreenState = 'camera';
-            renderKioskTouchScreen();
-        });
-        kioskScreenTexture.needsUpdate = true;
-        return;
-    }
+    const drawBtn = (x, y, w, h, label, borderColor, textColor, action) => {
+        ctx.fillStyle = '#0d2028';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = textColor;
+        ctx.font = 'bold 20px Courier New';
+        ctx.fillText(label, x + w / 2, y + h / 2 + 7);
+        kioskHitRegions.push({ x, y, w, h, action });
+    };
 
     if (kioskScreenState === 'start') {
-        drawKioskButton(ctx, 44, 96, W - 88, 52, 'MEMBER ACCESS', '#20C20E', () => {
+        ctx.fillStyle = '#a8e6cf';
+        ctx.font = '18px Courier New';
+        ctx.fillText('SELECT ACCESS PATHWAY:', kioskScreenCanvas.width / 2, 92);
+
+        drawBtn(76, 122, 360, 56, 'MEMBER CHECK-IN', '#20c20e', '#20c20e', () => {
             kioskUserType = 'member';
-            kioskScreenState = 'member-choice';
-            renderKioskTouchScreen();
-        });
-        drawKioskButton(ctx, 44, 162, W - 88, 52, 'GUEST ACCESS', '#00FFFF', () => {
-            kioskUserType = 'guest';
-            kioskScreenState = 'camera';
-            renderKioskTouchScreen();
-        });
-        drawKioskButton(ctx, 110, 232, W - 220, 38, 'CLOSE SCREEN', '#ff5544', () => {
-            toggleKioskTouch(false);
-        });
-    } else if (kioskScreenState === 'member-choice') {
-        drawKioskButton(ctx, 44, 96, W - 88, 50, 'LOG IN', '#20C20E', () => {
-            kioskScreenState = 'login';
-            renderKioskTouchScreen();
-        });
-        drawKioskButton(ctx, 44, 158, W - 88, 50, 'REGISTER NEW', '#00FFFF', () => {
-            kioskScreenState = 'register';
-            renderKioskTouchScreen();
-        });
-        drawKioskButton(ctx, 110, 222, W - 220, 42, 'BACK', '#88aa99', () => {
-            kioskScreenState = 'start';
-            renderKioskTouchScreen();
-        });
-    } else if (kioskScreenState === 'login') {
-        ctx.fillStyle = '#d9e3d5';
-        ctx.font = 'bold 16px "Courier New", monospace';
-        ctx.fillText('USER: New Member   PASS: ********', W / 2, 104);
-        drawKioskButton(ctx, 44, 128, W - 88, 54, 'LOG IN AS MEMBER', '#20C20E', () => {
-            if (isSelfExcluded || hasSelfExcluded) {
-                kioskScreenState = 'denied';
-                renderKioskTouchScreen();
-            } else {
-                kioskScreenState = 'camera';
-                renderKioskTouchScreen();
-            }
-        });
-        drawKioskButton(ctx, 110, 202, W - 220, 44, 'BACK', '#88aa99', () => {
-            kioskScreenState = 'member-choice';
-            renderKioskTouchScreen();
-        });
-    } else if (kioskScreenState === 'register') {
-        ctx.fillStyle = '#00FFFF';
-        ctx.font = 'bold 16px "Courier New", monospace';
-        ctx.fillText('CAMERA READY // ADD MUGSHOT TO DB', W / 2, 104);
-        drawKioskButton(ctx, 32, 128, W - 64, 54, 'FLASH & ADD MUGSHOT', '#00FFFF', () => {
-            triggerCameraFlashEffect();
-            if (isSelfExcluded || hasSelfExcluded) {
-                kioskScreenState = 'denied';
-                renderKioskTouchScreen();
-            } else {
-                kioskScanStep = 0;
-                kioskScreenState = 'scanning';
-                renderKioskTouchScreen();
-                startKioskScanSequence();
-            }
-        });
-        drawKioskButton(ctx, 110, 202, W - 220, 44, 'BACK', '#88aa99', () => {
-            kioskScreenState = 'member-choice';
-            renderKioskTouchScreen();
-        });
-    } else if (kioskScreenState === 'camera') {
-        ctx.strokeStyle = '#00FFFF';
-        ctx.strokeRect(W / 2 - 42, 82, 84, 62);
-        ctx.fillStyle = '#00FFFF';
-        ctx.font = 'bold 14px "Courier New", monospace';
-        ctx.fillText('KIOSK CAM ALIGNED', W / 2, 162);
-        drawKioskButton(ctx, 44, 178, W - 88, 52, 'FLASH & EXECUTE SCAN', '#20C20E', () => {
-            triggerCameraFlashEffect();
-            kioskScanStep = 0;
             kioskScreenState = 'scanning';
+            kioskScanStep = 0;
             renderKioskTouchScreen();
             startKioskScanSequence();
         });
-        drawKioskButton(ctx, 110, 238, W - 220, 34, 'BACK', '#88aa99', () => {
-            kioskScreenState = 'start';
+
+        drawBtn(76, 196, 360, 56, 'GUEST OPTICAL SCAN', '#00ffff', '#00ffff', () => {
+            kioskUserType = 'guest';
+            kioskScreenState = 'scanning';
+            kioskScanStep = 0;
             renderKioskTouchScreen();
+            startKioskScanSequence();
+        });
+
+        drawBtn(156, 276, 200, 44, 'CLOSE SCREEN', '#ff5544', '#ff5544', () => {
+            toggleKioskTouch(false);
         });
     } else if (kioskScreenState === 'scanning') {
-        ctx.fillStyle = '#00FFFF';
-        ctx.font = 'bold 20px "Courier New", monospace';
-        ctx.fillText('PROCESSING PHOTO SCAN...', W / 2, 122);
-        ctx.fillStyle = '#20C20E';
-        ctx.font = 'bold 16px "Courier New", monospace';
-        ctx.fillText(`CHECKING REGISTRY_${100 + kioskScanStep * 137}... OK`, W / 2, 162);
+        ctx.fillStyle = '#00ffff';
+        ctx.font = 'bold 20px Courier New';
+        ctx.fillText(`SCANNING ${kioskUserType.toUpperCase()}... (${kioskScanStep + 1}/5)`, kioskScreenCanvas.width / 2, 130);
+        ctx.fillStyle = '#20c20e';
+        ctx.fillRect(96, 175, 320, 24);
+        ctx.fillStyle = '#00ffff';
+        ctx.fillRect(96, 175, Math.min(320, ((kioskScanStep + 1) / 5) * 320), 24);
     } else if (kioskScreenState === 'success') {
-        ctx.fillStyle = '#20C20E';
-        ctx.font = 'bold 22px "Courier New", monospace';
-        ctx.fillText('MUGSHOT CLEAR. AUTHORIZED.', W / 2, 114);
-        drawKioskButton(ctx, 56, 148, W - 112, 62, 'CHECK IN', '#00FFFF', () => {
+        ctx.fillStyle = '#20c20e';
+        ctx.font = 'bold 24px Courier New';
+        ctx.fillText('CLEARANCE APPROVED', kioskScreenCanvas.width / 2, 115);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '18px Courier New';
+        ctx.fillText('NO EXCLUSION MATCH FOUND.', kioskScreenCanvas.width / 2, 155);
+
+        drawBtn(96, 205, 320, 54, 'COMPLETE CHECK-IN', '#20c20e', '#000000', () => {
             hasCheckedIn = true;
             isMember = (kioskUserType === 'member');
             if (isMember && !membershipNumber) membershipNumber = '12345678';
@@ -449,81 +282,590 @@ function renderKioskTouchScreen() {
             toggleKioskTouch(false);
         });
     } else if (kioskScreenState === 'denied') {
-        const isMemberPath = (kioskUserType === 'member');
         ctx.fillStyle = '#ff3b30';
-        ctx.font = 'bold 21px "Courier New", monospace';
-        ctx.fillText(isMemberPath ? 'MEMBERSHIP EXCLUDED' : 'SELF-EXCLUDED CAUGHT!', W / 2, 112);
-        ctx.fillStyle = '#ffaa00';
-        ctx.font = 'bold 14px "Courier New", monospace';
-        ctx.fillText(
-            isMemberPath ? 'MEMBER ACCOUNT LOCKED // ENTRY DENIED' : 'SCAN MATCH // 5S RED ALARM ACTIVE',
-            W / 2,
-            142
-        );
-        drawKioskButton(ctx, 84, 174, W - 168, 54, 'CLOSE', '#ff3b30', () => {
-            hasCheckedIn = false;
-            updateStatusHud();
+        ctx.font = 'bold 24px Courier New';
+        ctx.fillText('SELF-EXCLUSION MATCH!', kioskScreenCanvas.width / 2, 115);
+        ctx.fillStyle = '#ff9988';
+        ctx.font = '18px Courier New';
+        ctx.fillText('ENTRY DENIED ON THIS TERMINAL.', kioskScreenCanvas.width / 2, 155);
+
+        drawBtn(126, 215, 260, 48, 'ACKNOWLEDGE', '#ff3b30', '#ff3b30', () => {
             toggleKioskTouch(false);
         });
     }
 
     kioskScreenTexture.needsUpdate = true;
+    if (kioskScreenMesh && kioskScreenMesh.material) {
+        kioskScreenMesh.material.map = kioskScreenTexture;
+        kioskScreenMesh.material.needsUpdate = true;
+    }
 }
 
-function createWastelanderTextures() {
-    if (sharedWastelanderTextures) {
-        return sharedWastelanderTextures;
+// =========================================================================
+// ENVIRONMENT, CASINO BUILDING, BREACH POINTS & CHECK-IN STATIONS
+// =========================================================================
+function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
+    cachedObstacleBounds.push({ minX, maxX, minZ, maxZ, height });
+}
+
+function buildArenaEnvironment() {
+    // Ground plane
+    const groundGeo = new THREE.PlaneGeometry(1600, 1600);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x0b110e, roughness: 0.9, metalness: 0.1 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    buildableMeshes.push(ground);
+
+    // Subtle grid for spatial orientation
+    const grid = new THREE.GridHelper(1600, 80, 0x163824, 0x0d1f15);
+    grid.position.y = 0.03;
+    scene.add(grid);
+
+    // Approach / Check-In Plaza floor pad
+    const plazaFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(36, 0.25, 148),
+        new THREE.MeshStandardMaterial({ color: 0x13201b, roughness: 0.7 })
+    );
+    plazaFloor.position.set(51, 0.125, -106);
+    plazaFloor.receiveShadow = true;
+    scene.add(plazaFloor);
+    buildableMeshes.push(plazaFloor);
+
+    // Main Quantum Casino / Building Shell
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x17242c, roughness: 0.65, metalness: 0.25 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x20c20e, emissive: 0x0a3806, roughness: 0.4 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x10181d, roughness: 0.75, metalness: 0.2 });
+
+    const leftWallX = MEGA_X - MEGA_WIDTH / 2;
+    const rightWallX = MEGA_X + MEGA_WIDTH / 2;
+    const minZ = MEGA_CENTER_Z - MEGA_DEPTH / 2;
+    const maxZ = MEGA_CENTER_Z + MEGA_DEPTH / 2;
+
+    // Front wall split around grand entrance opening
+    const frontWallZ = minZ;
+    const openMinZ = DOOR_OPENING_Z - DOOR_HALF_WIDTH_Z;
+    const openMaxZ = DOOR_OPENING_Z + DOOR_HALF_WIDTH_Z;
+
+    const frontSouthLen = Math.max(4, openMinZ - frontWallZ);
+    const frontSouthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontSouthLen), wallMat);
+    frontSouthWall.position.set(leftWallX, MEGA_HEIGHT / 2, frontWallZ + frontSouthLen / 2);
+    frontSouthWall.castShadow = true;
+    frontSouthWall.receiveShadow = true;
+    scene.add(frontSouthWall);
+    venueColliders.push(frontSouthWall);
+    registerObstacleBox(leftWallX - WALL_THICK / 2, leftWallX + WALL_THICK / 2, frontWallZ, frontWallZ + frontSouthLen, MEGA_HEIGHT);
+
+    const frontNorthLen = Math.max(4, maxZ - openMaxZ);
+    const frontNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontNorthLen), wallMat);
+    frontNorthWall.position.set(leftWallX, MEGA_HEIGHT / 2, openMaxZ + frontNorthLen / 2);
+    frontNorthWall.castShadow = true;
+    frontNorthWall.receiveShadow = true;
+    scene.add(frontNorthWall);
+    venueColliders.push(frontNorthWall);
+    registerObstacleBox(leftWallX - WALL_THICK / 2, leftWallX + WALL_THICK / 2, openMaxZ, openMaxZ + frontNorthLen, MEGA_HEIGHT);
+
+    // Lintel over main entrance arch (high enough for aircraft/vehicles)
+    const archLintel = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, 6.5, DOOR_HALF_WIDTH_Z * 2), trimMat);
+    archLintel.position.set(leftWallX, MEGA_HEIGHT - 3.25, DOOR_OPENING_Z);
+    scene.add(archLintel);
+    venueColliders.push(archLintel);
+
+    // Back wall split around Fire Exit door at (rightWallX, DOOR_OPENING_Z)
+    const fireDoorHalfW = 3.2;
+    const backSouthLen = Math.max(4, (DOOR_OPENING_Z - fireDoorHalfW) - frontWallZ);
+    const backSouthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backSouthLen), wallMat);
+    backSouthWall.position.set(rightWallX, MEGA_HEIGHT / 2, frontWallZ + backSouthLen / 2);
+    backSouthWall.castShadow = true;
+    backSouthWall.receiveShadow = true;
+    scene.add(backSouthWall);
+    venueColliders.push(backSouthWall);
+    registerObstacleBox(rightWallX - WALL_THICK / 2, rightWallX + WALL_THICK / 2, frontWallZ, frontWallZ + backSouthLen, MEGA_HEIGHT);
+
+    const backNorthLen = Math.max(4, maxZ - (DOOR_OPENING_Z + fireDoorHalfW));
+    const backNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backNorthLen), wallMat);
+    backNorthWall.position.set(rightWallX, MEGA_HEIGHT / 2, (DOOR_OPENING_Z + fireDoorHalfW) + backNorthLen / 2);
+    backNorthWall.castShadow = true;
+    backNorthWall.receiveShadow = true;
+    scene.add(backNorthWall);
+    venueColliders.push(backNorthWall);
+    registerObstacleBox(rightWallX - WALL_THICK / 2, rightWallX + WALL_THICK / 2, DOOR_OPENING_Z + fireDoorHalfW, DOOR_OPENING_Z + fireDoorHalfW + backNorthLen, MEGA_HEIGHT);
+
+    // Side walls (South & North)
+    const southSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
+    southSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, frontWallZ);
+    southSideWall.castShadow = true;
+    southSideWall.receiveShadow = true;
+    scene.add(southSideWall);
+    venueColliders.push(southSideWall);
+    registerObstacleBox(leftWallX - WALL_THICK, rightWallX + WALL_THICK, frontWallZ - WALL_THICK / 2, frontWallZ + WALL_THICK / 2, MEGA_HEIGHT);
+
+    const northSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
+    northSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, maxZ);
+    northSideWall.castShadow = true;
+    northSideWall.receiveShadow = true;
+    scene.add(northSideWall);
+    venueColliders.push(northSideWall);
+    registerObstacleBox(leftWallX - WALL_THICK, rightWallX + WALL_THICK, maxZ - WALL_THICK / 2, maxZ + WALL_THICK / 2, MEGA_HEIGHT);
+
+    // Roof slab with central hatch opening
+    const roofGroup = new THREE.Group();
+    const roofSouth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, 110), roofMat);
+    roofSouth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z - 58);
+    roofSouth.receiveShadow = true;
+    roofGroup.add(roofSouth);
+    buildableMeshes.push(roofSouth);
+
+    const roofNorth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, MEGA_DEPTH - 116), roofMat);
+    roofNorth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z + 6 + (MEGA_DEPTH - 116) / 2);
+    roofNorth.receiveShadow = true;
+    roofGroup.add(roofNorth);
+    buildableMeshes.push(roofNorth);
+
+    const roofWest = new THREE.Mesh(new THREE.BoxGeometry(33, ROOF_THICK, 12), roofMat);
+    roofWest.position.set(MEGA_X - 19.5, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
+    roofWest.receiveShadow = true;
+    roofGroup.add(roofWest);
+    buildableMeshes.push(roofWest);
+
+    const roofEast = new THREE.Mesh(new THREE.BoxGeometry(33, ROOF_THICK, 12), roofMat);
+    roofEast.position.set(MEGA_X + 19.5, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
+    roofEast.receiveShadow = true;
+    roofGroup.add(roofEast);
+    buildableMeshes.push(roofEast);
+
+    scene.add(roofGroup);
+
+    // Fire Exit Door Pivot & Mesh
+    fireExitPivot = new THREE.Group();
+    fireExitPivot.position.set(rightWallX, 0, DOOR_OPENING_Z - fireDoorHalfW);
+    scene.add(fireExitPivot);
+
+    fireExitDoorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.6, 7.2, fireDoorHalfW * 2),
+        new THREE.MeshStandardMaterial({ color: 0xaa2211, roughness: 0.5, metalness: 0.4 })
+    );
+    fireExitDoorMesh.position.set(0, 3.6, fireDoorHalfW);
+    fireExitDoorMesh.castShadow = true;
+    fireExitPivot.add(fireExitDoorMesh);
+
+    fireExitLatchMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.35, fireDoorHalfW * 1.4),
+        new THREE.MeshStandardMaterial({ color: 0xffdd00, emissive: 0x443300, roughness: 0.3 })
+    );
+    fireExitLatchMesh.position.set(-0.45, 3.4, fireDoorHalfW);
+    fireExitPivot.add(fireExitLatchMesh);
+
+    // Rooftop Hatch Pivot & Lid
+    roofHatchPivot = new THREE.Group();
+    roofHatchPivot.position.set(roofHatchWorldPos.x - 3.0, ROOF_TOP_Y, roofHatchWorldPos.z);
+    scene.add(roofHatchPivot);
+
+    roofHatchLidMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(6.0, 0.45, 6.0),
+        new THREE.MeshStandardMaterial({ color: 0xffaa00, roughness: 0.45, metalness: 0.5 })
+    );
+    roofHatchLidMesh.position.set(3.0, 0.22, 0);
+    roofHatchLidMesh.castShadow = true;
+    roofHatchPivot.add(roofHatchLidMesh);
+
+    // Rappel Rope Assembly
+    rappelRopeGroup = new THREE.Group();
+    rappelRopeGroup.position.set(roofHatchWorldPos.x, 0, roofHatchWorldPos.z);
+    rappelRopeGroup.visible = false;
+    const ropeHeight = ROOF_TOP_Y + 0.4;
+    const ropeMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, ropeHeight, 8),
+        new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.6, transparent: true, opacity: 1.0 })
+    );
+    ropeMesh.position.y = ropeHeight / 2;
+    rappelRopeGroup.add(ropeMesh);
+    scene.add(rappelRopeGroup);
+
+    // Helper to build a crowbar mesh group
+    const makeCrowbar = (posVec) => {
+        const grp = new THREE.Group();
+        grp.position.copy(posVec);
+        const shaft = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.11, 0.11, 2.4, 8),
+            new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.7, roughness: 0.3 })
+        );
+        shaft.rotation.z = Math.PI / 2;
+        shaft.position.set(0, 0.2, 0);
+        grp.add(shaft);
+
+        const claw = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.22, 0.25),
+            new THREE.MeshStandardMaterial({ color: 0xff4422, metalness: 0.7, roughness: 0.3 })
+        );
+        claw.position.set(1.25, 0.25, 0.1);
+        claw.rotation.y = 0.4;
+        grp.add(claw);
+
+        scene.add(grp);
+        return grp;
+    };
+
+    backCrowbarGroup = makeCrowbar(backCrowbarWorldPos);
+    roofCrowbarGroup = makeCrowbar(roofCrowbarWorldPos);
+
+    // Held Crowbar attached to Soldier right arm
+    heldCrowbarMesh = new THREE.Group();
+    const hShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 1.8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.7, roughness: 0.3 })
+    );
+    hShaft.rotation.x = Math.PI / 2;
+    hShaft.position.set(0, 0, 0.7);
+    heldCrowbarMesh.add(hShaft);
+    heldCrowbarMesh.visible = false;
+}
+
+// =========================================================================
+// CHECK-IN STATIONS, RECEPTION DESK, KIOSK TOUCH SCREEN & PENUMBRA SLOTS
+// =========================================================================
+function buildCheckInStations() {
+    renderReceptionMonitor();
+    renderKioskTouchScreen();
+
+    // Reception Desk at (52, 0, -155)
+    const desk = new THREE.Mesh(
+        new THREE.BoxGeometry(4.2, 2.2, 7.5),
+        new THREE.MeshStandardMaterial({ color: 0x1c2f28, roughness: 0.5 })
+    );
+    desk.position.set(receptionZonePos.x + 2.5, 1.1, receptionZonePos.z);
+    desk.castShadow = true;
+    scene.add(desk);
+    venueColliders.push(desk);
+
+    const pcScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 1.3),
+        new THREE.MeshBasicMaterial({ map: receptionMonitorTexture })
+    );
+    pcScreen.position.set(receptionZonePos.x + 2.5, 2.9, receptionZonePos.z);
+    pcScreen.rotation.y = -Math.PI / 2;
+    scene.add(pcScreen);
+
+    // Mobile Check-In Pylon at (52, 0, -106)
+    const mobilePylon = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 4.2, 1.6),
+        new THREE.MeshStandardMaterial({ color: 0x142622, roughness: 0.4, metalness: 0.3 })
+    );
+    mobilePylon.position.set(mobileZonePos.x + 1.8, 2.1, mobileZonePos.z);
+    scene.add(mobilePylon);
+    venueColliders.push(mobilePylon);
+
+    // 3D Touch Kiosk at (52, 0, -56)
+    const kioskBody = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 4.8, 3.2),
+        new THREE.MeshStandardMaterial({ color: 0x101d24, roughness: 0.4, metalness: 0.4 })
+    );
+    kioskBody.position.set(kioskZonePos.x + 2.2, 2.4, kioskZonePos.z);
+    kioskBody.castShadow = true;
+    scene.add(kioskBody);
+    venueColliders.push(kioskBody);
+
+    kioskScreenMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.8, 2.1),
+        new THREE.MeshBasicMaterial({ map: kioskScreenTexture })
+    );
+    kioskScreenMesh.position.set(kioskZonePos.x + 1.05, 3.3, kioskZonePos.z);
+    kioskScreenMesh.rotation.y = -Math.PI / 2;
+    scene.add(kioskScreenMesh);
+
+    kioskCameraLens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.18, 0.2, 12),
+        new THREE.MeshBasicMaterial({ color: 0x00ffff })
+    );
+    kioskCameraLens.rotation.z = Math.PI / 2;
+    kioskCameraLens.position.set(kioskZonePos.x + 1.05, 4.55, kioskZonePos.z);
+    scene.add(kioskCameraLens);
+
+    kioskCameraFlashLight = new THREE.PointLight(0xffffff, 0, 18);
+    kioskCameraFlashLight.position.set(kioskZonePos.x + 0.5, 4.7, kioskZonePos.z);
+    scene.add(kioskCameraFlashLight);
+
+    // Check-in Lane Barriers
+    const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x221100, roughness: 0.5 });
+    [-130, -81].forEach(zPos => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.4, 0.6), barrierMat);
+        bar.position.set(52.5, 0.7, zPos);
+        scene.add(bar);
+        checkInBarriers.push(bar);
+        venueColliders.push(bar);
+    });
+}
+
+function buildPenumbraMachinesAndKiosk() {
+    renderSlotDisplay();
+    renderRedemptionDisplay();
+
+    const makeSlotCabinet = (x, y, z) => {
+        const grp = new THREE.Group();
+        grp.position.set(x, y, z);
+
+        const cab = new THREE.Mesh(
+            new THREE.BoxGeometry(4.2, 7.5, 3.8),
+            new THREE.MeshStandardMaterial({ color: 0x121820, roughness: 0.4, metalness: 0.5 })
+        );
+        cab.position.y = 3.75;
+        cab.castShadow = true;
+        grp.add(cab);
+
+        const scr = new THREE.Mesh(
+            new THREE.PlaneGeometry(3.4, 2.3),
+            new THREE.MeshBasicMaterial({ map: slotTexture })
+        );
+        scr.position.set(-2.12, 4.8, 0);
+        scr.rotation.y = -Math.PI / 2;
+        grp.add(scr);
+
+        scene.add(grp);
+        venueColliders.push(cab);
+        return { grp, scr };
+    };
+
+    const s1 = makeSlotCabinet(98, 0, -55);
+    penumbraGroup = s1.grp;
+    arcadeScreen = s1.scr;
+
+    const s2 = makeSlotCabinet(98, 0, -15);
+    penumbraGroup2 = s2.grp;
+    arcadeScreen2 = s2.scr;
+
+    // Voucher Redemption Kiosk inside casino
+    redemptionGroup = new THREE.Group();
+    redemptionGroup.position.set(98, 0, 35);
+
+    const rBody = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 7.2, 4.0),
+        new THREE.MeshStandardMaterial({ color: 0x1c1606, roughness: 0.4, metalness: 0.5 })
+    );
+    rBody.position.y = 3.6;
+    rBody.castShadow = true;
+    redemptionGroup.add(rBody);
+
+    redemptionScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.5, 2.2),
+        new THREE.MeshBasicMaterial({ map: redemptionTexture })
+    );
+    redemptionScreen.position.set(-2.22, 4.6, 0);
+    redemptionScreen.rotation.y = -Math.PI / 2;
+    redemptionGroup.add(redemptionScreen);
+
+    scene.add(redemptionGroup);
+    venueColliders.push(rBody);
+}
+
+// =========================================================================
+// WASTELANDER VEHICLE, INFANTRY SOLDIER, FIGHTER JET & HELICOPTER
+// =========================================================================
+function buildWastelanderVehicle() {
+    playerGroup = new THREE.Group();
+    playerGroup.position.set(16, 0, -106);
+
+    vehicleChassisGroup = new THREE.Group();
+    playerGroup.add(vehicleChassisGroup);
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a3b2c, roughness: 0.6, metalness: 0.4 });
+    const armorMat = new THREE.MeshStandardMaterial({ color: 0x18221b, roughness: 0.7, metalness: 0.3 });
+
+    hull = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.5, 7.2), bodyMat);
+    hull.position.y = 1.45;
+    hull.castShadow = true;
+    vehicleChassisGroup.add(hull);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.2, 3.2), armorMat);
+    cabin.position.set(0, 2.55, -0.4);
+    cabin.castShadow = true;
+    vehicleChassisGroup.add(cabin);
+
+    // Whip antenna
+    whipAntenna = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.05, 4.5, 6),
+        new THREE.MeshBasicMaterial({ color: 0x20c20e })
+    );
+    whipAntenna.position.set(-1.5, 4.2, -2.8);
+    vehicleChassisGroup.add(whipAntenna);
+
+    // 4 Wheels
+    vehicleWheels = [];
+    frontWheelSteerPivots = [];
+    const wheelGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.75, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0d0f0e, roughness: 0.85 });
+
+    const wheelCoords = [
+        { x: -2.05, y: 0.95, z: 2.3, front: true },
+        { x: 2.05,  y: 0.95, z: 2.3, front: true },
+        { x: -2.05, y: 0.95, z: -2.3, front: false },
+        { x: 2.05,  y: 0.95, z: -2.3, front: false }
+    ];
+
+    wheelCoords.forEach(wc => {
+        const spinWheel = new THREE.Mesh(wheelGeo, wheelMat);
+        spinWheel.castShadow = true;
+        if (wc.front) {
+            const steerPivot = new THREE.Group();
+            steerPivot.position.set(wc.x, wc.y, wc.z);
+            steerPivot.add(spinWheel);
+            vehicleChassisGroup.add(steerPivot);
+            frontWheelSteerPivots.push(steerPivot);
+        } else {
+            spinWheel.position.set(wc.x, wc.y, wc.z);
+            vehicleChassisGroup.add(spinWheel);
+        }
+        vehicleWheels.push(spinWheel);
+    });
+
+    scene.add(playerGroup);
+}
+
+function buildSoldierRig() {
+    soldierGroup = new THREE.Group();
+    soldierGroup.position.copy(playerGroup.position);
+    soldierGroup.visible = false;
+
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0x1f3629, roughness: 0.7 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
+    const gunMat = new THREE.MeshStandardMaterial({ color: 0x222629, metalness: 0.7, roughness: 0.35 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.65), suitMat);
+    torso.position.y = 2.05;
+    torso.castShadow = true;
+    soldierGroup.add(torso);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), skinMat);
+    head.position.y = 3.2;
+    head.castShadow = true;
+    soldierGroup.add(head);
+
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.45), suitMat);
+    leftLeg.position.set(-0.28, 0.65, 0);
+    soldierGroup.add(leftLeg);
+
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.45), suitMat);
+    rightLeg.position.set(0.28, 0.65, 0);
+    soldierGroup.add(rightLeg);
+
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), suitMat);
+    leftArm.position.set(-0.72, 2.15, 0.25);
+    leftArm.rotation.x = -0.5;
+    soldierGroup.add(leftArm);
+
+    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), suitMat);
+    rightArm.position.set(0.72, 2.15, 0.25);
+    rightArm.rotation.x = -0.5;
+    soldierGroup.add(rightArm);
+
+    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 1.7), gunMat);
+    rifle.position.set(0.35, 2.1, -0.55);
+    soldierGroup.add(rifle);
+
+    if (heldCrowbarMesh) {
+        heldCrowbarMesh.position.set(0.75, 2.0, -0.2);
+        soldierGroup.add(heldCrowbarMesh);
     }
 
-    const hullCanvas = document.createElement('canvas');
-    hullCanvas.width = 512;
-    hullCanvas.height = 512;
-    const ctx = hullCanvas.getContext('2d');
+    soldierParts = { torso, head, leftLeg, rightLeg, leftArm, rightArm, rifle };
+    scene.add(soldierGroup);
+}
 
-    ctx.fillStyle = '#162b14';
-    ctx.fillRect(0, 0, 512, 512);
+function buildFighterJet() {
+    singleJet = new THREE.Group();
+    singleJet.position.set(-14, 12, -106);
 
-    const camoPalette = ['#23441e', '#2f5c27', '#0e1c0c', '#3d4538', '#4a3520'];
-    for (let i = 0; i < 65; i++) {
-        ctx.fillStyle = camoPalette[i % camoPalette.length];
-        ctx.beginPath();
-        const x = Math.random() * 512;
-        const y = Math.random() * 512;
-        const rx = 24 + Math.random() * 62;
-        const ry = 16 + Math.random() * 44;
-        const rot = Math.random() * Math.PI;
-        ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
-        ctx.fill();
-    }
+    const jetMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, metalness: 0.65, roughness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
 
-    for (let i = 0; i < 4500; i++) {
-        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.22)' : 'rgba(140,180,120,0.08)';
-        ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
-    }
+    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9.5, 8), jetMat);
+    fuselage.rotation.x = -Math.PI / 2;
+    fuselage.castShadow = true;
+    singleJet.add(fuselage);
 
-    ctx.strokeStyle = '#0a1209';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(10, 10, 492, 492);
-    ctx.beginPath();
-    ctx.moveTo(10, 170); ctx.lineTo(502, 170);
-    ctx.moveTo(10, 340); ctx.lineTo(502, 340);
-    ctx.moveTo(256, 10); ctx.lineTo(256, 502);
-    ctx.stroke();
+    const wings = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.25, 3.2), jetMat);
+    wings.position.set(0, 0, 0.8);
+    wings.castShadow = true;
+    singleJet.add(wings);
 
-    ctx.fillStyle = '#7b8a78';
-    for (let x = 24; x <= 488; x += 42) {
-        [20, 160, 180, 330, 350, 492].forEach(y => {
-            ctx.beginPath();
-            ctx.arc(x, y, 3, 0, Math.PI * 2);
-            ctx.fill();
-        });
-    }
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.8, 1.4), accentMat);
+    tail.position.set(0, 0.7, 3.8);
+    singleJet.add(tail);
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(14, 346, 484, 36);
-    ctx.clip();
-    ctx.fillStyle = '#d4a017';
-    ctx.fillRect(14, 346, 484, 36);
-    ctx.fillStyle = '#111111';
-    for (let sx = -40; sx < 540; sx += 3
+    scene.add(singleJet);
+}
+
+function buildHelicopter() {
+    singleHeli = new THREE.Group();
+    singleHeli.position.set(-34, 10, -106);
+
+    const heliMat = new THREE.MeshStandardMaterial({ color: 0x233d2b, metalness: 0.45, roughness: 0.5 });
+    const rotorMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
+
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 5.4), heliMat);
+    pod.castShadow = true;
+    singleHeli.add(pod);
+
+    const tailBoom = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 6.2), heliMat);
+    tailBoom.position.set(0, 0.4, 5.2);
+    singleHeli.add(tailBoom);
+
+    const mainRotor = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.14, 0.55), rotorMat);
+    mainRotor.position.set(0, 1.6, 0);
+    singleHeli.add(mainRotor);
+    heliRotors.push(mainRotor);
+
+    const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.4), rotorMat);
+    tailRotor.position.set(0.45, 0.6, 8.0);
+    singleHeli.add(tailRotor);
+    heliRotors.push(tailRotor);
+
+    scene.add(singleHeli);
+}
+
+// =========================================================================
+// INITIALIZE SCENE
+// =========================================================================
+function initScene() {
+    const container = document.getElementById('container');
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05080b);
+    scene.fog = new THREE.FogExp2(0x05080b, 0.0022);
+
+    camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 1200);
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    clock = new THREE.Clock();
+
+    const ambientLight = new THREE.AmbientLight(0x88aa99, 0.9);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xdfffe8, 1.3);
+    dirLight.position.set(60, 120, -40);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // Torch / SpotLight aimed with pointer or forward on mobile
+    spotLight = new THREE.SpotLight(0xeeffff, 3.2, 180, Math.PI / 5, 0.45, 1.2);
+    spotLight.position.set(16, 4, -106);
+    spotLight.target.position.set(86, 2, -106);
+    scene.add(spotLight);
+    scene.add(spotLight.target);
+
+    buildArenaEnvironment();
+    buildCheckInStations();
+    buildPenumbraMachinesAndKiosk();
+    buildWastelanderVehicle();
+    buildSoldierRig();
+    buildFighterJet();
+    buildHelicopter();
+
+    attachCameraToRig(playerGroup, 0, 7.5, 13.5, -0.22);
+    updateStatusHud();
+    updatePenumbraHud();
+}
