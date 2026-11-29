@@ -4,7 +4,6 @@
 
 function getSpaceGroundHeightAt(x, z, currentY = 0) {
     if (spaceInteriorActive) {
-        // Elevated central core ring platform inside the TARDIS atrium
         const distFromCenter = Math.hypot(x - SPACE_INTERIOR_ORIGIN.x, z - SPACE_INTERIOR_ORIGIN.z);
         if (distFromCenter <= 16 && currentY >= SPACE_INTERIOR_FLOOR_Y + 2.5) {
             return SPACE_INTERIOR_FLOOR_Y + 3.0;
@@ -12,7 +11,6 @@ function getSpaceGroundHeightAt(x, z, currentY = 0) {
         return SPACE_INTERIOR_FLOOR_Y;
     }
 
-    // Exterior Alpha-9 decks
     const onMainDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 95 && Math.abs(z - SPACE_STATION_CENTER.z) <= 130;
     if (onMainDeck && currentY >= SPACE_DECK_Y - 12) {
         return SPACE_DECK_Y;
@@ -28,7 +26,7 @@ function buildSpaceAirlockPortal() {
     if (!spaceStationGroup || spaceAirlockBeacon) return;
 
     const localX = SPACE_AIRLOCK_POS.x - SPACE_STATION_CENTER.x;
-    const localY = (SPACE_AIRLOCK_POS.y - SPACE_STATION_CENTER.y);
+    const localY = SPACE_AIRLOCK_POS.y - SPACE_STATION_CENTER.y;
     const localZ = SPACE_AIRLOCK_POS.z - SPACE_STATION_CENTER.z;
 
     const portalGroup = new THREE.Group();
@@ -88,27 +86,22 @@ function buildTardisPocketInterior() {
     spaceInteriorGroup.position.copy(SPACE_INTERIOR_ORIGIN);
 
     const ox = SPACE_INTERIOR_ORIGIN.x;
-    const oy = SPACE_INTERIOR_ORIGIN.y;
     const oz = SPACE_INTERIOR_ORIGIN.z;
 
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x131d26, roughness: 0.65, metalness: 0.35 });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x1c2b38, roughness: 0.55, metalness: 0.45 });
-    const accentCyan = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003848, roughness: 0.3 });
     const accentAmber = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x382000, roughness: 0.35 });
 
-    // Expansive TARDIS interior floor (220 x 220)
     const interiorFloor = new THREE.Mesh(new THREE.BoxGeometry(220, 3, 220), floorMat);
     interiorFloor.position.set(0, -1.5, 0);
     interiorFloor.receiveShadow = true;
     spaceInteriorGroup.add(interiorFloor);
     buildableMeshes.push(interiorFloor);
 
-    // Subtle interior grid for spatial scale
     const innerGrid = new THREE.GridHelper(210, 42, 0x1e485c, 0x0e222c);
     innerGrid.position.y = 0.04;
     spaceInteriorGroup.add(innerGrid);
 
-    // Outer perimeter walls (with doorway gaps into West, East, North Bridge, and South Foyer)
     const wallHeight = 26;
     const wallThick = 3;
     const halfSpan = 105;
@@ -122,29 +115,22 @@ function buildTardisPocketInterior() {
         registerSpaceInteriorBox(ox + lx - w / 2, ox + lx + w / 2, oz + lz - d / 2, oz + lz + d / 2, wallHeight);
     };
 
-    // North & South outer walls
     addWallSegment(0, -halfSpan, halfSpan * 2 + wallThick, wallThick);
     addWallSegment(0, halfSpan, halfSpan * 2 + wallThick, wallThick);
-    // West & East outer walls
     addWallSegment(-halfSpan, 0, wallThick, halfSpan * 2 + wallThick);
     addWallSegment(halfSpan, 0, wallThick, halfSpan * 2 + wallThick);
 
-    // Interior partition pillars & chambers creating distinct TARDIS zones
-    // 1. Foyer divider walls (wide central passage)
     addWallSegment(-46, 36, 68, 3);
     addWallSegment(46, 36, 68, 3);
 
-    // 2. Command Bridge bulkhead (North sector)
     addWallSegment(-48, -36, 64, 3);
     addWallSegment(48, -36, 64, 3);
 
-    // 3. West & East Wing corner bulkheads
     addWallSegment(-38, -18, 3, 24);
     addWallSegment(-38, 18, 3, 24);
     addWallSegment(38, -18, 3, 24);
     addWallSegment(38, 18, 3, 24);
 
-    // Central TARDIS Quantum Core Column (at interior origin)
     const corePedestal = new THREE.Mesh(new THREE.CylinderGeometry(15, 16, 3, 24), floorMat);
     corePedestal.position.y = 1.5;
     spaceInteriorGroup.add(corePedestal);
@@ -167,7 +153,6 @@ function buildTardisPocketInterior() {
     coreRing.rotation.x = Math.PI / 2;
     spaceInteriorGroup.add(coreRing);
 
-    // Zone signage inside TARDIS interior
     const foyerSign = createStationSign('AIRLOCK EXIT', 'PRESS [R] TO RETURN TO EXTERIOR DECK', '#00ffff');
     foyerSign.position.set(0, 6.5, 62);
     foyerSign.rotation.y = Math.PI;
@@ -187,12 +172,10 @@ function buildTardisPocketInterior() {
     eastSign.rotation.y = -Math.PI / 2;
     spaceInteriorGroup.add(eastSign);
 
-    // Interior point light so rooms read clearly
     const coreLight = new THREE.PointLight(0x00ffff, 2.2, 140);
     coreLight.position.set(0, 16, 0);
     spaceInteriorGroup.add(coreLight);
 
-    // Register TARDIS exit interactable
     spaceStationState.interactables.push({
         id: 'tardis_exit',
         pos: SPACE_INTERIOR_EXIT_POS.clone(),
@@ -205,10 +188,27 @@ function buildTardisPocketInterior() {
 }
 
 function enterTardisInterior() {
-    if (currentMap !== 'space' || controlMode !== 'soldier') {
+    if (currentMap !== 'space') return;
+
+    // If entering from an aircraft near the airlock, park the aircraft cleanly on the station deck first
+    if (controlMode === 'jet' || controlMode === 'heli') {
+        const aircraft = controlMode === 'jet' ? singleJet : singleHeli;
+        if (aircraft && typeof parkAircraftOnGround === 'function') {
+            parkAircraftOnGround(aircraft, SPACE_AIRLOCK_POS.x - 18, SPACE_AIRLOCK_POS.z + 14);
+        }
+        if (soldierGroup) {
+            soldierGroup.visible = true;
+            controlMode = 'soldier';
+            if (typeof attachCameraToRig === 'function') {
+                attachCameraToRig(soldierGroup, 0, 5.2, 8.5, -0.22);
+            }
+        }
+    }
+
+    if (controlMode !== 'soldier' || !soldierGroup) {
         showEntryBanner(
             'ON-FOOT AIRLOCK REQUIRED',
-            'PRESS [R] TO EXIT AIRCRAFT & WALK INTO THE TARDIS AIRLOCK',
+            'EXIT VEHICLE & WALK INTO THE TARDIS AIRLOCK TO ENTER',
             '#ffaa00',
             'rgba(28, 16, 0, 0.94)'
         );
@@ -224,12 +224,13 @@ function enterTardisInterior() {
         SPACE_INTERIOR_FLOOR_Y,
         SPACE_INTERIOR_ORIGIN.z + 44
     );
-    yaw = 0; // Face -Z toward the central core & bridge
+    yaw = 0;
     soldierGroup.rotation.order = 'YXZ';
     soldierGroup.rotation.set(0, yaw, 0);
 
     updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+    if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
     showEntryBanner(
         'ENTERED TARDIS STATION INTERIOR',
         'LARGER ON THE INSIDE // EXPLORE CORE, WINGS & COMMAND BRIDGE',
@@ -248,7 +249,7 @@ function exitTardisInterior() {
         SPACE_DECK_Y,
         SPACE_AIRLOCK_POS.z + 7.5
     );
-    yaw = Math.PI; // Face toward the airlock & main deck
+    yaw = Math.PI;
     soldierGroup.rotation.order = 'YXZ';
     soldierGroup.rotation.set(0, yaw, 0);
 
@@ -262,7 +263,6 @@ function exitTardisInterior() {
     );
 }
 
-// Ensure exterior airlock is added whenever buildSpaceStation runs
 const _baseBuildSpaceStation = buildSpaceStation;
 buildSpaceStation = function () {
     _baseBuildSpaceStation();
