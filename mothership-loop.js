@@ -10,7 +10,35 @@ function isNearMothershipExterior() {
 
     const pos = getActivePlayerPos();
     if (!pos) return false;
-    return pos.distanceTo(MOTHERSHIP_CENTER) <= 620;
+    return pos.distanceTo(MOTHERSHIP_CENTER) <= 750;
+}
+
+function isOnMothershipDorsalDeck(pos) {
+    if (!pos) return false;
+    const dx = Math.abs(pos.x - MOTHERSHIP_CENTER.x);
+    const dz = Math.abs(pos.z - MOTHERSHIP_CENTER.z);
+    return dx <= 262 && dz <= 362;
+}
+
+function isCraftLandedOnMothership(pos) {
+    if (!pos || !isOnMothershipDorsalDeck(pos)) return false;
+
+    const heightDelta = pos.y - MOTHERSHIP_DECK_Y;
+    const nearDeckSurface = heightDelta >= -1.5 && heightDelta <= 2.2;
+    if (!nearDeckSurface) return false;
+
+    if (controlMode === 'jet') {
+        const spd = typeof jetSpeed !== 'undefined' ? Math.abs(jetSpeed) : 0;
+        return spd <= 0.65;
+    }
+    if (controlMode === 'heli') {
+        const spd = typeof heliSpeed !== 'undefined' ? Math.abs(heliSpeed) : 0;
+        const vSpd = typeof heliVerticalSpeed !== 'undefined' ? Math.abs(heliVerticalSpeed) : 0;
+        return spd <= 0.65 && vSpd <= 2.5;
+    }
+
+    // On foot or ground vehicle on the solid deck
+    return true;
 }
 
 function getMothershipInteractableAtPos(pos) {
@@ -35,21 +63,36 @@ function getMothershipInteractableAtPos(pos) {
     }
 
     buildStealthMothership();
-    const distAirlock = pos.distanceTo(MOTHERSHIP_AIRLOCK_POS);
-    const onDorsalDeck =
-        Math.abs(pos.x - MOTHERSHIP_CENTER.x) <= 265 &&
-        Math.abs(pos.z - MOTHERSHIP_CENTER.z) <= 365 &&
-        Math.abs(pos.y - MOTHERSHIP_DECK_Y) <= 45;
 
-    if (distAirlock <= 45.0 || onDorsalDeck) {
+    const onDeck = isOnMothershipDorsalDeck(pos);
+    const nearAirlock = pos.distanceTo(MOTHERSHIP_AIRLOCK_POS) <= 45.0;
+
+    if (!onDeck && !nearAirlock) {
+        return null;
+    }
+
+    if (!isCraftLandedOnMothership(pos)) {
         return {
-            id: 'mothership_airlock_enter',
-            label: '[R] ENTER MOTHERSHIP AIRLOCK',
-            action: () => enterMothershipInterior()
+            id: 'mothership_land_first',
+            label: '[LAND CRAFT ON MOTHERSHIP DECK TO BOARD]',
+            action: () => {
+                if (typeof showEntryBanner === 'function') {
+                    showEntryBanner(
+                        'LAND CRAFT FIRST',
+                        'TOUCH DOWN ON THE MOTHERSHIP DECK BEFORE PRESSING [R] TO BOARD',
+                        '#ffaa00',
+                        'rgba(28, 16, 0, 0.94)'
+                    );
+                }
+            }
         };
     }
 
-    return null;
+    return {
+        id: 'mothership_airlock_enter',
+        label: '[R] ENTER MOTHERSHIP AIRLOCK',
+        action: () => enterMothershipInterior()
+    };
 }
 
 function handleMothershipInteract() {
