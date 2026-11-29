@@ -112,7 +112,8 @@ function updateVesselHudLabel() {
 
 function parkAircraftOnGround(aircraft, fallbackX, fallbackZ) {
     if (!aircraft) return;
-    const targetY = getEffectiveFloorHeight(fallbackX, fallbackZ, 0);
+    const refY = typeof aircraft.position?.y === 'number' ? aircraft.position.y : MOTHERSHIP_DECK_Y;
+    const targetY = getEffectiveFloorHeight(fallbackX, fallbackZ, refY);
     aircraft.position.set(fallbackX, targetY, fallbackZ);
     aircraft.rotation.order = 'YXZ';
     aircraft.rotation.set(0, yaw, 0);
