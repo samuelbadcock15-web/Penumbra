@@ -64,14 +64,16 @@ function getMothershipInteractableAtPos(pos) {
     buildStealthMothership();
 
     const onDeck = isOnMothershipDorsalDeck(pos);
-    const distAirlock = pos.distanceTo(MOTHERSHIP_AIRLOCK_POS);
-    const nearAirlockDoor = distAirlock <= 22.0;
+    const horizDistAirlock = Math.hypot(
+        pos.x - MOTHERSHIP_AIRLOCK_POS.x,
+        pos.z - MOTHERSHIP_AIRLOCK_POS.z
+    );
+    const nearAirlockDoor = horizDistAirlock <= 38.0;
 
     if (!onDeck && !nearAirlockDoor) {
         return null;
     }
 
-    // While inside a jet/heli/vehicle, do not board the alien ship directly—land and exit craft first
     if (controlMode === 'jet' || controlMode === 'heli' || controlMode === 'vehicle') {
         if (!isCraftLandedOnMothership(pos)) {
             return {
@@ -96,7 +98,6 @@ function getMothershipInteractableAtPos(pos) {
         };
     }
 
-    // On foot: walk up to the airlock door and press [R] to enter
     if (nearAirlockDoor) {
         return {
             id: 'mothership_airlock_enter',
@@ -107,7 +108,7 @@ function getMothershipInteractableAtPos(pos) {
 
     return {
         id: 'mothership_walk_to_door',
-        label: '[WALK TO AIRLOCK DOOR TO ENTER]',
+        label: '[WALK TO CYAN AIRLOCK PAD TO ENTER]',
         action: () => {}
     };
 }
