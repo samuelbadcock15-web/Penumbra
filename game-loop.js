@@ -19,21 +19,8 @@ function warnFlightCeilingIfNeeded() {
     if (now - lastCeilingWarningTime < 2600) return;
     lastCeilingWarningTime = now;
 
-    const excluded = Boolean(
-        (typeof isSelfExcluded !== 'undefined' && isSelfExcluded) ||
-        (typeof hasSelfExcluded !== 'undefined' && hasSelfExcluded)
-    );
-    const hasMission = Boolean(typeof secretMissionActive !== 'undefined' && secretMissionActive);
-
-    let reason = 'SELF-EXCLUDE VIA SATSE, THEN SPEAK TO RECEPTIONIST FOR MISSION';
-    if (excluded && !hasMission) {
-        reason = 'SPEAK TO RECEPTIONIST & COLLECT MISSION FOR HIGH-ALTITUDE / SPACE CLEARANCE';
-    } else if (!excluded && hasMission) {
-        reason = 'SELF-EXCLUDE VIA SATSE PORTAL FIRST TO UNLOCK HIGH-ALTITUDE CLEARANCE';
-    }
-
     if (typeof showEntryBanner === 'function') {
-        showEntryBanner('ALTITUDE CEILING REACHED', reason, '#ffaa00', 'rgba(28, 16, 0, 0.94)');
+        showEntryBanner('LIMIT REACHED', 'ALTITUDE LIMIT REACHED', '#ffaa00', 'rgba(28, 16, 0, 0.94)');
     }
 }
 
@@ -72,7 +59,7 @@ function updateVesselHudLabel() {
             ? 'MODE: ORBITAL FIGHTER — DIVE BELOW ALT 270 FOR EARTH RE-ENTRY'
             : (hasSpaceFlightClearance()
                 ? `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`
-                : `MODE: FIGHTER JET — CAPPED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE} (SATSE EXCLUSION + RECEPTION MISSION REQUIRED)`);
+                : `MODE: FIGHTER JET — LIMIT REACHED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE}`);
         ctrlEl.innerHTML = `[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else if (controlMode === 'heli') {
         labelEl.innerText = `Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [${sectorTag}]`;
@@ -80,7 +67,7 @@ function updateVesselHudLabel() {
             ? 'MODE: HELICOPTER — LAND ON DECK TO EXIT OR ENTER AIRLOCK'
             : (hasSpaceFlightClearance()
                 ? 'MODE: HELICOPTER — HIGH-ALTITUDE & ROOF LANDING CLEARANCE ACTIVE'
-                : `MODE: HELICOPTER — CAPPED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE} (SATSE EXCLUSION + RECEPTION MISSION REQUIRED)`);
+                : `MODE: HELICOPTER — LIMIT REACHED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE}`);
         ctrlEl.innerHTML = `[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else {
         labelEl.innerText = `Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [${sectorTag}]`;
@@ -112,14 +99,13 @@ function switchControlMode(nextMode) {
     const prevRig = getActiveRigObject();
     const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
 
-    // Prevent bailing out of an aircraft while high in the air
     if ((controlMode === 'jet' || controlMode === 'heli') && nextMode === 'soldier') {
         const floorAtPos = getGroundHeightAt(prevPos.x, prevPos.z, prevPos.y);
         if (prevPos.y - floorAtPos > 6) {
             if (typeof showEntryBanner === 'function') {
                 showEntryBanner(
-                    'LAND AIRCRAFT BEFORE EXITING',
-                    'TOUCH DOWN ON GROUND OR STATION DECK BEFORE PRESSING [R] TO EXIT',
+                    'LIMIT REACHED',
+                    'ALTITUDE LIMIT REACHED',
                     '#ffaa00',
                     'rgba(28, 16, 0, 0.94)'
                 );
