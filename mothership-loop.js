@@ -36,7 +36,12 @@ function getMothershipInteractableAtPos(pos) {
 
     buildStealthMothership();
     const distAirlock = pos.distanceTo(MOTHERSHIP_AIRLOCK_POS);
-    if (distAirlock <= 24.0) {
+    const onDorsalDeck =
+        Math.abs(pos.x - MOTHERSHIP_CENTER.x) <= 265 &&
+        Math.abs(pos.z - MOTHERSHIP_CENTER.z) <= 365 &&
+        Math.abs(pos.y - MOTHERSHIP_DECK_Y) <= 45;
+
+    if (distAirlock <= 45.0 || onDorsalDeck) {
         return {
             id: 'mothership_airlock_enter',
             label: '[R] ENTER MOTHERSHIP AIRLOCK',
