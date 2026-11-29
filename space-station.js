@@ -2,42 +2,117 @@
 // EXTERIOR AIRLOCK PORTAL, ALIEN AFTERMATH, TARDIS HUB & SUB-WORLDS
 // =========================================================================
 
+var eastCrewmanGroup = typeof eastCrewmanGroup !== 'undefined' ? eastCrewmanGroup : null;
+var eastCrewmanHead = typeof eastCrewmanHead !== 'undefined' ? eastCrewmanHead : null;
+var eastCrewmanAlive = typeof eastCrewmanAlive !== 'undefined' ? eastCrewmanAlive : true;
+var EAST_CREWMAN_LOCAL_POS = typeof EAST_CREWMAN_LOCAL_POS !== 'undefined'
+    ? EAST_CREWMAN_LOCAL_POS
+    : new THREE.Vector3(-12, 0.08, 34);
+
+var hangarDoorOpen = typeof hangarDoorOpen !== 'undefined' ? hangarDoorOpen : false;
+var hangarDoorProgress = typeof hangarDoorProgress !== 'undefined' ? hangarDoorProgress : 0;
+var hangarLeftPanel = typeof hangarLeftPanel !== 'undefined' ? hangarLeftPanel : null;
+var hangarRightPanel = typeof hangarRightPanel !== 'undefined' ? hangarRightPanel : null;
+var hangarButtonMesh = typeof hangarButtonMesh !== 'undefined' ? hangarButtonMesh : null;
+var hangarDoorColliderIndex = typeof hangarDoorColliderIndex !== 'undefined' ? hangarDoorColliderIndex : -1;
+var HANGAR_DOOR_LOCAL_Z = typeof HANGAR_DOOR_LOCAL_Z !== 'undefined' ? HANGAR_DOOR_LOCAL_Z : -94;
+var HANGAR_BUTTON_LOCAL_POS = typeof HANGAR_BUTTON_LOCAL_POS !== 'undefined'
+    ? HANGAR_BUTTON_LOCAL_POS
+    : new THREE.Vector3(24, 2.2, HANGAR_DOOR_LOCAL_Z + 6);
+
+var hangarJetGroup = typeof hangarJetGroup !== 'undefined' ? hangarJetGroup : null;
+var hangarJetLaunched = typeof hangarJetLaunched !== 'undefined' ? hangarJetLaunched : false;
+var HANGAR_JET_LOCAL_POS = typeof HANGAR_JET_LOCAL_POS !== 'undefined'
+    ? HANGAR_JET_LOCAL_POS
+    : new THREE.Vector3(0, 0, -24);
+
+var derelictShipGroup = typeof derelictShipGroup !== 'undefined' ? derelictShipGroup : null;
+var derelictShipDetected = typeof derelictShipDetected !== 'undefined' ? derelictShipDetected : false;
+var DERELICT_SHIP_POS = typeof DERELICT_SHIP_POS !== 'undefined'
+    ? DERELICT_SHIP_POS
+    : new THREE.Vector3(0, (typeof SPACE_DECK_Y !== 'undefined' ? SPACE_DECK_Y : 326) + 35, -720);
+
+function safeRegisterSpaceInteriorBox(minX, maxX, minZ, maxZ, height = 26, baseY = 2000) {
+    if (typeof registerSpaceInteriorBox === 'function') {
+        registerSpaceInteriorBox(minX, maxX, minZ, maxZ, height, baseY);
+        return;
+    }
+    if (typeof spaceInteriorColliders !== 'undefined' && Array.isArray(spaceInteriorColliders)) {
+        spaceInteriorColliders.push({
+            minX,
+            maxX,
+            minZ,
+            maxZ,
+            minY: baseY - 2,
+            maxY: baseY + height
+        });
+    }
+}
+
+function safeRegisterSubWorldBox(worldId, minX, maxX, minZ, maxZ, height = 28, baseY = 2000) {
+    if (typeof registerSubWorldBox === 'function') {
+        return registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, height, baseY);
+    }
+    if (typeof subWorldColliders !== 'undefined' && subWorldColliders[worldId]) {
+        subWorldColliders[worldId].push({
+            minX,
+            maxX,
+            minZ,
+            maxZ,
+            minY: baseY - 2,
+            maxY: baseY + height
+        });
+        return subWorldColliders[worldId].length - 1;
+    }
+    return -1;
+}
+
 function getActiveSubWorldConfig() {
     if (typeof spaceStationState === 'undefined' || !spaceStationState.activeSubWorld) return null;
+    if (typeof SPACE_SUB_WORLDS === 'undefined') return null;
     return SPACE_SUB_WORLDS[spaceStationState.activeSubWorld] || null;
 }
 
 function getSpaceGroundHeightAt(x, z, currentY = 0) {
+    const floorY = typeof SPACE_INTERIOR_FLOOR_Y !== 'undefined' ? SPACE_INTERIOR_FLOOR_Y : 2000;
+    const deckY = typeof SPACE_DECK_Y !== 'undefined' ? SPACE_DECK_Y : 326;
+    const center = typeof SPACE_STATION_CENTER !== 'undefined' ? SPACE_STATION_CENTER : new THREE.Vector3(0, 340, 0);
+    const interiorOrigin = typeof SPACE_INTERIOR_ORIGIN !== 'undefined' ? SPACE_INTERIOR_ORIGIN : new THREE.Vector3(0, 2000, -180);
+
     const activeWorld = getActiveSubWorldConfig();
     if (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive && activeWorld) {
         return activeWorld.floorY;
     }
 
     if (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive) {
-        const distFromCenter = Math.hypot(x - SPACE_INTERIOR_ORIGIN.x, z - SPACE_INTERIOR_ORIGIN.z);
-        if (distFromCenter <= 16 && currentY >= SPACE_INTERIOR_FLOOR_Y + 2.5) {
-            return SPACE_INTERIOR_FLOOR_Y + 3.0;
+        const distFromCenter = Math.hypot(x - interiorOrigin.x, z - interiorOrigin.z);
+        if (distFromCenter <= 16 && currentY >= floorY + 2.5) {
+            return floorY + 3.0;
         }
-        return SPACE_INTERIOR_FLOOR_Y;
+        return floorY;
     }
 
-    const onMainDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 95 && Math.abs(z - SPACE_STATION_CENTER.z) <= 130;
-    if (onMainDeck && currentY >= SPACE_DECK_Y - 12) {
-        return SPACE_DECK_Y;
+    const onMainDeck = Math.abs(x - center.x) <= 95 && Math.abs(z - center.z) <= 130;
+    if (onMainDeck && currentY >= deckY - 12) {
+        return deckY;
     }
-    const onHubDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 34 && Math.abs(z - SPACE_STATION_CENTER.z) <= 34;
-    if (onHubDeck && currentY >= SPACE_DECK_Y + 14) {
-        return SPACE_DECK_Y + 16;
+    const onHubDeck = Math.abs(x - center.x) <= 34 && Math.abs(z - center.z) <= 34;
+    if (onHubDeck && currentY >= deckY + 14) {
+        return deckY + 16;
     }
-    return SPACE_DECK_Y - 18;
+    return deckY - 18;
 }
 
 function buildSpaceAirlockPortal() {
-    if (!spaceStationGroup || spaceAirlockBeacon) return;
+    if (typeof spaceStationGroup === 'undefined' || !spaceStationGroup) return;
+    if (typeof spaceAirlockBeacon !== 'undefined' && spaceAirlockBeacon) return;
 
-    const localX = SPACE_AIRLOCK_POS.x - SPACE_STATION_CENTER.x;
-    const localY = SPACE_AIRLOCK_POS.y - SPACE_STATION_CENTER.y;
-    const localZ = SPACE_AIRLOCK_POS.z - SPACE_STATION_CENTER.z;
+    const airlockPos = typeof SPACE_AIRLOCK_POS !== 'undefined' ? SPACE_AIRLOCK_POS : new THREE.Vector3(0, 326, -45);
+    const center = typeof SPACE_STATION_CENTER !== 'undefined' ? SPACE_STATION_CENTER : new THREE.Vector3(0, 340, 0);
+
+    const localX = airlockPos.x - center.x;
+    const localY = airlockPos.y - center.y;
+    const localZ = airlockPos.z - center.z;
 
     const portalGroup = new THREE.Group();
     portalGroup.position.set(localX, localY, localZ);
@@ -86,11 +161,13 @@ function buildSpaceAirlockPortal() {
     }
 
     spaceStationGroup.add(portalGroup);
-    spaceAirlockBeacon = beaconRing;
+    if (typeof spaceAirlockBeacon !== 'undefined') {
+        spaceAirlockBeacon = beaconRing;
+    }
 }
 
 function buildBlackedOutSpaceCraft() {
-    if (derelictShipGroup) return;
+    if (derelictShipGroup || typeof scene === 'undefined' || !scene) return;
 
     derelictShipGroup = new THREE.Group();
     derelictShipGroup.position.copy(DERELICT_SHIP_POS);
@@ -139,15 +216,14 @@ function buildBlackedOutSpaceCraft() {
 }
 
 function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
-    const grp = new THREE.Group();
-    grp.position.set(worldPos.x, SPACE_INTERIOR_FLOOR_Y, worldPos.z);
+    const floorY = typeof SPACE_INTERIOR_FLOOR_Y !== 'undefined' ? SPACE_INTERIOR_FLOOR_Y : 2000;
+    const interiorOrigin = typeof SPACE_INTERIOR_ORIGIN !== 'undefined' ? SPACE_INTERIOR_ORIGIN : new THREE.Vector3(0, 2000, -180);
 
-    const target = centerTarget || new THREE.Vector3(
-        SPACE_INTERIOR_ORIGIN.x,
-        SPACE_INTERIOR_FLOOR_Y,
-        SPACE_INTERIOR_ORIGIN.z
-    );
-    grp.lookAt(target.x, SPACE_INTERIOR_FLOOR_Y, target.z);
+    const grp = new THREE.Group();
+    grp.position.set(worldPos.x, floorY, worldPos.z);
+
+    const target = centerTarget || new THREE.Vector3(interiorOrigin.x, floorY, interiorOrigin.z);
+    grp.lookAt(target.x, floorY, target.z);
 
     const bulkheadMat = new THREE.MeshBasicMaterial({ color: 0x2a3d4f });
     const ribMat = new THREE.MeshBasicMaterial({ color: 0x435e78 });
@@ -214,7 +290,9 @@ function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
     gatePivot.add(vortex);
 
     scene.add(grp);
-    tardisPortalBeacons.push(ring);
+    if (typeof tardisPortalBeacons !== 'undefined' && Array.isArray(tardisPortalBeacons)) {
+        tardisPortalBeacons.push(ring);
+    }
 }
 
 function addFloorBloodPool(parentGroup, x, z, radiusX = 2.6, radiusZ = 1.9) {
@@ -273,9 +351,9 @@ function buildFallenSoldierBody(parentGroup, x, z, rotY = 0.5) {
 }
 
 function buildWoundedLeglessSoldier(parentGroup, localX, localZ) {
-    woundedSoldierGroup = new THREE.Group();
-    woundedSoldierGroup.position.set(localX, 0.08, localZ);
-    woundedSoldierGroup.rotation.y = -0.6;
+    const grp = new THREE.Group();
+    grp.position.set(localX, 0.08, localZ);
+    grp.rotation.y = -0.6;
 
     const suitMat = new THREE.MeshBasicMaterial({ color: 0x2e523d });
     const skinMat = new THREE.MeshBasicMaterial({ color: 0xe0a87e });
@@ -283,40 +361,47 @@ function buildWoundedLeglessSoldier(parentGroup, localX, localZ) {
 
     const lowerTorso = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.55, 0.62), suitMat);
     lowerTorso.position.set(0, 0.35, 0);
-    woundedSoldierGroup.add(lowerTorso);
+    grp.add(lowerTorso);
 
     const stump = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.16, 0.58), stumpMat);
     stump.position.set(0, 0.06, 0);
-    woundedSoldierGroup.add(stump);
+    grp.add(stump);
 
-    woundedSoldierTorso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 0.62), suitMat);
-    woundedSoldierTorso.position.set(0, 1.2, 0.08);
-    woundedSoldierTorso.rotation.x = 0.25;
-    woundedSoldierGroup.add(woundedSoldierTorso);
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 0.62), suitMat);
+    torso.position.set(0, 1.2, 0.08);
+    torso.rotation.x = 0.25;
+    grp.add(torso);
 
-    woundedSoldierHead = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), skinMat);
-    woundedSoldierHead.position.set(0, 2.15, 0.22);
-    woundedSoldierGroup.add(woundedSoldierHead);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), skinMat);
+    head.position.set(0, 2.15, 0.22);
+    grp.add(head);
+
+    if (typeof woundedSoldierGroup !== 'undefined') woundedSoldierGroup = grp;
+    if (typeof woundedSoldierTorso !== 'undefined') woundedSoldierTorso = torso;
+    if (typeof woundedSoldierHead !== 'undefined') woundedSoldierHead = head;
 
     addFloorBloodPool(parentGroup, localX, localZ, 3.4, 2.6);
-    parentGroup.add(woundedSoldierGroup);
+    parentGroup.add(grp);
 }
 
 function triggerWoundedSoldierDeath() {
-    if (!woundedSoldierAlive) return;
-    woundedSoldierAlive = false;
+    if (typeof woundedSoldierAlive !== 'undefined') {
+        if (!woundedSoldierAlive) return;
+        woundedSoldierAlive = false;
+    }
 
-    if (woundedSoldierGroup) {
+    if (typeof woundedSoldierGroup !== 'undefined' && woundedSoldierGroup) {
         woundedSoldierGroup.rotation.x = Math.PI / 2 - 0.12;
         woundedSoldierGroup.position.y = 0.45;
     }
-    if (woundedSoldierHead) {
+    if (typeof woundedSoldierHead !== 'undefined' && woundedSoldierHead) {
         woundedSoldierHead.rotation.x = 0.35;
     }
 }
 
 function checkWoundedSoldierDialogue() {
-    if (!woundedSoldierAlive) {
+    const alive = typeof woundedSoldierAlive !== 'undefined' ? woundedSoldierAlive : true;
+    if (!alive && typeof setDialogueNode === 'function') {
         setDialogueNode(
             'FALLEN SOLDIER',
             'He is motionless. His legs were torn away in the alien ambush.',
@@ -325,20 +410,22 @@ function checkWoundedSoldierDialogue() {
         return;
     }
 
-    woundedSoldierTriggered = true;
-    setDialogueNode(
-        'WOUNDED SOLDIER',
-        'we were attacked by, by, a...argghhh',
-        [
-            {
-                label: 'HOLD ON — STAY WITH ME!',
-                action: () => {
-                    triggerWoundedSoldierDeath();
-                    closeDialogue();
+    if (typeof woundedSoldierTriggered !== 'undefined') woundedSoldierTriggered = true;
+    if (typeof setDialogueNode === 'function') {
+        setDialogueNode(
+            'WOUNDED SOLDIER',
+            'we were attacked by, by, a...argghhh',
+            [
+                {
+                    label: 'HOLD ON — STAY WITH ME!',
+                    action: () => {
+                        triggerWoundedSoldierDeath();
+                        if (typeof closeDialogue === 'function') closeDialogue();
+                    }
                 }
-            }
-        ]
-    );
+            ]
+        );
+    }
 }
 
 function buildEastEngineeringCrewman(parentGroup, localX, localZ) {
@@ -371,7 +458,7 @@ function buildEastEngineeringCrewman(parentGroup, localX, localZ) {
 }
 
 function checkEastCrewmanDialogue() {
-    if (!eastCrewmanAlive) {
+    if (!eastCrewmanAlive && typeof setDialogueNode === 'function') {
         setDialogueNode(
             'CREWMAN',
             'He is dead. One alien slipped aboard while the others were blown out into space.',
@@ -380,32 +467,36 @@ function checkEastCrewmanDialogue() {
         return;
     }
 
-    setDialogueNode(
-        'ENGINEERING CREWMAN',
-        'one ship managed to escape but one one them got on board, we managed to flush the others into space....arghhh',
-        [
-            {
-                label: 'CHECK PULSE...',
-                action: () => {
-                    eastCrewmanAlive = false;
-                    if (eastCrewmanGroup) {
-                        eastCrewmanGroup.rotation.x = Math.PI / 2;
-                        eastCrewmanGroup.position.y = 0.12;
+    if (typeof setDialogueNode === 'function') {
+        setDialogueNode(
+            'ENGINEERING CREWMAN',
+            'one ship managed to escape but one one them got on board, we managed to flush the others into space....arghhh',
+            [
+                {
+                    label: 'CHECK PULSE...',
+                    action: () => {
+                        eastCrewmanAlive = false;
+                        if (eastCrewmanGroup) {
+                            eastCrewmanGroup.rotation.x = Math.PI / 2;
+                            eastCrewmanGroup.position.y = 0.12;
+                        }
+                        if (eastCrewmanHead) {
+                            eastCrewmanHead.rotation.x = 0.4;
+                        }
+                        if (typeof closeDialogue === 'function') closeDialogue();
+                        if (typeof showEntryBanner === 'function') {
+                            showEntryBanner(
+                                'CREWMAN DIED',
+                                'OPEN MAIN HANGAR DOOR AT BUTTON & LAUNCH STARFIGHTER',
+                                '#ffaa00',
+                                'rgba(28, 14, 0, 0.94)'
+                            );
+                        }
                     }
-                    if (eastCrewmanHead) {
-                        eastCrewmanHead.rotation.x = 0.4;
-                    }
-                    closeDialogue();
-                    showEntryBanner(
-                        'CREWMAN DIED',
-                        'OPEN MAIN HANGAR DOOR AT BUTTON & LAUNCH STARFIGHTER',
-                        '#ffaa00',
-                        'rgba(28, 14, 0, 0.94)'
-                    );
                 }
-            }
-        ]
-    );
+            ]
+        );
+    }
 }
 
 function buildStarWarsHangarCraft(parentGroup, x, z, rotY, colorHex, isBoardable = false) {
@@ -451,12 +542,14 @@ function buildStarWarsHangarCraft(parentGroup, x, z, rotY, colorHex, isBoardable
 
 function toggleHangarDoorButton() {
     if (hangarDoorOpen) {
-        showEntryBanner(
-            'HANGAR DOOR ALREADY OPEN',
-            'BOARD THE HANGAR JET & FLY OUT INTO SPACE',
-            '#00ffff',
-            'rgba(0, 20, 32, 0.95)'
-        );
+        if (typeof showEntryBanner === 'function') {
+            showEntryBanner(
+                'HANGAR DOOR ALREADY OPEN',
+                'BOARD THE HANGAR JET & FLY OUT INTO SPACE',
+                '#00ffff',
+                'rgba(0, 20, 32, 0.95)'
+            );
+        }
         return;
     }
 
@@ -467,31 +560,37 @@ function toggleHangarDoorButton() {
 
     if (
         hangarDoorColliderIndex >= 0 &&
+        typeof subWorldColliders !== 'undefined' &&
         subWorldColliders.east_wing &&
         subWorldColliders.east_wing[hangarDoorColliderIndex]
     ) {
-        subWorldColliders.east_wing[hangarDoorColliderIndex].maxY = SPACE_INTERIOR_FLOOR_Y - 1;
+        const floorY = typeof SPACE_INTERIOR_FLOOR_Y !== 'undefined' ? SPACE_INTERIOR_FLOOR_Y : 2000;
+        subWorldColliders.east_wing[hangarDoorColliderIndex].maxY = floorY - 1;
     }
 
-    showEntryBanner(
-        'MAIN HANGAR DOOR OPENING!',
-        'BOARD HANGAR JET & FLY OUT INTO SPACE',
-        '#00ffff',
-        'rgba(0, 20, 32, 0.95)'
-    );
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            'MAIN HANGAR DOOR OPENING!',
+            'BOARD HANGAR JET & FLY OUT INTO SPACE',
+            '#00ffff',
+            'rgba(0, 20, 32, 0.95)'
+        );
+    }
 }
 
 function boardHangarSpaceJet() {
-    const cfg = SPACE_SUB_WORLDS.east_wing;
+    const cfg = typeof SPACE_SUB_WORLDS !== 'undefined' ? SPACE_SUB_WORLDS.east_wing : null;
     if (!cfg) return;
 
     if (!hangarDoorOpen) {
-        showEntryBanner(
-            'HANGAR DOOR SEALED',
-            'PRESS [R] AT THE HANGAR DOOR BUTTON FIRST TO OPEN BAY DOORS',
-            '#ffaa00',
-            'rgba(28, 16, 0, 0.94)'
-        );
+        if (typeof showEntryBanner === 'function') {
+            showEntryBanner(
+                'HANGAR DOOR SEALED',
+                'PRESS [R] AT THE HANGAR DOOR BUTTON FIRST TO OPEN BAY DOORS',
+                '#ffaa00',
+                'rgba(28, 16, 0, 0.94)'
+            );
+        }
         return;
     }
 
@@ -499,17 +598,17 @@ function boardHangarSpaceJet() {
     const jetWorldY = cfg.floorY + 2.0;
     const jetWorldZ = cfg.origin.z + HANGAR_JET_LOCAL_POS.z;
 
-    if (soldierGroup) soldierGroup.visible = false;
+    if (typeof soldierGroup !== 'undefined' && soldierGroup) soldierGroup.visible = false;
 
-    if (singleJet) {
+    if (typeof singleJet !== 'undefined' && singleJet) {
         singleJet.position.set(jetWorldX, jetWorldY, jetWorldZ);
-        yaw = 0;
-        jetSpeed = 1.6;
-        jetPitch = 0;
-        jetRoll = 0;
+        if (typeof yaw !== 'undefined') yaw = 0;
+        if (typeof jetSpeed !== 'undefined') jetSpeed = 1.6;
+        if (typeof jetPitch !== 'undefined') jetPitch = 0;
+        if (typeof jetRoll !== 'undefined') jetRoll = 0;
         singleJet.rotation.order = 'YXZ';
-        singleJet.rotation.set(0, yaw, 0);
-        controlMode = 'jet';
+        singleJet.rotation.set(0, 0, 0);
+        if (typeof controlMode !== 'undefined') controlMode = 'jet';
         if (typeof attachCameraToRig === 'function') {
             attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
         }
@@ -519,12 +618,14 @@ function boardHangarSpaceJet() {
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
     if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
 
-    showEntryBanner(
-        'HANGAR JET ENGAGED!',
-        'FLY FORWARD [W] THROUGH THE HANGAR DOOR INTO SPACE',
-        '#00ffff',
-        'rgba(0, 20, 32, 0.95)'
-    );
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            'HANGAR JET ENGAGED!',
+            'FLY FORWARD [W] THROUGH THE HANGAR DOOR INTO SPACE',
+            '#00ffff',
+            'rgba(0, 20, 32, 0.95)'
+        );
+    }
 }
 
 function buildAlienStasisPod(parentGroup, x, y, z, podIndex = 0) {
@@ -613,17 +714,23 @@ function buildPerimeterWalls(parentGroup, origin, halfSpan, wallHeight, wallThic
 }
 
 function buildTardisPocketInterior() {
-    if (spaceInteriorBuilt) return;
-    spaceInteriorBuilt = true;
-    spaceInteriorColliders = [];
-    spaceStationState.interactables = [];
-    flickeringSpaceLights = [];
+    if (typeof spaceInteriorBuilt !== 'undefined' && spaceInteriorBuilt) return;
+    if (typeof spaceInteriorBuilt !== 'undefined') spaceInteriorBuilt = true;
+    if (typeof spaceInteriorColliders !== 'undefined') spaceInteriorColliders = [];
+    if (typeof spaceStationState !== 'undefined') spaceStationState.interactables = [];
+    if (typeof flickeringSpaceLights !== 'undefined') flickeringSpaceLights = [];
 
-    spaceInteriorGroup = new THREE.Group();
-    spaceInteriorGroup.position.copy(SPACE_INTERIOR_ORIGIN);
+    const floorY = typeof SPACE_INTERIOR_FLOOR_Y !== 'undefined' ? SPACE_INTERIOR_FLOOR_Y : 2000;
+    const interiorOrigin = typeof SPACE_INTERIOR_ORIGIN !== 'undefined' ? SPACE_INTERIOR_ORIGIN : new THREE.Vector3(0, 2000, -180);
+    const exitPos = typeof SPACE_INTERIOR_EXIT_POS !== 'undefined' ? SPACE_INTERIOR_EXIT_POS : new THREE.Vector3(0, 2000, -128);
+    const woundedPos = typeof WOUNDED_SOLDIER_POS !== 'undefined' ? WOUNDED_SOLDIER_POS : new THREE.Vector3(18, 2000, -156);
 
-    const ox = SPACE_INTERIOR_ORIGIN.x;
-    const oz = SPACE_INTERIOR_ORIGIN.z;
+    const grp = new THREE.Group();
+    grp.position.copy(interiorOrigin);
+    if (typeof spaceInteriorGroup !== 'undefined') spaceInteriorGroup = grp;
+
+    const ox = interiorOrigin.x;
+    const oz = interiorOrigin.z;
 
     const floorMat = new THREE.MeshBasicMaterial({ color: 0x1b2a38 });
     const wallMat = new THREE.MeshBasicMaterial({ color: 0x2b4054 });
@@ -631,25 +738,25 @@ function buildTardisPocketInterior() {
 
     const interiorFloor = new THREE.Mesh(new THREE.BoxGeometry(220, 3, 220), floorMat);
     interiorFloor.position.set(0, -1.5, 0);
-    spaceInteriorGroup.add(interiorFloor);
+    grp.add(interiorFloor);
     if (typeof buildableMeshes !== 'undefined') buildableMeshes.push(interiorFloor);
 
     const innerGrid = new THREE.GridHelper(210, 42, 0x00ffff, 0x264457);
     innerGrid.position.y = 0.05;
-    spaceInteriorGroup.add(innerGrid);
+    grp.add(innerGrid);
 
     const wallHeight = 26;
     const wallThick = 4;
     const halfSpan = 105;
 
     const addWallSegment = buildPerimeterWalls(
-        spaceInteriorGroup,
-        SPACE_INTERIOR_ORIGIN,
+        grp,
+        interiorOrigin,
         halfSpan,
         wallHeight,
         wallThick,
         wallMat,
-        registerSpaceInteriorBox
+        (minX, maxX, minZ, maxZ, h) => safeRegisterSpaceInteriorBox(minX, maxX, minZ, maxZ, h, floorY)
     );
 
     addWallSegment(-46, 36, 68, wallThick);
@@ -663,30 +770,32 @@ function buildTardisPocketInterior() {
     addWallSegment(38, -18, wallThick, 24);
     addWallSegment(38, 18, wallThick, 24);
 
-    addWallBloodStreaks(spaceInteriorGroup, -42, 33.9, 0, 5);
-    addWallBloodStreaks(spaceInteriorGroup, 44, -33.9, 0, 4);
-    addWallBloodStreaks(spaceInteriorGroup, -35.9, 0, Math.PI / 2, 5);
-    addWallBloodStreaks(spaceInteriorGroup, 35.9, -4, -Math.PI / 2, 4);
+    addWallBloodStreaks(grp, -42, 33.9, 0, 5);
+    addWallBloodStreaks(grp, 44, -33.9, 0, 4);
+    addWallBloodStreaks(grp, -35.9, 0, Math.PI / 2, 5);
+    addWallBloodStreaks(grp, 35.9, -4, -Math.PI / 2, 4);
 
-    buildFallenSoldierBody(spaceInteriorGroup, -24, 24, 0.8);
-    buildFallenSoldierBody(spaceInteriorGroup, 28, -22, -1.1);
-    buildFallenSoldierBody(spaceInteriorGroup, -54, -12, 2.1);
+    buildFallenSoldierBody(grp, -24, 24, 0.8);
+    buildFallenSoldierBody(grp, 28, -22, -1.1);
+    buildFallenSoldierBody(grp, -54, -12, 2.1);
 
-    buildWoundedLeglessSoldier(spaceInteriorGroup, 18, 24);
-    spaceStationState.interactables.push({
-        id: 'wounded_soldier_check',
-        pos: WOUNDED_SOLDIER_POS.clone(),
-        radius: 6.5,
-        label: '[R] CHECK ON WOUNDED SOLDIER',
-        action: () => checkWoundedSoldierDialogue()
-    });
+    buildWoundedLeglessSoldier(grp, 18, 24);
+    if (typeof spaceStationState !== 'undefined') {
+        spaceStationState.interactables.push({
+            id: 'wounded_soldier_check',
+            pos: woundedPos.clone(),
+            radius: 6.5,
+            label: '[R] CHECK ON WOUNDED SOLDIER',
+            action: () => checkWoundedSoldierDialogue()
+        });
+    }
 
     const corePedestal = new THREE.Mesh(new THREE.CylinderGeometry(11, 12, 3, 24), floorMat);
     corePedestal.position.y = 1.5;
-    spaceInteriorGroup.add(corePedestal);
-    registerSpaceInteriorBox(ox - 12.2, ox + 12.2, oz - 12.2, oz + 12.2, wallHeight);
+    grp.add(corePedestal);
+    safeRegisterSpaceInteriorBox(ox - 12.2, ox + 12.2, oz - 12.2, oz + 12.2, wallHeight, floorY);
 
-    spaceCoreMesh = new THREE.Mesh(
+    const coreMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(3.2, 3.2, 22, 16),
         new THREE.MeshBasicMaterial({
             color: 0x00ffff,
@@ -694,55 +803,62 @@ function buildTardisPocketInterior() {
             opacity: 0.72
         })
     );
-    spaceCoreMesh.position.y = 12;
-    spaceInteriorGroup.add(spaceCoreMesh);
+    coreMesh.position.y = 12;
+    grp.add(coreMesh);
+    if (typeof spaceCoreMesh !== 'undefined') spaceCoreMesh = coreMesh;
 
     const coreRing = new THREE.Mesh(new THREE.TorusGeometry(7.5, 0.35, 10, 32), accentAmber);
     coreRing.position.y = 11;
     coreRing.rotation.x = Math.PI / 2;
-    spaceInteriorGroup.add(coreRing);
+    grp.add(coreRing);
 
     if (typeof createStationSign === 'function') {
         const foyerSign = createStationSign('AIRLOCK EXIT', 'PRESS [R] TO RETURN TO EXTERIOR DECK', '#00ffff');
         foyerSign.position.set(0, 6.5, 62);
         foyerSign.rotation.y = Math.PI;
-        spaceInteriorGroup.add(foyerSign);
+        grp.add(foyerSign);
 
         const bridgeSign = createStationSign('COMMAND BRIDGE', 'WARP HATCH // NORTH SECTOR', '#ffaa00');
         bridgeSign.position.set(0, 9.8, -52);
-        spaceInteriorGroup.add(bridgeSign);
+        grp.add(bridgeSign);
 
         const westSign = createStationSign('WEST HABITATION WING', 'WARP HATCH // WEST SECTOR', '#20c20e');
         westSign.position.set(-58, 9.8, 0);
         westSign.rotation.y = Math.PI / 2;
-        spaceInteriorGroup.add(westSign);
+        grp.add(westSign);
 
         const eastSign = createStationSign('EAST ENGINEERING WING', 'WARP HATCH // EAST SECTOR', '#00ffff');
         eastSign.position.set(58, 9.8, 0);
         eastSign.rotation.y = -Math.PI / 2;
-        spaceInteriorGroup.add(eastSign);
+        grp.add(eastSign);
     }
 
-    spaceStationState.interactables.push({
-        id: 'tardis_exit',
-        pos: SPACE_INTERIOR_EXIT_POS.clone(),
-        radius: 6.5,
-        label: '[R] EXIT TARDIS INTERIOR TO ALPHA-9 DECK',
-        action: () => exitTardisInterior()
-    });
-
-    Object.values(SPACE_SUB_WORLDS).forEach(cfg => {
-        createWarpPadVisual(cfg.portalPos, cfg.accentColor, SPACE_INTERIOR_ORIGIN);
+    if (typeof spaceStationState !== 'undefined') {
         spaceStationState.interactables.push({
-            id: `warp_${cfg.id}`,
-            pos: cfg.portalPos.clone(),
-            radius: cfg.portalRadius,
-            label: cfg.portalLabel,
-            action: () => enterSubWorld(cfg.id)
+            id: 'tardis_exit',
+            pos: exitPos.clone(),
+            radius: 6.5,
+            label: '[R] EXIT TARDIS INTERIOR TO ALPHA-9 DECK',
+            action: () => exitTardisInterior()
         });
-    });
+    }
 
-    scene.add(spaceInteriorGroup);
+    if (typeof SPACE_SUB_WORLDS !== 'undefined') {
+        Object.values(SPACE_SUB_WORLDS).forEach(cfg => {
+            createWarpPadVisual(cfg.portalPos, cfg.accentColor, interiorOrigin);
+            if (typeof spaceStationState !== 'undefined') {
+                spaceStationState.interactables.push({
+                    id: `warp_${cfg.id}`,
+                    pos: cfg.portalPos.clone(),
+                    radius: cfg.portalRadius,
+                    label: cfg.portalLabel,
+                    action: () => enterSubWorld(cfg.id)
+                });
+            }
+        });
+    }
+
+    scene.add(grp);
 }
 
 function getSubWorldBannerPlacement(worldId) {
@@ -750,19 +866,19 @@ function getSubWorldBannerPlacement(worldId) {
         return { x: -48, y: 8.5, z: 0, rotY: Math.PI / 2 };
     }
     if (worldId === 'east_wing') {
-        return { x: 0, y: 24.5, z: HANGAR_DOOR_LOCAL_Z + 2.5, rotY: 0 };
+        return { x: 0, y: 24.5, z: HANGAR_DOOR_LOCAL_Z + 3.0, rotY: 0 };
     }
     return { x: 0, y: 8.5, z: -48, rotY: 0 };
 }
 
 function buildSubWorld(worldId) {
-    if (subWorldBuilt[worldId]) return;
-    const cfg = SPACE_SUB_WORLDS[worldId];
-    if (!cfg) return;
+    if (typeof subWorldBuilt !== 'undefined' && subWorldBuilt[worldId]) return;
+    const cfg = typeof SPACE_SUB_WORLDS !== 'undefined' ? SPACE_SUB_WORLDS[worldId] : null;
+    if (!cfg || typeof scene === 'undefined' || !scene) return;
 
-    subWorldBuilt[worldId] = true;
-    subWorldColliders[worldId] = [];
-    subWorldSpinners[worldId] = [];
+    if (typeof subWorldBuilt !== 'undefined') subWorldBuilt[worldId] = true;
+    if (typeof subWorldColliders !== 'undefined') subWorldColliders[worldId] = [];
+    if (typeof subWorldSpinners !== 'undefined') subWorldSpinners[worldId] = [];
 
     const grp = new THREE.Group();
     grp.position.copy(cfg.origin);
@@ -802,7 +918,7 @@ function buildSubWorld(worldId) {
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, wHeight, d), wallMat);
             mesh.position.set(lx, wHeight / 2, lz);
             grp.add(mesh);
-            registerSubWorldBox(worldId, ox + lx - w / 2, ox + lx + w / 2, oz + lz - d / 2, oz + lz + d / 2, wHeight, cfg.floorY);
+            safeRegisterSubWorldBox(worldId, ox + lx - w / 2, ox + lx + w / 2, oz + lz - d / 2, oz + lz + d / 2, wHeight, cfg.floorY);
         };
 
         addSeg(0, 96, halfW * 2 + wThick, wThick);
@@ -833,7 +949,7 @@ function buildSubWorld(worldId) {
         const headerMesh = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW * 2, headerHeight, wThick), wallMat);
         headerMesh.position.set(0, doorOpenH + headerHeight / 2, HANGAR_DOOR_LOCAL_Z);
         grp.add(headerMesh);
-        registerSubWorldBox(
+        safeRegisterSubWorldBox(
             worldId,
             ox - doorHalfOpenW,
             ox + doorHalfOpenW,
@@ -852,7 +968,7 @@ function buildSubWorld(worldId) {
         hangarRightPanel.position.set(doorHalfOpenW / 2, doorOpenH / 2, HANGAR_DOOR_LOCAL_Z);
         grp.add(hangarRightPanel);
 
-        hangarDoorColliderIndex = registerSubWorldBox(
+        hangarDoorColliderIndex = safeRegisterSubWorldBox(
             worldId,
             ox - doorHalfOpenW,
             ox + doorHalfOpenW,
@@ -865,7 +981,7 @@ function buildSubWorld(worldId) {
         const btnPedestal = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.2, 2.6), doorPanelMat);
         btnPedestal.position.set(HANGAR_BUTTON_LOCAL_POS.x, 1.6, HANGAR_BUTTON_LOCAL_POS.z);
         grp.add(btnPedestal);
-        registerSubWorldBox(
+        safeRegisterSubWorldBox(
             worldId,
             ox + HANGAR_BUTTON_LOCAL_POS.x - 1.5,
             ox + HANGAR_BUTTON_LOCAL_POS.x + 1.5,
@@ -903,41 +1019,43 @@ function buildSubWorld(worldId) {
         buildWallBloodStreaks(grp, -24, 24, Math.PI / 2, 5);
         buildEastEngineeringCrewman(grp, EAST_CREWMAN_LOCAL_POS.x, EAST_CREWMAN_LOCAL_POS.z);
 
-        spaceStationState.interactables.push({
-            id: 'east_crewman_check',
-            pos: new THREE.Vector3(
-                ox + EAST_CREWMAN_LOCAL_POS.x,
-                cfg.floorY,
-                oz + EAST_CREWMAN_LOCAL_POS.z
-            ),
-            radius: 6.5,
-            label: '[R] CHECK ENGINEERING CREWMAN',
-            action: () => checkEastCrewmanDialogue()
-        });
+        if (typeof spaceStationState !== 'undefined') {
+            spaceStationState.interactables.push({
+                id: 'east_crewman_check',
+                pos: new THREE.Vector3(
+                    ox + EAST_CREWMAN_LOCAL_POS.x,
+                    cfg.floorY,
+                    oz + EAST_CREWMAN_LOCAL_POS.z
+                ),
+                radius: 6.5,
+                label: '[R] CHECK ENGINEERING CREWMAN',
+                action: () => checkEastCrewmanDialogue()
+            });
 
-        spaceStationState.interactables.push({
-            id: 'hangar_door_button',
-            pos: new THREE.Vector3(
-                ox + HANGAR_BUTTON_LOCAL_POS.x,
-                cfg.floorY,
-                oz + HANGAR_BUTTON_LOCAL_POS.z + 1.5
-            ),
-            radius: 6.5,
-            label: '[R] PRESS HANGAR DOOR BUTTON',
-            action: () => toggleHangarDoorButton()
-        });
+            spaceStationState.interactables.push({
+                id: 'hangar_door_button',
+                pos: new THREE.Vector3(
+                    ox + HANGAR_BUTTON_LOCAL_POS.x,
+                    cfg.floorY,
+                    oz + HANGAR_BUTTON_LOCAL_POS.z + 1.5
+                ),
+                radius: 6.5,
+                label: '[R] PRESS HANGAR DOOR BUTTON',
+                action: () => toggleHangarDoorButton()
+            });
 
-        spaceStationState.interactables.push({
-            id: 'board_hangar_jet',
-            pos: new THREE.Vector3(
-                ox + HANGAR_JET_LOCAL_POS.x,
-                cfg.floorY,
-                oz + HANGAR_JET_LOCAL_POS.z + 5
-            ),
-            radius: 8.5,
-            label: '[R] BOARD HANGAR SPACE JET',
-            action: () => boardHangarSpaceJet()
-        });
+            spaceStationState.interactables.push({
+                id: 'board_hangar_jet',
+                pos: new THREE.Vector3(
+                    ox + HANGAR_JET_LOCAL_POS.x,
+                    cfg.floorY,
+                    oz + HANGAR_JET_LOCAL_POS.z + 5
+                ),
+                radius: 8.5,
+                label: '[R] BOARD HANGAR SPACE JET',
+                action: () => boardHangarSpaceJet()
+            });
+        }
     } else {
         const addSeg = buildPerimeterWalls(
             grp,
@@ -946,7 +1064,7 @@ function buildSubWorld(worldId) {
             24,
             4,
             wallMat,
-            (minX, maxX, minZ, maxZ, h) => registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, h, cfg.floorY)
+            (minX, maxX, minZ, maxZ, h) => safeRegisterSubWorldBox(worldId, minX, maxX, minZ, maxZ, h, cfg.floorY)
         );
 
         if (worldId === 'bridge') {
@@ -956,19 +1074,21 @@ function buildSubWorld(worldId) {
             const holoRing = new THREE.Mesh(new THREE.TorusGeometry(12, 0.45, 12, 36), accentMat);
             holoRing.position.set(0, 12, -28);
             grp.add(holoRing);
-            subWorldSpinners[worldId].push({ mesh: holoRing, axis: 'y', speed: 0.9 });
+            if (typeof subWorldSpinners !== 'undefined') {
+                subWorldSpinners[worldId].push({ mesh: holoRing, axis: 'y', speed: 0.9 });
+            }
 
             const consoleDesk = new THREE.Mesh(new THREE.BoxGeometry(16, 3.5, 5), wallMat);
             consoleDesk.position.set(0, 1.75, -18);
             grp.add(consoleDesk);
-            registerSubWorldBox(worldId, ox - 8, ox + 8, oz - 20.5, oz - 15.5, 24, cfg.floorY);
+            safeRegisterSubWorldBox(worldId, ox - 8, ox + 8, oz - 20.5, oz - 15.5, 24, cfg.floorY);
 
             addWallBloodStreaks(grp, -20, -20.4, 0, 4);
             buildFallenSoldierBody(grp, -14, -12, 1.2);
         } else if (worldId === 'west_wing') {
             [-32, 0, 32].forEach((zOff, idx) => {
                 buildAlienStasisPod(grp, -28, 5.5, zOff, idx);
-                registerSubWorldBox(worldId, ox - 32.5, ox - 23.5, oz + zOff - 4.5, oz + zOff + 4.5, 24, cfg.floorY);
+                safeRegisterSubWorldBox(worldId, ox - 32.5, ox - 23.5, oz + zOff - 4.5, oz + zOff + 4.5, 24, cfg.floorY);
             });
             addSeg(18, 22, 4, 36);
             addSeg(18, -22, 4, 36);
@@ -1000,29 +1120,35 @@ function buildSubWorld(worldId) {
     returnPad.position.set(returnLocalPos.x, 0.2, returnLocalPos.z);
     grp.add(returnPad);
 
-    spaceStationState.interactables.push({
-        id: `return_${worldId}`,
-        pos: returnWorldPos,
-        radius: 6.5,
-        label: `[R] RETURN TO TARDIS HUB FROM ${cfg.name}`,
-        action: () => exitSubWorld(worldId)
-    });
+    if (typeof spaceStationState !== 'undefined') {
+        spaceStationState.interactables.push({
+            id: `return_${worldId}`,
+            pos: returnWorldPos,
+            radius: 6.5,
+            label: `[R] RETURN TO TARDIS HUB FROM ${cfg.name}`,
+            action: () => exitSubWorld(worldId)
+        });
+    }
 
     scene.add(grp);
-    subWorldGroups[worldId] = grp;
+    if (typeof subWorldGroups !== 'undefined') subWorldGroups[worldId] = grp;
 }
 
 function enterSubWorld(worldId) {
-    const cfg = SPACE_SUB_WORLDS[worldId];
-    if (!cfg || !soldierGroup) return;
+    const cfg = typeof SPACE_SUB_WORLDS !== 'undefined' ? SPACE_SUB_WORLDS[worldId] : null;
+    if (!cfg || typeof soldierGroup === 'undefined' || !soldierGroup) return;
 
     buildSubWorld(worldId);
-    spaceInteriorActive = true;
-    spaceStationState.activeSubWorld = worldId;
-    spaceStationState.currentZone = worldId.toUpperCase();
+    if (typeof spaceInteriorActive !== 'undefined') spaceInteriorActive = true;
+    if (typeof spaceStationState !== 'undefined') {
+        spaceStationState.activeSubWorld = worldId;
+        spaceStationState.currentZone = worldId.toUpperCase();
+    }
 
-    scene.background = new THREE.Color(cfg.skyColor);
-    scene.fog = new THREE.FogExp2(cfg.skyColor, worldId === 'east_wing' ? 0.0001 : 0.002);
+    if (typeof scene !== 'undefined' && scene) {
+        scene.background = new THREE.Color(cfg.skyColor);
+        scene.fog = new THREE.FogExp2(cfg.skyColor, worldId === 'east_wing' ? 0.0001 : 0.002);
+    }
 
     if (worldId === 'east_wing') {
         soldierGroup.position.set(cfg.origin.x, cfg.floorY, cfg.origin.z + 60);
@@ -1033,9 +1159,9 @@ function enterSubWorld(worldId) {
             cfg.origin.z + cfg.spawnOffset.z
         );
     }
-    yaw = 0;
+    if (typeof yaw !== 'undefined') yaw = 0;
     soldierGroup.rotation.order = 'YXZ';
-    soldierGroup.rotation.set(0, yaw, 0);
+    soldierGroup.rotation.set(0, 0, 0);
 
     if (typeof updateStatusHud === 'function') updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
@@ -1045,20 +1171,27 @@ function enterSubWorld(worldId) {
 }
 
 function exitSubWorld(worldId) {
-    const cfg = SPACE_SUB_WORLDS[worldId] || SPACE_SUB_WORLDS.bridge;
-    if (!soldierGroup) return;
+    const subWorlds = typeof SPACE_SUB_WORLDS !== 'undefined' ? SPACE_SUB_WORLDS : null;
+    const cfg = subWorlds ? (subWorlds[worldId] || subWorlds.bridge) : null;
+    if (!cfg || typeof soldierGroup === 'undefined' || !soldierGroup) return;
 
-    spaceStationState.activeSubWorld = null;
-    spaceInteriorActive = true;
-    spaceStationState.currentZone = 'TARDIS_FOYER';
+    const floorY = typeof SPACE_INTERIOR_FLOOR_Y !== 'undefined' ? SPACE_INTERIOR_FLOOR_Y : 2000;
 
-    scene.background = new THREE.Color(0x010308);
-    scene.fog = new THREE.FogExp2(0x010308, 0.00045);
+    if (typeof spaceStationState !== 'undefined') {
+        spaceStationState.activeSubWorld = null;
+        spaceStationState.currentZone = 'TARDIS_FOYER';
+    }
+    if (typeof spaceInteriorActive !== 'undefined') spaceInteriorActive = true;
 
-    soldierGroup.position.set(cfg.returnPos.x, SPACE_INTERIOR_FLOOR_Y, cfg.returnPos.z);
-    yaw = cfg.returnYaw;
+    if (typeof scene !== 'undefined' && scene) {
+        scene.background = new THREE.Color(0x010308);
+        scene.fog = new THREE.FogExp2(0x010308, 0.00045);
+    }
+
+    soldierGroup.position.set(cfg.returnPos.x, floorY, cfg.returnPos.z);
+    if (typeof yaw !== 'undefined') yaw = cfg.returnYaw;
     soldierGroup.rotation.order = 'YXZ';
-    soldierGroup.rotation.set(0, yaw, 0);
+    soldierGroup.rotation.set(0, cfg.returnYaw, 0);
 
     if (typeof updateStatusHud === 'function') updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
@@ -1068,14 +1201,18 @@ function exitSubWorld(worldId) {
 }
 
 function enterTardisInterior() {
-    if (currentMap !== 'space') return;
+    if (typeof currentMap !== 'undefined' && currentMap !== 'space') return;
 
-    if (controlMode === 'jet' || controlMode === 'heli') {
+    const airlockPos = typeof SPACE_AIRLOCK_POS !== 'undefined' ? SPACE_AIRLOCK_POS : new THREE.Vector3(0, 326, -45);
+    const floorY = typeof SPACE_INTERIOR_FLOOR_Y !== 'undefined' ? SPACE_INTERIOR_FLOOR_Y : 2000;
+    const interiorOrigin = typeof SPACE_INTERIOR_ORIGIN !== 'undefined' ? SPACE_INTERIOR_ORIGIN : new THREE.Vector3(0, 2000, -180);
+
+    if (typeof controlMode !== 'undefined' && (controlMode === 'jet' || controlMode === 'heli')) {
         const aircraft = controlMode === 'jet' ? singleJet : singleHeli;
         if (aircraft && typeof parkAircraftOnGround === 'function') {
-            parkAircraftOnGround(aircraft, SPACE_AIRLOCK_POS.x - 18, SPACE_AIRLOCK_POS.z + 14);
+            parkAircraftOnGround(aircraft, airlockPos.x - 18, airlockPos.z + 14);
         }
-        if (soldierGroup) {
+        if (typeof soldierGroup !== 'undefined' && soldierGroup) {
             soldierGroup.visible = true;
             controlMode = 'soldier';
             if (typeof attachCameraToRig === 'function') {
@@ -1084,7 +1221,7 @@ function enterTardisInterior() {
         }
     }
 
-    if (controlMode !== 'soldier' || !soldierGroup) {
+    if (typeof controlMode === 'undefined' || controlMode !== 'soldier' || typeof soldierGroup === 'undefined' || !soldierGroup) {
         if (typeof showEntryBanner === 'function') {
             showEntryBanner(
                 'ON-FOOT AIRLOCK REQUIRED',
@@ -1097,18 +1234,20 @@ function enterTardisInterior() {
     }
 
     buildTardisPocketInterior();
-    spaceInteriorActive = true;
-    spaceStationState.activeSubWorld = null;
-    spaceStationState.currentZone = 'TARDIS_FOYER';
+    if (typeof spaceInteriorActive !== 'undefined') spaceInteriorActive = true;
+    if (typeof spaceStationState !== 'undefined') {
+        spaceStationState.activeSubWorld = null;
+        spaceStationState.currentZone = 'TARDIS_FOYER';
+    }
 
     soldierGroup.position.set(
-        SPACE_INTERIOR_ORIGIN.x,
-        SPACE_INTERIOR_FLOOR_Y,
-        SPACE_INTERIOR_ORIGIN.z + 44
+        interiorOrigin.x,
+        floorY,
+        interiorOrigin.z + 44
     );
-    yaw = 0;
+    if (typeof yaw !== 'undefined') yaw = 0;
     soldierGroup.rotation.order = 'YXZ';
-    soldierGroup.rotation.set(0, yaw, 0);
+    soldierGroup.rotation.set(0, 0, 0);
 
     if (typeof updateStatusHud === 'function') updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
@@ -1124,19 +1263,27 @@ function enterTardisInterior() {
 }
 
 function exitTardisInterior() {
-    if (!spaceInteriorActive || controlMode !== 'soldier') return;
-    spaceInteriorActive = false;
-    spaceStationState.activeSubWorld = null;
-    spaceStationState.currentZone = 'EXTERIOR_DECK';
+    if (typeof spaceInteriorActive !== 'undefined' && !spaceInteriorActive) return;
+    if (typeof controlMode !== 'undefined' && controlMode !== 'soldier') return;
+    if (typeof soldierGroup === 'undefined' || !soldierGroup) return;
+
+    const airlockPos = typeof SPACE_AIRLOCK_POS !== 'undefined' ? SPACE_AIRLOCK_POS : new THREE.Vector3(0, 326, -45);
+    const deckY = typeof SPACE_DECK_Y !== 'undefined' ? SPACE_DECK_Y : 326;
+
+    if (typeof spaceInteriorActive !== 'undefined') spaceInteriorActive = false;
+    if (typeof spaceStationState !== 'undefined') {
+        spaceStationState.activeSubWorld = null;
+        spaceStationState.currentZone = 'EXTERIOR_DECK';
+    }
 
     soldierGroup.position.set(
-        SPACE_AIRLOCK_POS.x,
-        SPACE_DECK_Y,
-        SPACE_AIRLOCK_POS.z + 7.5
+        airlockPos.x,
+        deckY,
+        airlockPos.z + 7.5
     );
-    yaw = Math.PI;
+    if (typeof yaw !== 'undefined') yaw = Math.PI;
     soldierGroup.rotation.order = 'YXZ';
-    soldierGroup.rotation.set(0, yaw, 0);
+    soldierGroup.rotation.set(0, Math.PI, 0);
 
     if (typeof updateStatusHud === 'function') updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
