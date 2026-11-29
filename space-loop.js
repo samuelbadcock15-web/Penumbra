@@ -27,7 +27,14 @@ function getSpaceInteractableAtPos(pos) {
             const expectedWorld = item.id.replace('return_', '');
             if (spaceStationState.activeSubWorld !== expectedWorld) continue;
         } else if (spaceStationState.activeSubWorld) {
-            continue;
+            if (
+                spaceStationState.activeSubWorld === 'east_wing' &&
+                (item.id === 'east_crewman_check' || item.id === 'hangar_door_button' || item.id === 'board_hangar_jet')
+            ) {
+                // Allowed in east_wing
+            } else {
+                continue;
+            }
         }
         const d = pos.distanceTo(item.pos);
         if (d <= (item.radius || 6.5) && d < bestDist) {
@@ -81,6 +88,24 @@ function pushPointOutOfBoxXZ(pt, b, radius) {
 }
 
 function resolveSpaceCollisions(prevPos, nextPos, radius = 1.6) {
+    // Allow flying out into open space from the East Engineering Hangar once the door is open
+    if (
+        typeof hangarDoorOpen !== 'undefined' &&
+        hangarDoorOpen &&
+        typeof controlMode !== 'undefined' &&
+        controlMode === 'jet' &&
+        typeof SPACE_SUB_WORLDS !== 'undefined' &&
+        SPACE_SUB_WORLDS.east_wing
+    ) {
+        const eastOrigin = SPACE_SUB_WORLDS.east_wing.origin;
+        const inHangarCorridor =
+            Math.abs(nextPos.x - eastOrigin.x) < 20 &&
+            nextPos.z < eastOrigin.z + HANGAR_DOOR_LOCAL_Z + 6;
+        if (inHangarCorridor) {
+            return nextPos.clone();
+        }
+    }
+
     let boundsList = typeof spaceStationColliders !== 'undefined' ? spaceStationColliders : [];
 
     if (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive) {
@@ -136,6 +161,70 @@ function updateSpaceGame(dt) {
     if (typeof tardisPortalBeacons !== 'undefined') {
         for (let i = 0; i < tardisPortalBeacons.length; i++) {
             tardisPortalBeacons[i].rotation.z = t * (1.1 + i * 0.25);
+        }
+    }
+
+    // Slide massive East Engineering hangar door open/closed
+    if (typeof hangarDoorOpen !== 'undefined' && typeof hangarDoorProgress !== 'undefined') {
+        const targetProg = hangarDoorOpen ? 1 : 0;
+        hangarDoorProgress = THREE.MathUtils.lerp(hangarDoorProgress, targetProg, dt * 2.2);
+
+        if (typeof hangarLeftPanel !== 'undefined' && hangarLeftPanel) {
+            hangarLeftPanel.position.x = -11 - hangarDoorProgress * 22;
+        }
+        if (typeof hangarRightPanel !== 'undefined' && hangarRightPanel) {
+            hangarRightPanel.position.x = 11 + hangarDoorProgress * 22;
+        }
+    }
+
+    // Keep space interior / hangar active when flying out of East Hangar into space
+    if (
+        currentMap === 'space' &&
+        typeof spaceInteriorActive !== 'undefined' &&
+        spaceInteriorActive &&
+        typeof spaceStationState !== 'undefined' &&
+        spaceStationState.activeSubWorld === 'east_wing' &&
+        typeof controlMode !== 'undefined' &&
+        controlMode === 'jet' &&
+        typeof singleJet !== 'undefined' &&
+        singleJet &&
+        typeof SPACE_SUB_WORLDS !== 'undefined' &&
+        SPACE_SUB_WORLDS.east_wing
+    ) {
+        const eastOrigin = SPACE_SUB_WORLDS.east_wing.origin;
+        if (singleJet.position.z < eastOrigin.z + HANGAR_DOOR_LOCAL_Z - 14) {
+            spaceInteriorActive = false;
+            spaceStationState.activeSubWorld = null;
+            spaceStationState.currentZone = 'DEEP_SPACE_SECTOR';
+            scene.background = new THREE.Color(0x010308);
+            scene.fog = new THREE.FogExp2(0x010308, 0.00035);
+            if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+            showEntryBanner(
+                'EXITED HANGAR INTO DEEP SPACE',
+                'SEARCH FOR THE BLACKED-OUT DERELICT CRAFT',
+                '#ff3b30',
+                'rgba(24, 4, 8, 0.95)'
+            );
+        }
+    }
+
+    // Detect massive blacked-out derelict craft in space
+    if (
+        currentMap === 'space' &&
+        typeof derelictShipGroup !== 'undefined' &&
+        derelictShipGroup &&
+        typeof derelictShipDetected !== 'undefined' &&
+        !derelictShipDetected
+    ) {
+        const pPos = getActivePlayerPos();
+        if (pPos && pPos.distanceTo(DERELICT_SHIP_POS) < 420) {
+            derelictShipDetected = true;
+            showEntryBanner(
+                'MASSIVE BLACKED-OUT CRAFT DETECTED!',
+                'DERELICT HULL AHEAD // READY FOR NEXT CHAPTER',
+                '#ff3b30',
+                'rgba(28, 4, 8, 0.95)'
+            );
         }
     }
 
