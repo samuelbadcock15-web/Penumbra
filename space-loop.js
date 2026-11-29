@@ -9,7 +9,7 @@ function getSpaceInteractableAtPos(pos) {
 
     if (!spaceInteriorActive) {
         const distAirlock = pos.distanceTo(SPACE_AIRLOCK_POS);
-        if (distAirlock <= 9.5) {
+        if (distAirlock <= 11.5) {
             return {
                 id: 'tardis_airlock_enter',
                 label: '[R] ENTER TARDIS STATION INTERIOR',
