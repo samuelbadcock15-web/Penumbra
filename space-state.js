@@ -112,6 +112,7 @@ const subWorldSpinners = {
     west_wing: [],
     east_wing: []
 };
+const westWingAliens = [];
 const tardisPortalBeacons = [];
 
 const spaceStationState = {
