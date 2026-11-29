@@ -19,6 +19,16 @@ function getSpaceInteractableAtPos(pos) {
         return null;
     }
 
+    if (spaceStationState.activeSubWorld === 'east_wing' && eastWingDoorState.jetActive && controlMode === 'jet') {
+        return {
+            id: 'east_wing_jet_launch',
+            label: eastWingDoorState.isOpen
+                ? '[R] LAUNCH INTO SPACE'
+                : '[LOCKED] OPEN EAST DOOR TO LAUNCH',
+            action: () => launchEastWingJetIntoSpace()
+        };
+    }
+
     let best = null;
     let bestDist = Infinity;
     for (const item of spaceStationState.interactables) {
@@ -48,6 +58,19 @@ function getSpaceInteractableAtPos(pos) {
                     };
                     bestDist = d;
                 }
+            }
+            continue;
+        } else if (item.id === 'east_wing_jet_board') {
+            if (spaceStationState.activeSubWorld !== 'east_wing' || controlMode === 'jet') continue;
+            const d = pos.distanceTo(item.pos);
+            if (d <= (item.radius || 9.0) && d < bestDist) {
+                best = {
+                    ...item,
+                    label: eastWingDoorState.isOpen
+                        ? '[R] BOARD EAST WING JET'
+                        : '[LOCKED] OPEN EAST DOOR TO UNLOCK JET'
+                };
+                bestDist = d;
             }
             continue;
         } else if (spaceStationState.activeSubWorld) {
@@ -156,6 +179,21 @@ function updateSpaceGame(dt) {
             Math.min(1, dt * 4.5)
         );
         eastWingDoorState.mesh.position.y = eastWingDoorState.currentY;
+    }
+
+    if (
+        typeof eastWingDoorState !== 'undefined' &&
+        eastWingDoorState.jetGroup &&
+        typeof spaceInteriorActive !== 'undefined' &&
+        spaceInteriorActive &&
+        typeof spaceStationState !== 'undefined' &&
+        spaceStationState.activeSubWorld === 'east_wing'
+    ) {
+        // Hide static hangar prop while flying the active singleJet inside East Wing
+        eastWingDoorState.jetGroup.visible = !(eastWingDoorState.jetActive && controlMode === 'jet');
+        if (eastWingDoorState.lockBeaconMesh) {
+            eastWingDoorState.lockBeaconMesh.position.y = 4.2 + Math.sin(t * 2.2) * 0.2;
+        }
     }
 
     if (typeof spaceAirlockBeacon !== 'undefined' && spaceAirlockBeacon) {
