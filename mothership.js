@@ -25,7 +25,7 @@ function buildStealthMothership() {
     mothershipGroup = new THREE.Group();
     mothershipGroup.position.copy(MOTHERSHIP_CENTER);
 
-    // Stealth blacked-out hull materials—dark, low-reflectance, hard to spot from afar
+    // Stealth blacked-out hull materials with green lighting accents
     const stealthHullMat = new THREE.MeshStandardMaterial({
         color: 0x06080c,
         roughness: 0.88,
@@ -38,6 +38,9 @@ function buildStealthMothership() {
     });
     const faintTrimMat = new THREE.MeshBasicMaterial({
         color: 0x1b2636
+    });
+    const greenLightMat = new THREE.MeshBasicMaterial({
+        color: 0x00ff66
     });
     const airlockGlowMat = new THREE.MeshBasicMaterial({
         color: 0x00ffff
@@ -62,6 +65,10 @@ function buildStealthMothership() {
         strut.position.set(wx * 0.72, deckLocalY - 10, -40);
         mothershipGroup.add(strut);
 
+        const wingStrip = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.4, 460), greenLightMat);
+        wingStrip.position.set(wx, deckLocalY - 3, -40);
+        mothershipGroup.add(wingStrip);
+
         const worldWingX = MOTHERSHIP_CENTER.x + wx;
         const worldWingZ = MOTHERSHIP_CENTER.z - 40;
         registerMothershipExteriorBox(
@@ -74,14 +81,33 @@ function buildStealthMothership() {
         );
     });
 
-    // Massive dark dorsal spine & aft citadel towers (dark silhouette against space)
+    // Massive dark dorsal spine & aft citadel towers
     const aftCitadel = new THREE.Mesh(new THREE.BoxGeometry(190, 88, 150), stealthRidgeMat);
     aftCitadel.position.set(0, deckLocalY + 44, -240);
     mothershipGroup.add(aftCitadel);
 
+    const aftGreenLight = new THREE.Mesh(new THREE.SphereGeometry(4.5, 14, 14), greenLightMat);
+    aftGreenLight.position.set(0, deckLocalY + 92, -240);
+    mothershipGroup.add(aftGreenLight);
+
     const forwardTower = new THREE.Mesh(new THREE.BoxGeometry(96, 52, 84), stealthRidgeMat);
     forwardTower.position.set(0, deckLocalY + 26, 205);
     mothershipGroup.add(forwardTower);
+
+    const fwdGreenLight = new THREE.Mesh(new THREE.SphereGeometry(3.2, 14, 14), greenLightMat);
+    fwdGreenLight.position.set(0, deckLocalY + 56, 205);
+    mothershipGroup.add(fwdGreenLight);
+
+    // Green strip lights along main hull edges
+    [-258, 258].forEach(hx => {
+        const hullStrip = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.2, 700), greenLightMat);
+        hullStrip.position.set(hx, deckLocalY + 0.6, 0);
+        mothershipGroup.add(hullStrip);
+    });
+
+    const greenPointLight = new THREE.PointLight(0x00ff66, 5.0, 420);
+    greenPointLight.position.set(0, deckLocalY + 45, 0);
+    mothershipGroup.add(greenPointLight);
 
     // Subtle dark hull seam lines so the silhouette reads faintly up close
     [-190, 0, 190].forEach(lx => {
