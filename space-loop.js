@@ -114,6 +114,17 @@ function updateSpaceGame(dt) {
         });
     }
 
+    if (typeof westWingAliens !== 'undefined') {
+        for (let i = 0; i < westWingAliens.length; i++) {
+            const a = westWingAliens[i];
+            if (!a || !a.rig) continue;
+            a.rig.position.y = a.baseY + Math.sin(t * 1.4 + a.phase) * 0.22;
+            if (a.head) {
+                a.head.rotation.y = Math.sin(t * 0.9 + a.phase) * 0.25;
+            }
+        }
+    }
+
     if (currentMap === 'space' && typeof spaceStarfield !== 'undefined' && spaceStarfield && spaceStarfield.visible) {
         spaceStarfield.rotation.y += 0.012 * dt;
     }
