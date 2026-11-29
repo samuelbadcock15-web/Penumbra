@@ -853,7 +853,7 @@ function buildCheckInStations() {
 
     const pcScreen = new THREE.Mesh(
         new THREE.PlaneGeometry(2.6, 1.3),
-        new THREE.MeshBasicMaterial({ map: receptionMonitorTexture })
+        new THREE.MeshBasicMaterial({ map: receptionMonitorTexture, side: THREE.DoubleSide })
     );
     pcScreen.position.set(receptionZonePos.x + 2.5, 2.9, receptionZonePos.z);
     pcScreen.rotation.y = -Math.PI / 2;
