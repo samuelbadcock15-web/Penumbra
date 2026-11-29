@@ -3,7 +3,7 @@
 // =========================================================================
 
 function getSpaceInteractableAtPos(pos) {
-    if (!pos || !spaceStationState || !Array.isArray(spaceStationState.interactables)) {
+    if (!pos || typeof spaceStationState === 'undefined' || !Array.isArray(spaceStationState.interactables)) {
         return null;
     }
 
@@ -48,12 +48,17 @@ function handleSpaceInteract() {
 
 function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
     const res = nextPos.clone();
-    let boundsList = spaceStationColliders;
+    let boundsList = typeof spaceStationColliders !== 'undefined' ? spaceStationColliders : [];
 
-    if (spaceInteriorActive) {
-        if (spaceStationState.activeSubWorld && subWorldColliders[spaceStationState.activeSubWorld]) {
+    if (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive) {
+        if (
+            typeof spaceStationState !== 'undefined' &&
+            spaceStationState.activeSubWorld &&
+            typeof subWorldColliders !== 'undefined' &&
+            subWorldColliders[spaceStationState.activeSubWorld]
+        ) {
             boundsList = subWorldColliders[spaceStationState.activeSubWorld];
-        } else {
+        } else if (typeof spaceInteriorColliders !== 'undefined') {
             boundsList = spaceInteriorColliders;
         }
     }
@@ -83,29 +88,33 @@ function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
 function updateSpaceGame(dt) {
     const t = performance.now() * 0.002;
 
-    if (spaceAirlockBeacon) {
+    if (typeof spaceAirlockBeacon !== 'undefined' && spaceAirlockBeacon) {
         spaceAirlockBeacon.rotation.z = t * 1.4;
     }
 
-    if (spaceCoreMesh) {
+    if (typeof spaceCoreMesh !== 'undefined' && spaceCoreMesh) {
         spaceCoreMesh.rotation.y = t * 0.9;
         const pulse = 1 + Math.sin(t * 2.5) * 0.06;
         spaceCoreMesh.scale.set(pulse, 1, pulse);
     }
 
-    for (let i = 0; i < tardisPortalBeacons.length; i++) {
-        tardisPortalBeacons[i].rotation.z = t * (1.1 + i * 0.25);
+    if (typeof tardisPortalBeacons !== 'undefined') {
+        for (let i = 0; i < tardisPortalBeacons.length; i++) {
+            tardisPortalBeacons[i].rotation.z = t * (1.1 + i * 0.25);
+        }
     }
 
-    Object.keys(subWorldSpinners).forEach(worldId => {
-        const list = subWorldSpinners[worldId] || [];
-        list.forEach(s => {
-            if (!s.mesh) return;
-            s.mesh.rotation[s.axis] += s.speed * dt;
+    if (typeof subWorldSpinners !== 'undefined') {
+        Object.keys(subWorldSpinners).forEach(worldId => {
+            const list = subWorldSpinners[worldId] || [];
+            list.forEach(s => {
+                if (!s.mesh) return;
+                s.mesh.rotation[s.axis] += s.speed * dt;
+            });
         });
-    });
+    }
 
-    if (currentMap === 'space' && spaceStarfield && spaceStarfield.visible) {
+    if (currentMap === 'space' && typeof spaceStarfield !== 'undefined' && spaceStarfield && spaceStarfield.visible) {
         spaceStarfield.rotation.y += 0.012 * dt;
     }
 }
