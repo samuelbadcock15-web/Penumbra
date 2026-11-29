@@ -1,0 +1,598 @@
+// =========================================================================
+// INPUT HANDLING, MODE SWITCHING, MOVEMENT, SLOT SPIN & ANIMATION LOOP
+// =========================================================================
+
+function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+    } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+    }
+}
+
+function toggleTouchPad() {
+    const pad = document.getElementById('touch-crosshair');
+    if (!pad) return;
+    pad.classList.toggle('visible');
+    updateMobileControlVisibility();
+}
+
+function updateVesselHudLabel() {
+    const labelEl = document.getElementById('vessel-label');
+    const ctrlEl = document.getElementById('controls-hud');
+    if (!labelEl || !ctrlEl) return;
+
+    if (controlMode === 'soldier') {
+        labelEl.innerText = 'Vessel: INFANTRY [QUANTUM_HIGH_STREET]';
+        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / ENTER VEHICLE | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
+    } else if (controlMode === 'jet') {
+        labelEl.innerText = 'Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [QUANTUM_HIGH_STREET]';
+        ctrlEl.innerHTML = '[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: FIGHTER JET — ROOFTOP & AIRSPACE READY</span>';
+    } else if (controlMode === 'heli') {
+        labelEl.innerText = 'Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [QUANTUM_HIGH_STREET]';
+        ctrlEl.innerHTML = '[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: HELICOPTER — PRECISION ROOF LANDING READY</span>';
+    } else {
+        labelEl.innerText = 'Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [QUANTUM_HIGH_STREET]';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / EXIT VEHICLE<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
+    }
+    updateStatusHud();
+}
+
+function switchControlMode(nextMode) {
+    if (controlMode === nextMode) return;
+    const prevRig = getActiveRigObject();
+    const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
+
+    if (nextMode === 'soldier') {
+        if (!soldierGroup) return;
+        soldierGroup.position.set(prevPos.x, Math.max(0, prevPos.y), prevPos.z);
+        soldierGroup.rotation.y = yaw;
+        soldierGroup.visible = true;
+        controlMode = 'soldier';
+        attachCameraToRig(soldierGroup, 0, 5.2, 8.5, -0.22);
+    } else if (nextMode === 'jet') {
+        if (!singleJet) return;
+        if (soldierGroup) soldierGroup.visible = false;
+        singleJet.position.set(prevPos.x, Math.max(8, prevPos.y + 4), prevPos.z);
+        singleJet.rotation.y = yaw;
+        jetSpeed = 1.6;
+        controlMode = 'jet';
+        attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
+    } else if (nextMode === 'heli') {
+        if (!singleHeli) return;
+        if (soldierGroup) soldierGroup.visible = false;
+        singleHeli.position.set(prevPos.x, Math.max(6, prevPos.y + 3), prevPos.z);
+        singleHeli.rotation.y = yaw;
+        heliSpeed = 0;
+        heliVerticalSpeed = 0;
+        controlMode = 'heli';
+        attachCameraToRig(singleHeli, 0, 6.5, 16.0, -0.18);
+    } else {
+        if (soldierGroup) soldierGroup.visible = false;
+        playerGroup.position.set(prevPos.x, Math.max(0, prevPos.y), prevPos.z);
+        playerGroup.rotation.y = yaw;
+        controlMode = 'vehicle';
+        attachCameraToRig(playerGroup, 0, 7.5, 13.5, -0.22);
+    }
+
+    updateVesselHudLabel();
+    updateMobileControlVisibility();
+}
+
+function tryBoardNearbyAircraftOrToggleSoldier() {
+    const pos = getActivePlayerPos();
+    if (controlMode === 'soldier') {
+        if (singleJet && pos.distanceTo(singleJet.position) < 12) {
+            switchControlMode('jet');
+            return;
+        }
+        if (singleHeli && pos.distanceTo(singleHeli.position) < 12) {
+            switchControlMode('heli');
+            return;
+        }
+        if (playerGroup && pos.distanceTo(playerGroup.position) < 10) {
+            switchControlMode('vehicle');
+            return;
+        }
+    } else {
+        switchControlMode('soldier');
+    }
+}
+
+function handleInteractAction() {
+    if (isAnyOverlayOpen()) {
+        if (dialogueActive) closeDialogue();
+        return;
+    }
+
+    if (handleCollectKeyR()) return;
+
+    const pos = getActivePlayerPos();
+    const ctxItem = getNearestContextualInteractable(pos);
+    if (ctxItem) {
+        ctxItem.action();
+        return;
+    }
+
+    const station = getNearestStation(pos);
+    if (station) {
+        openStationInteraction(station.id);
+        return;
+    }
+
+    tryBoardNearbyAircraftOrToggleSoldier();
+}
+
+function fireProjectile() {
+    const now = performance.now();
+    if (now - lastFireTime < 140) return;
+    lastFireTime = now;
+
+    const rig = getActiveRigObject();
+    if (!rig) return;
+
+    const aimTarget = getAimPointFromPointer();
+    const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.1 : 2.6, 0));
+    const dir = aimTarget.sub(origin).normalize();
+
+    const bolt = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x00ffff })
+    );
+    bolt.position.copy(origin);
+    scene.add(bolt);
+
+    projectiles.push({
+        mesh: bolt,
+        vel: dir.multiplyScalar(4.8),
+        life: 90
+    });
+
+    if (controlMode === 'soldier') {
+        rifleRecoilOffset = 0.25;
+    }
+}
+
+function spawnExplosion(pt) {
+    for (let i = 0; i < 12; i++) {
+        const p = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.45, 0.45),
+            new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffaa00 : 0x00ffff })
+        );
+        p.position.copy(pt);
+        scene.add(p);
+        explosionParticles.push({
+            mesh: p,
+            vel: new THREE.Vector3(
+                (Math.random() - 0.5) * 1.4,
+                Math.random() * 1.1 + 0.2,
+                (Math.random() - 0.5) * 1.4
+            ),
+            life: 28
+        });
+    }
+}
+
+function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
+    const res = nextPos.clone();
+    for (const b of cachedObstacleBounds) {
+        if (res.y > b.height) continue;
+        const closestX = Math.max(b.minX, Math.min(res.x, b.maxX));
+        const closestZ = Math.max(b.minZ, Math.min(res.z, b.maxZ));
+        const dx = res.x - closestX;
+        const dz = res.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < radius * radius) {
+            const dist = Math.sqrt(distSq) || 0.001;
+            const push = radius - dist;
+            res.x += (dx / dist) * push;
+            res.z += (dz / dist) * push;
+        }
+    }
+    return res;
+}
+
+function updateVehicleMovement(dt) {
+    if (isAnyOverlayOpen()) return;
+    const prevX = playerGroup.position.x;
+    const prevPos = playerGroup.position.clone();
+
+    let turning = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turning += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turning -= 1;
+
+    yaw += turning * turnSpeed * (dt * 60);
+    playerGroup.rotation.y = yaw;
+
+    let forwardInput = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) forwardInput += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) forwardInput -= 0.7;
+
+    const speed = forwardInput * boatSpeed * (dt * 60);
+    const moveX = -Math.sin(yaw) * speed;
+    const moveZ = -Math.cos(yaw) * speed;
+
+    const candidate = playerGroup.position.clone();
+    candidate.x += moveX;
+    candidate.z += moveZ;
+
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 2.2);
+    playerGroup.position.x = resolved.x;
+    playerGroup.position.z = resolved.z;
+    playerGroup.position.y = getGroundHeightAt(resolved.x, resolved.z, playerGroup.position.y);
+
+    vehicleWheels.forEach(w => { w.rotation.x -= speed * 0.55; });
+    frontWheelSteerPivots.forEach(p => { p.rotation.y = turning * 0.35; });
+
+    if (checkOneWaySneakCrossing(prevX, playerGroup.position, leftSneakGapPos)) {
+        triggerSneakThrough('SOUTH');
+    } else if (checkOneWaySneakCrossing(prevX, playerGroup.position, rightSneakGapPos)) {
+        triggerSneakThrough('NORTH');
+    }
+}
+
+function updateSoldierMovement(dt) {
+    if (!soldierGroup || isAnyOverlayOpen()) return;
+    const prevX = soldierGroup.position.x;
+    const prevPos = soldierGroup.position.clone();
+
+    if (isRappelling) {
+        const climbSpeed = 12 * dt;
+        if (soldierGroup.position.y > rappelTargetY + 0.15) {
+            soldierGroup.position.y = Math.max(rappelTargetY, soldierGroup.position.y - climbSpeed);
+        } else if (soldierGroup.position.y < rappelTargetY - 0.15) {
+            soldierGroup.position.y = Math.min(rappelTargetY, soldierGroup.position.y + climbSpeed);
+        } else {
+            isRappelling = false;
+            if (ropeCutPending && rappelTargetY === 0) {
+                roofHatchOpen = false;
+                roofHatchTargetAngle = 0;
+                beginRopeCutAndDrop();
+                triggerBrokenIn('RAPPEL ENTRY INTO CASINO');
+            }
+        }
+        return;
+    }
+
+    let turning = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turning += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turning -= 1;
+
+    yaw += turning * (turnSpeed * 1.1) * (dt * 60);
+    soldierGroup.rotation.y = yaw;
+
+    let moveInput = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) moveInput += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveInput -= 0.75;
+
+    const walkSpeed = moveInput * 1.15 * (dt * 60);
+    const candidate = soldierGroup.position.clone();
+    candidate.x -= Math.sin(yaw) * walkSpeed;
+    candidate.z -= Math.cos(yaw) * walkSpeed;
+
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.1);
+    soldierGroup.position.x = resolved.x;
+    soldierGroup.position.z = resolved.z;
+
+    const groundY = getGroundHeightAt(resolved.x, resolved.z, soldierGroup.position.y);
+    soldierGroup.position.y = groundY;
+
+    if (Math.abs(moveInput) > 0.01) {
+        soldierWalkPhase += dt * 10;
+        if (soldierParts) {
+            soldierParts.leftLeg.rotation.x = Math.sin(soldierWalkPhase) * 0.65;
+            soldierParts.rightLeg.rotation.x = -Math.sin(soldierWalkPhase) * 0.65;
+            soldierParts.leftArm.rotation.x = -0.5 - Math.sin(soldierWalkPhase) * 0.45;
+            soldierParts.rightArm.rotation.x = -0.5 + Math.sin(soldierWalkPhase) * 0.45;
+        }
+    } else if (soldierParts) {
+        soldierParts.leftLeg.rotation.x = 0;
+        soldierParts.rightLeg.rotation.x = 0;
+        soldierParts.leftArm.rotation.x = -0.5;
+        soldierParts.rightArm.rotation.x = -0.5;
+    }
+
+    if (rifleRecoilOffset > 0 && soldierParts) {
+        rifleRecoilOffset = Math.max(0, rifleRecoilOffset - dt * 1.8);
+        soldierParts.rifle.position.z = -0.55 + rifleRecoilOffset;
+    }
+
+    if (checkOneWaySneakCrossing(prevX, soldierGroup.position, leftSneakGapPos)) {
+        triggerSneakThrough('SOUTH');
+    } else if (checkOneWaySneakCrossing(prevX, soldierGroup.position, rightSneakGapPos)) {
+        triggerSneakThrough('NORTH');
+    }
+}
+
+function updateFighterJet(dt) {
+    if (!singleJet || isAnyOverlayOpen()) return;
+    const prevX = singleJet.position.x;
+
+    let turnInput = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turnInput -= 1;
+
+    yaw += turnInput * 0.032 * (dt * 60);
+    jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
+
+    if (keys['KeyW'] || keys['ArrowUp']) jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
+    else if (keys['KeyS'] || keys['ArrowDown']) jetSpeed = Math.max(0.4, jetSpeed - 2.2 * dt);
+    else jetSpeed = THREE.MathUtils.lerp(jetSpeed, 1.8, dt * 2);
+
+    let climbInput = 0;
+    if (keys['KeyQ']) climbInput += 1;
+    if (keys['KeyE']) climbInput -= 1;
+
+    jetPitch = THREE.MathUtils.lerp(jetPitch, climbInput * 0.35, dt * 6);
+
+    singleJet.position.x -= Math.sin(yaw) * jetSpeed * (dt * 60);
+    singleJet.position.z -= Math.cos(yaw) * jetSpeed * (dt * 60);
+    singleJet.position.y = Math.max(0.5, singleJet.position.y + climbInput * 16 * dt);
+
+    singleJet.rotation.order = 'YXZ';
+    singleJet.rotation.y = yaw;
+    singleJet.rotation.x = jetPitch;
+    singleJet.rotation.z = jetRoll;
+
+    checkAircraftFlyThrough(prevX, singleJet.position, 'VIPER-1 JET');
+}
+
+function updateHelicopter(dt) {
+    if (!singleHeli || isAnyOverlayOpen()) return;
+    const prevX = singleHeli.position.x;
+
+    heliRotors.forEach((r, idx) => {
+        if (idx === 0) r.rotation.y += 28 * dt;
+        else r.rotation.x += 34 * dt;
+    });
+
+    let turnInput = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turnInput -= 1;
+
+    yaw += turnInput * 0.035 * (dt * 60);
+
+    let moveInput = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) moveInput += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveInput -= 1;
+
+    heliSpeed = THREE.MathUtils.lerp(heliSpeed, moveInput * 1.9, dt * 4);
+    heliPitch = THREE.MathUtils.lerp(heliPitch, -moveInput * 0.22, dt * 5);
+    heliRoll = THREE.MathUtils.lerp(heliRoll, turnInput * 0.25, dt * 5);
+
+    let vertInput = 0;
+    if (keys['KeyQ']) vertInput += 1;
+    if (keys['KeyE']) vertInput -= 1;
+
+    heliVerticalSpeed = THREE.MathUtils.lerp(heliVerticalSpeed, vertInput * 14, dt * 5);
+
+    singleHeli.position.x -= Math.sin(yaw) * heliSpeed * (dt * 60);
+    singleHeli.position.z -= Math.cos(yaw) * heliSpeed * (dt * 60);
+
+    const floorY = getGroundHeightAt(singleHeli.position.x, singleHeli.position.z, singleHeli.position.y);
+    singleHeli.position.y = Math.max(floorY + 0.3, singleHeli.position.y + heliVerticalSpeed * dt);
+
+    singleHeli.rotation.order = 'YXZ';
+    singleHeli.rotation.y = yaw;
+    singleHeli.rotation.x = heliPitch;
+    singleHeli.rotation.z = heliRoll;
+
+    checkAircraftFlyThrough(prevX, singleHeli.position, 'CHOPPER-1');
+}
+
+function updateDoorsAndHatch(dt) {
+    if (pendingFireExitPryDelay > 0) {
+        pendingFireExitPryDelay = Math.max(0, pendingFireExitPryDelay - dt);
+        if (pendingFireExitPryDelay === 0) completeFireExitPry();
+    }
+    if (pendingRoofHatchPryDelay > 0) {
+        pendingRoofHatchPryDelay = Math.max(0, pendingRoofHatchPryDelay - dt);
+        if (pendingRoofHatchPryDelay === 0) completeRoofHatchPry();
+    }
+
+    if (crowbarSwingTimer > 0 && heldCrowbarMesh) {
+        crowbarSwingTimer = Math.max(0, crowbarSwingTimer - dt);
+        heldCrowbarMesh.rotation.x = Math.sin((1 - crowbarSwingTimer / 0.65) * Math.PI) * 1.1;
+        if (crowbarSwingTimer === 0) heldCrowbarMesh.rotation.x = 0;
+    }
+
+    if (fireExitPivot) {
+        fireExitPivot.rotation.y = THREE.MathUtils.lerp(fireExitPivot.rotation.y, fireExitTargetAngle, dt * 5);
+    }
+    if (roofHatchPivot) {
+        roofHatchPivot.rotation.z = THREE.MathUtils.lerp(roofHatchPivot.rotation.z, roofHatchTargetAngle, dt * 5);
+    }
+
+    if (ropeSeveredAndFalling && rappelRopeGroup) {
+        ropeFallVelY -= 18 * dt;
+        rappelRopeGroup.position.y += ropeFallVelY * dt;
+        ropeFadeOpacity = Math.max(0, ropeFadeOpacity - dt * 0.75);
+        rappelRopeGroup.children.forEach(ch => {
+            if (ch.material) {
+                ch.material.opacity = ropeFadeOpacity;
+            }
+        });
+        if (ropeFadeOpacity <= 0.02) {
+            rappelRopeGroup.visible = false;
+            resetRappelRopeMesh();
+        }
+    }
+}
+
+function updateProjectilesAndParticles(dt) {
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        const b = projectiles[i];
+        b.mesh.position.addScaledVector(b.vel, dt * 60);
+        b.life--;
+        if (b.life <= 0 || b.mesh.position.y <= 0.1) {
+            if (b.mesh.position.y <= 0.25) spawnExplosion(b.mesh.position);
+            scene.remove(b.mesh);
+            projectiles.splice(i, 1);
+        }
+    }
+
+    for (let i = explosionParticles.length - 1; i >= 0; i--) {
+        const p = explosionParticles[i];
+        p.vel.y -= 0.05 * (dt * 60);
+        p.mesh.position.addScaledVector(p.vel, dt * 60);
+        p.life--;
+        if (p.life <= 0) {
+            scene.remove(p.mesh);
+            explosionParticles.splice(i, 1);
+        }
+    }
+}
+
+function updateStationPrompts() {
+    const promptEl = document.getElementById('interact-prompt');
+    if (!promptEl) return;
+
+    if (isAnyOverlayOpen()) {
+        promptEl.style.display = 'none';
+        return;
+    }
+
+    const pos = getActivePlayerPos();
+    if (cashOnFloorAvailable) {
+        promptEl.innerText = `[R] COLLECT £${cashOnFloorAmount} CASH`;
+        promptEl.style.display = 'block';
+        return;
+    }
+    if (voucherAvailableToCollect) {
+        promptEl.innerText = `[R] COLLECT £${guestVoucherValue} VOUCHER`;
+        promptEl.style.display = 'block';
+        return;
+    }
+
+    const ctxItem = getNearestContextualInteractable(pos);
+    if (ctxItem) {
+        promptEl.innerText = ctxItem.label;
+        promptEl.style.display = 'block';
+        return;
+    }
+
+    const st = getNearestStation(pos);
+    if (st) {
+        promptEl.innerText = st.label;
+        promptEl.style.display = 'block';
+        return;
+    }
+
+    promptEl.style.display = 'none';
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+
+    if (controlMode === 'soldier') updateSoldierMovement(dt);
+    else if (controlMode === 'jet') updateFighterJet(dt);
+    else if (controlMode === 'heli') updateHelicopter(dt);
+    else updateVehicleMovement(dt);
+
+    updateDoorsAndHatch(dt);
+    updateProjectilesAndParticles(dt);
+
+    const activePos = getActivePlayerPos();
+    updatePenumbraProximity(activePos);
+    updateStationPrompts();
+
+    const defaultAim = getAimPointFromPointer();
+    updateTorchAim(defaultAim);
+
+    renderer.render(scene, camera);
+}
+
+function bindEvents() {
+    window.addEventListener('resize', () => {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+            if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+            e.preventDefault();
+        }
+        keys[e.code] = true;
+
+        if (e.code === 'KeyR') {
+            handleInteractAction();
+        } else if (e.code === 'Escape') {
+            if (phoneActive) togglePhone(false);
+            else if (mobileCheckinActive) toggleMobileCheckin(false);
+            else if (kioskTouchActive) toggleKioskTouch(false);
+            else if (dialogueActive) closeDialogue();
+        } else if (dialogueActive && currentDialogueOptions.length > 0) {
+            const numIdx = parseInt(e.key, 10) - 1;
+            if (numIdx >= 0 && numIdx < currentDialogueOptions.length) {
+                currentDialogueOptions[numIdx].action();
+            }
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+        updatePointerFromClientXY(e.clientX, e.clientY);
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+        updatePointerFromClientXY(e.clientX, e.clientY);
+        if (handleKioskScreenClick(e.clientX, e.clientY)) return;
+        if (handleSceneObjectClick(e.clientX, e.clientY)) return;
+        if (!isAnyOverlayOpen()) {
+            fireProjectile();
+        }
+    });
+
+    document.querySelectorAll('.pad-btn[data-key]').forEach(btn => {
+        const code = btn.getAttribute('data-key');
+        const press = (ev) => {
+            ev.preventDefault();
+            keys[code] = true;
+            btn.classList.add('active');
+        };
+        const release = (ev) => {
+            ev.preventDefault();
+            keys[code] = false;
+            btn.classList.remove('active');
+        };
+        btn.addEventListener('pointerdown', press);
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointerleave', release);
+        btn.addEventListener('pointercancel', release);
+    });
+
+    const actBtn = document.getElementById('pad-act');
+    if (actBtn) {
+        actBtn.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            handleInteractAction();
+        });
+    }
+
+    const spinBtn = document.getElementById('spin-touch-btn');
+    if (spinBtn) {
+        spinBtn.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            triggerSlotSpin();
+        });
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    detectMobilePlayer();
+    if (isMobileDevice) {
+        const pad = document.getElementById('touch-crosshair');
+        if (pad) pad.classList.add('visible');
+    }
+    initScene();
+    bindEvents();
+    updateMobileControlVisibility();
+    animate();
+});
