@@ -22,7 +22,11 @@ function updateVesselHudLabel() {
     const ctrlEl = document.getElementById('controls-hud');
     if (!labelEl || !ctrlEl) return;
 
-    const sectorTag = currentMap === 'space' ? 'ORBITAL_SPACE_STATION' : 'QUANTUM_HIGH_STREET';
+    const sectorTag = currentMap === 'space'
+        ? (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive
+            ? `TARDIS_INTERIOR//${spaceStationState.currentZone}`
+            : 'ORBITAL_SPACE_STATION')
+        : 'QUANTUM_HIGH_STREET';
 
     if (controlMode === 'soldier') {
         labelEl.innerText = `Vessel: INFANTRY [${sectorTag}]`;
@@ -115,6 +119,10 @@ function handleInteractAction() {
 
     if (handleCollectKeyR()) return;
 
+    if (currentMap === 'space' && typeof handleSpaceInteract === 'function') {
+        if (handleSpaceInteract()) return;
+    }
+
     const pos = getActivePlayerPos();
     const ctxItem = getNearestContextualInteractable(pos);
     if (ctxItem) {
@@ -182,6 +190,10 @@ function spawnExplosion(pt) {
 }
 
 function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
+    if (currentMap === 'space' && typeof resolveSpaceCollisions === 'function') {
+        return resolveSpaceCollisions(prevPos, nextPos, radius);
+    }
+
     const res = nextPos.clone();
     const boundsList = currentMap === 'space' ? spaceStationColliders : cachedObstacleBounds;
 
@@ -502,7 +514,9 @@ function updateDoorsAndHatch(dt) {
 }
 
 function updateProjectilesAndParticles(dt) {
-    const minSurfaceY = currentMap === 'space' ? SPACE_DECK_Y : 0;
+    const minSurfaceY = currentMap === 'space'
+        ? (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive ? SPACE_INTERIOR_FLOOR_Y : SPACE_DECK_Y)
+        : 0;
 
     for (let i = projectiles.length - 1; i >= 0; i--) {
         const b = projectiles[i];
@@ -548,6 +562,15 @@ function updateStationPrompts() {
         return;
     }
 
+    if (currentMap === 'space' && typeof getSpaceInteractableAtPos === 'function') {
+        const spaceItem = getSpaceInteractableAtPos(pos);
+        if (spaceItem) {
+            promptEl.innerText = spaceItem.label;
+            promptEl.style.display = 'block';
+            return;
+        }
+    }
+
     const ctxItem = getNearestContextualInteractable(pos);
     if (ctxItem) {
         promptEl.innerText = ctxItem.label;
@@ -588,6 +611,10 @@ function animate() {
 
     updateDoorsAndHatch(dt);
     updateProjectilesAndParticles(dt);
+
+    if (typeof updateSpaceGame === 'function') {
+        updateSpaceGame(dt);
+    }
 
     const activePos = getActivePlayerPos();
     updatePenumbraProximity(activePos);
