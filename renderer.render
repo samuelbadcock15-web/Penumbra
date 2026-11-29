@@ -555,7 +555,13 @@ function animate() {
 
     const defaultAim = getAimPointFromPointer();
     updateTorchAim(defaultAim);
-
+if (receptionistGroup && receptionistParts) {
+        const t = performance.now() * 0.0025;
+        receptionistParts.torso.position.y = 2.1 + Math.sin(t) * 0.03;
+        receptionistParts.headGroup.position.y = 3.25 + Math.sin(t) * 0.035;
+        receptionistParts.headGroup.rotation.y = Math.sin(t * 0.6) * 0.18;
+        receptionistParts.headGroup.rotation.x = dialogueActive ? Math.sin(t * 2.5) * 0.08 : 0;
+    }
     renderer.render(scene, camera);
 }
 
