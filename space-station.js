@@ -87,6 +87,71 @@ function buildSpaceAirlockPortal() {
     spaceAirlockBeacon = beaconRing;
 }
 
+// Massive blacked-out derelict craft floating in deep space past the hangar bay
+function buildBlackedOutSpaceCraft() {
+    if (derelictShipGroup) return;
+
+    derelictShipGroup = new THREE.Group();
+    derelictShipGroup.position.copy(DERELICT_SHIP_POS);
+
+    const voidHullMat = new THREE.MeshStandardMaterial({
+        color: 0x050608,
+        roughness: 0.85,
+        metalness: 0.45
+    });
+    const darkRibMat = new THREE.MeshStandardMaterial({
+        color: 0x0a0d12,
+        roughness: 0.75,
+        metalness: 0.6
+    });
+    const faintBeaconMat = new THREE.MeshBasicMaterial({
+        color: 0x330808
+    });
+
+    // Huge main hull spine & wedge body
+    const mainHull = new THREE.Mesh(new THREE.BoxGeometry(240, 58, 420), voidHullMat);
+    mainHull.position.set(0, 0, 0);
+    derelictShipGroup.add(mainHull);
+
+    const bowWedge = new THREE.Mesh(new THREE.ConeGeometry(135, 190, 4), voidHullMat);
+    bowWedge.rotation.x = -Math.PI / 2;
+    bowWedge.rotation.y = Math.PI / 4;
+    bowWedge.scale.set(1, 0.42, 1);
+    bowWedge.position.set(0, -2, -295);
+    derelictShipGroup.add(bowWedge);
+
+    // Massive dark side fins / nacelles
+    [-1, 1].forEach(side => {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(110, 14, 210), darkRibMat);
+        wing.position.set(side * 165, -4, 30);
+        wing.rotation.z = side * -0.14;
+        derelictShipGroup.add(wing);
+
+        const enginePod = new THREE.Mesh(new THREE.CylinderGeometry(28, 34, 140, 16), voidHullMat);
+        enginePod.rotation.x = Math.PI / 2;
+        enginePod.position.set(side * 195, 4, 155);
+        derelictShipGroup.add(enginePod);
+    });
+
+    // Dorsals & hull ribs
+    for (let z = -140; z <= 140; z += 70) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(252, 64, 10), darkRibMat);
+        rib.position.set(0, 0, z);
+        derelictShipGroup.add(rib);
+    }
+
+    // Barely-there dark crimson hull markers
+    const marker1 = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 2), faintBeaconMat);
+    marker1.position.set(-118, 22, -160);
+    derelictShipGroup.add(marker1);
+
+    const marker2 = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 2), faintBeaconMat);
+    marker2.position.set(118, 22, -160);
+    derelictShipGroup.add(marker2);
+
+    scene.add(derelictShipGroup);
+}
+
 function createWarpPadVisual(worldPos, colorHex, centerTarget = null) {
     const grp = new THREE.Group();
     grp.position.set(worldPos.x, SPACE_INTERIOR_FLOOR_Y, worldPos.z);
@@ -296,6 +361,219 @@ function checkWoundedSoldierDialogue() {
                 }
             }
         ]
+    );
+}
+
+function buildEastEngineeringCrewman(parentGroup, localX, localZ) {
+    eastCrewmanGroup = new THREE.Group();
+    eastCrewmanGroup.position.set(localX, 0.15, localZ);
+    eastCrewmanGroup.rotation.y = 0.7;
+    eastCrewmanGroup.rotation.x = Math.PI / 2 - 0.15;
+
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0x263845, roughness: 0.7 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.45, 0.6), suitMat);
+    torso.position.y = 1.2;
+    eastCrewmanGroup.add(torso);
+
+    eastCrewmanHead = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), skinMat);
+    eastCrewmanHead.position.y = 2.3;
+    eastCrewmanGroup.add(eastCrewmanHead);
+
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.25, 0.4), suitMat);
+    legL.position.set(-0.26, 0.15, 0);
+    eastCrewmanGroup.add(legL);
+
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.25, 0.4), suitMat);
+    legR.position.set(0.26, 0.15, 0);
+    eastCrewmanGroup.add(legR);
+
+    addFloorBloodPool(parentGroup, localX, localZ, 3.0, 2.3);
+    parentGroup.add(eastCrewmanGroup);
+}
+
+function checkEastCrewmanDialogue() {
+    if (!eastCrewmanAlive) {
+        setDialogueNode(
+            'CREWMAN',
+            'He is dead. One alien slipped aboard while the others were blown out into space.',
+            [{ label: 'STEP BACK', action: closeDialogue }]
+        );
+        return;
+    }
+
+    setDialogueNode(
+        'ENGINEERING CREWMAN',
+        'one ship managed to escape but one one them got on board, we managed to flush the others into space....arghhh',
+        [
+            {
+                label: 'CHECK PULSE...',
+                action: () => {
+                    eastCrewmanAlive = false;
+                    if (eastCrewmanGroup) {
+                        eastCrewmanGroup.rotation.x = Math.PI / 2;
+                        eastCrewmanGroup.position.y = 0.12;
+                    }
+                    if (eastCrewmanHead) {
+                        eastCrewmanHead.rotation.x = 0.4;
+                    }
+                    closeDialogue();
+                    showEntryBanner(
+                        'CREWMAN DIED',
+                        'OPEN MAIN HANGAR DOOR AT BUTTON & LAUNCH STARFIGHTER',
+                        '#ffaa00',
+                        'rgba(28, 14, 0, 0.94)'
+                    );
+                }
+            }
+        ]
+    );
+}
+
+function buildStarWarsHangarCraft(parentGroup, x, z, rotY, colorHex, isBoardable = false) {
+    const ship = new THREE.Group();
+    ship.position.set(x, 0, z);
+    ship.rotation.y = rotY;
+
+    const hullMat = new THREE.MeshStandardMaterial({
+        color: isBoardable ? 0xcfd8dc : 0x607280,
+        metalness: 0.65,
+        roughness: 0.32
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        emissive: colorHex,
+        emissiveIntensity: 0.25,
+        roughness: 0.4
+    });
+    const canopyMat = new THREE.MeshStandardMaterial({
+        color: 0x0d1b24,
+        metalness: 0.85,
+        roughness: 0.15
+    });
+
+    // Wedge fighter fuselage (facing -Z)
+    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(2.6, 15, 6), hullMat);
+    fuselage.rotation.x = -Math.PI / 2;
+    fuselage.position.set(0, 2.2, 0);
+    fuselage.castShadow = true;
+    ship.add(fuselage);
+
+    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.3, 4.2), canopyMat);
+    cockpit.position.set(0, 3.2, -0.6);
+    ship.add(cockpit);
+
+    // Angled interceptor wings
+    [-1, 1].forEach(side => {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.35, 4.8), hullMat);
+        wing.position.set(side * 4.8, 2.2, 1.8);
+        wing.rotation.z = side * 0.22;
+        wing.castShadow = true;
+        ship.add(wing);
+
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.4, 1.0), trimMat);
+        stripe.position.set(side * 4.8, 2.22, 1.8);
+        stripe.rotation.z = side * 0.22;
+        ship.add(stripe);
+
+        const thruster = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 2.2, 12), trimMat);
+        thruster.rotation.x = Math.PI / 2;
+        thruster.position.set(side * 2.1, 2.2, 7.2);
+        ship.add(thruster);
+    });
+
+    // Landing struts
+    [
+        [-2.2, 0.7, -3.5],
+        [2.2, 0.7, -3.5],
+        [0, 0.7, 4.2]
+    ].forEach(([lx, ly, lz]) => {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.4, 8), trimMat);
+        strut.position.set(lx, ly, lz);
+        ship.add(strut);
+    });
+
+    parentGroup.add(ship);
+    return ship;
+}
+
+function toggleHangarDoorButton() {
+    if (hangarDoorOpen) {
+        showEntryBanner(
+            'HANGAR DOOR ALREADY OPEN',
+            'BOARD THE HANGAR JET & FLY OUT INTO SPACE',
+            '#00ffff',
+            'rgba(0, 20, 32, 0.95)'
+        );
+        return;
+    }
+
+    hangarDoorOpen = true;
+    if (hangarButtonMesh && hangarButtonMesh.material) {
+        hangarButtonMesh.material.color.setHex(0x20c20e);
+        hangarButtonMesh.material.emissive.setHex(0x0a4406);
+    }
+
+    if (
+        hangarDoorColliderIndex >= 0 &&
+        subWorldColliders.east_wing &&
+        subWorldColliders.east_wing[hangarDoorColliderIndex]
+    ) {
+        subWorldColliders.east_wing[hangarDoorColliderIndex].maxY = SPACE_INTERIOR_FLOOR_Y - 1;
+    }
+
+    showEntryBanner(
+        'MAIN HANGAR DOOR OPENING!',
+        'BOARD HANGAR JET & FLY OUT INTO SPACE',
+        '#00ffff',
+        'rgba(0, 20, 32, 0.95)'
+    );
+}
+
+function boardHangarSpaceJet() {
+    const cfg = SPACE_SUB_WORLDS.east_wing;
+    if (!cfg) return;
+
+    if (!hangarDoorOpen) {
+        showEntryBanner(
+            'HANGAR DOOR SEALED',
+            'PRESS [R] AT THE HANGAR DOOR BUTTON FIRST TO OPEN BAY DOORS',
+            '#ffaa00',
+            'rgba(28, 16, 0, 0.94)'
+        );
+        return;
+    }
+
+    const jetWorldX = cfg.origin.x + HANGAR_JET_LOCAL_POS.x;
+    const jetWorldY = cfg.floorY + 2.0;
+    const jetWorldZ = cfg.origin.z + HANGAR_JET_LOCAL_POS.z;
+
+    if (soldierGroup) soldierGroup.visible = false;
+
+    if (singleJet) {
+        singleJet.position.set(jetWorldX, jetWorldY, jetWorldZ);
+        yaw = 0;
+        jetSpeed = 1.6;
+        jetPitch = 0;
+        jetRoll = 0;
+        singleJet.rotation.order = 'YXZ';
+        singleJet.rotation.set(0, yaw, 0);
+        controlMode = 'jet';
+        if (typeof attachCameraToRig === 'function') {
+            attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
+        }
+    }
+
+    hangarJetLaunched = true;
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+    if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
+
+    showEntryBanner(
+        'HANGAR JET ENGAGED!',
+        'FLY FORWARD [W] THROUGH THE HANGAR DOOR INTO SPACE',
+        '#00ffff',
+        'rgba(0, 20, 32, 0.95)'
     );
 }
 
@@ -565,7 +843,7 @@ function getSubWorldBannerPlacement(worldId) {
         return { x: -48, y: 8.5, z: 0, rotY: Math.PI / 2 };
     }
     if (worldId === 'east_wing') {
-        return { x: 48, y: 8.5, z: 0, rotY: -Math.PI / 2 };
+        return { x: 0, y: 17.5, z: HANGAR_DOOR_LOCAL_Z + 1.5, rotY: 0 };
     }
     return { x: 0, y: 8.5, z: -48, rotY: 0 };
 }
@@ -594,68 +872,197 @@ function buildSubWorld(worldId) {
         roughness: 0.35
     });
 
-    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(200, 3, 200), floorMat);
-    floorMesh.position.set(0, -1.5, 0);
+    const isEastHangar = (worldId === 'east_wing');
+    const floorDepth = isEastHangar ? 240 : 200;
+    const floorZCenter = isEastHangar ? -20 : 0;
+
+    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(200, 3, floorDepth), floorMat);
+    floorMesh.position.set(0, -1.5, floorZCenter);
     floorMesh.receiveShadow = true;
     grp.add(floorMesh);
     buildableMeshes.push(floorMesh);
 
     const grid = new THREE.GridHelper(190, 38, cfg.accentColor, 0x10222e);
-    grid.position.y = 0.04;
+    grid.position.set(0, 0.04, floorZCenter);
     grp.add(grid);
 
-    const addSeg = buildPerimeterWalls(
-        grp,
-        cfg.origin,
-        96,
-        24,
-        4,
-        wallMat,
-        (minX, maxX, minZ, maxZ, h) => registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, h, cfg.floorY)
-    );
+    if (isEastHangar) {
+        const wHeight = 28;
+        const wThick = 4;
+        const halfW = 96;
 
-    if (worldId === 'bridge') {
-        addSeg(-38, -22, 34, 3);
-        addSeg(38, -22, 34, 3);
+        const addSeg = (lx, lz, w, d) => {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, wHeight, d), wallMat);
+            mesh.position.set(lx, wHeight / 2, lz);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            grp.add(mesh);
+            registerSubWorldBox(worldId, ox + lx - w / 2, ox + lx + w / 2, oz + lz - d / 2, oz + lz + d / 2, wHeight, cfg.floorY);
+        };
 
-        const holoRing = new THREE.Mesh(new THREE.TorusGeometry(12, 0.45, 12, 36), accentMat);
-        holoRing.position.set(0, 12, -28);
-        grp.add(holoRing);
-        subWorldSpinners[worldId].push({ mesh: holoRing, axis: 'y', speed: 0.9 });
+        addSeg(0, 96, halfW * 2 + wThick, wThick);
+        addSeg(-halfW, 0, wThick, 196);
+        addSeg(halfW, 0, wThick, 196);
 
-        const consoleDesk = new THREE.Mesh(new THREE.BoxGeometry(16, 3.5, 5), wallMat);
-        consoleDesk.position.set(0, 1.75, -18);
-        grp.add(consoleDesk);
-        registerSubWorldBox(worldId, ox - 8, ox + 8, oz - 20.5, oz - 15.5, 24, cfg.floorY);
+        // Hangar front wall split around massive hangar bay opening (width 44, height 22)
+        const doorHalfOpenW = 22;
+        const doorOpenH = 22;
+        const sideWallW = halfW - doorHalfOpenW;
+        addSeg(-doorHalfOpenW - sideWallW / 2, HANGAR_DOOR_LOCAL_Z, sideWallW, wThick);
+        addSeg(doorHalfOpenW + sideWallW / 2, HANGAR_DOOR_LOCAL_Z, sideWallW, wThick);
 
-        addWallBloodStreaks(grp, -20, -20.4, 0, 4);
-        buildFallenSoldierBody(grp, -14, -12, 1.2);
-    } else if (worldId === 'west_wing') {
-        [-32, 0, 32].forEach((zOff, idx) => {
-            buildAlienStasisPod(grp, -28, 5.5, zOff, idx);
-            registerSubWorldBox(worldId, ox - 32.5, ox - 23.5, oz + zOff - 4.5, oz + zOff + 4.5, 24, cfg.floorY);
+        const headerHeight = wHeight - doorOpenH;
+        const headerMesh = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW * 2, headerHeight, wThick), wallMat);
+        headerMesh.position.set(0, doorOpenH + headerHeight / 2, HANGAR_DOOR_LOCAL_Z);
+        grp.add(headerMesh);
+        registerSubWorldBox(
+            worldId,
+            ox - doorHalfOpenW,
+            ox + doorHalfOpenW,
+            oz + HANGAR_DOOR_LOCAL_Z - wThick / 2,
+            oz + HANGAR_DOOR_LOCAL_Z + wThick / 2,
+            wHeight,
+            cfg.floorY + doorOpenH
+        );
+
+        // Massive sliding hangar door panels
+        const doorPanelMat = new THREE.MeshStandardMaterial({
+            color: 0x263848,
+            metalness: 0.75,
+            roughness: 0.35
         });
-        addSeg(18, 22, 4, 36);
-        addSeg(18, -22, 4, 36);
+        hangarLeftPanel = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW, doorOpenH, 2.2), doorPanelMat);
+        hangarLeftPanel.position.set(-doorHalfOpenW / 2, doorOpenH / 2, HANGAR_DOOR_LOCAL_Z);
+        grp.add(hangarLeftPanel);
 
-        addWallBloodStreaks(grp, -23.4, 0, -Math.PI / 2, 5);
-        buildFallenSoldierBody(grp, -18, 6, 0.4);
-        buildFallenSoldierBody(grp, -16, -18, -0.9);
-    } else if (worldId === 'east_wing') {
-        [-26, 26].forEach(xOff => {
-            const turbine = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.9, 12, 32), accentMat);
-            turbine.position.set(xOff, 10, -10);
-            grp.add(turbine);
-            subWorldSpinners[worldId].push({ mesh: turbine, axis: 'z', speed: xOff < 0 ? 1.5 : -1.5 });
+        hangarRightPanel = new THREE.Mesh(new THREE.BoxGeometry(doorHalfOpenW, doorOpenH, 2.2), doorPanelMat);
+        hangarRightPanel.position.set(doorHalfOpenW / 2, doorOpenH / 2, HANGAR_DOOR_LOCAL_Z);
+        grp.add(hangarRightPanel);
 
-            const pillar = new THREE.Mesh(new THREE.BoxGeometry(7, 16, 7), wallMat);
-            pillar.position.set(xOff, 8, -10);
-            grp.add(pillar);
-            registerSubWorldBox(worldId, ox + xOff - 3.5, ox + xOff + 3.5, oz - 13.5, oz - 6.5, 24, cfg.floorY);
+        hangarDoorColliderIndex = registerSubWorldBox(
+            worldId,
+            ox - doorHalfOpenW,
+            ox + doorHalfOpenW,
+            oz + HANGAR_DOOR_LOCAL_Z - 2.5,
+            oz + HANGAR_DOOR_LOCAL_Z + 2.5,
+            doorOpenH,
+            cfg.floorY
+        );
+
+        // Hangar door control pedestal & button
+        const btnPedestal = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.2, 2.6), wallMat);
+        btnPedestal.position.set(HANGAR_BUTTON_LOCAL_POS.x, 1.6, HANGAR_BUTTON_LOCAL_POS.z);
+        grp.add(btnPedestal);
+        registerSubWorldBox(
+            worldId,
+            ox + HANGAR_BUTTON_LOCAL_POS.x - 1.5,
+            ox + HANGAR_BUTTON_LOCAL_POS.x + 1.5,
+            oz + HANGAR_BUTTON_LOCAL_POS.z - 1.5,
+            oz + HANGAR_BUTTON_LOCAL_POS.z + 1.5,
+            wHeight,
+            cfg.floorY
+        );
+
+        hangarButtonMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(1.1, 0.8, 0.7),
+            new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0x550808, roughness: 0.3 })
+        );
+        hangarButtonMesh.position.set(HANGAR_BUTTON_LOCAL_POS.x, 3.5, HANGAR_BUTTON_LOCAL_POS.z + 1.1);
+        grp.add(hangarButtonMesh);
+
+        const btnSign = createStationSign('HANGAR BAY DOOR', 'PRESS [R] AT BUTTON TO OPEN', '#ffaa00');
+        btnSign.scale.set(0.65, 0.65, 1);
+        btnSign.position.set(HANGAR_BUTTON_LOCAL_POS.x, 5.4, HANGAR_BUTTON_LOCAL_POS.z);
+        grp.add(btnSign);
+
+        // Star Wars style parked hangar craft + boardable hangar space jet
+        buildStarWarsHangarCraft(grp, -34, -22, 0.25, 0xff5522, false);
+        buildStarWarsHangarCraft(grp, 34, -26, -0.25, 0x00ffff, false);
+        hangarJetGroup = buildStarWarsHangarCraft(grp, HANGAR_JET_LOCAL_POS.x, HANGAR_JET_LOCAL_POS.z, 0, 0x20c20e, true);
+
+        const jetSign = createStationSign('STARFIGHTER // BAY-02', 'PRESS [R] TO BOARD SPACE JET', '#20c20e');
+        jetSign.scale.set(0.85, 0.85, 1);
+        jetSign.position.set(HANGAR_JET_LOCAL_POS.x, 7.2, HANGAR_JET_LOCAL_POS.z + 4);
+        grp.add(jetSign);
+
+        // Dying crewman & blood near entry
+        buildWallBloodStreaks(grp, -24, 16, Math.PI / 2, 5);
+        buildEastEngineeringCrewman(grp, EAST_CREWMAN_LOCAL_POS.x, EAST_CREWMAN_LOCAL_POS.z);
+
+        spaceStationState.interactables.push({
+            id: 'east_crewman_check',
+            pos: new THREE.Vector3(
+                ox + EAST_CREWMAN_LOCAL_POS.x,
+                cfg.floorY,
+                oz + EAST_CREWMAN_LOCAL_POS.z
+            ),
+            radius: 6.5,
+            label: '[R] CHECK ENGINEERING CREWMAN',
+            action: () => checkEastCrewmanDialogue()
         });
 
-        addWallBloodStreaks(grp, 0, -10, 0, 4);
-        buildFallenSoldierBody(grp, 10, -4, 2.4);
+        spaceStationState.interactables.push({
+            id: 'hangar_door_button',
+            pos: new THREE.Vector3(
+                ox + HANGAR_BUTTON_LOCAL_POS.x,
+                cfg.floorY,
+                oz + HANGAR_BUTTON_LOCAL_POS.z + 1.5
+            ),
+            radius: 6.5,
+            label: '[R] PRESS HANGAR DOOR BUTTON',
+            action: () => toggleHangarDoorButton()
+        });
+
+        spaceStationState.interactables.push({
+            id: 'board_hangar_jet',
+            pos: new THREE.Vector3(
+                ox + HANGAR_JET_LOCAL_POS.x,
+                cfg.floorY,
+                oz + HANGAR_JET_LOCAL_POS.z + 5
+            ),
+            radius: 8.5,
+            label: '[R] BOARD HANGAR SPACE JET',
+            action: () => boardHangarSpaceJet()
+        });
+    } else {
+        const addSeg = buildPerimeterWalls(
+            grp,
+            cfg.origin,
+            96,
+            24,
+            4,
+            wallMat,
+            (minX, maxX, minZ, maxZ, h) => registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, h, cfg.floorY)
+        );
+
+        if (worldId === 'bridge') {
+            addSeg(-38, -22, 34, 3);
+            addSeg(38, -22, 34, 3);
+
+            const holoRing = new THREE.Mesh(new THREE.TorusGeometry(12, 0.45, 12, 36), accentMat);
+            holoRing.position.set(0, 12, -28);
+            grp.add(holoRing);
+            subWorldSpinners[worldId].push({ mesh: holoRing, axis: 'y', speed: 0.9 });
+
+            const consoleDesk = new THREE.Mesh(new THREE.BoxGeometry(16, 3.5, 5), wallMat);
+            consoleDesk.position.set(0, 1.75, -18);
+            grp.add(consoleDesk);
+            registerSubWorldBox(worldId, ox - 8, ox + 8, oz - 20.5, oz - 15.5, 24, cfg.floorY);
+
+            addWallBloodStreaks(grp, -20, -20.4, 0, 4);
+            buildFallenSoldierBody(grp, -14, -12, 1.2);
+        } else if (worldId === 'west_wing') {
+            [-32, 0, 32].forEach((zOff, idx) => {
+                buildAlienStasisPod(grp, -28, 5.5, zOff, idx);
+                registerSubWorldBox(worldId, ox - 32.5, ox - 23.5, oz + zOff - 4.5, oz + zOff + 4.5, 24, cfg.floorY);
+            });
+            addSeg(18, 22, 4, 36);
+            addSeg(18, -22, 4, 36);
+
+            addWallBloodStreaks(grp, -23.4, 0, -Math.PI / 2, 5);
+            buildFallenSoldierBody(grp, -18, 6, 0.4);
+            buildFallenSoldierBody(grp, -16, -18, -0.9);
+        }
     }
 
     const bannerPlacement = getSubWorldBannerPlacement(worldId);
@@ -665,8 +1072,8 @@ function buildSubWorld(worldId) {
     banner.rotation.y = bannerPlacement.rotY;
     grp.add(banner);
 
-    const light = new THREE.PointLight(cfg.accentColor, 2.0, 140);
-    light.position.set(0, 18, 0);
+    const light = new THREE.PointLight(cfg.accentColor, 2.0, 160);
+    light.position.set(0, 20, -20);
     grp.add(light);
 
     const returnLocalPos = cfg.spawnOffset.clone().add(new THREE.Vector3(0, 0, 10));
@@ -819,4 +1226,5 @@ const _baseBuildSpaceStation = buildSpaceStation;
 buildSpaceStation = function () {
     _baseBuildSpaceStation();
     buildSpaceAirlockPortal();
+    buildBlackedOutSpaceCraft();
 };
