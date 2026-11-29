@@ -6,63 +6,404 @@
   <title>PENUMBRA // DEEP SPACE SALVAGE</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
-    :root { --alien-green: #20C20E; --dark-bg: #050505; --cyan: #00FFFF; --danger-red: #FF0000; --magenta: #FF00FF; --amber: #FFAA00; --gold: #FFDD00; }
-    * { margin: 0; padding: 0; box-sizing: border-box; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    body { background: var(--dark-bg); color: var(--alien-green); font-family: 'Courier New', monospace; overscroll-behavior: none; height: 100%; width: 100%; }
-
-    #ui-layer { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
-    .ship-label { position: absolute; top: 20px; left: 20px; font-size: 1.4rem; font-weight: bold; border-left: 5px solid var(--alien-green); padding-left: 10px; }
-    .stats { position: absolute; top: 20px; right: 20px; text-align: right; font-size: 1.05rem; line-height: 1.45; }
-
-    #top-bar { position: absolute; top: 68px; left: 20px; pointer-events: auto; z-index: 100; display: flex; gap: 8px; }
-    .ui-btn { background: rgba(0,0,0,0.75); border: 1px solid var(--alien-green); color: var(--alien-green); padding: 6px 10px; cursor: pointer; font-family: inherit; font-size: 0.78rem; }
-    .ui-btn:hover { background: var(--alien-green); color: #000; }
-
-    .controls { position: absolute; bottom: 20px; left: 20px; font-size: 0.75rem; line-height: 1.6; background: rgba(0,0,0,0.82); padding: 12px; border: 1px solid var(--alien-green); max-width: 92vw; }
-    #flash { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #fff; opacity: 0; pointer-events: none; z-index: 2500; transition: opacity 0.1s; }
-
-    #interact-prompt { position: fixed; top: 56%; left: 50%; transform: translate(-50%, -50%); background: rgba(0, 12, 4, 0.88); border: 1px solid var(--cyan); color: var(--cyan); padding: 8px 18px; font-size: 0.95rem; font-weight: bold; letter-spacing: 1px; text-shadow: 0 0 10px var(--cyan); box-shadow: 0 0 18px rgba(0, 255, 255, 0.25); display: none; z-index: 50; pointer-events: none; }
-
-    #snuck-banner { position: fixed; top: 22%; left: 50%; transform: translate(-50%, -50%); background: rgba(20, 0, 28, 0.94); border: 3px solid var(--magenta); color: var(--magenta); padding: 16px 28px; font-size: 1.35rem; font-weight: bold; letter-spacing: 2px; text-shadow: 0 0 16px var(--magenta); box-shadow: 0 0 30px rgba(255, 0, 255, 0.45); display: none; z-index: 150; pointer-events: none; text-align: center; }
+    :root {
+      --alien-green: #20C20E;
+      --dark-bg: #050505;
+      --cyan: #00FFFF;
+      --danger-red: #FF0000;
+      --magenta: #FF00FF;
+      --amber: #FFAA00;
+      --gold: #FFDD00;
+    }
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    body {
+      background: var(--dark-bg);
+      color: var(--alien-green);
+      font-family: 'Courier New', monospace;
+      overscroll-behavior: none;
+      height: 100%;
+      width: 100%;
+    }
+    #ui-layer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .ship-label {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      font-size: 1.4rem;
+      font-weight: bold;
+      border-left: 5px solid var(--alien-green);
+      padding-left: 10px;
+    }
+    .stats {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      text-align: right;
+      font-size: 1.05rem;
+      line-height: 1.45;
+    }
+    #top-bar {
+      position: absolute;
+      top: 68px;
+      left: 20px;
+      pointer-events: auto;
+      z-index: 100;
+      display: flex;
+      gap: 8px;
+    }
+    .ui-btn {
+      background: rgba(0, 0, 0, 0.75);
+      border: 1px solid var(--alien-green);
+      color: var(--alien-green);
+      padding: 6px 10px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.78rem;
+    }
+    .ui-btn:hover {
+      background: var(--alien-green);
+      color: #000;
+    }
+    .controls {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      font-size: 0.75rem;
+      line-height: 1.6;
+      background: rgba(0, 0, 0, 0.82);
+      padding: 12px;
+      border: 1px solid var(--alien-green);
+      max-width: 92vw;
+    }
+    #flash {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 2500;
+      transition: opacity 0.1s;
+    }
+    #interact-prompt {
+      position: fixed;
+      top: 56%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0, 12, 4, 0.88);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      padding: 8px 18px;
+      font-size: 0.95rem;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 0 10px var(--cyan);
+      box-shadow: 0 0 18px rgba(0, 255, 255, 0.25);
+      display: none;
+      z-index: 50;
+      pointer-events: none;
+    }
+    #snuck-banner {
+      position: fixed;
+      top: 22%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(20, 0, 28, 0.94);
+      border: 3px solid var(--magenta);
+      color: var(--magenta);
+      padding: 16px 28px;
+      font-size: 1.35rem;
+      font-weight: bold;
+      letter-spacing: 2px;
+      text-shadow: 0 0 16px var(--magenta);
+      box-shadow: 0 0 30px rgba(255, 0, 255, 0.45);
+      display: none;
+      z-index: 150;
+      pointer-events: none;
+      text-align: center;
+    }
 
     /* Fallout 4 Style Bottom Conversation HUD */
-    #dialogue-hud { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); width: 680px; max-width: 92vw; background: linear-gradient(180deg, rgba(4, 14, 10, 0.9) 0%, rgba(2, 8, 6, 0.96) 100%); border-top: 2px solid var(--cyan); border-bottom: 2px solid var(--cyan); padding: 14px 20px; z-index: 200; display: none; box-shadow: 0 0 28px rgba(0, 255, 255, 0.2); pointer-events: auto; }
-    #dialogue-speaker { font-size: 0.76rem; font-weight: bold; letter-spacing: 2px; color: var(--cyan); margin-bottom: 6px; text-transform: uppercase; }
-    #dialogue-speech { font-size: 0.96rem; color: #f2fff9; line-height: 1.5; margin-bottom: 12px; text-shadow: 0 1px 4px #000; }
-    #dialogue-choices { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .choice-btn { background: rgba(0, 25, 18, 0.85); border: 1px solid var(--alien-green); color: var(--alien-green); padding: 8px 16px; font-family: inherit; font-size: 0.84rem; font-weight: bold; cursor: pointer; letter-spacing: 0.5px; transition: all 0.12s ease; }
-    .choice-btn:hover { background: var(--cyan); border-color: var(--cyan); color: #000; box-shadow: 0 0 12px rgba(0, 255, 255, 0.45); }
-    .choice-btn.dismiss { margin-left: auto; border-color: #557766; color: #88aa99; font-size: 0.76rem; }
-    .choice-btn.dismiss:hover { background: #ff4433; border-color: #ff4433; color: #000; }
+    #dialogue-hud {
+      position: fixed;
+      bottom: 96px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 680px;
+      max-width: 92vw;
+      background: linear-gradient(180deg, rgba(4, 14, 10, 0.9) 0%, rgba(2, 8, 6, 0.96) 100%);
+      border-top: 2px solid var(--cyan);
+      border-bottom: 2px solid var(--cyan);
+      padding: 14px 20px;
+      z-index: 200;
+      display: none;
+      box-shadow: 0 0 28px rgba(0, 255, 255, 0.2);
+      pointer-events: auto;
+    }
+    #dialogue-speaker {
+      font-size: 0.76rem;
+      font-weight: bold;
+      letter-spacing: 2px;
+      color: var(--cyan);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+    #dialogue-speech {
+      font-size: 0.96rem;
+      color: #f2fff9;
+      line-height: 1.5;
+      margin-bottom: 12px;
+      text-shadow: 0 1px 4px #000;
+    }
+    #dialogue-choices {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .choice-btn {
+      background: rgba(0, 25, 18, 0.85);
+      border: 1px solid var(--alien-green);
+      color: var(--alien-green);
+      padding: 8px 16px;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: bold;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: all 0.12s ease;
+    }
+    .choice-btn:hover {
+      background: var(--cyan);
+      border-color: var(--cyan);
+      color: #000;
+      box-shadow: 0 0 12px rgba(0, 255, 255, 0.45);
+    }
+    .choice-btn.dismiss {
+      margin-left: auto;
+      border-color: #557766;
+      color: #88aa99;
+      font-size: 0.76rem;
+    }
+    .choice-btn.dismiss:hover {
+      background: #ff4433;
+      border-color: #ff4433;
+      color: #000;
+    }
 
     /* Secret Recon Photos Modal */
-    #photo-dossier { position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%); width: 540px; max-width: 92vw; background: rgba(5, 10, 8, 0.97); border: 3px solid var(--amber); padding: 18px; z-index: 260; display: none; pointer-events: auto; box-shadow: 0 0 35px rgba(255, 170, 0, 0.45); }
-    #photo-dossier h3 { color: var(--amber); margin-bottom: 10px; letter-spacing: 1px; }
-    #photo-canvas { width: 100%; height: 220px; border: 2px solid var(--cyan); background: #000; display: block; margin-bottom: 10px; }
-    #photo-caption { font-size: 0.84rem; color: #e8fff0; line-height: 1.45; margin-bottom: 12px; }
+    #photo-dossier {
+      position: fixed;
+      top: 44%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 540px;
+      max-width: 92vw;
+      background: rgba(5, 10, 8, 0.97);
+      border: 3px solid var(--amber);
+      padding: 18px;
+      z-index: 260;
+      display: none;
+      pointer-events: auto;
+      box-shadow: 0 0 35px rgba(255, 170, 0, 0.45);
+    }
+    #photo-dossier h3 {
+      color: var(--amber);
+      margin-bottom: 10px;
+      letter-spacing: 1px;
+    }
+    #photo-canvas {
+      width: 100%;
+      height: 220px;
+      border: 2px solid var(--cyan);
+      background: #000;
+      display: block;
+      margin-bottom: 10px;
+    }
+    #photo-caption {
+      font-size: 0.84rem;
+      color: #e8fff0;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
 
     /* Middle Check-In Desk UI */
-    #mobile-checkin-container { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 360px; max-width: 92vw; min-height: 360px; max-height: 84vh; background: #050505; border: 4px solid var(--alien-green); border-radius: 26px; display: none; flex-direction: column; z-index: 250; padding: 22px; text-align: center; pointer-events: auto; box-shadow: 0 0 40px #000; }
-    .os-screen { display: none; flex-direction: column; height: 100%; justify-content: flex-start; gap: 12px; overflow-y: auto; }
-    .os-screen.active { display: flex; }
-    .os-btn { background: #000; border: 1px solid var(--alien-green); color: var(--alien-green); padding: 10px; cursor: pointer; font-family: 'Courier New', monospace; font-weight: 700; text-transform: uppercase; font-size: 0.75rem; width: 100%; }
-    .os-btn:hover:not(:disabled) { background: var(--alien-green); color: #000; }
-    .os-btn:disabled { background: #111 !important; border-color: #444 !important; color: #666 !important; cursor: not-allowed !important; }
-    #mobile-checkin-container input { background: #111; border: 1px solid #333; color: var(--alien-green); padding: 8px; font-family: 'Courier New', monospace; font-size: 0.8rem; margin-bottom: 5px; outline: none; text-align: center; width: 100%; }
-    #mobile-checkin-container label { font-size: 0.6rem; text-align: left; display: block; color: #666; }
-    .face-feed-box { width: 80px; height: 80px; border: 2px solid var(--cyan); margin: 5px auto; background: #111; display: flex; align-items: center; justify-content: center; position: relative; }
-    .face-silhouette { width: 40px; height: 50px; border: 2px solid var(--alien-green); border-radius: 20px 20px 10px 10px; position: relative; background: #050505; }
-    .face-silhouette::after { content: ''; position: absolute; bottom: -8px; left: 10px; width: 16px; height: 12px; background: var(--alien-green); border-radius: 4px; }
-    .scan-laser { position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: red; box-shadow: 0 0 6px red; animation: scanMove 1s ease-in-out infinite alternate; }
-    @keyframes scanMove { 0% { top: 0; } 100% { top: 100%; } }
+    #mobile-checkin-container {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 360px;
+      max-width: 92vw;
+      min-height: 360px;
+      max-height: 84vh;
+      background: #050505;
+      border: 4px solid var(--alien-green);
+      border-radius: 26px;
+      display: none;
+      flex-direction: column;
+      z-index: 250;
+      padding: 22px;
+      text-align: center;
+      pointer-events: auto;
+      box-shadow: 0 0 40px #000;
+    }
+    .os-screen {
+      display: none;
+      flex-direction: column;
+      height: 100%;
+      justify-content: flex-start;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .os-screen.active {
+      display: flex;
+    }
+    .os-btn {
+      background: #000;
+      border: 1px solid var(--alien-green);
+      color: var(--alien-green);
+      padding: 10px;
+      cursor: pointer;
+      font-family: 'Courier New', monospace;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      width: 100%;
+    }
+    .os-btn:hover:not(:disabled) {
+      background: var(--alien-green);
+      color: #000;
+    }
+    .os-btn:disabled {
+      background: #111 !important;
+      border-color: #444 !important;
+      color: #666 !important;
+      cursor: not-allowed !important;
+      box-shadow: none !important;
+    }
+    #mobile-checkin-container input {
+      background: #111;
+      border: 1px solid #333;
+      color: var(--alien-green);
+      padding: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.8rem;
+      margin-bottom: 5px;
+      outline: none;
+      text-align: center;
+      width: 100%;
+    }
+    #mobile-checkin-container label {
+      font-size: 0.6rem;
+      text-align: left;
+      display: block;
+      color: #666;
+    }
+    .face-feed-box {
+      width: 80px;
+      height: 80px;
+      border: 2px solid var(--cyan);
+      margin: 5px auto;
+      background: #111;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .face-silhouette {
+      width: 40px;
+      height: 50px;
+      border: 2px solid var(--alien-green);
+      border-radius: 20px 20px 10px 10px;
+      position: relative;
+      background: #050505;
+    }
+    .face-silhouette::after {
+      content: '';
+      position: absolute;
+      bottom: -8px;
+      left: 10px;
+      width: 16px;
+      height: 12px;
+      background: var(--alien-green);
+      border-radius: 4px;
+    }
+    .scan-laser {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: red;
+      box-shadow: 0 0 6px red;
+      animation: scanMove 1s ease-in-out infinite alternate;
+    }
+    @keyframes scanMove {
+      0% { top: 0; }
+      100% { top: 100%; }
+    }
 
     /* Mobile / Touch Split Controls */
-    #touch-crosshair { position: fixed; bottom: 0; left: 0; width: 100%; height: 260px; pointer-events: none; z-index: 80; display: none; }
-    #touch-crosshair.visible { display: block; }
-    #touch-crosshair.hide-movement .move-pad-btn { display: none !important; }
-    #touch-crosshair:not(.can-vertical) .vert-pad-btn { display: none !important; }
-    .pad-btn { position: fixed; background: rgba(5, 15, 8, 0.85); border: 1px solid var(--alien-green); color: var(--alien-green); font-family: inherit; font-size: 0.72rem; font-weight: bold; display: flex; align-items: center; justify-content: center; cursor: pointer; pointer-events: auto; touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; border-radius: 6px; }
-    .pad-btn:active, .pad-btn.active { background: var(--alien-green); color: #000; }
+    #touch-crosshair {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 260px;
+      pointer-events: none;
+      z-index: 80;
+      display: none;
+    }
+    #touch-crosshair.visible {
+      display: block;
+    }
+    #touch-crosshair.hide-movement .move-pad-btn {
+      display: none !important;
+    }
+    #touch-crosshair:not(.can-vertical) .vert-pad-btn {
+      display: none !important;
+    }
+    .pad-btn {
+      position: fixed;
+      background: rgba(5, 15, 8, 0.85);
+      border: 1px solid var(--alien-green);
+      color: var(--alien-green);
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      pointer-events: auto;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      border-radius: 6px;
+    }
+    .pad-btn:active, .pad-btn.active {
+      background: var(--alien-green);
+      color: #000;
+    }
     #pad-left  { bottom: 118px; left: 20px;  width: 66px; height: 54px; }
     #pad-right { bottom: 118px; left: 94px;  width: 66px; height: 54px; }
     #pad-up    { bottom: 232px; right: 24px; width: 66px; height: 38px; border-color: var(--cyan); color: var(--cyan); }
@@ -71,368 +412,645 @@
     #pad-act   { bottom: 84px;  right: 24px; width: 66px; height: 54px; border-color: var(--cyan); color: var(--cyan); font-size: 0.75rem; }
     #pad-back  { bottom: 30px;  right: 24px; width: 66px; height: 46px; }
 
-    #penumbra-hud { position: fixed; top: 118px; left: 20px; font-size: 0.76rem; z-index: 110; pointer-events: none; color: var(--cyan); font-weight: 700; text-shadow: 0 0 10px var(--cyan); line-height: 1.45; max-width: 440px; }
-    #alarm-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255, 0, 0, 0.35); display: none; z-index: 2400; pointer-events: none; animation: blink 0.3s infinite; }
-    @keyframes blink { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }
+    #penumbra-hud {
+      position: fixed;
+      top: 118px;
+      left: 20px;
+      font-size: 0.76rem;
+      z-index: 110;
+      pointer-events: none;
+      color: var(--cyan);
+      font-weight: 700;
+      text-shadow: 0 0 10px var(--cyan);
+      line-height: 1.45;
+      max-width: 440px;
+    }
+    #alarm-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(255, 0, 0, 0.35);
+      display: none;
+      z-index: 2400;
+      pointer-events: none;
+      animation: blink 0.3s infinite;
+    }
+    @keyframes blink {
+      0% { opacity: 0; }
+      50% { opacity: 1; }
+      100% { opacity: 0; }
+    }
 
-    #redemption-panel { position: fixed; top: 20px; right: 335px; width: 290px; background: rgba(15, 12, 0, 0.96); border: 3px solid var(--gold); border-radius: 14px; padding: 14px; z-index: 420; display: none; flex-direction: column; gap: 8px; box-shadow: 0 0 25px rgba(255, 221, 0, 0.35); pointer-events: auto; }
-    #redemption-panel h4 { color: var(--gold); font-size: 0.85rem; text-align: center; border-bottom: 1px solid var(--gold); padding-bottom: 5px; letter-spacing: 1px; }
-    #guest-machine-panel { position: fixed; top: 20px; right: 20px; width: 300px; background: rgba(5, 10, 5, 0.96); border: 3px solid var(--alien-green); border-radius: 14px; padding: 14px; z-index: 420; display: none; flex-direction: column; gap: 8px; box-shadow: 0 0 25px rgba(32, 194, 14, 0.35); pointer-events: auto; }
-    #guest-machine-panel h4 { color: var(--cyan); font-size: 0.85rem; text-align: center; border-bottom: 1px solid var(--alien-green); padding-bottom: 5px; letter-spacing: 1px; }
-    .gm-stats { font-size: 0.68rem; color: var(--alien-green); background: #000; border: 1px solid #1a4d1a; padding: 8px; border-radius: 6px; line-height: 1.5; }
-    .gm-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-    .gm-btn { background: #000; border: 1px solid var(--alien-green); color: var(--alien-green); padding: 7px 5px; font-family: 'Courier New', monospace; font-weight: 700; font-size: 0.65rem; cursor: pointer; text-transform: uppercase; border-radius: 4px; }
-    .gm-btn:hover:not(:disabled) { background: var(--alien-green); color: #000; }
-    .gm-btn:disabled { background: #111 !important; border-color: #444 !important; color: #666 !important; cursor: not-allowed !important; }
+    #redemption-panel {
+      position: fixed;
+      top: 20px;
+      right: 335px;
+      width: 290px;
+      background: rgba(15, 12, 0, 0.96);
+      border: 3px solid var(--gold);
+      border-radius: 14px;
+      padding: 14px;
+      z-index: 420;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 0 25px rgba(255, 221, 0, 0.35);
+      pointer-events: auto;
+    }
+    #redemption-panel h4 {
+      color: var(--gold);
+      font-size: 0.85rem;
+      text-align: center;
+      border-bottom: 1px solid var(--gold);
+      padding-bottom: 5px;
+      letter-spacing: 1px;
+    }
+    #guest-machine-panel {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      width: 300px;
+      background: rgba(5, 10, 5, 0.96);
+      border: 3px solid var(--alien-green);
+      border-radius: 14px;
+      padding: 14px;
+      z-index: 420;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 0 25px rgba(32, 194, 14, 0.35);
+      pointer-events: auto;
+    }
+    #guest-machine-panel h4 {
+      color: var(--cyan);
+      font-size: 0.85rem;
+      text-align: center;
+      border-bottom: 1px solid var(--alien-green);
+      padding-bottom: 5px;
+      letter-spacing: 1px;
+    }
+    .gm-stats {
+      font-size: 0.68rem;
+      color: var(--alien-green);
+      background: #000;
+      border: 1px solid #1a4d1a;
+      padding: 8px;
+      border-radius: 6px;
+      line-height: 1.5;
+    }
+    .gm-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+    .gm-btn {
+      background: #000;
+      border: 1px solid var(--alien-green);
+      color: var(--alien-green);
+      padding: 7px 5px;
+      font-family: 'Courier New', monospace;
+      font-weight: 700;
+      font-size: 0.65rem;
+      cursor: pointer;
+      text-transform: uppercase;
+      border-radius: 4px;
+    }
+    .gm-btn:hover:not(:disabled) {
+      background: var(--alien-green);
+      color: #000;
+    }
+    .gm-btn:disabled {
+      background: #111 !important;
+      border-color: #444 !important;
+      color: #666 !important;
+      cursor: not-allowed !important;
+      box-shadow: none !important;
+    }
     .gm-btn-cyan { border-color: var(--cyan); color: var(--cyan); }
     .gm-btn-cyan:hover:not(:disabled) { background: var(--cyan); color: #000; }
     .gm-btn-gold { border-color: var(--gold); color: var(--gold); }
     .gm-btn-gold:hover:not(:disabled) { background: var(--gold); color: #000; }
     .gm-input-row { display: flex; gap: 5px; }
-    .gm-input-row input { margin-bottom: 0; padding: 6px; font-size: 0.7rem; flex: 1; background: #111; border: 1px solid #333; color: var(--alien-green); text-align: center; }
+    .gm-input-row input {
+      margin-bottom: 0;
+      padding: 6px;
+      font-size: 0.7rem;
+      flex: 1;
+      background: #111;
+      border: 1px solid #333;
+      color: var(--alien-green);
+      text-align: center;
+    }
 
-    #ui-container { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 360px; max-width: 92vw; height: 620px; max-height: 86vh; background: #050505; border: 4px solid var(--alien-green); border-radius: 30px; display: none; flex-direction: column; z-index: 450; padding: 20px; text-align: center; pointer-events: all; box-shadow: 0 0 40px #000; }
-    #ui-container.active-phone { top: auto; bottom: 30px; transform: translateX(-50%); border-radius: 30px 30px 15px 15px; box-shadow: 0 0 40px rgba(0, 255, 255, 0.25); }
-    .os-btn:disabled, #ui-container button:disabled, #ui-container input:disabled { background: #111 !important; border-color: #444 !important; color: #666 !important; cursor: not-allowed !important; }
-    .os-btn-exit { margin-top: 10px; border-color: var(--cyan) !important; color: var(--cyan) !important; background: rgba(0, 255, 255, 0.05) !important; padding: 8px 6px; font-size: 0.68rem; line-height: 1.2; }
-    .os-btn-exit:hover { background: var(--cyan) !important; color: #000 !important; }
-    #ui-container input, #ui-container select { background: #111; border: 1px solid #333; color: var(--alien-green); padding: 8px; font-family: 'Courier New', monospace; font-size: 0.8rem; margin-bottom: 5px; outline: 0; text-align: center; width: 100%; }
-    #ui-container label { font-size: 0.6rem; text-align: left; display: block; color: #666; }
-    .profile-card { text-align: left; border: 1px solid var(--alien-green); padding: 10px; font-size: 0.65rem; background: #0a0a0a; margin-bottom: 10px; }
-    .history-row { font-size: 0.55rem; border-bottom: 1px solid #222; padding: 6px 0; display: flex; justify-content: space-between; }
-    #chat-box { height: 150px; background: #000; border: 1px solid #222; overflow-y: auto; text-align: left; padding: 5px; font-size: 0.6rem; margin-bottom: 10px; }
-    .chat-msg { margin-bottom: 5px; border-left: 2px solid var(--alien-green); padding-left: 5px; }
-    #spin-touch-btn { position: fixed; bottom: 204px; right: 20px; width: 108px; height: 44px; background: rgba(32, 194, 14, 0.92); border: 2px solid #000; display: none; align-items: center; justify-content: center; font-weight: 900; text-transform: uppercase; pointer-events: auto; touch-action: none; font-size: 15px; color: #000; z-index: 360; box-shadow: 0 0 12px var(--alien-green); border-radius: 8px; cursor: pointer; }
-    #spin-touch-btn:active { background: #000; color: var(--alien-green); border-color: var(--alien-green); }
+    #ui-container {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 360px;
+      max-width: 92vw;
+      height: 620px;
+      max-height: 86vh;
+      background: #050505;
+      border: 4px solid var(--alien-green);
+      border-radius: 30px;
+      display: none;
+      flex-direction: column;
+      z-index: 450;
+      padding: 20px;
+      text-align: center;
+      pointer-events: all;
+      box-shadow: 0 0 40px #000;
+    }
+    #ui-container.active-phone {
+      top: auto;
+      bottom: 30px;
+      transform: translateX(-50%);
+      border-radius: 30px 30px 15px 15px;
+      box-shadow: 0 0 40px rgba(0, 255, 255, 0.25);
+    }
+    .os-btn:disabled, #ui-container button:disabled, #ui-container input:disabled {
+      background: #111 !important;
+      border-color: #444 !important;
+      color: #666 !important;
+      cursor: not-allowed !important;
+      box-shadow: none !important;
+    }
+    .os-btn-exit {
+      margin-top: 10px;
+      border-color: var(--cyan) !important;
+      color: var(--cyan) !important;
+      background: rgba(0, 255, 255, 0.05) !important;
+      padding: 8px 6px;
+      font-size: 0.68rem;
+      line-height: 1.2;
+    }
+    .os-btn-exit:hover {
+      background: var(--cyan) !important;
+      color: #000 !important;
+    }
+    #ui-container input, #ui-container select {
+      background: #111;
+      border: 1px solid #333;
+      color: var(--alien-green);
+      padding: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.8rem;
+      margin-bottom: 5px;
+      outline: 0;
+      text-align: center;
+      width: 100%;
+    }
+    #ui-container label {
+      font-size: 0.6rem;
+      text-align: left;
+      display: block;
+      color: #666;
+    }
+    .profile-card {
+      text-align: left;
+      border: 1px solid var(--alien-green);
+      padding: 10px;
+      font-size: 0.65rem;
+      background: #0a0a0a;
+      margin-bottom: 10px;
+    }
+    .history-row {
+      font-size: 0.55rem;
+      border-bottom: 1px solid #222;
+      padding: 6px 0;
+      display: flex;
+      justify-content: space-between;
+    }
+    #chat-box {
+      height: 150px;
+      background: #000;
+      border: 1px solid #222;
+      overflow-y: auto;
+      text-align: left;
+      padding: 5px;
+      font-size: 0.6rem;
+      margin-bottom: 10px;
+    }
+    .chat-msg {
+      margin-bottom: 5px;
+      border-left: 2px solid var(--alien-green);
+      padding-left: 5px;
+    }
+    #spin-touch-btn {
+      position: fixed;
+      bottom: 204px;
+      right: 20px;
+      width: 108px;
+      height: 44px;
+      background: rgba(32, 194, 14, 0.92);
+      border: 2px solid #000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      text-transform: uppercase;
+      pointer-events: auto;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      font-size: 15px;
+      color: #000;
+      z-index: 360;
+      box-shadow: 0 0 12px var(--alien-green);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #spin-touch-btn:active {
+      background: #000;
+      color: var(--alien-green);
+      border-color: var(--alien-green);
+    }
 
     .satse-nav { display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: 4px; }
-    .satse-nav button { flex: 1 1 calc(33% - 2px); padding: 4px 1px; font-size: 0.45rem; background: #111; color: var(--alien-green); border: 1px solid var(--alien-green); cursor: pointer; text-transform: uppercase; font-family: 'Courier New', monospace; }
+    .satse-nav button {
+      flex: 1 1 calc(33% - 2px);
+      padding: 4px 1px;
+      font-size: 0.45rem;
+      background: #111;
+      color: var(--alien-green);
+      border: 1px solid var(--alien-green);
+      cursor: pointer;
+      text-transform: uppercase;
+      font-family: 'Courier New', monospace;
+    }
     .satse-nav button.active { background: var(--alien-green); color: #000; font-weight: 700; }
     .satse-section { display: none; text-align: left; font-size: 0.65rem; }
     .satse-section.active { display: block; }
-    .satse-fieldset { border: 1px solid #333; padding: 6px; margin-bottom: 6px; border-radius: 6px; background: #080808; }
-    #phone-lockdown-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10, 10, 10, 0.94); border: 4px solid #f30; border-radius: 26px; display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 500; color: #f30; font-family: 'Courier New', monospace; text-align: center; padding: 20px; }
+    .satse-fieldset {
+      border: 1px solid #333;
+      padding: 6px;
+      margin-bottom: 6px;
+      border-radius: 6px;
+      background: #080808;
+    }
+    #phone-lockdown-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(10, 10, 10, 0.94);
+      border: 4px solid #f30;
+      border-radius: 26px;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 500;
+      color: #f30;
+      font-family: 'Courier New', monospace;
+      text-align: center;
+      padding: 20px;
+    }
+
+    @media (max-width: 640px) {
+      .ship-label { top: 10px; left: 12px; font-size: 0.85rem; max-width: 56vw; padding-left: 7px; border-left-width: 3px; }
+      .stats { top: 10px; right: 12px; font-size: 0.72rem; max-width: 40vw; line-height: 1.3; }
+      #top-bar { top: 52px; left: 12px; gap: 5px; flex-wrap: wrap; max-width: calc(100vw - 24px); }
+      .ui-btn { padding: 4px 7px; font-size: 0.66rem; }
+      #penumbra-hud { top: 84px; left: 12px; font-size: 0.65rem; max-width: calc(100vw - 24px); }
+      .controls { bottom: 10px; left: 12px; right: 12px; font-size: 0.58rem; line-height: 1.35; padding: 6px 8px; }
+      #pad-left  { bottom: 132px; left: 14px; width: 62px; height: 50px; }
+      #pad-right { bottom: 132px; left: 82px; width: 62px; height: 50px; }
+      #pad-up    { bottom: 252px; right: 20px; width: 62px; height: 36px; border-color: var(--cyan); color: var(--cyan); }
+      #pad-down  { bottom: 212px; right: 20px; width: 62px; height: 36px; border-color: var(--cyan); color: var(--cyan); }
+      #pad-fwd   { bottom: 164px; right: 20px; width: 62px; height: 42px; }
+      #pad-act   { bottom: 106px; right: 20px; width: 62px; height: 50px; border-color: var(--cyan); color: var(--cyan); font-size: 0.72rem; }
+      #pad-back  { bottom: 56px;  right: 20px; width: 62px; height: 42px; }
+      #spin-touch-btn { bottom: 254px; right: 90px; width: 96px; height: 42px; font-size: 14px; }
+      #redemption-panel, #guest-machine-panel { top: 96px; right: 12px; left: auto; width: 210px; max-width: calc(100vw - 24px); padding: 8px; gap: 5px; border-width: 2px; border-radius: 10px; }
+      #redemption-panel h4, #guest-machine-panel h4 { font-size: 0.68rem; padding-bottom: 3px; }
+      .gm-stats { font-size: 0.56rem; padding: 5px; line-height: 1.35; }
+      .gm-btn { padding: 5px 4px; font-size: 0.58rem; }
+    }
   </style>
 </head>
 <body id="game-body">
-<div id="flash"></div>
-<div id="snuck-banner">YOU HAVE SNUCK THROUGH!</div>
-<div id="interact-prompt">[R] INTERACT</div>
-<div id="alarm-overlay"></div>
-<div id="spin-touch-btn">SPIN</div>
-<div id="penumbra-hud"></div>
+  <div id="flash"></div>
+  <div id="snuck-banner">YOU HAVE SNUCK THROUGH!</div>
+  <div id="interact-prompt">[R] INTERACT</div>
+  <div id="alarm-overlay"></div>
+  <div id="spin-touch-btn">SPIN</div>
+  <div id="penumbra-hud"></div>
 
-<div id="top-bar">
-  <button class="ui-btn" onclick="toggleFullscreen()">[ FULLSCREEN ]</button>
-  <button class="ui-btn" onclick="toggleTouchPad()">[ MOBILE PAD ]</button>
-  <button class="ui-btn" style="border-color:#ff5544;color:#ff5544" onclick="localStorage.clear();location.reload()">[ REBOOT ]</button>
-</div>
-
-<!-- Secret Recon Photos Modal -->
-<div id="photo-dossier">
-  <h3>CLASSIFIED RECON PHOTOS // USCSS PENUMBRA</h3>
-  <canvas id="photo-canvas" width="520" height="220"></canvas>
-  <div id="photo-caption"></div>
-  <button class="choice-btn" onclick="closePhotoDossier()">[ CLOSE PHOTOS ]</button>
-</div>
-
-<!-- Voucher Redemption Kiosk Panel -->
-<div id="redemption-panel">
-  <h4>VOUCHER REDEMPTION KIOSK</h4>
-  <div class="gm-stats">
-    VOUCHER HELD: £<span id="rd-voucher-held">0</span><br>
-    CASH HELD: £<span id="rd-cash-held">0</span><br>
-    STATUS: <span id="rd-status-msg" style="color:#00FFFF">INSERT VOUCHER TO DISPENSE CASH</span>
-  </div>
-  <button id="rd-redeem-btn" class="gm-btn gm-btn-gold" onclick="redeemVoucherAtKiosk()">INSERT VOUCHER (£<span id="rd-voucher-btn-amt">0</span>)</button>
-</div>
-
-<!-- Guest Machine Terminal Panel -->
-<div id="guest-machine-panel">
-  <h4>GUEST SLOT TERMINAL</h4>
-  <div class="gm-stats">
-    CASH HELD: £<span id="gm-cash-held">0</span> | VOUCHER: £<span id="gm-voucher-held">0</span><br>
-    MACHINE CREDITS: £<span id="gm-machine-credits">0</span><br>
-    GUEST LIMIT: <span id="gm-limit-disp">NONE</span> | SPENT: £<span id="gm-spent-disp">0</span><br>
-    STATUS: <span id="gm-status-msg" style="color:#00FFFF">READY</span>
-  </div>
-  <div class="gm-row">
-    <button class="gm-btn" onclick="insertGuestCash(10)">+£10 CASH</button>
-    <button class="gm-btn" onclick="insertGuestCash(20)">+£20 CASH</button>
-    <button class="gm-btn" onclick="insertGuestCash(50)">+£50 CASH</button>
-  </div>
-  <button id="gm-insert-voucher-btn" class="gm-btn gm-btn-gold" onclick="insertGuestVoucher()">INSERT VOUCHER (£<span id="gm-voucher-btn-amt">0</span>)</button>
-  <div class="gm-row">
-    <button class="gm-btn gm-btn-cyan gm-limit-ctrl" onclick="setGuestMachineLimit(20)">LIM £20</button>
-    <button class="gm-btn gm-btn-cyan gm-limit-ctrl" onclick="setGuestMachineLimit(50)">LIM £50</button>
-    <button class="gm-btn gm-btn-cyan gm-limit-ctrl" onclick="setGuestMachineLimit(100)">LIM £100</button>
-  </div>
-  <div class="gm-input-row">
-    <input type="number" id="gm-custom-limit" class="gm-limit-ctrl" placeholder="CUSTOM £ LIMIT">
-    <button class="gm-btn gm-btn-cyan gm-limit-ctrl" onclick="applyGuestCustomLimit()">SET</button>
-  </div>
-  <div class="gm-row" style="grid-template-columns: 1fr 1fr;">
-    <button class="gm-btn" onclick="triggerSlotSpin()">SPIN (£2)</button>
-    <button class="gm-btn gm-btn-gold" onclick="cashOutGuestVoucher()">CASH OUT</button>
-  </div>
-</div>
-
-<!-- Penumbra OS Phone Container -->
-<div id="ui-container">
-  <div id="phone-lockdown-overlay">
-    <h3 style="margin-bottom:10px">ACCESS LOCKED</h3>
-    <p style="font-size:0.75rem;margin-bottom:15px">SELF-EXCLUSION ACTIVE ON THIS TERMINAL.<br><span style="color:#ffaa00">SOMEONE IN THE ARCADE WANTS TO SPEAK WITH YOU.</span></p>
-    <button class="os-btn" style="border-color:#00FFFF;color:#00FFFF;margin-bottom:8px" onclick="togglePhone(false)">PUT PHONE AWAY</button>
-    <button class="os-btn" style="border-color:#f30;color:#f30" onclick="hardResetOS()">RESET DEMO</button>
+  <div id="top-bar">
+    <button class="ui-btn" onclick="toggleFullscreen()">[ FULLSCREEN ]</button>
+    <button class="ui-btn" onclick="toggleTouchPad()">[ MOBILE PAD ]</button>
+    <button class="ui-btn" style="border-color:#ff5544;color:#ff5544" onclick="localStorage.clear();location.reload()">[ REBOOT ]</button>
   </div>
 
-  <div id="sc-os-start" class="os-screen active">
-    <h2 style="margin-bottom:4px">PENUMBRA OS</h2>
-    <p style="font-size:0.65rem;color:#0ff">MACHINE SYNC TERMINAL</p>
-    <button class="os-btn" onclick='showPenumbraScreen("sc-os-auth")'>MEMBER SYNC</button>
-    <button class="os-btn" onclick='showPenumbraScreen("sc-guest-scan")'>GUEST OPTICAL SCAN</button>
-    <button class="os-btn os-btn-exit" onclick="togglePhone(false)">PUT PHONE AWAY</button>
+  <!-- Secret Recon Photos Modal -->
+  <div id="photo-dossier">
+    <h3>CLASSIFIED RECON PHOTOS // USCSS PENUMBRA</h3>
+    <canvas id="photo-canvas" width="520" height="220"></canvas>
+    <div id="photo-caption"></div>
+    <button class="choice-btn" onclick="closePhotoDossier()">[ CLOSE PHOTOS ]</button>
   </div>
 
-  <div id="sc-os-auth" class="os-screen">
-    <h3>MEMBER SYNC</h3>
-    <label>OPERATIVE NAME</label>
-    <input type="text" id="auth-name" value="Kaelen Vex">
-    <label>EMAIL</label>
-    <input type="text" id="auth-email" value="member@penumbra.io">
-    <button class="os-btn" onclick="memberSync(true, true)">LOG IN & SYNC</button>
-    <button class="os-btn" onclick="memberSync(true, false)">REGISTER NEW ACCOUNT</button>
-    <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-os-start")'>BACK</button>
-  </div>
-
-  <div id="sc-guest-scan" class="os-screen">
-    <h3>OPTICAL SCAN</h3>
-    <div class="face-feed-box" id="feed-border">
-      <div class="face-silhouette"></div>
-      <div class="scan-laser" id="laser-line" style="display:none"></div>
+  <!-- Voucher Redemption Kiosk Panel -->
+  <div id="redemption-panel">
+    <h4>VOUCHER REDEMPTION KIOSK</h4>
+    <div class="gm-stats">
+      VOUCHER HELD: £<span id="rd-voucher-held">0</span><br>
+      CASH HELD: £<span id="rd-cash-held">0</span><br>
+      STATUS: <span id="rd-status-msg" style="color:#00FFFF">INSERT VOUCHER TO DISPENSE CASH</span>
     </div>
-    <div id="guest-status" style="font-size:0.62rem;color:#0ff;min-height:28px">READY FOR OPTICAL MUGSHOT SCAN</div>
-    <button class="os-btn" id="run-scan-btn" onclick="triggerMachineScan()">RUN DATABASE SCAN</button>
-    <button class="os-btn" id="guest-back-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-os-start")'>BACK</button>
+    <button id="rd-redeem-btn" class="gm-btn gm-btn-gold" onclick="redeemVoucherAtKiosk()">INSERT VOUCHER (£<span id="rd-voucher-btn-amt">0</span>)</button>
   </div>
 
-  <div id="sc-dashboard" class="os-screen">
-    <div class="profile-card">
-      <div id="prof-name">NAME: MEMBER</div>
-      <div id="prof-email" style="color:#0ff">member@penumbra.io</div>
-      <div style="margin-top:4px">BALANCE: £<span id="ui-balance">0</span> | LIMIT: <span id="ui-limit-disp">NONE</span></div>
+  <!-- Guest Machine Terminal Panel -->
+  <div id="guest-machine-panel">
+    <h4>GUEST SLOT TERMINAL</h4>
+    <div class="gm-stats">
+      CASH HELD: £<span id="gm-cash-held">0</span> | VOUCHER: £<span id="gm-voucher-held">0</span><br>
+      MACHINE CREDITS: £<span id="gm-machine-credits">0</span><br>
+      GUEST LIMIT: <span id="gm-limit-disp">NONE</span> | SPENT: £<span id="gm-spent-disp">0</span><br>
+      STATUS: <span id="gm-status-msg" style="color:#00FFFF">READY</span>
     </div>
-    <button class="os-btn" onclick='showPenumbraScreen("sc-deposit")'>TOP UP CREDITS</button>
-    <button class="os-btn" id="dash-limit-btn" onclick='showPenumbraScreen("sc-limits")'>SET MONTHLY LIMIT</button>
-    <button class="os-btn" onclick='showPenumbraScreen("sc-history")'>TRANSACTION LOG</button>
-    <button class="os-btn" onclick='showPenumbraScreen("sc-chat")'>FACILITY COMMS</button>
-    <button class="os-btn" style="border-color:#ffaa00;color:#ffaa00" onclick='showPenumbraScreen("sc-satse")'>SELF-EXCLUSION PORTAL</button>
-    <button class="os-btn os-btn-exit" onclick="enterMachinePlayMode()">PLAY MACHINE (HIDE PHONE)</button>
-    <button class="os-btn" style="border-color:#f30;color:#f30" onclick="hardResetOS()">LOG OUT / RESET</button>
+    <div class="gm-row">
+      <button class="gm-btn" onclick="insertGuestCash(10)">+£10 CASH</button>
+      <button class="gm-btn" onclick="insertGuestCash(20)">+£20 CASH</button>
+      <button class="gm-btn" onclick="insertGuestCash(50)">+£50 CASH</button>
+    </div>
+    <button id="gm-insert-voucher-btn" class="gm-btn gm-btn-gold" onclick="insertGuestVoucher()">INSERT VOUCHER (£<span id="gm-voucher-btn-amt">0</span>)</button>
+    <div class="gm-row">
+      <button class="gm-btn gm-btn-cyan gm-limit-ctrl" onclick="setGuestMachineLimit(20)">LIM £20</button>
+      <button class="gm-btn gm-btn-cyan gm-limit-ctrl" onclick="setGuestMachineLimit(50)">LIM £50</button>
+      <button class="gm-btn gm-btn-cyan gm-limit-ctrl" onclick="setGuestMachineLimit(100)">LIM £100</button>
+    </div>
+    <div class="gm-input-row">
+      <input type="number" id="gm-custom-limit" class="gm-limit-ctrl" placeholder="CUSTOM £ LIMIT">
+      <button class="gm-btn gm-btn-cyan gm-limit-ctrl" onclick="applyGuestCustomLimit()">SET</button>
+    </div>
+    <div class="gm-row" style="grid-template-columns: 1fr 1fr;">
+      <button class="gm-btn" onclick="triggerSlotSpin()">SPIN (£2)</button>
+      <button class="gm-btn gm-btn-gold" onclick="cashOutGuestVoucher()">CASH OUT</button>
+    </div>
   </div>
 
-  <div id="sc-deposit" class="os-screen">
-    <h3>TOP UP CREDITS</h3>
-    <p style="font-size:0.7rem">BALANCE: £<span id="ui-balance-topup">0</span></p>
-    <div id="limit-warning" style="display:none;color:#f30;font-size:0.65rem">EXCEEDS MONTHLY LIMIT!</div>
-    <button class="os-btn" onclick="addFunds(10)">+ £10</button>
-    <button class="os-btn" onclick="addFunds(20)">+ £20</button>
-    <button class="os-btn" onclick="addFunds(50)">+ £50</button>
-    <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
-  </div>
-
-  <div id="sc-limits" class="os-screen">
-    <h3>MONTHLY LIMIT</h3>
-    <button class="os-btn limit-ctrl" onclick="setPresetLimit(20)">£20 LIMIT</button>
-    <button class="os-btn limit-ctrl" onclick="setPresetLimit(50)">£50 LIMIT</button>
-    <button class="os-btn limit-ctrl" onclick="setPresetLimit(100)">£100 LIMIT</button>
-    <input type="number" id="limit-input" class="limit-ctrl" placeholder="CUSTOM £ AMOUNT">
-    <button class="os-btn limit-ctrl" onclick="saveLimits()">SAVE & LOCK LIMIT</button>
-    <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
-  </div>
-
-  <div id="sc-history" class="os-screen">
-    <h3>TRANSACTION LOG</h3>
-    <div id="history-list" style="flex:1;overflow-y:auto;text-align:left"></div>
-    <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
-  </div>
-
-  <div id="sc-chat" class="os-screen">
-    <h3>FACILITY COMMS</h3>
-    <div id="chat-box"></div>
-    <input type="text" id="chat-input" placeholder="MESSAGE...">
-    <button class="os-btn" onclick="sendChat()">SEND</button>
-    <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
-  </div>
-
-  <div id="sc-satse" class="os-screen">
-    <div class="satse-nav">
-      <button id="satse-t-dash" class="active" onclick='switchSatseTab("dash")'>STATUS</button>
-      <button id="satse-t-form" onclick='switchSatseTab("form")'>EXCLUDE</button>
-      <button id="satse-t-venues" onclick='switchSatseTab("venues")'>VENUES</button>
-      <button id="satse-t-notify" onclick='switchSatseTab("notify")'>ALERT</button>
-      <button id="satse-t-history" onclick='switchSatseTab("history")'>LOG</button>
-      <button id="satse-t-track" onclick='switchSatseTab("track")'>TRACK</button>
-      <button id="satse-t-support" onclick='switchSatseTab("support")'>HELP</button>
-      <button id="satse-t-consent" onclick='switchSatseTab("consent")'>ADS</button>
-      <button id="satse-t-freedom" onclick='switchSatseTab("freedom")'>INFO</button>
+  <!-- Penumbra OS Phone Container -->
+  <div id="ui-container">
+    <div id="phone-lockdown-overlay">
+      <h3 style="margin-bottom:10px">ACCESS LOCKED</h3>
+      <p style="font-size:0.75rem;margin-bottom:15px">SELF-EXCLUSION ACTIVE ON THIS TERMINAL.<br><span style="color:#ffaa00">SOMEONE IN THE ARCADE WANTS TO SPEAK WITH YOU.</span></p>
+      <button class="os-btn" style="border-color:#00FFFF;color:#00FFFF;margin-bottom:8px" onclick="togglePhone(false)">PUT PHONE AWAY</button>
+      <button class="os-btn" style="border-color:#f30;color:#f30" onclick="hardResetOS()">RESET DEMO</button>
     </div>
 
-    <div id="satse-sec-dash" class="satse-section active">
-      <div class="satse-fieldset">
-        <div>STATUS: <span id="satse-status" style="color:#0ff">Active</span></div>
-        <div id="satse-countdown" style="font-size:0.55rem;color:#888"></div>
+    <div id="sc-os-start" class="os-screen active">
+      <h2 style="margin-bottom:4px">PENUMBRA OS</h2>
+      <p style="font-size:0.65rem;color:#0ff">MACHINE SYNC TERMINAL</p>
+      <button class="os-btn" onclick='showPenumbraScreen("sc-os-auth")'>MEMBER SYNC</button>
+      <button class="os-btn" onclick='showPenumbraScreen("sc-guest-scan")'>GUEST OPTICAL SCAN</button>
+      <button class="os-btn os-btn-exit" onclick="togglePhone(false)">PUT PHONE AWAY</button>
+    </div>
+
+    <div id="sc-os-auth" class="os-screen">
+      <h3>MEMBER SYNC</h3>
+      <label>OPERATIVE NAME</label>
+      <input type="text" id="auth-name" value="Kaelen Vex">
+      <label>EMAIL</label>
+      <input type="text" id="auth-email" value="member@penumbra.io">
+      <button class="os-btn" onclick="memberSync(true, true)">LOG IN & SYNC</button>
+      <button class="os-btn" onclick="memberSync(true, false)">REGISTER NEW ACCOUNT</button>
+      <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-os-start")'>BACK</button>
+    </div>
+
+    <div id="sc-guest-scan" class="os-screen">
+      <h3>OPTICAL SCAN</h3>
+      <div class="face-feed-box" id="feed-border">
+        <div class="face-silhouette"></div>
+        <div class="scan-laser" id="laser-line" style="display:none"></div>
       </div>
+      <div id="guest-status" style="font-size:0.62rem;color:#0ff;min-height:28px">READY FOR OPTICAL MUGSHOT SCAN</div>
+      <button class="os-btn" id="run-scan-btn" onclick="triggerMachineScan()">RUN DATABASE SCAN</button>
+      <button class="os-btn" id="guest-back-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-os-start")'>BACK</button>
     </div>
 
-    <div id="satse-sec-form" class="satse-section">
-      <input type="text" id="satse-name" value="Kaelen Vex">
-      <select id="satse-duration">
-        <option>6 Months</option>
-        <option>1 Year</option>
-        <option>5 Years</option>
-        <option>Indefinite</option>
-      </select>
-      <button class="os-btn" style="border-color:#f30;color:#f30" onclick="submitSatseExclusion()">CONFIRM EXCLUSION</button>
-      <div id="satse-submit-msg" style="color:#f30;margin-top:4px"></div>
-    </div>
-
-    <div id="satse-sec-venues" class="satse-section">
-      <select id="satse-v-type"><option>Casino</option><option>AGC</option><option>Betting Shop</option></select>
-      <input type="text" id="satse-v-name" placeholder="VENUE NAME">
-      <button class="os-btn" onclick="addSatseVenue()">ADD VENUE</button>
-    </div>
-
-    <div id="satse-sec-notify" class="satse-section">
-      <select id="satse-notify-sel"></select>
-      <button class="os-btn" onclick="notifySatseVenue()">SEND ALERT</button>
-      <div id="satse-notify-msg" style="color:#0ff;margin-top:4px"></div>
-    </div>
-
-    <div id="satse-sec-history" class="satse-section">
-      <div id="satse-history-log" style="max-height:140px;overflow-y:auto"></div>
-    </div>
-
-    <div id="satse-sec-track" class="satse-section">
-      <div id="satse-track-log" style="max-height:140px;overflow-y:auto"></div>
-    </div>
-
-    <div id="satse-sec-support" class="satse-section">
-      <button class="os-btn" onclick="openSatseChat()">OPEN SUPPORT CHAT</button>
-      <div id="satse-chat-box" style="display:none;margin-top:6px">
-        <div id="satse-chat-msgs" style="height:80px;overflow-y:auto;border:1px solid #333;padding:4px"></div>
-        <input type="text" id="satse-chat-in" placeholder="ASK SUPPORT...">
-        <button class="os-btn" onclick="sendSatseChat()">SEND</button>
+    <div id="sc-dashboard" class="os-screen">
+      <div class="profile-card">
+        <div id="prof-name">NAME: MEMBER</div>
+        <div id="prof-email" style="color:#0ff">member@penumbra.io</div>
+        <div style="margin-top:4px">BALANCE: £<span id="ui-balance">0</span> | LIMIT: <span id="ui-limit-disp">NONE</span></div>
       </div>
+      <button class="os-btn" onclick='showPenumbraScreen("sc-deposit")'>TOP UP CREDITS</button>
+      <button class="os-btn" id="dash-limit-btn" onclick='showPenumbraScreen("sc-limits")'>SET MONTHLY LIMIT</button>
+      <button class="os-btn" onclick='showPenumbraScreen("sc-history")'>TRANSACTION LOG</button>
+      <button class="os-btn" onclick='showPenumbraScreen("sc-chat")'>FACILITY COMMS</button>
+      <button class="os-btn" style="border-color:#ffaa00;color:#ffaa00" onclick='showPenumbraScreen("sc-satse")'>SELF-EXCLUSION PORTAL</button>
+      <button class="os-btn os-btn-exit" onclick="enterMachinePlayMode()">PLAY MACHINE (HIDE PHONE)</button>
+      <button class="os-btn" style="border-color:#f30;color:#f30" onclick="hardResetOS()">LOG OUT / RESET</button>
     </div>
 
-    <div id="satse-sec-consent" class="satse-section">
-      <label><input type="radio" name="satse-ads" value="yes" checked> Allow Marketing</label>
-      <label><input type="radio" name="satse-ads" value="no"> Opt Out</label>
-      <button class="os-btn" onclick="saveSatseConsent()">SAVE PREFERENCE</button>
-      <div id="satse-consent-msg" style="color:#0f0"></div>
+    <div id="sc-deposit" class="os-screen">
+      <h3>TOP UP CREDITS</h3>
+      <p style="font-size:0.7rem">BALANCE: £<span id="ui-balance-topup">0</span></p>
+      <div id="limit-warning" style="display:none;color:#f30;font-size:0.65rem">EXCEEDS MONTHLY LIMIT!</div>
+      <button class="os-btn" onclick="addFunds(10)">+ £10</button>
+      <button class="os-btn" onclick="addFunds(20)">+ £20</button>
+      <button class="os-btn" onclick="addFunds(50)">+ £50</button>
+      <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
     </div>
 
-    <div id="satse-sec-freedom" class="satse-section">
-      <p style="font-size:0.6rem">Self-exclusion locks access across connected Penumbra terminals.</p>
+    <div id="sc-limits" class="os-screen">
+      <h3>MONTHLY LIMIT</h3>
+      <button class="os-btn limit-ctrl" onclick="setPresetLimit(20)">£20 LIMIT</button>
+      <button class="os-btn limit-ctrl" onclick="setPresetLimit(50)">£50 LIMIT</button>
+      <button class="os-btn limit-ctrl" onclick="setPresetLimit(100)">£100 LIMIT</button>
+      <input type="number" id="limit-input" class="limit-ctrl" placeholder="CUSTOM £ AMOUNT">
+      <button class="os-btn limit-ctrl" onclick="saveLimits()">SAVE & LOCK LIMIT</button>
+      <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
     </div>
 
-    <button class="os-btn" style="margin-top:auto;border-color:#444;color:#666" onclick="exitSatsePortal()">EXIT PORTAL</button>
-  </div>
-</div>
-
-<div id="ui-layer">
-  <div class="ship-label" id="vessel-label">Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [QUANTUM_HIGH_STREET]</div>
-  <div class="stats">
-    STATUS: <span id="quantum-status-hud">ACTIVE</span><br>
-    GEAR: <span id="gear-status-hud" style="color:#668877">NONE</span><br>
-    CONTRACT: <span id="contract-hud" style="color:#668877">NONE</span>
-  </div>
-  <div class="controls" id="controls-hud">
-    [W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / EXIT VEHICLE<br>
-    <span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>
-  </div>
-</div>
-
-<!-- Fallout 4 Style Bottom Conversation Bar -->
-<div id="dialogue-hud">
-  <div id="dialogue-speaker">RECEPTIONIST</div>
-  <div id="dialogue-speech">"Welcome to the check-in desk, are you a member?"</div>
-  <div id="dialogue-choices"></div>
-</div>
-
-<!-- Middle Check-In Desk Container -->
-<div id="mobile-checkin-container">
-  <div id="checkin-lockdown-overlay" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;color:#ff3b30;border:2px solid #ff3b30;border-radius:18px;padding:16px;background:rgba(28,0,0,0.95);">
-    <h3 style="color:#ff3b30;letter-spacing:1px;">TERMINAL LOCKED</h3>
-    <p style="font-size:0.72rem;color:#ff8877;line-height:1.45;">SELF-EXCLUSION ACTIVE.<br>MOBILE CHECK-IN IS DISABLED FOR YOUR ACCOUNT.</p>
-    <button class="os-btn" style="border-color:#ff3b30;color:#ff3b30;margin-top:6px;" onclick="toggleMobileCheckin(false)">CLOSE</button>
-  </div>
-  <div id="sc-start" class="os-screen active">
-    <h2 style="margin-bottom:5px">MOBILE CHECK-IN</h2>
-    <p style="font-size:0.7rem;color:#888">IDENTIFICATION REQUIRED</p>
-    <button class="os-btn" onclick="goToMemberPath()">MEMBER ACCESS</button>
-    <button class="os-btn" onclick="startGuestFlow()">GUEST ACCESS</button>
-    <button class="os-btn" style="margin-top:auto;border-color:#444;color:#666" onclick="toggleMobileCheckin(false)">CLOSE</button>
-  </div>
-  <div id="sc-member-choice" class="os-screen">
-    <p style="font-size:0.7rem">MEMBER PORTAL</p>
-    <button class="os-btn" onclick='showMobileScreen("sc-login")'>LOG IN</button>
-    <button class="os-btn" onclick='showMobileScreen("sc-register")'>REGISTER NEW</button>
-    <button class="os-btn" style="border-color:#444;color:#444" onclick='showMobileScreen("sc-start")'>BACK</button>
-  </div>
-  <div id="sc-login" class="os-screen">
-    <label>USERNAME</label>
-    <input type="text" id="login-user-input" value="New Member">
-    <label>PASSWORD</label>
-    <input type="password" value="********">
-    <button class="os-btn" onclick="startVerification()">LOG IN AS MEMBER</button>
-    <button class="os-btn" style="border-color:#444;color:#444" onclick='showMobileScreen("sc-member-choice")'>BACK</button>
-  </div>
-  <div id="sc-register" class="os-screen">
-    <h3>MUGSHOT REGISTRATION</h3>
-    <p style="font-size:0.55rem;color:#0ff">REGISTERING NEW MUGSHOT TO VENUE DATABASE</p>
-    <div class="face-feed-box" id="reg-feed-border">
-      <div class="face-silhouette"></div>
-      <div class="scan-laser" id="reg-laser-line" style="display:none"></div>
+    <div id="sc-history" class="os-screen">
+      <h3>TRANSACTION LOG</h3>
+      <div id="history-list" style="flex:1;overflow-y:auto;text-align:left"></div>
+      <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
     </div>
-    <div id="reg-scan-status" style="font-size:0.6rem;color:#0ff;min-height:25px">READY FOR CAPTURE</div>
-    <input type="text" placeholder="FULL NAME" id="reg-fn">
-    <button class="os-btn" id="upload-btn" onclick="uploadSelfie()">CAPTURE & ADD MUGSHOT TO DATABASE</button>
-    <button class="os-btn" id="reg-final-btn" style="display:none" onclick="finishRegistration()">COMPLETE CHECK-IN</button>
-    <button class="os-btn" style="border-color:#444;color:#444" onclick='showMobileScreen("sc-member-choice")'>BACK</button>
-  </div>
-  <div id="sc-camera" class="os-screen">
-    <h3>BIOMETRIC SCAN</h3>
-    <div class="face-feed-box"><div class="face-silhouette"></div><div class="scan-laser"></div></div>
-    <div style="font-size:0.6rem;color:#0ff">QUERYING SELF-EXCLUSION REGISTRY...</div>
-    <button class="os-btn" onclick="takePhoto()">EXECUTE SCAN</button>
-  </div>
-  <div id="sc-scanning" class="os-screen">
-    <h3>PROCESSING...</h3>
-    <div id="scan-lines" style="text-align:left;font-size:0.6rem;color:#666;overflow:hidden;height:180px"></div>
-  </div>
-  <div id="sc-success" class="os-screen">
-    <h2 style="color:#0f0">SUCCESS</h2>
-    <p id="ui-success-msg" style="font-size:0.8rem">Mugshot clear. Authorized.</p>
-    <button class="os-btn" onclick="triggerGateLowering()">CHECK IN</button>
-  </div>
-</div>
 
-<div id="touch-crosshair" aria-label="Mobile Controls">
-  <div class="pad-btn vert-pad-btn move-pad-btn" id="pad-up" data-key="KeyQ">▲ UP</div>
-  <div class="pad-btn vert-pad-btn move-pad-btn" id="pad-down" data-key="KeyE">▼ DN</div>
-  <div class="pad-btn move-pad-btn" id="pad-fwd" data-key="KeyW">▲ W</div>
-  <div class="pad-btn move-pad-btn" id="pad-left" data-key="KeyA">◀ A</div>
-  <div class="pad-btn" id="pad-act">[R]</div>
-  <div class="pad-btn move-pad-btn" id="pad-right" data-key="KeyD">D ▶</div>
-  <div class="pad-btn move-pad-btn" id="pad-back" data-key="KeyS">▼ S</div>
-</div>
+    <div id="sc-chat" class="os-screen">
+      <h3>FACILITY COMMS</h3>
+      <div id="chat-box"></div>
+      <input type="text" id="chat-input" placeholder="MESSAGE...">
+      <button class="os-btn" onclick="sendChat()">SEND</button>
+      <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
+    </div>
 
-<div id="container"></div>
+    <div id="sc-satse" class="os-screen">
+      <div class="satse-nav">
+        <button id="satse-t-dash" class="active" onclick='switchSatseTab("dash")'>STATUS</button>
+        <button id="satse-t-form" onclick='switchSatseTab("form")'>EXCLUDE</button>
+        <button id="satse-t-venues" onclick='switchSatseTab("venues")'>VENUES</button>
+        <button id="satse-t-notify" onclick='switchSatseTab("notify")'>ALERT</button>
+        <button id="satse-t-history" onclick='switchSatseTab("history")'>LOG</button>
+        <button id="satse-t-track" onclick='switchSatseTab("track")'>TRACK</button>
+        <button id="satse-t-support" onclick='switchSatseTab("support")'>HELP</button>
+        <button id="satse-t-consent" onclick='switchSatseTab("consent")'>ADS</button>
+        <button id="satse-t-freedom" onclick='switchSatseTab("freedom")'>INFO</button>
+      </div>
 
-<script src="high_street.js"></script>
-<script src="penumbra_dreadnought.js"></script>
-<script src="engine.js"></script>
+      <div id="satse-sec-dash" class="satse-section active">
+        <div class="satse-fieldset">
+          <div>STATUS: <span id="satse-status" style="color:#0ff">Active</span></div>
+          <div id="satse-countdown" style="font-size:0.55rem;color:#888"></div>
+        </div>
+      </div>
+
+      <div id="satse-sec-form" class="satse-section">
+        <input type="text" id="satse-name" value="Kaelen Vex">
+        <select id="satse-duration">
+          <option>6 Months</option>
+          <option>1 Year</option>
+          <option>5 Years</option>
+          <option>Indefinite</option>
+        </select>
+        <button class="os-btn" style="border-color:#f30;color:#f30" onclick="submitSatseExclusion()">CONFIRM EXCLUSION</button>
+        <div id="satse-submit-msg" style="color:#f30;margin-top:4px"></div>
+      </div>
+
+      <div id="satse-sec-venues" class="satse-section">
+        <select id="satse-v-type"><option>Casino</option><option>AGC</option><option>Betting Shop</option></select>
+        <input type="text" id="satse-v-name" placeholder="VENUE NAME">
+        <button class="os-btn" onclick="addSatseVenue()">ADD VENUE</button>
+      </div>
+
+      <div id="satse-sec-notify" class="satse-section">
+        <select id="satse-notify-sel"></select>
+        <button class="os-btn" onclick="notifySatseVenue()">SEND ALERT</button>
+        <div id="satse-notify-msg" style="color:#0ff;margin-top:4px"></div>
+      </div>
+
+      <div id="satse-sec-history" class="satse-section">
+        <div id="satse-history-log" style="max-height:140px;overflow-y:auto"></div>
+      </div>
+
+      <div id="satse-sec-track" class="satse-section">
+        <div id="satse-track-log" style="max-height:140px;overflow-y:auto"></div>
+      </div>
+
+      <div id="satse-sec-support" class="satse-section">
+        <button class="os-btn" onclick="openSatseChat()">OPEN SUPPORT CHAT</button>
+        <div id="satse-chat-box" style="display:none;margin-top:6px">
+          <div id="satse-chat-msgs" style="height:80px;overflow-y:auto;border:1px solid #333;padding:4px"></div>
+          <input type="text" id="satse-chat-in" placeholder="ASK SUPPORT...">
+          <button class="os-btn" onclick="sendSatseChat()">SEND</button>
+        </div>
+      </div>
+
+      <div id="satse-sec-consent" class="satse-section">
+        <label><input type="radio" name="satse-ads" value="yes" checked> Allow Marketing</label>
+        <label><input type="radio" name="satse-ads" value="no"> Opt Out</label>
+        <button class="os-btn" onclick="saveSatseConsent()">SAVE PREFERENCE</button>
+        <div id="satse-consent-msg" style="color:#0f0"></div>
+      </div>
+
+      <div id="satse-sec-freedom" class="satse-section">
+        <p style="font-size:0.6rem">Self-exclusion locks access across connected Penumbra terminals.</p>
+      </div>
+
+      <button class="os-btn" style="margin-top:auto;border-color:#444;color:#666" onclick="exitSatsePortal()">EXIT PORTAL</button>
+    </div>
+  </div>
+
+  <div id="ui-layer">
+    <div class="ship-label" id="vessel-label">Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [QUANTUM_HIGH_STREET]</div>
+    <div class="stats">
+      STATUS: <span id="quantum-status-hud">ACTIVE</span><br>
+      GEAR: <span id="gear-status-hud" style="color:#668877">NONE</span><br>
+      CONTRACT: <span id="contract-hud" style="color:#668877">NONE</span>
+    </div>
+    <div class="controls" id="controls-hud">
+      [W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / EXIT VEHICLE<br>
+      <span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>
+    </div>
+  </div>
+
+  <!-- Fallout 4 Style Bottom Conversation Bar -->
+  <div id="dialogue-hud">
+    <div id="dialogue-speaker">RECEPTIONIST</div>
+    <div id="dialogue-speech">"Welcome to the check-in desk, are you a member?"</div>
+    <div id="dialogue-choices"></div>
+  </div>
+
+  <!-- Middle Check-In Desk Container -->
+  <div id="mobile-checkin-container">
+    <div id="checkin-lockdown-overlay" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;color:#ff3b30;border:2px solid #ff3b30;border-radius:18px;padding:16px;background:rgba(28,0,0,0.95);">
+      <h3 style="color:#ff3b30;letter-spacing:1px;">TERMINAL LOCKED</h3>
+      <p style="font-size:0.72rem;color:#ff8877;line-height:1.45;">SELF-EXCLUSION ACTIVE.<br>MOBILE CHECK-IN IS DISABLED FOR YOUR ACCOUNT.</p>
+      <button class="os-btn" style="border-color:#ff3b30;color:#ff3b30;margin-top:6px;" onclick="toggleMobileCheckin(false)">CLOSE</button>
+    </div>
+    <div id="sc-start" class="os-screen active">
+      <h2 style="margin-bottom:5px">MOBILE CHECK-IN</h2>
+      <p style="font-size:0.7rem;color:#888">IDENTIFICATION REQUIRED</p>
+      <button class="os-btn" onclick="goToMemberPath()">MEMBER ACCESS</button>
+      <button class="os-btn" onclick="startGuestFlow()">GUEST ACCESS</button>
+      <button class="os-btn" style="margin-top:auto;border-color:#444;color:#666" onclick="toggleMobileCheckin(false)">CLOSE</button>
+    </div>
+    <div id="sc-member-choice" class="os-screen">
+      <p style="font-size:0.7rem">MEMBER PORTAL</p>
+      <button class="os-btn" onclick='showMobileScreen("sc-login")'>LOG IN</button>
+      <button class="os-btn" onclick='showMobileScreen("sc-register")'>REGISTER NEW</button>
+      <button class="os-btn" style="border-color:#444;color:#444" onclick='showMobileScreen("sc-start")'>BACK</button>
+    </div>
+    <div id="sc-login" class="os-screen">
+      <label>USERNAME</label>
+      <input type="text" id="login-user-input" value="New Member">
+      <label>PASSWORD</label>
+      <input type="password" value="********">
+      <button class="os-btn" onclick="startVerification()">LOG IN AS MEMBER</button>
+      <button class="os-btn" style="border-color:#444;color:#444" onclick='showMobileScreen("sc-member-choice")'>BACK</button>
+    </div>
+    <div id="sc-register" class="os-screen">
+      <h3>MUGSHOT REGISTRATION</h3>
+      <p style="font-size:0.55rem;color:#0ff">REGISTERING NEW MUGSHOT TO VENUE DATABASE</p>
+      <div class="face-feed-box" id="reg-feed-border">
+        <div class="face-silhouette"></div>
+        <div class="scan-laser" id="reg-laser-line" style="display:none"></div>
+      </div>
+      <div id="reg-scan-status" style="font-size:0.6rem;color:#0ff;min-height:25px">READY FOR CAPTURE</div>
+      <input type="text" placeholder="FULL NAME" id="reg-fn">
+      <button class="os-btn" id="upload-btn" onclick="uploadSelfie()">CAPTURE & ADD MUGSHOT TO DATABASE</button>
+      <button class="os-btn" id="reg-final-btn" style="display:none" onclick="finishRegistration()">COMPLETE CHECK-IN</button>
+      <button class="os-btn" style="border-color:#444;color:#444" onclick='showMobileScreen("sc-member-choice")'>BACK</button>
+    </div>
+    <div id="sc-camera" class="os-screen">
+      <h3>BIOMETRIC SCAN</h3>
+      <div class="face-feed-box"><div class="face-silhouette"></div><div class="scan-laser"></div></div>
+      <div style="font-size:0.6rem;color:#0ff">QUERYING SELF-EXCLUSION REGISTRY...</div>
+      <button class="os-btn" onclick="takePhoto()">EXECUTE SCAN</button>
+    </div>
+    <div id="sc-scanning" class="os-screen">
+      <h3>PROCESSING...</h3>
+      <div id="scan-lines" style="text-align:left;font-size:0.6rem;color:#666;overflow:hidden;height:180px"></div>
+    </div>
+    <div id="sc-success" class="os-screen">
+      <h2 style="color:#0f0">SUCCESS</h2>
+      <p id="ui-success-msg" style="font-size:0.8rem">Mugshot clear. Authorized.</p>
+      <button class="os-btn" onclick="triggerGateLowering()">CHECK IN</button>
+    </div>
+  </div>
+
+  <div id="touch-crosshair" aria-label="Mobile Controls">
+    <div class="pad-btn vert-pad-btn move-pad-btn" id="pad-up" data-key="KeyQ">▲ UP</div>
+    <div class="pad-btn vert-pad-btn move-pad-btn" id="pad-down" data-key="KeyE">▼ DN</div>
+    <div class="pad-btn move-pad-btn" id="pad-fwd" data-key="KeyW">▲ W</div>
+    <div class="pad-btn move-pad-btn" id="pad-left" data-key="KeyA">◀ A</div>
+    <div class="pad-btn" id="pad-act">[R]</div>
+    <div class="pad-btn move-pad-btn" id="pad-right" data-key="KeyD">D ▶</div>
+    <div class="pad-btn move-pad-btn" id="pad-back" data-key="KeyS">▼ S</div>
+  </div>
+
+  <div id="container"></div>
+
+  <script src="high_street.js"></script>
+  <script src="penumbra_dreadnought.js"></script>
+  <script src="engine.js"></script>
 </body>
 </html>
