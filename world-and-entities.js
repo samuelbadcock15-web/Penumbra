@@ -126,6 +126,43 @@ function renderRedemptionDisplay() {
     }
 }
 
+function createCashTexture(amount = 100) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#134e26';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#8ef5a8';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+    ctx.fillStyle = '#d9ffe3';
+    ctx.font = 'bold 38px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(`£${amount} CASH`, c.width / 2, 76);
+    return new THREE.CanvasTexture(c);
+}
+
+function createVoucherTexture(amount = 20) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#261d04';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#ffdd00';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+    ctx.fillStyle = '#ffdd00';
+    ctx.font = 'bold 30px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(`VOUCHER £${amount}`, c.width / 2, 62);
+    ctx.fillStyle = '#00ffff';
+    ctx.font = '16px Courier New';
+    ctx.fillText('PENUMBRA PAYOUT', c.width / 2, 96);
+    return new THREE.CanvasTexture(c);
+}
+
 function renderReceptionMonitor() {
     if (!receptionMonitorCanvas) {
         receptionMonitorCanvas = document.createElement('canvas');
@@ -313,7 +350,13 @@ function buildArenaEnvironment() {
     frontSouthWall.receiveShadow = true;
     scene.add(frontSouthWall);
     venueColliders.push(frontSouthWall);
-    registerObstacleBox(leftWallX - WALL_THICK / 2, leftWallX + WALL_THICK / 2, frontWallZ, frontWallZ + frontSouthLen, MEGA_HEIGHT);
+    registerObstacleBox(
+        leftWallX - WALL_THICK / 2,
+        leftWallX + WALL_THICK / 2,
+        frontWallZ,
+        frontWallZ + frontSouthLen,
+        MEGA_HEIGHT
+    );
 
     const frontNorthLen = Math.max(4, maxZ - openMaxZ);
     const frontNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontNorthLen), wallMat);
@@ -322,7 +365,13 @@ function buildArenaEnvironment() {
     frontNorthWall.receiveShadow = true;
     scene.add(frontNorthWall);
     venueColliders.push(frontNorthWall);
-    registerObstacleBox(leftWallX - WALL_THICK / 2, leftWallX + WALL_THICK / 2, openMaxZ, openMaxZ + frontNorthLen, MEGA_HEIGHT);
+    registerObstacleBox(
+        leftWallX - WALL_THICK / 2,
+        leftWallX + WALL_THICK / 2,
+        openMaxZ,
+        openMaxZ + frontNorthLen,
+        MEGA_HEIGHT
+    );
 
     const archLintel = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, 6.5, DOOR_HALF_WIDTH_Z * 2), trimMat);
     archLintel.position.set(leftWallX, MEGA_HEIGHT - 3.25, DOOR_OPENING_Z);
@@ -337,7 +386,13 @@ function buildArenaEnvironment() {
     backSouthWall.receiveShadow = true;
     scene.add(backSouthWall);
     venueColliders.push(backSouthWall);
-    registerObstacleBox(rightWallX - WALL_THICK / 2, rightWallX + WALL_THICK / 2, frontWallZ, frontWallZ + backSouthLen, MEGA_HEIGHT);
+    registerObstacleBox(
+        rightWallX - WALL_THICK / 2,
+        rightWallX + WALL_THICK / 2,
+        frontWallZ,
+        frontWallZ + backSouthLen,
+        MEGA_HEIGHT
+    );
 
     const backNorthLen = Math.max(4, maxZ - (DOOR_OPENING_Z + fireDoorHalfW));
     const backNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backNorthLen), wallMat);
@@ -346,7 +401,13 @@ function buildArenaEnvironment() {
     backNorthWall.receiveShadow = true;
     scene.add(backNorthWall);
     venueColliders.push(backNorthWall);
-    registerObstacleBox(rightWallX - WALL_THICK / 2, rightWallX + WALL_THICK / 2, DOOR_OPENING_Z + fireDoorHalfW, DOOR_OPENING_Z + fireDoorHalfW + backNorthLen, MEGA_HEIGHT);
+    registerObstacleBox(
+        rightWallX - WALL_THICK / 2,
+        rightWallX + WALL_THICK / 2,
+        DOOR_OPENING_Z + fireDoorHalfW,
+        DOOR_OPENING_Z + fireDoorHalfW + backNorthLen,
+        MEGA_HEIGHT
+    );
 
     const southSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
     southSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, frontWallZ);
@@ -354,7 +415,13 @@ function buildArenaEnvironment() {
     southSideWall.receiveShadow = true;
     scene.add(southSideWall);
     venueColliders.push(southSideWall);
-    registerObstacleBox(leftWallX - WALL_THICK, rightWallX + WALL_THICK, frontWallZ - WALL_THICK / 2, frontWallZ + WALL_THICK / 2, MEGA_HEIGHT);
+    registerObstacleBox(
+        leftWallX - WALL_THICK,
+        rightWallX + WALL_THICK,
+        frontWallZ - WALL_THICK / 2,
+        frontWallZ + WALL_THICK / 2,
+        MEGA_HEIGHT
+    );
 
     const northSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
     northSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, maxZ);
@@ -362,7 +429,13 @@ function buildArenaEnvironment() {
     northSideWall.receiveShadow = true;
     scene.add(northSideWall);
     venueColliders.push(northSideWall);
-    registerObstacleBox(leftWallX - WALL_THICK, rightWallX + WALL_THICK, maxZ - WALL_THICK / 2, maxZ + WALL_THICK / 2, MEGA_HEIGHT);
+    registerObstacleBox(
+        leftWallX - WALL_THICK,
+        rightWallX + WALL_THICK,
+        maxZ - WALL_THICK / 2,
+        maxZ + WALL_THICK / 2,
+        MEGA_HEIGHT
+    );
 
     const roofGroup = new THREE.Group();
     const roofSouth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, 110), roofMat);
@@ -768,86 +841,6 @@ function buildHelicopter() {
     scene.add(singleHeli);
 }
 
-function buildMissionManAndRocket() {
-    missionManGroup = new THREE.Group();
-    missionManGroup.position.copy(missionManPos);
-    missionManGroup.visible = false;
-
-    const trenchMat = new THREE.MeshStandardMaterial({ color: 0x222733, roughness: 0.7 });
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
-    const hatMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.6 });
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.8, 0.7), trenchMat);
-    body.position.y = 1.6;
-    body.castShadow = true;
-    missionManGroup.add(body);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), headMat);
-    head.position.y = 2.95;
-    missionManGroup.add(head);
-
-    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.16, 16), hatMat);
-    hat.position.y = 3.35;
-    missionManGroup.add(hat);
-
-    scene.add(missionManGroup);
-
-    const airportPad = new THREE.Mesh(
-        new THREE.BoxGeometry(44, 0.25, 44),
-        new THREE.MeshStandardMaterial({ color: 0x182026, roughness: 0.8 })
-    );
-    airportPad.position.set(rocketPos.x, 0.125, rocketPos.z);
-    airportPad.receiveShadow = true;
-    scene.add(airportPad);
-    buildableMeshes.push(airportPad);
-
-    rocketGroup = new THREE.Group();
-    rocketGroup.position.copy(rocketPos);
-
-    const hullMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.7, 2.2, 11, 16),
-        new THREE.MeshStandardMaterial({ color: 0xdce6eb, metalness: 0.5, roughness: 0.35 })
-    );
-    hullMesh.position.y = 6.5;
-    hullMesh.castShadow = true;
-    rocketGroup.add(hullMesh);
-
-    const noseMesh = new THREE.Mesh(
-        new THREE.ConeGeometry(1.7, 3.6, 16),
-        new THREE.MeshStandardMaterial({ color: 0xff3b30, roughness: 0.4 })
-    );
-    noseMesh.position.y = 13.8;
-    rocketGroup.add(noseMesh);
-
-    const thrusterMesh = new THREE.Mesh(
-        new THREE.ConeGeometry(1.5, 2.0, 12),
-        new THREE.MeshBasicMaterial({ color: 0x00ffff })
-    );
-    thrusterMesh.rotation.x = Math.PI;
-    thrusterMesh.position.y = 0.2;
-    rocketGroup.add(thrusterMesh);
-
-    scene.add(rocketGroup);
-
-    spaceStationGroup = new THREE.Group();
-    spaceStationGroup.position.copy(spaceStationPos);
-
-    const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(5.5, 5.5, 16, 16),
-        new THREE.MeshStandardMaterial({ color: 0x3b4d5e, metalness: 0.6, roughness: 0.35 })
-    );
-    core.rotation.z = Math.PI / 2;
-    spaceStationGroup.add(core);
-
-    const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(13, 0.7, 10, 32),
-        new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.3 })
-    );
-    spaceStationGroup.add(ring);
-
-    scene.add(spaceStationGroup);
-}
-
 function initScene() {
     const container = document.getElementById('container');
     if (!container || typeof THREE === 'undefined') return;
@@ -886,7 +879,6 @@ function initScene() {
     buildSoldierRig();
     buildFighterJet();
     buildHelicopter();
-    buildMissionManAndRocket();
 
     attachCameraToRig(playerGroup, 0, 7.5, 13.5, -0.22);
     updateStatusHud();
