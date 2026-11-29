@@ -31,6 +31,9 @@ function updateVesselHudLabel() {
     } else if (controlMode === 'heli') {
         labelEl.innerText = 'Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [QUANTUM_HIGH_STREET]';
         ctrlEl.innerHTML = '[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: HELICOPTER — PRECISION ROOF LANDING READY</span>';
+    } else if (controlMode === 'rocket') {
+        labelEl.innerText = 'Vessel: 𝘼𝙋𝙊𝙇𝙇𝙊-X ROCKET [ORBITAL_ASCENT]';
+        ctrlEl.innerHTML = '[W/S] THRUST | [A/D] STEER | [Q / SPACE] ASCEND | [E] DESCEND | [R] EXIT ROCKET<br><span id="threat-level">MODE: ROCKET — FLY UP TO THE SPACE STATION</span>';
     } else {
         labelEl.innerText = 'Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [QUANTUM_HIGH_STREET]';
         ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
@@ -70,6 +73,14 @@ function switchControlMode(nextMode) {
         heliVerticalSpeed = 0;
         controlMode = 'heli';
         attachCameraToRig(singleHeli, 0, 6.5, 16.0, -0.18);
+    } else if (nextMode === 'rocket') {
+        if (!rocketGroup) return;
+        if (soldierGroup) soldierGroup.visible = false;
+        rocketGroup.rotation.y = yaw;
+        rocketSpeed = 0;
+        rocketClimbSpeed = 0;
+        controlMode = 'rocket';
+        attachCameraToRig(rocketGroup, 0, 10, 22, -0.15);
     } else {
         if (soldierGroup) soldierGroup.visible = false;
         const groundY = getGroundHeightAt(playerGroup.position.x, playerGroup.position.z, playerGroup.position.y);
@@ -85,6 +96,10 @@ function switchControlMode(nextMode) {
 
 function tryBoardNearbyAircraftOrToggleSoldier() {
     const pos = getActivePlayerPos();
+    if (controlMode !== 'rocket' && rocketGroup && pos.distanceTo(rocketGroup.position) < 18) {
+        switchControlMode('rocket');
+        return;
+    }
     if (controlMode !== 'jet' && singleJet && pos.distanceTo(singleJet.position) < 16) {
         switchControlMode('jet');
         return;
@@ -389,6 +404,41 @@ function updateHelicopter(dt) {
     checkAircraftFlyThrough(prevX, singleHeli.position, 'CHOPPER-1');
 }
 
+function updateRocket(dt) {
+    if (!rocketGroup || isAnyOverlayOpen()) return;
+
+    let turnInput = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turnInput -= 1;
+    yaw += turnInput * 0.03 * (dt * 60);
+
+    let moveInput = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) moveInput += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveInput -= 0.6;
+    rocketSpeed = THREE.MathUtils.lerp(rocketSpeed, moveInput * 2.4, dt * 4);
+
+    let climbInput = 0;
+    if (keys['KeyQ'] || keys['Space']) climbInput += 1;
+    if (keys['KeyE']) climbInput -= 1;
+    rocketClimbSpeed = THREE.MathUtils.lerp(rocketClimbSpeed, climbInput * 28, dt * 4);
+
+    rocketGroup.position.x -= Math.sin(yaw) * rocketSpeed * (dt * 60);
+    rocketGroup.position.z -= Math.cos(yaw) * rocketSpeed * (dt * 60);
+    rocketGroup.position.y = Math.max(0, rocketGroup.position.y + rocketClimbSpeed * dt);
+    rocketGroup.rotation.y = yaw;
+
+    if (spaceStationGroup && !reachedSpaceStation && rocketGroup.position.distanceTo(spaceStationGroup.position) < 24) {
+        reachedSpaceStation = true;
+        updateStatusHud();
+        showEntryBanner(
+            'ARRIVED AT SPACE STATION!',
+            `MISSION TARGET REACHED // ${missionCreditsOffer.toLocaleString()} CREDITS CONTRACT`,
+            '#00FFFF',
+            'rgba(0, 24, 36, 0.95)'
+        );
+    }
+}
+
 function updateDoorsAndHatch(dt) {
     if (pendingFireExitPryDelay > 0) {
         pendingFireExitPryDelay = Math.max(0, pendingFireExitPryDelay - dt);
@@ -487,6 +537,12 @@ function updateStationPrompts() {
         return;
     }
 
+    if (controlMode !== 'rocket' && rocketGroup && pos.distanceTo(rocketGroup.position) < 18) {
+        promptEl.innerText = '[R] BOARD ROCKET';
+        promptEl.style.display = 'block';
+        return;
+    }
+
     if (controlMode !== 'jet' && singleJet && pos.distanceTo(singleJet.position) < 16) {
         promptEl.innerText = '[R] BOARD VIPER-1 JET';
         promptEl.style.display = 'block';
@@ -509,6 +565,7 @@ function animate() {
     if (controlMode === 'soldier') updateSoldierMovement(dt);
     else if (controlMode === 'jet') updateFighterJet(dt);
     else if (controlMode === 'heli') updateHelicopter(dt);
+    else if (controlMode === 'rocket') updateRocket(dt);
     else updateVehicleMovement(dt);
 
     updateDoorsAndHatch(dt);
