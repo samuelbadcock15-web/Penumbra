@@ -86,9 +86,22 @@ function buildSpaceAirlockPortal() {
     spaceAirlockBeacon = beaconRing;
 }
 
-function createWarpPadVisual(worldPos, colorHex) {
+function createWarpPadVisual(worldPos, colorHex, worldId = null) {
     const grp = new THREE.Group();
     grp.position.set(worldPos.x, SPACE_INTERIOR_FLOOR_Y, worldPos.z);
+
+    // Rotate West and East portals around Y so their faces point toward the hub center
+    const toCenterX = SPACE_INTERIOR_ORIGIN.x - worldPos.x;
+    const toCenterZ = SPACE_INTERIOR_ORIGIN.z - worldPos.z;
+    if (worldId === 'west_wing' || toCenterX > 1) {
+        grp.rotation.y = Math.PI / 2;
+    } else if (worldId === 'east_wing' || toCenterX < -1) {
+        grp.rotation.y = -Math.PI / 2;
+    } else if (toCenterZ < -1) {
+        grp.rotation.y = Math.PI;
+    } else {
+        grp.rotation.y = 0;
+    }
 
     const base = new THREE.Mesh(
         new THREE.CylinderGeometry(4.2, 4.6, 0.45, 24),
@@ -246,7 +259,7 @@ function buildTardisPocketInterior() {
     });
 
     Object.values(SPACE_SUB_WORLDS).forEach(cfg => {
-        createWarpPadVisual(cfg.portalPos, cfg.accentColor);
+        createWarpPadVisual(cfg.portalPos, cfg.accentColor, cfg.id);
         spaceStationState.interactables.push({
             id: `warp_${cfg.id}`,
             pos: cfg.portalPos.clone(),
