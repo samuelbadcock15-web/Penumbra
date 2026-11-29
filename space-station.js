@@ -1,98 +1,46 @@
 // =========================================================================
-// EXTERIOR AIRLOCK PORTAL, TARDIS HUB & THREE SUB-WORLD BUILDERS
+// TARDIS POCKET INTERIOR & WARP SUB-WORLDS BUILDER + TRANSITIONS
 // =========================================================================
 
-function getActiveSubWorldConfig() {
-    if (!spaceStationState.activeSubWorld) return null;
-    return SPACE_SUB_WORLDS[spaceStationState.activeSubWorld] || null;
+function addSolidBox(parentGroup, colliderFn, x, y, z, w, h, d, material, castShadow = true, receiveShadow = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    parentGroup.add(mesh);
+
+    if (typeof colliderFn === 'function') {
+        colliderFn(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, SPACE_INTERIOR_FLOOR_Y);
+    }
+    return mesh;
 }
 
-function getSpaceGroundHeightAt(x, z, currentY = 0) {
-    const activeWorld = getActiveSubWorldConfig();
-    if (spaceInteriorActive && activeWorld) {
-        return activeWorld.floorY;
-    }
+function buildPerimeterRoom(group, colliderFn, cx, floorY, cz, halfSize, wallHeight, wallMat, floorMat) {
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(halfSize * 2 + 4, 2, halfSize * 2 + 4), floorMat);
+    floor.position.set(cx, floorY - 1, cz);
+    floor.receiveShadow = true;
+    group.add(floor);
 
-    if (spaceInteriorActive) {
-        const distFromCenter = Math.hypot(x - SPACE_INTERIOR_ORIGIN.x, z - SPACE_INTERIOR_ORIGIN.z);
-        if (distFromCenter <= 16 && currentY >= SPACE_INTERIOR_FLOOR_Y + 2.5) {
-            return SPACE_INTERIOR_FLOOR_Y + 3.0;
-        }
-        return SPACE_INTERIOR_FLOOR_Y;
-    }
-
-    const onMainDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 95 && Math.abs(z - SPACE_STATION_CENTER.z) <= 130;
-    if (onMainDeck && currentY >= SPACE_DECK_Y - 12) {
-        return SPACE_DECK_Y;
-    }
-    const onHubDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 34 && Math.abs(z - SPACE_STATION_CENTER.z) <= 34;
-    if (onHubDeck && currentY >= SPACE_DECK_Y + 14) {
-        return SPACE_DECK_Y + 16;
-    }
-    return SPACE_DECK_Y - 18;
+    const t = 3.0;
+    // North wall (z = cz - halfSize)
+    addSolidBox(group, colliderFn, cx, floorY + wallHeight / 2, cz - halfSize, halfSize * 2 + t, wallHeight, t, wallMat);
+    // South wall (z = cz + halfSize)
+    addSolidBox(group, colliderFn, cx, floorY + wallHeight / 2, cz + halfSize, halfSize * 2 + t, wallHeight, t, wallMat);
+    // West wall (x = cx - halfSize)
+    addSolidBox(group, colliderFn, cx - halfSize, floorY + wallHeight / 2, cz, t, wallHeight, halfSize * 2 + t, wallMat);
+    // East wall (x = cx + halfSize)
+    addSolidBox(group, colliderFn, cx + halfSize, floorY + wallHeight / 2, cz, t, wallHeight, halfSize * 2 + t, wallMat);
 }
 
-function buildSpaceAirlockPortal() {
-    if (!spaceStationGroup || spaceAirlockBeacon) return;
-
-    const localX = SPACE_AIRLOCK_POS.x - SPACE_STATION_CENTER.x;
-    const localY = SPACE_AIRLOCK_POS.y - SPACE_STATION_CENTER.y;
-    const localZ = SPACE_AIRLOCK_POS.z - SPACE_STATION_CENTER.z;
-
-    const portalGroup = new THREE.Group();
-    portalGroup.position.set(localX, localY, localZ);
-
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b2c38, metalness: 0.7, roughness: 0.35 });
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
-    const padMat = new THREE.MeshStandardMaterial({ color: 0x10242c, emissive: 0x051820, roughness: 0.5 });
-
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(14, 0.35, 14), padMat);
-    pad.position.y = 0.18;
-    portalGroup.add(pad);
-
-    const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 8.5, 2.2), frameMat);
-    leftPillar.position.set(-5.2, 4.25, 0);
-    portalGroup.add(leftPillar);
-
-    const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 8.5, 2.2), frameMat);
-    rightPillar.position.set(5.2, 4.25, 0);
-    portalGroup.add(rightPillar);
-
-    const topHeader = new THREE.Mesh(new THREE.BoxGeometry(12, 1.4, 2.2), frameMat);
-    topHeader.position.set(0, 8.2, 0);
-    portalGroup.add(topHeader);
-
-    const energyField = new THREE.Mesh(
-        new THREE.PlaneGeometry(8.8, 7.2),
-        new THREE.MeshBasicMaterial({
-            color: 0x00ffff,
-            transparent: true,
-            opacity: 0.28,
-            side: THREE.DoubleSide
-        })
-    );
-    energyField.position.set(0, 3.8, 0);
-    portalGroup.add(energyField);
-
-    const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 10, 28), glowMat);
-    beaconRing.position.set(0, 4.2, 1.3);
-    portalGroup.add(beaconRing);
-
-    const sign = createStationSign('TARDIS AIRLOCK // BAY-01', 'PRESS [R] ON FOOT TO ENTER INTERIOR', '#00ffff');
-    sign.position.set(0, 10.6, 0);
-    portalGroup.add(sign);
-
-    spaceStationGroup.add(portalGroup);
-    spaceAirlockBeacon = beaconRing;
-}
-
-function createWarpPadVisual(worldPos, colorHex) {
+function createWarpPadVisual(worldPos, colorHex, facingYaw = 0) {
     const grp = new THREE.Group();
     grp.position.set(worldPos.x, SPACE_INTERIOR_FLOOR_Y, worldPos.z);
+    // Rotate so the portal face/arrow points inward toward the center of the room
+    grp.rotation.y = facingYaw;
 
     const base = new THREE.Mesh(
         new THREE.CylinderGeometry(4.2, 4.6, 0.45, 24),
-        new THREE.MeshStandardMaterial({ color: 0x101c24, metalness: 0.7, roughness: 0.35 })
+        new THREE.MeshStandardMaterial({ color: 0x101c24, metalness: 0.75, roughness: 0.3 })
     );
     base.position.y = 0.225;
     grp.add(base);
@@ -109,35 +57,24 @@ function createWarpPadVisual(worldPos, colorHex) {
         new THREE.MeshBasicMaterial({
             color: colorHex,
             transparent: true,
-            opacity: 0.32,
+            opacity: 0.34,
             side: THREE.DoubleSide
         })
     );
     vortex.position.y = 2.6;
     grp.add(vortex);
 
+    const arrow = new THREE.Mesh(
+        new THREE.ConeGeometry(0.55, 1.4, 4),
+        new THREE.MeshBasicMaterial({ color: colorHex })
+    );
+    arrow.rotation.x = Math.PI / 2;
+    arrow.position.set(0, 5.5, 0);
+    grp.add(arrow);
+
     scene.add(grp);
     tardisPortalBeacons.push(ring);
-}
-
-function buildPerimeterWalls(parentGroup, origin, halfSpan, wallHeight, wallThick, wallMat, registerBoxFn) {
-    const ox = origin.x;
-    const oz = origin.z;
-
-    const addSeg = (lx, lz, w, d) => {
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, wallHeight, d), wallMat);
-        mesh.position.set(lx, wallHeight / 2, lz);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        parentGroup.add(mesh);
-        registerBoxFn(ox + lx - w / 2, ox + lx + w / 2, oz + lz - d / 2, oz + lz + d / 2, wallHeight);
-    };
-
-    addSeg(0, -halfSpan, halfSpan * 2 + wallThick, wallThick);
-    addSeg(0, halfSpan, halfSpan * 2 + wallThick, wallThick);
-    addSeg(-halfSpan, 0, wallThick, halfSpan * 2 + wallThick);
-    addSeg(halfSpan, 0, wallThick, halfSpan * 2 + wallThick);
-    return addSeg;
+    return grp;
 }
 
 function buildTardisPocketInterior() {
@@ -146,109 +83,69 @@ function buildTardisPocketInterior() {
     spaceInteriorColliders = [];
     spaceStationState.interactables = [];
 
-    spaceInteriorGroup = new THREE.Group();
-    spaceInteriorGroup.position.copy(SPACE_INTERIOR_ORIGIN);
+    const grp = new THREE.Group();
+    spaceInteriorGroup = grp;
+    scene.add(grp);
 
     const ox = SPACE_INTERIOR_ORIGIN.x;
+    const oy = SPACE_INTERIOR_FLOOR_Y;
     const oz = SPACE_INTERIOR_ORIGIN.z;
+    const halfSize = 68;
 
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x131d26, roughness: 0.65, metalness: 0.35 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1c2b38, roughness: 0.55, metalness: 0.45 });
-    const accentAmber = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x382000, roughness: 0.35 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x121b28, metalness: 0.45, roughness: 0.55 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1d2d44, metalness: 0.5, roughness: 0.45 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, metalness: 0.6, roughness: 0.3 });
 
-    const interiorFloor = new THREE.Mesh(new THREE.BoxGeometry(220, 3, 220), floorMat);
-    interiorFloor.position.set(0, -1.5, 0);
-    interiorFloor.receiveShadow = true;
-    spaceInteriorGroup.add(interiorFloor);
-    buildableMeshes.push(interiorFloor);
+    buildPerimeterRoom(grp, registerSpaceInteriorBox, ox, oy, oz, halfSize, 22, wallMat, floorMat);
 
-    const innerGrid = new THREE.GridHelper(210, 42, 0x1e485c, 0x0e222c);
-    innerGrid.position.y = 0.04;
-    spaceInteriorGroup.add(innerGrid);
-
-    const wallHeight = 26;
-    const wallThick = 4;
-    const halfSpan = 105;
-
-    const addWallSegment = buildPerimeterWalls(
-        spaceInteriorGroup,
-        SPACE_INTERIOR_ORIGIN,
-        halfSpan,
-        wallHeight,
-        wallThick,
-        wallMat,
-        registerSpaceInteriorBox
-    );
-
-    // Solid interior divider walls with clear walkways to each of the 3 banner portals
-    addWallSegment(-46, 36, 68, wallThick);
-    addWallSegment(46, 36, 68, wallThick);
-
-    addWallSegment(-48, -36, 64, wallThick);
-    addWallSegment(48, -36, 64, wallThick);
-
-    addWallSegment(-38, -18, wallThick, 24);
-    addWallSegment(-38, 18, wallThick, 24);
-    addWallSegment(38, -18, wallThick, 24);
-    addWallSegment(38, 18, wallThick, 24);
-
-    // Solid central core pillar so the player cannot walk through the core mesh
-    const corePedestal = new THREE.Mesh(new THREE.CylinderGeometry(11, 12, 3, 24), floorMat);
-    corePedestal.position.y = 1.5;
-    spaceInteriorGroup.add(corePedestal);
-    registerSpaceInteriorBox(ox - 11.5, ox + 11.5, oz - 11.5, oz + 11.5, wallHeight);
-
+    // Central TARDIS time-rotor column
     spaceCoreMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.2, 3.2, 22, 16),
+        new THREE.CylinderGeometry(2.4, 2.4, 16, 16),
         new THREE.MeshStandardMaterial({
-            color: 0x00ffff,
-            emissive: 0x0088aa,
-            transparent: true,
-            opacity: 0.72,
+            color: 0x60a5fa,
+            emissive: 0x1d4ed8,
+            emissiveIntensity: 0.85,
+            metalness: 0.3,
             roughness: 0.2
         })
     );
-    spaceCoreMesh.position.y = 12;
-    spaceInteriorGroup.add(spaceCoreMesh);
+    spaceCoreMesh.position.set(ox, oy + 8, oz);
+    grp.add(spaceCoreMesh);
+    registerSpaceInteriorBox(ox - 2.6, ox + 2.6, oz - 2.6, oz + 2.6, 18, oy);
 
-    const coreRing = new THREE.Mesh(new THREE.TorusGeometry(7.5, 0.35, 10, 32), accentAmber);
-    coreRing.position.y = 11;
-    coreRing.rotation.x = Math.PI / 2;
-    spaceInteriorGroup.add(coreRing);
+    // 4 Corner structural pillars
+    const pillarOffsets = [
+        [-34, -34],
+        [34, -34],
+        [-34, 34],
+        [34, 34]
+    ];
+    pillarOffsets.forEach(([px, pz]) => {
+        addSolidBox(grp, registerSpaceInteriorBox, ox + px, oy + 10, oz + pz, 4.5, 20, 4.5, trimMat);
+    });
 
-    const foyerSign = createStationSign('AIRLOCK EXIT', 'PRESS [R] TO RETURN TO EXTERIOR DECK', '#00ffff');
-    foyerSign.position.set(0, 6.5, 62);
-    foyerSign.rotation.y = Math.PI;
-    spaceInteriorGroup.add(foyerSign);
-
-    const bridgeSign = createStationSign('COMMAND BRIDGE', 'WARP PORTAL // NORTH SECTOR', '#ffaa00');
-    bridgeSign.position.set(0, 7.5, -62);
-    spaceInteriorGroup.add(bridgeSign);
-
-    const westSign = createStationSign('WEST HABITATION WING', 'WARP PORTAL // WEST SECTOR', '#20c20e');
-    westSign.position.set(-72, 6.5, 0);
-    westSign.rotation.y = Math.PI / 2;
-    spaceInteriorGroup.add(westSign);
-
-    const eastSign = createStationSign('EAST ENGINEERING WING', 'WARP PORTAL // EAST SECTOR', '#00ffff');
-    eastSign.position.set(72, 6.5, 0);
-    eastSign.rotation.y = -Math.PI / 2;
-    spaceInteriorGroup.add(eastSign);
-
-    const coreLight = new THREE.PointLight(0x00ffff, 2.2, 140);
-    coreLight.position.set(0, 16, 0);
-    spaceInteriorGroup.add(coreLight);
-
+    // Exit pad back to exterior airlock
+    createWarpPadVisual(SPACE_INTERIOR_EXIT_POS, 0x38bdf8, 0);
     spaceStationState.interactables.push({
-        id: 'tardis_exit',
+        id: 'tardis_exit_airlock',
         pos: SPACE_INTERIOR_EXIT_POS.clone(),
         radius: 6.5,
-        label: '[R] EXIT TARDIS INTERIOR TO ALPHA-9 DECK',
+        label: '[R] EXIT TO SPACE DECK',
         action: () => exitTardisInterior()
     });
 
+    // Sub-world portals:
+    // North (bridge) faces +Z into room (0)
+    // West (west_wing) faces +X into room (+Math.PI / 2)
+    // East (east_wing) faces -X into room (-Math.PI / 2)
+    const portalFacings = {
+        bridge: 0,
+        west_wing: Math.PI / 2,
+        east_wing: -Math.PI / 2
+    };
+
     Object.values(SPACE_SUB_WORLDS).forEach(cfg => {
-        createWarpPadVisual(cfg.portalPos, cfg.accentColor);
+        createWarpPadVisual(cfg.portalPos, cfg.accentColor, portalFacings[cfg.id] || 0);
         spaceStationState.interactables.push({
             id: `warp_${cfg.id}`,
             pos: cfg.portalPos.clone(),
@@ -257,247 +154,137 @@ function buildTardisPocketInterior() {
             action: () => enterSubWorld(cfg.id)
         });
     });
-
-    scene.add(spaceInteriorGroup);
 }
 
 function buildSubWorld(worldId) {
-    if (subWorldBuilt[worldId]) return;
     const cfg = SPACE_SUB_WORLDS[worldId];
-    if (!cfg) return;
-
+    if (!cfg || subWorldBuilt[worldId]) return;
     subWorldBuilt[worldId] = true;
     subWorldColliders[worldId] = [];
     subWorldSpinners[worldId] = [];
 
     const grp = new THREE.Group();
-    grp.position.copy(cfg.origin);
+    subWorldGroups[worldId] = grp;
+    scene.add(grp);
 
-    const ox = cfg.origin.x;
-    const oz = cfg.origin.z;
+    const cx = cfg.origin.x;
+    const fy = cfg.floorY;
+    const cz = cfg.origin.z;
+    const halfSize = 68;
+    const regFn = (minX, maxX, minZ, maxZ, h, bY) => registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, h, bY);
 
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x101a24, roughness: 0.6, metalness: 0.4 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1c2b3a, roughness: 0.5, metalness: 0.5 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.5, roughness: 0.5 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.5, roughness: 0.45 });
     const accentMat = new THREE.MeshStandardMaterial({
         color: cfg.accentColor,
         emissive: cfg.accentColor,
-        emissiveIntensity: 0.25,
+        emissiveIntensity: 0.35,
+        metalness: 0.4,
         roughness: 0.35
     });
 
-    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(200, 3, 200), floorMat);
-    floorMesh.position.set(0, -1.5, 0);
-    floorMesh.receiveShadow = true;
-    grp.add(floorMesh);
-    buildableMeshes.push(floorMesh);
+    buildPerimeterRoom(grp, regFn, cx, fy, cz, halfSize, 22, wallMat, floorMat);
 
-    const grid = new THREE.GridHelper(190, 38, cfg.accentColor, 0x10222e);
-    grid.position.y = 0.04;
-    grp.add(grid);
-
-    const addSeg = buildPerimeterWalls(
-        grp,
-        cfg.origin,
-        96,
-        24,
-        4,
-        wallMat,
-        (minX, maxX, minZ, maxZ, h) => registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, h, cfg.floorY)
-    );
-
-    if (worldId === 'bridge') {
-        addSeg(-38, -22, 34, 3);
-        addSeg(38, -22, 34, 3);
-
-        const holoRing = new THREE.Mesh(new THREE.TorusGeometry(12, 0.45, 12, 36), accentMat);
-        holoRing.position.set(0, 12, -28);
-        grp.add(holoRing);
-        subWorldSpinners[worldId].push({ mesh: holoRing, axis: 'y', speed: 0.9 });
-
-        const consoleDesk = new THREE.Mesh(new THREE.BoxGeometry(16, 3.5, 5), wallMat);
-        consoleDesk.position.set(0, 1.75, -18);
-        grp.add(consoleDesk);
-        registerSubWorldBox(worldId, ox - 8, ox + 8, oz - 20.5, oz - 15.5, 24, cfg.floorY);
-    } else if (worldId === 'west_wing') {
-        [-32, 0, 32].forEach(zOff => {
-            const pod = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 11, 16), accentMat);
-            pod.position.set(-28, 5.5, zOff);
-            grp.add(pod);
-            registerSubWorldBox(worldId, ox - 32.5, ox - 23.5, oz + zOff - 4.5, oz + zOff + 4.5, 24, cfg.floorY);
-        });
-        addSeg(18, 22, 4, 36);
-        addSeg(18, -22, 4, 36);
-    } else if (worldId === 'east_wing') {
-        [-26, 26].forEach(xOff => {
-            const turbine = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.9, 12, 32), accentMat);
-            turbine.position.set(xOff, 10, -10);
-            grp.add(turbine);
-            subWorldSpinners[worldId].push({ mesh: turbine, axis: 'z', speed: xOff < 0 ? 1.5 : -1.5 });
-
-            const pillar = new THREE.Mesh(new THREE.BoxGeometry(7, 16, 7), wallMat);
-            pillar.position.set(xOff, 8, -10);
-            grp.add(pillar);
-            registerSubWorldBox(worldId, ox + xOff - 3.5, ox + xOff + 3.5, oz - 13.5, oz - 6.5, 24, cfg.floorY);
-        });
-    }
-
-    const banner = createStationSign(cfg.name, cfg.subtitle, `#${cfg.accentColor.toString(16).padStart(6, '0')}`);
-    banner.scale.set(1.5, 1.5, 1);
-    banner.position.set(0, 8.5, -52);
-    grp.add(banner);
-
-    const light = new THREE.PointLight(cfg.accentColor, 2.0, 140);
-    light.position.set(0, 18, 0);
-    grp.add(light);
-
-    const returnLocalPos = cfg.spawnOffset.clone().add(new THREE.Vector3(0, 0, 10));
-    const returnWorldPos = cfg.origin.clone().add(returnLocalPos);
-
-    const returnPad = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.6, 4.0, 0.4, 24),
+    // Center feature & spinning beacon per sub-world
+    const spinner = new THREE.Mesh(
+        new THREE.TorusGeometry(6.5, 0.45, 12, 32),
         accentMat
     );
-    returnPad.position.set(returnLocalPos.x, 0.2, returnLocalPos.z);
-    grp.add(returnPad);
+    spinner.position.set(cx, fy + 7.5, cz);
+    grp.add(spinner);
+    subWorldSpinners[worldId].push({ mesh: spinner, axis: 'y', speed: 1.1 });
 
-    spaceStationState.interactables.push({
-        id: `return_${worldId}`,
-        pos: returnWorldPos,
-        radius: 6.5,
-        label: `[R] RETURN TO TARDIS HUB FROM ${cfg.name}`,
-        action: () => exitSubWorld(worldId)
+    addSolidBox(grp, regFn, cx, fy + 2.5, cz, 5, 5, 5, wallMat);
+
+    // Symmetrical tactical consoles / barriers
+    const blockOffsets = [
+        [-24, -18],
+        [24, -18],
+        [-24, 18],
+        [24, 18]
+    ];
+    blockOffsets.forEach(([bx, bz]) => {
+        addSolidBox(grp, regFn, cx + bx, fy + 2.2, cz + bz, 7, 4.4, 4, accentMat);
     });
 
-    scene.add(grp);
-    subWorldGroups[worldId] = grp;
+    // Return pad back to main TARDIS interior
+    const returnPadPos = new THREE.Vector3(
+        cx + cfg.spawnOffset.x,
+        fy,
+        cz + cfg.spawnOffset.z
+    );
+    createWarpPadVisual(returnPadPos, cfg.accentColor, 0);
+    spaceStationState.interactables.push({
+        id: `return_${worldId}`,
+        pos: returnPadPos.clone(),
+        radius: 6.5,
+        label: '[R] RETURN TO TARDIS CORE',
+        action: () => returnFromSubWorld()
+    });
+}
+
+function setPlayerPositionAndYaw(pos, yaw) {
+    if (typeof soldierGroup !== 'undefined' && soldierGroup) {
+        soldierGroup.position.copy(pos);
+        if (typeof yaw === 'number') {
+            soldierGroup.rotation.y = yaw;
+        }
+    }
+    if (typeof camera !== 'undefined' && camera && typeof soldierGroup !== 'undefined' && soldierGroup) {
+        camera.position.set(pos.x, pos.y + 4.5, pos.z + 8);
+    }
+}
+
+function enterTardisInterior() {
+    buildTardisPocketInterior();
+    spaceInteriorActive = true;
+    spaceStationState.currentZone = 'TARDIS_INTERIOR';
+    spaceStationState.activeSubWorld = null;
+    if (typeof spaceStationGroup !== 'undefined' && spaceStationGroup) {
+        spaceStationGroup.visible = false;
+    }
+    setPlayerPositionAndYaw(SPACE_INTERIOR_EXIT_POS.clone().add(new THREE.Vector3(0, 0, -6)), 0);
+}
+
+function exitTardisInterior() {
+    spaceInteriorActive = false;
+    spaceStationState.currentZone = 'EXTERIOR_DECK';
+    spaceStationState.activeSubWorld = null;
+    if (typeof spaceStationGroup !== 'undefined' && spaceStationGroup) {
+        spaceStationGroup.visible = true;
+    }
+    setPlayerPositionAndYaw(SPACE_AIRLOCK_POS.clone().add(new THREE.Vector3(0, 0, 6)), 0);
 }
 
 function enterSubWorld(worldId) {
     const cfg = SPACE_SUB_WORLDS[worldId];
-    if (!cfg || !soldierGroup) return;
-
+    if (!cfg) return;
+    buildTardisPocketInterior();
     buildSubWorld(worldId);
+
     spaceInteriorActive = true;
-    spaceStationState.activeSubWorld = worldId;
     spaceStationState.currentZone = worldId.toUpperCase();
+    spaceStationState.activeSubWorld = worldId;
 
-    scene.background = new THREE.Color(cfg.skyColor);
-    scene.fog = new THREE.FogExp2(cfg.skyColor, 0.002);
-
-    soldierGroup.position.set(
+    const targetPos = new THREE.Vector3(
         cfg.origin.x + cfg.spawnOffset.x,
         cfg.floorY,
         cfg.origin.z + cfg.spawnOffset.z
     );
-    yaw = 0;
-    soldierGroup.rotation.order = 'YXZ';
-    soldierGroup.rotation.set(0, yaw, 0);
-
-    updateStatusHud();
-    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-    showEntryBanner(cfg.name, cfg.subtitle, `#${cfg.accentColor.toString(16).padStart(6, '0')}`, 'rgba(5, 16, 26, 0.95)');
+    setPlayerPositionAndYaw(targetPos, cfg.returnYaw);
 }
 
-function exitSubWorld(worldId) {
-    const cfg = SPACE_SUB_WORLDS[worldId] || SPACE_SUB_WORLDS.bridge;
-    if (!soldierGroup) return;
+function returnFromSubWorld() {
+    const activeId = spaceStationState.activeSubWorld;
+    const cfg = activeId ? SPACE_SUB_WORLDS[activeId] : null;
 
-    spaceStationState.activeSubWorld = null;
     spaceInteriorActive = true;
-    spaceStationState.currentZone = 'TARDIS_FOYER';
-
-    scene.background = new THREE.Color(0x010308);
-    scene.fog = new THREE.FogExp2(0x010308, 0.00045);
-
-    soldierGroup.position.set(cfg.returnPos.x, SPACE_INTERIOR_FLOOR_Y, cfg.returnPos.z);
-    yaw = cfg.returnYaw;
-    soldierGroup.rotation.order = 'YXZ';
-    soldierGroup.rotation.set(0, yaw, 0);
-
-    updateStatusHud();
-    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-    showEntryBanner('RETURNED TO TARDIS HUB', 'THREE BANNER WARP PORTALS READY', '#00ffff', 'rgba(0, 20, 32, 0.95)');
-}
-
-function enterTardisInterior() {
-    if (currentMap !== 'space') return;
-
-    if (controlMode === 'jet' || controlMode === 'heli') {
-        const aircraft = controlMode === 'jet' ? singleJet : singleHeli;
-        if (aircraft && typeof parkAircraftOnGround === 'function') {
-            parkAircraftOnGround(aircraft, SPACE_AIRLOCK_POS.x - 18, SPACE_AIRLOCK_POS.z + 14);
-        }
-        if (soldierGroup) {
-            soldierGroup.visible = true;
-            controlMode = 'soldier';
-            if (typeof attachCameraToRig === 'function') {
-                attachCameraToRig(soldierGroup, 0, 5.2, 8.5, -0.22);
-            }
-        }
-    }
-
-    if (controlMode !== 'soldier' || !soldierGroup) {
-        showEntryBanner(
-            'ON-FOOT AIRLOCK REQUIRED',
-            'EXIT VEHICLE & WALK INTO THE TARDIS AIRLOCK TO ENTER',
-            '#ffaa00',
-            'rgba(28, 16, 0, 0.94)'
-        );
-        return;
-    }
-
-    buildTardisPocketInterior();
-    spaceInteriorActive = true;
+    spaceStationState.currentZone = 'TARDIS_INTERIOR';
     spaceStationState.activeSubWorld = null;
-    spaceStationState.currentZone = 'TARDIS_FOYER';
 
-    soldierGroup.position.set(
-        SPACE_INTERIOR_ORIGIN.x,
-        SPACE_INTERIOR_FLOOR_Y,
-        SPACE_INTERIOR_ORIGIN.z + 44
-    );
-    yaw = 0;
-    soldierGroup.rotation.order = 'YXZ';
-    soldierGroup.rotation.set(0, yaw, 0);
-
-    updateStatusHud();
-    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-    if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
-    showEntryBanner(
-        'ENTERED TARDIS STATION INTERIOR',
-        'LARGER ON THE INSIDE // THREE BANNER WARP WORLDS AHEAD',
-        '#00ffff',
-        'rgba(0, 20, 32, 0.95)'
-    );
+    if (cfg && cfg.returnPos) {
+        setPlayerPositionAndYaw(cfg.returnPos.clone(), cfg.returnYaw);
+    } else {
+        setPlayerPositionAndYaw(SPACE_INTERIOR_EXIT_POS.clone().add(new THREE.Vector3(0, 0, -6)), 0);
+    }
 }
-
-function exitTardisInterior() {
-    if (!spaceInteriorActive || controlMode !== 'soldier') return;
-    spaceInteriorActive = false;
-    spaceStationState.activeSubWorld = null;
-    spaceStationState.currentZone = 'EXTERIOR_DECK';
-
-    soldierGroup.position.set(
-        SPACE_AIRLOCK_POS.x,
-        SPACE_DECK_Y,
-        SPACE_AIRLOCK_POS.z + 7.5
-    );
-    yaw = Math.PI;
-    soldierGroup.rotation.order = 'YXZ';
-    soldierGroup.rotation.set(0, yaw, 0);
-
-    updateStatusHud();
-    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-    showEntryBanner(
-        'EXITED TO ALPHA-9 DECK',
-        'RETURNED TO EXTERIOR STATION PLATFORM',
-        '#20c20e',
-        'rgba(4, 22, 8, 0.94)'
-    );
-}
-
-const _baseBuildSpaceStation = buildSpaceStation;
-buildSpaceStation = function () {
-    _baseBuildSpaceStation();
-    buildSpaceAirlockPortal();
-};
