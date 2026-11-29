@@ -530,8 +530,10 @@ function returnToEarthMap() {
 
 function buildReceptionist() {
     receptionistGroup = new THREE.Group();
-    receptionistGroup.position.set(receptionZonePos.x + 4.6, 0, receptionZonePos.z);
-    receptionistGroup.rotation.y = Math.PI / 2;
+    // Step cleanly behind the back edge of the desk (receptionZonePos.x + 4.6)
+    receptionistGroup.position.set(receptionZonePos.x + 6.4, 0, receptionZonePos.z);
+    // 180° flip from +Math.PI/2 to -Math.PI/2 so local +Z faces -X toward the check-in lane
+    receptionistGroup.rotation.y = -Math.PI / 2;
 
     const blazerMat = new THREE.MeshStandardMaterial({ color: 0x0f241d, roughness: 0.55, metalness: 0.2 });
     const shirtMat  = new THREE.MeshStandardMaterial({ color: 0xe6f7f0, roughness: 0.5 });
