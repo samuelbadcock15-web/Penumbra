@@ -180,6 +180,7 @@ function buildTardisPocketInterior() {
         registerSpaceInteriorBox
     );
 
+    // Solid interior divider walls with clear walkways to each of the 3 banner portals
     addWallSegment(-46, 36, 68, wallThick);
     addWallSegment(46, 36, 68, wallThick);
 
@@ -191,6 +192,7 @@ function buildTardisPocketInterior() {
     addWallSegment(38, -18, wallThick, 24);
     addWallSegment(38, 18, wallThick, 24);
 
+    // Solid central core pillar so the player cannot walk through the core mesh
     const corePedestal = new THREE.Mesh(new THREE.CylinderGeometry(11, 12, 3, 24), floorMat);
     corePedestal.position.y = 1.5;
     spaceInteriorGroup.add(corePedestal);
