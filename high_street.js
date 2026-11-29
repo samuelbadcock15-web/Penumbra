@@ -1,6 +1,18 @@
 // =========================================================================
-// ACT 1: QUANTUM HIGH STREET, ARCADE SELF-EXCLUSION -> VANCE & ROCKET SPAWN
+// ACT 1: QUANTUM HIGH STREET + SELF-EXCLUSION -> VANCE & ROCKET SPAWN
 // =========================================================================
+let scene, camera, renderer, clock, playerGroup, spotLight;
+let buildableMeshes = [], venueColliders = [], checkInBarriers = [], turrets = [], keys = {};
+let projectiles = [], cachedObstacleBounds = [];
+let yaw = 0, lastFireTime = 0, isAimFiring = false;
+let controlMode = "vehicle"; // 'vehicle' | 'soldier' | 'rocket' | 'space_flight'
+let soldierGroup = null, soldierParts = null, soldierWalkPhase = 0;
+let vehicleWheels = [], frontWheelSteerPivots = [];
+let rocketVelocityY = 0;
+
+const boatSpeed = 2.2, turnSpeed = 0.045;
+const raycaster = new THREE.Raycaster(), pointerNDC = new THREE.Vector2(0, 0);
+
 let sharedWastelanderTextures = null;
 let receptionZonePos = new THREE.Vector3(52.0, 0, -155);
 let mobileZonePos    = new THREE.Vector3(52.0, 0, -106);
@@ -27,7 +39,14 @@ let contractorPhotosPos = new THREE.Vector3(76, 0, -78);
 let contractorSpawned = false, contractAccepted = false;
 
 let orbitalRocketGroup = null, rocketSpawned = false;
-const ROCKET_PAD_POS = new THREE.Vector3(-170, 0, 40);
+const ROCKET_PAD_POS = new THREE.Vector3(-170, 0, -85);
+
+function attachCameraToRig(parentGroup, posX, posY, posZ, pitchX = -0.12) {
+  parentGroup.add(camera);
+  camera.position.set(posX, posY, posZ);
+  camera.rotation.order = "YXZ";
+  camera.rotation.set(pitchX, 0, 0);
+}
 
 function isAnyOverlayOpen() {
   const photoOpen = document.getElementById("photo-dossier")?.style.display === "block";
@@ -68,11 +87,13 @@ function showPenumbraScreen(id) {
 function togglePhone(force = null) {
   phoneActive = force !== null ? force : !phoneActive;
   const ui = document.getElementById("ui-container");
+  if (!ui) return;
   ui.classList.toggle("active-phone", phoneActive);
   if (phoneActive) {
     closeDialogue();
     ui.style.display = "flex";
-    document.getElementById("phone-lockdown-overlay").style.display = (isSelfExcluded || hasSelfExcluded) ? "flex" : "none";
+    const lockEl = document.getElementById("phone-lockdown-overlay");
+    if (lockEl) lockEl.style.display = (isSelfExcluded || hasSelfExcluded) ? "flex" : "none";
     if (!isSelfExcluded && !hasSelfExcluded) showPenumbraScreen("sc-os-start");
   } else {
     ui.style.display = "none";
@@ -83,7 +104,8 @@ function togglePhone(force = null) {
 function memberSync() {
   if (isSelfExcluded) return;
   isUnlocked = true;
-  document.getElementById("ui-balance").innerText = balance;
+  const balEl = document.getElementById("ui-balance");
+  if (balEl) balEl.innerText = balance;
   showPenumbraScreen("sc-dashboard");
   spinResultMsg = "PRESS SPIN (£2.00)";
   renderSlotDisplay();
@@ -91,7 +113,8 @@ function memberSync() {
 
 function addFunds(amt) {
   balance += amt;
-  document.getElementById("ui-balance").innerText = balance;
+  const balEl = document.getElementById("ui-balance");
+  if (balEl) balEl.innerText = balance;
   renderSlotDisplay();
 }
 
@@ -112,7 +135,8 @@ function submitSatseExclusion() {
   spinResultMsg = "SELF-EXCLUDED // LOCKED";
   renderSlotDisplay();
   updateStatusHud();
-  document.getElementById("phone-lockdown-overlay").style.display = "flex";
+  const lockEl = document.getElementById("phone-lockdown-overlay");
+  if (lockEl) lockEl.style.display = "flex";
   refreshSpinButtonVisibility();
 
   // STORY TRIGGER: Spawn Nervous Contractor Vance inside the Arcade!
@@ -126,19 +150,16 @@ function spawnContractorInArcade() {
   if (contractorDeskGroup) contractorDeskGroup.visible = true;
   updateStatusHud();
 
-  document.getElementById("threat-level").innerText =
-    "OBJECTIVE: SPEAK TO THE NERVOUS CONTRACTOR WHO JUST APPEARED IN THE ARCADE [R]";
-  showEntryBanner(
-    "SELF-EXCLUSION REGISTERED",
-    "A NERVOUS CONTRACTOR IN THE ARCADE IS WAVING YOU OVER...",
-    "#FFAA00"
-  );
+  const threat = document.getElementById("threat-level");
+  if (threat) threat.innerText = "OBJECTIVE: SPEAK TO THE NERVOUS CONTRACTOR WHO JUST APPEARED IN THE ARCADE [R]";
+  showEntryBanner("SELF-EXCLUSION REGISTERED", "A NERVOUS CONTRACTOR IN THE ARCADE IS WAVING YOU OVER...", "#FFAA00");
 }
 
 // --- SECRET RECON PHOTOS & CONTRACTOR DIALOGUE ---
 function openPhotoDossier() {
   const modal = document.getElementById("photo-dossier");
   const canvas = document.getElementById("photo-canvas");
+  if (!modal || !canvas) return;
   const ctx = canvas.getContext("2d");
 
   ctx.fillStyle = "#040807";
@@ -170,14 +191,18 @@ function openPhotoDossier() {
   ctx.fillText("IMG_02: CABIN SURVEILLANCE", 282, 32);
   ctx.fillStyle = "#ff3344"; ctx.fillText("TATTOO MATCH: 99.8% YOU", 282, 198);
 
-  document.getElementById("photo-caption").innerHTML =
-    "<strong style='color:#00FFFF'>PHOTO 01:</strong> The missing <em>USCSS Penumbra</em> isn't a normal freighter—it's a city-sized ark dreadnought.<br>" +
-    "<strong style='color:#FF3344'>PHOTO 02:</strong> A blurry photo taken inside the ship shows a crew member's wrist with <strong>YOUR EXACT QUANTUM-SERPENT TATTOO</strong>.";
+  const cap = document.getElementById("photo-caption");
+  if (cap) {
+    cap.innerHTML =
+      "<strong style='color:#00FFFF'>PHOTO 01:</strong> The missing <em>USCSS Penumbra</em> isn't a normal freighter—it's a city-sized ark dreadnought.<br>" +
+      "<strong style='color:#FF3344'>PHOTO 02:</strong> A blurry photo taken inside the ship shows a crew member's wrist with <strong>YOUR EXACT QUANTUM-SERPENT TATTOO</strong>.";
+  }
   modal.style.display = "block";
 }
 
 function closePhotoDossier() {
-  document.getElementById("photo-dossier").style.display = "none";
+  const modal = document.getElementById("photo-dossier");
+  if (modal) modal.style.display = "none";
   if (!contractAccepted) {
     setDialogueNode(
       "VANCE (SWEATING)",
@@ -192,14 +217,8 @@ function startContractorDialogue() {
     "VANCE (NERVOUS CONTRACTOR)",
     "Saw you just self-excluded. Rough luck—means you're strapped for cash. I've got an 800,000-credit salvage contract to locate the lost dreadnought USCSS Penumbra. It's routine contract work; wear my helmet and they won't even notice you took my place.",
     [
-      {
-        label: "WHAT ARE THOSE PHOTOS YOU'RE HIDING ON THE TABLE?",
-        action: () => { closeDialogue(); openPhotoDossier(); }
-      },
-      {
-        label: "ACCEPT THE 800,000 CREDIT CONTRACT",
-        action: acceptContractorMission
-      }
+      { label: "WHAT ARE THOSE PHOTOS YOU'RE HIDING ON THE TABLE?", action: () => { closeDialogue(); openPhotoDossier(); } },
+      { label: "ACCEPT THE 800,000 CREDIT CONTRACT", action: acceptContractorMission }
     ]
   );
 }
@@ -211,16 +230,11 @@ function acceptContractorMission() {
   if (orbitalRocketGroup) orbitalRocketGroup.visible = true;
   rocketSpawned = true;
 
-  document.getElementById("threat-level").innerText =
-    "OBJECTIVE: HEAD TO THE CORNER LAUNCH PAD (-170, 40) & BOARD THE ROCKET [R]";
-  showEntryBanner(
-    "CONTRACT ACCEPTED: 800,000 CREDITS",
-    "ORBITAL LAUNCH ROCKET DEPLOYED IN THE CORNER OF THE MAP (-170, 40)",
-    "#00FFFF"
-  );
+  const threat = document.getElementById("threat-level");
+  if (threat) threat.innerText = "OBJECTIVE: HEAD TO THE CORNER LAUNCH PAD (-170, -85) & BOARD THE ROCKET [R]";
+  showEntryBanner("CONTRACT ACCEPTED: 800,000 CREDITS", "ORBITAL LAUNCH ROCKET DEPLOYED IN THE CORNER OF THE MAP (-170, -85)", "#00FFFF");
 }
 
-// --- DIALOGUE & CHECK-IN HELPERS ---
 function setDialogueNode(speaker, speech, options) {
   dialogueActive = true;
   currentDialogueOptions = options;
@@ -246,12 +260,14 @@ function setDialogueNode(speaker, speech, options) {
 function closeDialogue() {
   dialogueActive = false;
   currentDialogueOptions = [];
-  document.getElementById("dialogue-hud").style.display = "none";
+  const hud = document.getElementById("dialogue-hud");
+  if (hud) hud.style.display = "none";
 }
 
 function toggleMobileCheckin(force = null) {
   mobileCheckinActive = force !== null ? force : !mobileCheckinActive;
-  document.getElementById("mobile-checkin-container").style.display = mobileCheckinActive ? "flex" : "none";
+  const el = document.getElementById("mobile-checkin-container");
+  if (el) el.style.display = mobileCheckinActive ? "flex" : "none";
 }
 
 function triggerGateLowering() {
@@ -260,7 +276,6 @@ function triggerGateLowering() {
   toggleMobileCheckin(false);
 }
 
-// --- SLOT DISPLAY & SPIN ---
 function renderSlotDisplay() {
   const screens = [arcadeScreen, arcadeScreen2].filter(Boolean);
   if (!screens.length) return;
@@ -290,7 +305,8 @@ function triggerSlotSpin() {
   if (isSpinning || !isUnlocked || balance < 2 || isSelfExcluded) return;
   isSpinning = true;
   balance -= 2;
-  document.getElementById("ui-balance").innerText = balance;
+  const balEl = document.getElementById("ui-balance");
+  if (balEl) balEl.innerText = balance;
   let ticks = 0;
   const iv = setInterval(() => {
     const syms = ["🍒", "🍋", "🔔", "💎", "⭐", "7️⃣"];
@@ -330,7 +346,6 @@ function refreshSpinButtonVisibility() {
   btn.style.display = (wasInPenumbraRange && !phoneActive && readyToPlaySpin && !isSelfExcluded && balance > 0) ? "flex" : "none";
 }
 
-// --- TEXTURES & WORLD BUILDERS ---
 function createWastelanderTextures() {
   if (sharedWastelanderTextures) return sharedWastelanderTextures;
   const c = document.createElement("canvas");
@@ -405,7 +420,6 @@ function createHighStreetWorld() {
     scene.add(dash);
   }
 
-  // Main Arcade & Venue Complex
   const megaComplex = new THREE.Group();
   megaComplex.position.set(MEGA_X, 0, MEGA_CENTER_Z);
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x141c18, roughness: 0.72, metalness: 0.45 });
@@ -427,7 +441,6 @@ function createHighStreetWorld() {
 
   megaComplex.add(backWall, farWall, nearWall, roof, frontWallA, frontWallB);
 
-  // Check-In Barriers (Lower when checked in!)
   const barrierMat = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0x881108 });
   [-155, -106, -56].forEach(bz => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6.5, 26), barrierMat);
@@ -436,7 +449,6 @@ function createHighStreetWorld() {
     checkInBarriers.push(b);
   });
 
-  // High Street Facade Signs
   const sign = new THREE.Mesh(
     new THREE.BoxGeometry(0.6, 5.2, 42),
     new THREE.MeshBasicMaterial({ map: createVenueSignTexture("PENUMBRA ARCADE", "CHECK IN & PLAY SLOTS", "#00FFFF") })
@@ -448,7 +460,6 @@ function createHighStreetWorld() {
   venueColliders.push(backWall, farWall, nearWall, roof, frontWallA, frontWallB);
   buildableMeshes.push(roof);
 
-  // Penumbra Slot Cabinets inside the Arcade
   [[-65, 1], [-48, 2]].forEach(([wz, idx]) => {
     const grp = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(8.5, 16.5, 6.8), new THREE.MeshStandardMaterial({ color: 0x0a1c0c }));
@@ -464,7 +475,6 @@ function createHighStreetWorld() {
   });
   renderSlotDisplay();
 
-  // Nervous Contractor Vance + Secret Recon Photos Table (Hidden until you self-exclude!)
   contractorDeskGroup = new THREE.Group();
   const desk = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.4, 6.5), new THREE.MeshStandardMaterial({ color: 0x1b2622 }));
   desk.position.set(78, 0.7, -80);
@@ -484,9 +494,8 @@ function createHighStreetWorld() {
   contractorGroup.visible = false;
   scene.add(contractorGroup);
 
-  // Corner Launch Pad (X = -170, Z = 40) & Orbital Heavy Rocket (Appears after accepting contract!)
   const pad = new THREE.Mesh(new THREE.PlaneGeometry(130, 160), new THREE.MeshStandardMaterial({ color: 0x131618 }));
-  pad.rotation.x = -Math.PI / 2; pad.position.set(-170, 0.03, 40);
+  pad.rotation.x = -Math.PI / 2; pad.position.set(-170, 0.03, -40);
   scene.add(pad);
 
   orbitalRocketGroup = new THREE.Group();
@@ -504,3 +513,259 @@ function createHighStreetWorld() {
   orbitalRocketGroup.visible = false;
   scene.add(orbitalRocketGroup);
 }
+
+function buildWastelanderVehicle(group) {
+  vehicleWheels = [];
+  frontWheelSteerPivots = [];
+  turrets = [];
+  const { hullTex, tireTex } = createWastelanderTextures();
+  const armorMat = new THREE.MeshPhongMaterial({ map: hullTex, emissive: 0x0b3607, emissiveIntensity: 0.35 });
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.05, 5.8), armorMat);
+  hull.position.set(0, 1.5, 0.1);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.15, 2.2), armorMat);
+  cab.position.set(0, 2.48, 0.15);
+  group.add(hull, cab);
+
+  [[-2.05, -2.05, true], [2.05, -2.05, true], [-2.15, 1.95, false], [2.15, 1.95, false]].forEach(([x, z, front]) => {
+    const pivot = new THREE.Group(); pivot.position.set(x, 0.95, z);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.85, 16), new THREE.MeshStandardMaterial({ map: tireTex, roughness: 0.9 }));
+    tire.rotation.z = Math.PI / 2;
+    pivot.add(tire); group.add(pivot);
+    if (front) frontWheelSteerPivots.push(pivot);
+    vehicleWheels.push(tire);
+  });
+}
+
+function createSoldier() {
+  const { hullTex } = createWastelanderTextures();
+  const group = new THREE.Group();
+  const armorMat = new THREE.MeshPhongMaterial({ map: hullTex, emissive: 0x0b3607, emissiveIntensity: 0.4 });
+  const suitMat = new THREE.MeshStandardMaterial({ color: 0x161a17 });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.15, 0.55), armorMat); torso.position.y = 1.65;
+  const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.66), armorMat); helmet.position.y = 2.52;
+  group.add(torso, helmet);
+
+  const leftLeg = new THREE.Group(); leftLeg.position.set(-0.26, 1.1, 0);
+  const lMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.1, 0.38), suitMat); lMesh.position.y = -0.55;
+  leftLeg.add(lMesh);
+  const rightLeg = new THREE.Group(); rightLeg.position.set(0.26, 1.1, 0);
+  const rMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.1, 0.38), suitMat); rMesh.position.y = -0.55;
+  rightLeg.add(rMesh);
+  group.add(leftLeg, rightLeg);
+  group.visible = false;
+  scene.add(group);
+  soldierParts = { leftLeg, rightLeg };
+  return group;
+}
+
+function handleUnifiedRAction() {
+  if (dialogueActive) { closeDialogue(); return; }
+  if (mobileCheckinActive) { toggleMobileCheckin(false); return; }
+  if (document.getElementById("photo-dossier")?.style.display === "block") { closePhotoDossier(); return; }
+  if (phoneActive) { togglePhone(false); return; }
+
+  const activePos = controlMode === "soldier" ? soldierGroup.position : playerGroup.position;
+
+  if (contractorSpawned && activePos.distanceTo(contractorPos) < 8.0) { startContractorDialogue(); return; }
+  if (contractorSpawned && activePos.distanceTo(contractorPhotosPos) < 6.5) { openPhotoDossier(); return; }
+
+  if (rocketSpawned && activePos.distanceTo(ROCKET_PAD_POS) < 28 && controlMode !== "rocket") {
+    soldierGroup.visible = false;
+    attachCameraToRig(orbitalRocketGroup, 0, 28, 56, -0.15);
+    controlMode = "rocket";
+    document.getElementById("vessel-label").innerText = "Vessel: 𝙊𝙍𝘽𝙄𝙏𝘼𝙇_𝙍𝙊𝘾𝙆𝙀𝙏 [PAD_ALPHA]";
+    const threat = document.getElementById("threat-level");
+    if (threat) threat.innerText = "OBJECTIVE: HOLD [W] TO LAUNCH INTO DEEP SPACE!";
+    showEntryBanner("ORBITAL ROCKET BOARDED", "HOLD [W] TO IGNITE BOOSTERS AND ASCEND TO SPACE", "#00FFFF");
+    return;
+  }
+
+  if (controlMode === "vehicle" || controlMode === "soldier") {
+    for (const pos of [receptionZonePos, mobileZonePos, kioskZonePos]) {
+      if (activePos.distanceTo(pos) < 6.5 && activePos.y < 8) { toggleMobileCheckin(true); return; }
+    }
+  }
+  if (wasInPenumbraRange) { togglePhone(true); return; }
+
+  if (controlMode === "vehicle") {
+    soldierGroup.position.set(playerGroup.position.x - 4.2, 0, playerGroup.position.z);
+    soldierGroup.rotation.set(0, yaw, 0);
+    soldierGroup.visible = true;
+    attachCameraToRig(soldierGroup, 0, 2.55, 3.4, -0.1);
+    controlMode = "soldier";
+    document.getElementById("vessel-label").innerText = "Operative: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼_𝙍𝙀𝘾𝙊𝙉 [INFANTRY]";
+  } else if (controlMode === "soldier" && !window.PENUMBRA_SHIP?.active && soldierGroup.position.distanceTo(playerGroup.position) < 12) {
+    soldierGroup.visible = false;
+    attachCameraToRig(playerGroup, 0, 4.4, 8.2, -0.14);
+    controlMode = "vehicle";
+    document.getElementById("vessel-label").innerText = "Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [QUANTUM_HIGH_STREET]";
+  }
+}
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
+}
+function toggleTouchPad() {
+  document.getElementById("touch-crosshair").classList.toggle("visible");
+}
+
+function checkCollision(pos, isSoldier = false) {
+  if (window.PENUMBRA_SHIP?.active) return false;
+  const halfW = isSoldier ? 0.65 : 1.75;
+  const box = new THREE.Box3(new THREE.Vector3(pos.x - halfW, 0.2, pos.z - halfW), new THREE.Vector3(pos.x + halfW, 3.0, pos.z + halfW));
+  for (const w of cachedObstacleBounds) if (box.intersectsBox(w)) return true;
+  if (!hasCheckedIn || isSelfExcluded) {
+    for (const b of checkInBarriers) if (b.position.y > -4 && box.intersectsBox(new THREE.Box3().setFromObject(b))) return true;
+  }
+  return false;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  checkInBarriers.forEach(b => {
+    const targetY = (hasCheckedIn && !isSelfExcluded) ? -7.5 : 3.25;
+    b.position.y = THREE.MathUtils.lerp(b.position.y, targetY, 0.08);
+  });
+
+  raycaster.setFromCamera(pointerNDC, camera);
+  const aimPt = new THREE.Vector3();
+  raycaster.ray.at(240, aimPt);
+
+  const turnInput = !isAnyOverlayOpen() ? ((keys["KeyA"] ? 1 : 0) - (keys["KeyD"] ? 1 : 0)) : 0;
+  const promptEl = document.getElementById("interact-prompt");
+
+  if (controlMode === "vehicle") {
+    const fwd = !isAnyOverlayOpen() ? ((keys["KeyW"] ? 1 : 0) - (keys["KeyS"] ? 1 : 0)) : 0;
+    if (turnInput !== 0) yaw += turnInput * turnSpeed * (fwd < 0 ? -1 : 1);
+    playerGroup.rotation.y = yaw;
+    if (fwd !== 0) {
+      const dir = new THREE.Vector3(0, 0, -fwd).multiplyScalar(boatSpeed).applyQuaternion(playerGroup.quaternion);
+      if (!checkCollision({ x: playerGroup.position.x + dir.x, z: playerGroup.position.z }, false)) playerGroup.position.x += dir.x;
+      if (!checkCollision({ x: playerGroup.position.x, z: playerGroup.position.z + dir.z }, false)) playerGroup.position.z += dir.z;
+      vehicleWheels.forEach(w => { w.rotation.x -= fwd * 0.22; });
+    }
+    frontWheelSteerPivots.forEach(p => { p.rotation.y = turnInput * 0.42; });
+    updatePenumbraProximity(playerGroup.position);
+
+    spotLight.position.copy(playerGroup.position).add(new THREE.Vector3(0, 3.2, 0));
+    spotLight.target.position.copy(aimPt);
+    spotLight.target.updateMatrixWorld();
+
+    if (rocketSpawned && playerGroup.position.distanceTo(ROCKET_PAD_POS) < 28) {
+      promptEl.innerText = "[R] BOARD ORBITAL ROCKET"; promptEl.style.display = "block";
+    } else {
+      promptEl.style.display = "none";
+    }
+  } else if (controlMode === "soldier") {
+    if (turnInput !== 0) yaw += turnInput * turnSpeed * 1.15;
+    soldierGroup.rotation.y = yaw;
+    const sprint = (keys["ShiftLeft"] || keys["ShiftRight"]) ? 1.65 : 1.0;
+    const fwd = !isAnyOverlayOpen() ? ((keys["KeyW"] ? 1 : 0) - (keys["KeyS"] ? 1 : 0)) : 0;
+    if (fwd !== 0) {
+      const dir = new THREE.Vector3(0, 0, -fwd).multiplyScalar(0.65 * sprint).applyQuaternion(soldierGroup.quaternion);
+      if (!checkCollision({ x: soldierGroup.position.x + dir.x, z: soldierGroup.position.z }, true)) soldierGroup.position.x += dir.x;
+      if (!checkCollision({ x: soldierGroup.position.x, z: soldierGroup.position.z + dir.z }, true)) soldierGroup.position.z += dir.z;
+      soldierWalkPhase += 0.22 * sprint;
+      soldierParts.leftLeg.rotation.x = Math.sin(soldierWalkPhase) * 0.65;
+      soldierParts.rightLeg.rotation.x = -Math.sin(soldierWalkPhase) * 0.65;
+    }
+    if (!window.PENUMBRA_SHIP?.active) updatePenumbraProximity(soldierGroup.position);
+    spotLight.position.copy(soldierGroup.position).add(new THREE.Vector3(0, 2.2, 0));
+    spotLight.target.position.copy(aimPt);
+    spotLight.target.updateMatrixWorld();
+
+    if (contractorSpawned && soldierGroup.position.distanceTo(contractorPos) < 8.0 && !isAnyOverlayOpen()) {
+      promptEl.innerText = "[R] SPEAK TO CONTRACTOR VANCE"; promptEl.style.display = "block";
+    } else if (contractorSpawned && soldierGroup.position.distanceTo(contractorPhotosPos) < 6.5 && !isAnyOverlayOpen()) {
+      promptEl.innerText = "[R] INSPECT SECRET RECON PHOTOS"; promptEl.style.display = "block";
+    } else if (rocketSpawned && soldierGroup.position.distanceTo(ROCKET_PAD_POS) < 26) {
+      promptEl.innerText = "[R] BOARD ORBITAL ROCKET"; promptEl.style.display = "block";
+    } else if (!window.PENUMBRA_SHIP?.active && soldierGroup.position.distanceTo(playerGroup.position) < 12) {
+      promptEl.innerText = "[R] ENTER WASTELANDER"; promptEl.style.display = "block";
+    } else {
+      promptEl.style.display = "none";
+    }
+  } else if (controlMode === "rocket") {
+    promptEl.style.display = "none";
+    if (!window.PENUMBRA_SHIP?.active) {
+      if (keys["KeyW"]) {
+        rocketVelocityY = Math.min(3.4, rocketVelocityY + 0.045);
+        orbitalRocketGroup.position.y += rocketVelocityY;
+        orbitalRocketGroup.position.x = ROCKET_PAD_POS.x + (Math.random() - 0.5) * 0.25;
+      }
+      if (orbitalRocketGroup.position.y > 260 && window.PENUMBRA_SHIP) {
+        window.PENUMBRA_SHIP.enterOrbit();
+        controlMode = "space_flight";
+        yaw = 0;
+      }
+    }
+  } else if (controlMode === "space_flight") {
+    if (turnInput !== 0) yaw += turnInput * 0.025;
+    orbitalRocketGroup.rotation.set(-Math.PI / 2, yaw, 0);
+    if (keys["KeyW"]) orbitalRocketGroup.position.add(new THREE.Vector3(0, 0, -2.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
+    if (keys["KeyS"]) orbitalRocketGroup.position.add(new THREE.Vector3(0, 0, 1.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
+    if (orbitalRocketGroup.position.distanceTo(new THREE.Vector3(0, 22, -785)) < 45 && window.PENUMBRA_SHIP) {
+      window.PENUMBRA_SHIP.dockInsideHangar();
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+function init() {
+  clock = new THREE.Clock();
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x090b0a, 0.0012);
+
+  camera = new THREE.PerspectiveCamera(80, window.innerWidth / window.innerHeight, 0.1, 5000);
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  document.getElementById("container").appendChild(renderer.domElement);
+
+  createHighStreetWorld();
+  cachedObstacleBounds = venueColliders.map(m => { m.updateWorldMatrix(true, false); return new THREE.Box3().setFromObject(m); });
+
+  playerGroup = new THREE.Group();
+  buildWastelanderVehicle(playerGroup);
+  playerGroup.position.set(0, 0, -145);
+  scene.add(playerGroup);
+  attachCameraToRig(playerGroup, 0, 4.4, 8.2, -0.14);
+
+  soldierGroup = createSoldier();
+  updateStatusHud();
+
+  const spinBtn = document.getElementById("spin-touch-btn");
+  if (spinBtn) {
+    spinBtn.addEventListener("mousedown", e => { e.stopPropagation(); triggerSlotSpin(); });
+    spinBtn.addEventListener("touchstart", e => { e.stopPropagation(); triggerSlotSpin(); }, { passive: true });
+  }
+
+  spotLight = new THREE.SpotLight(0x20C20E, 55, 450, Math.PI / 7.5, 0.2, 1.5);
+  scene.add(spotLight, spotLight.target, new THREE.AmbientLight(0x3a403c));
+
+  document.querySelectorAll(".pad-btn[data-key]").forEach(btn => {
+    const code = btn.getAttribute("data-key");
+    btn.addEventListener("touchstart", e => { e.preventDefault(); keys[code] = true; btn.classList.add("active"); }, { passive: false });
+    btn.addEventListener("touchend", e => { e.preventDefault(); keys[code] = false; btn.classList.remove("active"); }, { passive: false });
+  });
+  const actBtn = document.getElementById("pad-act");
+  if (actBtn) actBtn.addEventListener("touchstart", e => { e.preventDefault(); handleUnifiedRAction(); }, { passive: false });
+
+  window.addEventListener("mousemove", e => { pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1; pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1; });
+  window.addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (dialogueActive && !e.repeat) {
+      if (e.code === "Digit1" && currentDialogueOptions[0]) currentDialogueOptions[0].action();
+      if (e.code === "Digit2" && currentDialogueOptions[1]) currentDialogueOptions[1].action();
+    }
+    if (e.code === "KeyR" && !e.repeat) handleUnifiedRAction();
+  });
+  window.addEventListener("keyup", e => { keys[e.code] = false; });
+  window.addEventListener("resize", () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+  animate();
+}
+
+init();
