@@ -39,14 +39,16 @@ function getSpaceInteractableAtPos(pos) {
 }
 
 function handleSpaceInteract() {
-    const pos = getActivePlayerPos();
+    const pos = typeof getActivePlayerPos === 'function'
+        ? getActivePlayerPos()
+        : (typeof soldierGroup !== 'undefined' && soldierGroup ? soldierGroup.position : null);
     const item = getSpaceInteractableAtPos(pos);
     if (!item || typeof item.action !== 'function') return false;
     item.action();
     return true;
 }
 
-function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
+function resolveSpaceCollisions(prevPos, nextPos, radius = 1.35) {
     const res = nextPos.clone();
     let boundsList = typeof spaceStationColliders !== 'undefined' ? spaceStationColliders : [];
 
@@ -55,7 +57,7 @@ function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
             typeof spaceStationState !== 'undefined' &&
             spaceStationState.activeSubWorld &&
             typeof subWorldColliders !== 'undefined' &&
-            subWorldColliders[spaceStationState.activeSubWorld]
+            Array.isArray(subWorldColliders[spaceStationState.activeSubWorld])
         ) {
             boundsList = subWorldColliders[spaceStationState.activeSubWorld];
         } else if (typeof spaceInteriorColliders !== 'undefined') {
@@ -63,22 +65,30 @@ function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
         }
     }
 
-    for (const b of boundsList) {
-        if (typeof b.minY === 'number' && typeof b.maxY === 'number') {
-            if (res.y < b.minY || res.y > b.maxY) continue;
-        }
+    for (let pass = 0; pass < 2; pass++) {
+        for (const b of boundsList) {
+            if (!b) continue;
+            if (typeof b.minY === 'number' && typeof b.maxY === 'number') {
+                if (res.y < b.minY - 4 || res.y > b.maxY + 4) continue;
+            }
 
-        const closestX = Math.max(b.minX, Math.min(res.x, b.maxX));
-        const closestZ = Math.max(b.minZ, Math.min(res.z, b.maxZ));
-        const dx = res.x - closestX;
-        const dz = res.z - closestZ;
-        const distSq = dx * dx + dz * dz;
+            const closestX = Math.max(b.minX, Math.min(res.x, b.maxX));
+            const closestZ = Math.max(b.minZ, Math.min(res.z, b.maxZ));
+            const dx = res.x - closestX;
+            const dz = res.z - closestZ;
+            const distSq = dx * dx + dz * dz;
 
-        if (distSq < radius * radius) {
-            const dist = Math.sqrt(distSq) || 0.001;
-            const push = radius - dist;
-            res.x += (dx / dist) * push;
-            res.z += (dz / dist) * push;
+            if (distSq < radius * radius) {
+                const dist = Math.sqrt(distSq);
+                if (dist > 0.0001) {
+                    const push = radius - dist;
+                    res.x += (dx / dist) * push;
+                    res.z += (dz / dist) * push;
+                } else {
+                    res.x = prevPos.x;
+                    res.z = prevPos.z;
+                }
+            }
         }
     }
 
@@ -114,7 +124,7 @@ function updateSpaceGame(dt) {
         });
     }
 
-    if (currentMap === 'space' && typeof spaceStarfield !== 'undefined' && spaceStarfield && spaceStarfield.visible) {
+    if (typeof currentMap !== 'undefined' && currentMap === 'space' && typeof spaceStarfield !== 'undefined' && spaceStarfield && spaceStarfield.visible) {
         spaceStarfield.rotation.y += 0.012 * dt;
     }
 }
