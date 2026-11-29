@@ -789,23 +789,24 @@ function buildSoldierRig() {
 
 function buildFighterJet() {
     singleJet = new THREE.Group();
-    singleJet.position.set(-14, 12, -106);
+    singleJet.position.set(-14, 0, -106);
 
     const jetMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, metalness: 0.65, roughness: 0.3 });
     const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
 
     const fuselage = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9.5, 8), jetMat);
     fuselage.rotation.x = -Math.PI / 2;
+    fuselage.position.y = 1.6;
     fuselage.castShadow = true;
     singleJet.add(fuselage);
 
     const wings = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.25, 3.2), jetMat);
-    wings.position.set(0, 0, 0.8);
+    wings.position.set(0, 1.6, 0.8);
     wings.castShadow = true;
     singleJet.add(wings);
 
     const tail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.8, 1.4), accentMat);
-    tail.position.set(0, 0.7, 3.8);
+    tail.position.set(0, 2.3, 3.8);
     singleJet.add(tail);
 
     scene.add(singleJet);
@@ -813,26 +814,27 @@ function buildFighterJet() {
 
 function buildHelicopter() {
     singleHeli = new THREE.Group();
-    singleHeli.position.set(-34, 10, -106);
+    singleHeli.position.set(-34, 0, -106);
 
     const heliMat = new THREE.MeshStandardMaterial({ color: 0x233d2b, metalness: 0.45, roughness: 0.5 });
     const rotorMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
 
     const pod = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 5.4), heliMat);
+    pod.position.y = 1.8;
     pod.castShadow = true;
     singleHeli.add(pod);
 
     const tailBoom = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 6.2), heliMat);
-    tailBoom.position.set(0, 0.4, 5.2);
+    tailBoom.position.set(0, 2.2, 5.2);
     singleHeli.add(tailBoom);
 
     const mainRotor = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.14, 0.55), rotorMat);
-    mainRotor.position.set(0, 1.6, 0);
+    mainRotor.position.set(0, 3.4, 0);
     singleHeli.add(mainRotor);
     heliRotors.push(mainRotor);
 
     const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.4), rotorMat);
-    tailRotor.position.set(0.45, 0.6, 8.0);
+    tailRotor.position.set(0.45, 2.4, 8.0);
     singleHeli.add(tailRotor);
     heliRotors.push(tailRotor);
 
