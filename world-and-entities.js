@@ -782,10 +782,10 @@ function buildArenaEnvironment() {
     scene.add(roofHatchPivot);
 
     roofHatchLidMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(6.0, 0.45, 6.0),
+        new THREE.BoxGeometry(6.0, 0.45, 12.0),
         new THREE.MeshStandardMaterial({ color: 0xffaa00, roughness: 0.45, metalness: 0.5 })
     );
-    roofHatchLidMesh.position.set(3.0, 0.22, 0);
+    roofHatchLidMesh.position.set(3.0, 0.225, 0);
     roofHatchLidMesh.castShadow = true;
     roofHatchPivot.add(roofHatchLidMesh);
 
