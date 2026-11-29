@@ -109,54 +109,61 @@ function buildSpaceAirlockPortal() {
 
     const airlockPos = typeof SPACE_AIRLOCK_POS !== 'undefined' ? SPACE_AIRLOCK_POS : new THREE.Vector3(0, 326, -45);
     const center = typeof SPACE_STATION_CENTER !== 'undefined' ? SPACE_STATION_CENTER : new THREE.Vector3(0, 340, 0);
+    const deckY = typeof SPACE_DECK_Y !== 'undefined' ? SPACE_DECK_Y : 326;
 
     const localX = airlockPos.x - center.x;
-    const localY = airlockPos.y - center.y;
+    const localY = deckY - center.y;
     const localZ = airlockPos.z - center.z;
 
     const portalGroup = new THREE.Group();
     portalGroup.position.set(localX, localY, localZ);
-    portalGroup.lookAt(0, localY, 0);
+    portalGroup.rotation.y = 0;
 
-    const frameMat = new THREE.MeshBasicMaterial({ color: 0x2c4559 });
+    const frameMat = new THREE.MeshBasicMaterial({ color: 0x2c4e66 });
+    const trimMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
-    const padMat = new THREE.MeshBasicMaterial({ color: 0x163240 });
+    const padMat = new THREE.MeshBasicMaterial({ color: 0x163847 });
 
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(14, 0.35, 14), padMat);
-    pad.position.y = 0.18;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(16, 0.45, 16), padMat);
+    pad.position.y = 0.22;
     portalGroup.add(pad);
 
-    const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 8.5, 2.2), frameMat);
-    leftPillar.position.set(-5.2, 4.25, 0);
+    const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(1.8, 10.5, 2.6), frameMat);
+    leftPillar.position.set(-6.0, 5.25, 0);
     portalGroup.add(leftPillar);
 
-    const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 8.5, 2.2), frameMat);
-    rightPillar.position.set(5.2, 4.25, 0);
+    const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(1.8, 10.5, 2.6), frameMat);
+    rightPillar.position.set(6.0, 5.25, 0);
     portalGroup.add(rightPillar);
 
-    const topHeader = new THREE.Mesh(new THREE.BoxGeometry(12, 1.4, 2.2), frameMat);
-    topHeader.position.set(0, 8.2, 0);
+    const topHeader = new THREE.Mesh(new THREE.BoxGeometry(14, 1.8, 2.6), frameMat);
+    topHeader.position.set(0, 10.0, 0);
     portalGroup.add(topHeader);
 
+    const hazardBar = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.45, 2.8), trimMat);
+    hazardBar.position.set(0, 8.8, 0);
+    portalGroup.add(hazardBar);
+
     const energyField = new THREE.Mesh(
-        new THREE.PlaneGeometry(8.8, 7.2),
+        new THREE.PlaneGeometry(10.2, 8.4),
         new THREE.MeshBasicMaterial({
             color: 0x00ffff,
             transparent: true,
-            opacity: 0.28,
+            opacity: 0.34,
             side: THREE.DoubleSide
         })
     );
-    energyField.position.set(0, 3.8, 0);
+    energyField.position.set(0, 4.4, 0);
     portalGroup.add(energyField);
 
-    const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 10, 28), glowMat);
-    beaconRing.position.set(0, 4.2, 1.3);
+    const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.18, 10, 28), glowMat);
+    beaconRing.position.set(0, 4.6, 1.5);
     portalGroup.add(beaconRing);
 
     if (typeof createStationSign === 'function') {
-        const sign = createStationSign('TARDIS AIRLOCK // BAY-01', 'PRESS [R] ON FOOT TO ENTER INTERIOR', '#00ffff');
-        sign.position.set(0, 10.6, 0);
+        const sign = createStationSign('SPACE STATION ENTRANCE', 'PRESS [R] TO ENTER TARDIS BAY', '#00ffff');
+        sign.scale.set(1.35, 1.35, 1);
+        sign.position.set(0, 12.6, 0.5);
         portalGroup.add(sign);
     }
 
