@@ -22,17 +22,22 @@ function updateVesselHudLabel() {
     const ctrlEl = document.getElementById('controls-hud');
     if (!labelEl || !ctrlEl) return;
 
+    const sectorTag = currentMap === 'space' ? 'ORBITAL_SPACE_STATION' : 'QUANTUM_HIGH_STREET';
+
     if (controlMode === 'soldier') {
-        labelEl.innerText = 'Vessel: INFANTRY [QUANTUM_HIGH_STREET]';
+        labelEl.innerText = `Vessel: INFANTRY [${sectorTag}]`;
         ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / EXIT | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
     } else if (controlMode === 'jet') {
-        labelEl.innerText = 'Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [QUANTUM_HIGH_STREET]';
-        ctrlEl.innerHTML = '[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: FIGHTER JET — ROOFTOP & AIRSPACE READY</span>';
+        labelEl.innerText = `Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [${sectorTag}]`;
+        const hint = currentMap === 'space'
+            ? 'MODE: ORBITAL FIGHTER — DIVE BELOW ALT 270 FOR EARTH RE-ENTRY'
+            : `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`;
+        ctrlEl.innerHTML = `[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else if (controlMode === 'heli') {
-        labelEl.innerText = 'Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [QUANTUM_HIGH_STREET]';
+        labelEl.innerText = `Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [${sectorTag}]`;
         ctrlEl.innerHTML = '[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: HELICOPTER — PRECISION ROOF LANDING READY</span>';
     } else {
-        labelEl.innerText = 'Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [QUANTUM_HIGH_STREET]';
+        labelEl.innerText = `Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [${sectorTag}]`;
         ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
     }
     updateStatusHud();
@@ -177,6 +182,7 @@ function spawnExplosion(pt) {
 }
 
 function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
+    if (currentMap !== 'earth') return nextPos.clone();
     const res = nextPos.clone();
     for (const b of cachedObstacleBounds) {
         if (res.y > b.height) continue;
@@ -227,10 +233,12 @@ function updateVehicleMovement(dt) {
     vehicleWheels.forEach(w => { w.rotation.x -= speed * 0.55; });
     frontWheelSteerPivots.forEach(p => { p.rotation.y = turning * 0.35; });
 
-    if (checkOneWaySneakCrossing(prevX, playerGroup.position, leftSneakGapPos)) {
-        triggerSneakThrough('SOUTH');
-    } else if (checkOneWaySneakCrossing(prevX, playerGroup.position, rightSneakGapPos)) {
-        triggerSneakThrough('NORTH');
+    if (currentMap === 'earth') {
+        if (checkOneWaySneakCrossing(prevX, playerGroup.position, leftSneakGapPos)) {
+            triggerSneakThrough('SOUTH');
+        } else if (checkOneWaySneakCrossing(prevX, playerGroup.position, rightSneakGapPos)) {
+            triggerSneakThrough('NORTH');
+        }
     }
 }
 
@@ -300,10 +308,12 @@ function updateSoldierMovement(dt) {
         soldierParts.rifle.position.z = -0.55 + rifleRecoilOffset;
     }
 
-    if (checkOneWaySneakCrossing(prevX, soldierGroup.position, leftSneakGapPos)) {
-        triggerSneakThrough('SOUTH');
-    } else if (checkOneWaySneakCrossing(prevX, soldierGroup.position, rightSneakGapPos)) {
-        triggerSneakThrough('NORTH');
+    if (currentMap === 'earth') {
+        if (checkOneWaySneakCrossing(prevX, soldierGroup.position, leftSneakGapPos)) {
+            triggerSneakThrough('SOUTH');
+        } else if (checkOneWaySneakCrossing(prevX, soldierGroup.position, rightSneakGapPos)) {
+            triggerSneakThrough('NORTH');
+        }
     }
 }
 
@@ -318,14 +328,9 @@ function updateFighterJet(dt) {
     yaw += turnInput * 0.032 * (dt * 60);
     jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
 
-    if (keys['KeyW'] || keys['ArrowUp']) {
-        jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
-    } else if (keys['KeyS'] || keys['ArrowDown']) {
-        jetSpeed = Math.max(0, jetSpeed - 2.8 * dt);
-    } else {
-        jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 3);
-        if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
-    }
+    if (keys['KeyW'] || keys['ArrowUp']) jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
+    else if (keys['KeyS'] || keys['ArrowDown']) jetSpeed = Math.max(0.4, jetSpeed - 2.2 * dt);
+    else jetSpeed = THREE.MathUtils.lerp(jetSpeed, 1.8, dt * 2);
 
     let climbInput = 0;
     if (keys['KeyQ']) climbInput += 1;
@@ -338,17 +343,23 @@ function updateFighterJet(dt) {
     const floorY = getGroundHeightAt(singleJet.position.x, singleJet.position.z, singleJet.position.y);
     singleJet.position.y = Math.max(floorY, singleJet.position.y + climbInput * 16 * dt);
 
-    if (singleJet.position.y <= floorY + 0.01 && climbInput <= 0 && !(keys['KeyW'] || keys['ArrowUp'])) {
-        jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 6);
-        if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
-    }
-
     singleJet.rotation.order = 'YXZ';
     singleJet.rotation.y = yaw;
     singleJet.rotation.x = jetPitch;
     singleJet.rotation.z = jetRoll;
 
-    checkAircraftFlyThrough(prevX, singleJet.position, 'VIPER-1 JET');
+    if (currentMap === 'earth') {
+        checkAircraftFlyThrough(prevX, singleJet.position, 'VIPER-1 JET');
+        if (singleJet.position.y >= SPACE_WARP_ALTITUDE && typeof enterSpaceStationMap === 'function') {
+            enterSpaceStationMap();
+            return;
+        }
+    } else if (currentMap === 'space') {
+        if (singleJet.position.y < 270 && typeof returnToEarthMap === 'function') {
+            returnToEarthMap();
+            return;
+        }
+    }
 }
 
 function updateHelicopter(dt) {
@@ -464,12 +475,14 @@ function updateDoorsAndHatch(dt) {
 }
 
 function updateProjectilesAndParticles(dt) {
+    const minSurfaceY = currentMap === 'space' ? SPACE_DECK_Y : 0;
+
     for (let i = projectiles.length - 1; i >= 0; i--) {
         const b = projectiles[i];
         b.mesh.position.addScaledVector(b.vel, dt * 60);
         b.life--;
-        if (b.life <= 0 || b.mesh.position.y <= 0.1) {
-            if (b.mesh.position.y <= 0.25) spawnExplosion(b.mesh.position);
+        if (b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
+            if (b.mesh.position.y <= minSurfaceY + 0.25) spawnExplosion(b.mesh.position);
             scene.remove(b.mesh);
             projectiles.splice(i, 1);
         }
@@ -555,13 +568,15 @@ function animate() {
 
     const defaultAim = getAimPointFromPointer();
     updateTorchAim(defaultAim);
-if (receptionistGroup && receptionistParts) {
+
+    if (receptionistGroup && receptionistParts) {
         const t = performance.now() * 0.0025;
         receptionistParts.torso.position.y = 2.1 + Math.sin(t) * 0.03;
         receptionistParts.headGroup.position.y = 3.25 + Math.sin(t) * 0.035;
         receptionistParts.headGroup.rotation.y = Math.sin(t * 0.6) * 0.18;
         receptionistParts.headGroup.rotation.x = dialogueActive ? Math.sin(t * 2.5) * 0.08 : 0;
     }
+
     renderer.render(scene, camera);
 }
 
