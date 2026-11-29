@@ -51,6 +51,15 @@ function getSpaceInteractableAtPos(pos) {
 }
 
 function handleSpaceInteract() {
+    if (typeof currentMap !== 'undefined' && currentMap === 'space') {
+        if (typeof spaceInteriorActive === 'undefined' || !spaceInteriorActive) {
+            if (typeof enterTardisInterior === 'function') {
+                enterTardisInterior();
+                return true;
+            }
+        }
+    }
+
     const pos = typeof getActivePlayerPos === 'function' ? getActivePlayerPos() : null;
     if (!pos) return false;
     const item = getSpaceInteractableAtPos(pos);
