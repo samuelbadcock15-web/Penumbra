@@ -41,9 +41,12 @@ let fireExitLatchMesh = null;
 let fireExitOpen = false;
 let fireExitTargetAngle = 0;
 let fireExitAutoCloseArmed = false;
+let fireExitAutoCloseTimer = 0;
 let fireExitOpenedFromSide = 0;
 let fireExitJimmyTimer = 0;
 let pendingFireExitPryDelay = 0;
+const AUTO_CLOSE_DELAY_SEC = 4.0;
+const AUTO_CLOSE_CLEAR_RADIUS = 7.5;
 const fireExitWorldPos = new THREE.Vector3(MEGA_X + MEGA_WIDTH / 2, 0, DOOR_OPENING_Z);
 
 let hasCrowbar = false;
@@ -61,6 +64,7 @@ let roofHatchLidMesh = null;
 let roofHatchOpen = false;
 let roofHatchTargetAngle = 0;
 let roofHatchAutoCloseArmed = false;
+let roofHatchAutoCloseTimer = 0;
 let ropeCutPending = false;
 let ropeSeveredAndFalling = false;
 let ropeFallVelY = 0;
@@ -1068,6 +1072,30 @@ function isAnyOverlayOpen() {
     return dialogueActive || mobileCheckinActive || kioskTouchActive || phoneActive;
 }
 
+function dismissOverlayIfSafe() {
+    const activeEl = document.activeElement;
+    if (activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName)) {
+        return false;
+    }
+    if (dialogueActive) {
+        closeDialogue();
+        return true;
+    }
+    if (phoneActive) {
+        togglePhone(false);
+        return true;
+    }
+    if (mobileCheckinActive) {
+        toggleMobileCheckin(false);
+        return true;
+    }
+    if (kioskTouchActive) {
+        toggleKioskTouch(false);
+        return true;
+    }
+    return false;
+}
+
 function updateStatusHud() {
     const statusHud = document.getElementById('quantum-status-hud');
     const gearHud = document.getElementById('gear-status-hud');
@@ -1661,6 +1689,7 @@ function completeFireExitPry() {
     fireExitOpen = true;
     fireExitTargetAngle = Math.PI * 0.58;
     fireExitAutoCloseArmed = true;
+    fireExitAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
     fireExitOpenedFromSide = 1;
     returnCrowbarToHome();
     triggerBrokenIn('FIRE EXIT PRIED OPEN // CROWBAR RETURNED HOME');
@@ -1670,6 +1699,7 @@ function completeRoofHatchPry() {
     roofHatchOpen = true;
     roofHatchTargetAngle = -Math.PI * 0.62;
     roofHatchAutoCloseArmed = true;
+    roofHatchAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
     ropeCutPending = false;
     resetRappelRopeMesh();
     if (rappelRopeGroup) rappelRopeGroup.visible = true;
@@ -1682,6 +1712,7 @@ function interactWithFireExit(isInside) {
         fireExitOpen = !fireExitOpen;
         fireExitTargetAngle = fireExitOpen ? Math.PI * 0.58 : 0;
         fireExitAutoCloseArmed = fireExitOpen;
+        fireExitAutoCloseTimer = fireExitOpen ? AUTO_CLOSE_DELAY_SEC : 0;
         fireExitOpenedFromSide = -1;
         showEntryBanner(
             fireExitOpen ? 'FIRE EXIT PUSHED OPEN' : 'FIRE EXIT LATCHED',
@@ -1694,6 +1725,7 @@ function interactWithFireExit(isInside) {
             fireExitOpen = false;
             fireExitTargetAngle = 0;
             fireExitAutoCloseArmed = false;
+            fireExitAutoCloseTimer = 0;
             return;
         }
         if (!hasCrowbar) {
@@ -1725,6 +1757,7 @@ function interactWithRoofHatch(isOnRoof) {
             isRappelling = true;
             rappelTargetY = ROOF_TOP_Y;
             roofHatchAutoCloseArmed = true;
+            roofHatchAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
             ropeCutPending = false;
             soldierGroup.position.set(roofHatchWorldPos.x, soldierGroup.position.y, roofHatchWorldPos.z + 1.8);
         }
@@ -1748,6 +1781,7 @@ function interactWithRoofHatch(isOnRoof) {
         isRappelling = true;
         rappelTargetY = 0;
         roofHatchAutoCloseArmed = true;
+        roofHatchAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
         ropeCutPending = true;
         soldierGroup.position.set(roofHatchWorldPos.x, ROOF_TOP_Y, roofHatchWorldPos.z + 1.8);
         showEntryBanner(
