@@ -344,7 +344,6 @@ function enterMothershipInterior() {
     buildStealthMothership();
     buildMothershipInterior();
 
-    // If entering from a vehicle/aircraft, park aircraft on the mothership deck and switch to soldier
     if (controlMode === 'jet' || controlMode === 'heli' || controlMode === 'vehicle') {
         const rig = getActiveRigObject();
         if (rig && typeof parkAircraftOnGround === 'function') {
@@ -435,7 +434,6 @@ function exitMothershipInterior() {
     }
 }
 
-// Build the stealth mothership automatically whenever the exterior space station is built
 const _prevBuildSpaceStationForMothership = typeof buildSpaceStation === 'function' ? buildSpaceStation : null;
 if (_prevBuildSpaceStationForMothership) {
     buildSpaceStation = function () {
