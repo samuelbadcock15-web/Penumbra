@@ -90,7 +90,6 @@ function createWarpPadVisual(worldPos, colorHex, worldId = null) {
     const grp = new THREE.Group();
     grp.position.set(worldPos.x, SPACE_INTERIOR_FLOOR_Y, worldPos.z);
 
-    // Rotate West and East portals around Y so their faces point toward the hub center
     const toCenterX = SPACE_INTERIOR_ORIGIN.x - worldPos.x;
     const toCenterZ = SPACE_INTERIOR_ORIGIN.z - worldPos.z;
     if (worldId === 'west_wing' || toCenterX > 1) {
@@ -356,6 +355,7 @@ function buildSubWorld(worldId) {
     banner.scale.set(1.5, 1.5, 1);
     banner.position.set(0, 8.5, -52);
     grp.add(banner);
+    grp.userData.banner = banner;
 
     const light = new THREE.PointLight(cfg.accentColor, 2.0, 140);
     light.position.set(0, 18, 0);
@@ -388,6 +388,10 @@ function enterSubWorld(worldId) {
     if (!cfg || !soldierGroup) return;
 
     buildSubWorld(worldId);
+    if (subWorldGroups[worldId] && subWorldGroups[worldId].userData.banner) {
+        subWorldGroups[worldId].userData.banner.visible = false;
+    }
+
     spaceInteriorActive = true;
     spaceStationState.activeSubWorld = worldId;
     spaceStationState.currentZone = worldId.toUpperCase();
