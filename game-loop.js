@@ -318,9 +318,14 @@ function updateFighterJet(dt) {
     yaw += turnInput * 0.032 * (dt * 60);
     jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
 
-    if (keys['KeyW'] || keys['ArrowUp']) jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
-    else if (keys['KeyS'] || keys['ArrowDown']) jetSpeed = Math.max(0.4, jetSpeed - 2.2 * dt);
-    else jetSpeed = THREE.MathUtils.lerp(jetSpeed, 1.8, dt * 2);
+    if (keys['KeyW'] || keys['ArrowUp']) {
+        jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
+    } else if (keys['KeyS'] || keys['ArrowDown']) {
+        jetSpeed = Math.max(0, jetSpeed - 2.8 * dt);
+    } else {
+        jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 3);
+        if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
+    }
 
     let climbInput = 0;
     if (keys['KeyQ']) climbInput += 1;
@@ -332,6 +337,11 @@ function updateFighterJet(dt) {
     singleJet.position.z -= Math.cos(yaw) * jetSpeed * (dt * 60);
     const floorY = getGroundHeightAt(singleJet.position.x, singleJet.position.z, singleJet.position.y);
     singleJet.position.y = Math.max(floorY, singleJet.position.y + climbInput * 16 * dt);
+
+    if (singleJet.position.y <= floorY + 0.01 && climbInput <= 0 && !(keys['KeyW'] || keys['ArrowUp'])) {
+        jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 6);
+        if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
+    }
 
     singleJet.rotation.order = 'YXZ';
     singleJet.rotation.y = yaw;
