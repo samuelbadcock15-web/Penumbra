@@ -1,54 +1,65 @@
 // =========================================================================
-// SPACE STATION GAMEPLAY LOOP, AIRLOCK INTERACTION & COLLISIONS
+// SPACE STATION, TARDIS INTERIOR & SUB-WORLD INTERACTION & COLLISION LOOP
 // =========================================================================
 
 function getSpaceInteractableAtPos(pos) {
-    if (currentMap !== 'space') return null;
+    if (!pos || !spaceStationState || !Array.isArray(spaceStationState.interactables)) {
+        return null;
+    }
 
-    // Exterior airlock portal when on foot outside the TARDIS interior
-    if (!spaceInteriorActive && controlMode === 'soldier') {
-        if (pos.distanceTo(SPACE_AIRLOCK_POS) < 7.5) {
+    if (!spaceInteriorActive) {
+        const distAirlock = pos.distanceTo(SPACE_AIRLOCK_POS);
+        if (distAirlock <= 9.5) {
             return {
                 id: 'tardis_airlock_enter',
                 label: '[R] ENTER TARDIS STATION INTERIOR',
                 action: () => enterTardisInterior()
             };
         }
+        return null;
     }
 
-    // Interior interactables registered in spaceStationState.interactables
-    if (spaceInteriorActive && Array.isArray(spaceStationState.interactables)) {
-        for (const item of spaceStationState.interactables) {
-            if (!item || !item.pos) continue;
-            const rad = item.radius || 6.0;
-            if (pos.distanceTo(item.pos) <= rad) {
-                return item;
-            }
+    let best = null;
+    let bestDist = Infinity;
+    for (const item of spaceStationState.interactables) {
+        if (!item || !item.pos) continue;
+        if (item.id && item.id.startsWith('return_')) {
+            const expectedWorld = item.id.replace('return_', '');
+            if (spaceStationState.activeSubWorld !== expectedWorld) continue;
+        } else if (spaceStationState.activeSubWorld) {
+            continue;
+        }
+        const d = pos.distanceTo(item.pos);
+        if (d <= (item.radius || 6.5) && d < bestDist) {
+            best = item;
+            bestDist = d;
         }
     }
-
-    return null;
+    return best;
 }
 
 function handleSpaceInteract() {
-    if (currentMap !== 'space') return false;
     const pos = getActivePlayerPos();
-    const target = getSpaceInteractableAtPos(pos);
-    if (target && typeof target.action === 'function') {
-        target.action();
-        return true;
-    }
-    return false;
+    const item = getSpaceInteractableAtPos(pos);
+    if (!item || typeof item.action !== 'function') return false;
+    item.action();
+    return true;
 }
 
-function resolveSpaceCollisions(prevPos, nextPos, radius = 1.6) {
+function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
     const res = nextPos.clone();
-    const boundsList = spaceInteriorActive ? spaceInteriorColliders : spaceStationColliders;
+    let boundsList = spaceStationColliders;
+
+    if (spaceInteriorActive) {
+        if (spaceStationState.activeSubWorld && subWorldColliders[spaceStationState.activeSubWorld]) {
+            boundsList = subWorldColliders[spaceStationState.activeSubWorld];
+        } else {
+            boundsList = spaceInteriorColliders;
+        }
+    }
 
     for (const b of boundsList) {
-        if (spaceInteriorActive) {
-            if (res.y > b.height) continue;
-        } else {
+        if (typeof b.minY === 'number' && typeof b.maxY === 'number') {
             if (res.y < b.minY || res.y > b.maxY) continue;
         }
 
@@ -57,6 +68,7 @@ function resolveSpaceCollisions(prevPos, nextPos, radius = 1.6) {
         const dx = res.x - closestX;
         const dz = res.z - closestZ;
         const distSq = dx * dx + dz * dz;
+
         if (distSq < radius * radius) {
             const dist = Math.sqrt(distSq) || 0.001;
             const push = radius - dist;
@@ -69,25 +81,31 @@ function resolveSpaceCollisions(prevPos, nextPos, radius = 1.6) {
 }
 
 function updateSpaceGame(dt) {
-    if (currentMap !== 'space') return;
+    const t = performance.now() * 0.002;
 
-    const nowSec = performance.now() * 0.001;
     if (spaceAirlockBeacon) {
-        spaceAirlockBeacon.rotation.z = nowSec * 1.4;
+        spaceAirlockBeacon.rotation.z = t * 1.4;
     }
+
     if (spaceCoreMesh) {
-        spaceCoreMesh.rotation.y = nowSec * 0.8;
+        spaceCoreMesh.rotation.y = t * 0.9;
+        const pulse = 1 + Math.sin(t * 2.5) * 0.06;
+        spaceCoreMesh.scale.set(pulse, 1, pulse);
     }
 
-    const pos = getActivePlayerPos();
-    const nextZone = getSpaceInteriorZoneAt(pos);
-    if (nextZone !== spaceStationState.currentZone) {
-        spaceStationState.currentZone = nextZone;
-        if (typeof updateStatusHud === 'function') updateStatusHud();
+    for (let i = 0; i < tardisPortalBeacons.length; i++) {
+        tardisPortalBeacons[i].rotation.z = t * (1.1 + i * 0.25);
     }
 
-    // Future alien hook: stays dormant until spaceStationState.aliensEnabled is turned on
-    if (spaceStationState.aliensEnabled && Array.isArray(spaceStationState.aliens)) {
-        // Reserved for alien AI/spawning once station rooms & gameplay are complete
+    Object.keys(subWorldSpinners).forEach(worldId => {
+        const list = subWorldSpinners[worldId] || [];
+        list.forEach(s => {
+            if (!s.mesh) return;
+            s.mesh.rotation[s.axis] += s.speed * dt;
+        });
+    });
+
+    if (currentMap === 'space' && spaceStarfield && spaceStarfield.visible) {
+        spaceStarfield.rotation.y += 0.012 * dt;
     }
 }
