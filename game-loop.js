@@ -24,7 +24,7 @@ function updateVesselHudLabel() {
 
     if (controlMode === 'soldier') {
         labelEl.innerText = 'Vessel: INFANTRY [QUANTUM_HIGH_STREET]';
-        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / ENTER VEHICLE | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
+        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / EXIT | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
     } else if (controlMode === 'jet') {
         labelEl.innerText = 'Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [QUANTUM_HIGH_STREET]';
         ctrlEl.innerHTML = '[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: FIGHTER JET — ROOFTOP & AIRSPACE READY</span>';
@@ -33,7 +33,7 @@ function updateVesselHudLabel() {
         ctrlEl.innerHTML = '[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: HELICOPTER — PRECISION ROOF LANDING READY</span>';
     } else {
         labelEl.innerText = 'Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [QUANTUM_HIGH_STREET]';
-        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / EXIT VEHICLE<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
     }
     updateStatusHud();
 }
@@ -45,7 +45,8 @@ function switchControlMode(nextMode) {
 
     if (nextMode === 'soldier') {
         if (!soldierGroup) return;
-        soldierGroup.position.set(prevPos.x, Math.max(0, prevPos.y), prevPos.z);
+        const landY = getGroundHeightAt(prevPos.x, prevPos.z, prevPos.y);
+        soldierGroup.position.set(prevPos.x, landY, prevPos.z);
         soldierGroup.rotation.y = yaw;
         soldierGroup.visible = true;
         controlMode = 'soldier';
@@ -53,15 +54,17 @@ function switchControlMode(nextMode) {
     } else if (nextMode === 'jet') {
         if (!singleJet) return;
         if (soldierGroup) soldierGroup.visible = false;
-        singleJet.position.set(prevPos.x, Math.max(8, prevPos.y + 4), prevPos.z);
+        const startY = Math.max(getGroundHeightAt(singleJet.position.x, singleJet.position.z, singleJet.position.y), singleJet.position.y);
+        singleJet.position.set(singleJet.position.x, startY, singleJet.position.z);
         singleJet.rotation.y = yaw;
-        jetSpeed = 1.6;
+        jetSpeed = 1.2;
         controlMode = 'jet';
         attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
     } else if (nextMode === 'heli') {
         if (!singleHeli) return;
         if (soldierGroup) soldierGroup.visible = false;
-        singleHeli.position.set(prevPos.x, Math.max(6, prevPos.y + 3), prevPos.z);
+        const startY = Math.max(getGroundHeightAt(singleHeli.position.x, singleHeli.position.z, singleHeli.position.y), singleHeli.position.y);
+        singleHeli.position.set(singleHeli.position.x, startY, singleHeli.position.z);
         singleHeli.rotation.y = yaw;
         heliSpeed = 0;
         heliVerticalSpeed = 0;
@@ -69,7 +72,8 @@ function switchControlMode(nextMode) {
         attachCameraToRig(singleHeli, 0, 6.5, 16.0, -0.18);
     } else {
         if (soldierGroup) soldierGroup.visible = false;
-        playerGroup.position.set(prevPos.x, Math.max(0, prevPos.y), prevPos.z);
+        const groundY = getGroundHeightAt(playerGroup.position.x, playerGroup.position.z, playerGroup.position.y);
+        playerGroup.position.set(playerGroup.position.x, groundY, playerGroup.position.z);
         playerGroup.rotation.y = yaw;
         controlMode = 'vehicle';
         attachCameraToRig(playerGroup, 0, 7.5, 13.5, -0.22);
@@ -81,18 +85,17 @@ function switchControlMode(nextMode) {
 
 function tryBoardNearbyAircraftOrToggleSoldier() {
     const pos = getActivePlayerPos();
+    if (controlMode !== 'jet' && singleJet && pos.distanceTo(singleJet.position) < 16) {
+        switchControlMode('jet');
+        return;
+    }
+    if (controlMode !== 'heli' && singleHeli && pos.distanceTo(singleHeli.position) < 16) {
+        switchControlMode('heli');
+        return;
+    }
     if (controlMode === 'soldier') {
-        if (singleJet && pos.distanceTo(singleJet.position) < 12) {
-            switchControlMode('jet');
-            return;
-        }
-        if (singleHeli && pos.distanceTo(singleHeli.position) < 12) {
-            switchControlMode('heli');
-            return;
-        }
-        if (playerGroup && pos.distanceTo(playerGroup.position) < 10) {
+        if (playerGroup && pos.distanceTo(playerGroup.position) < 12) {
             switchControlMode('vehicle');
-            return;
         }
     } else {
         switchControlMode('soldier');
@@ -327,7 +330,8 @@ function updateFighterJet(dt) {
 
     singleJet.position.x -= Math.sin(yaw) * jetSpeed * (dt * 60);
     singleJet.position.z -= Math.cos(yaw) * jetSpeed * (dt * 60);
-    singleJet.position.y = Math.max(0.5, singleJet.position.y + climbInput * 16 * dt);
+    const floorY = getGroundHeightAt(singleJet.position.x, singleJet.position.z, singleJet.position.y);
+    singleJet.position.y = Math.max(floorY, singleJet.position.y + climbInput * 16 * dt);
 
     singleJet.rotation.order = 'YXZ';
     singleJet.rotation.y = yaw;
@@ -370,7 +374,7 @@ function updateHelicopter(dt) {
     singleHeli.position.z -= Math.cos(yaw) * heliSpeed * (dt * 60);
 
     const floorY = getGroundHeightAt(singleHeli.position.x, singleHeli.position.z, singleHeli.position.y);
-    singleHeli.position.y = Math.max(floorY + 0.3, singleHeli.position.y + heliVerticalSpeed * dt);
+    singleHeli.position.y = Math.max(floorY, singleHeli.position.y + heliVerticalSpeed * dt);
 
     singleHeli.rotation.order = 'YXZ';
     singleHeli.rotation.y = yaw;
@@ -474,6 +478,18 @@ function updateStationPrompts() {
     const st = getNearestStation(pos);
     if (st) {
         promptEl.innerText = st.label;
+        promptEl.style.display = 'block';
+        return;
+    }
+
+    if (controlMode !== 'jet' && singleJet && pos.distanceTo(singleJet.position) < 16) {
+        promptEl.innerText = '[R] BOARD VIPER-1 JET';
+        promptEl.style.display = 'block';
+        return;
+    }
+
+    if (controlMode !== 'heli' && singleHeli && pos.distanceTo(singleHeli.position) < 16) {
+        promptEl.innerText = '[R] BOARD CHOPPER-1';
         promptEl.style.display = 'block';
         return;
     }
