@@ -57,7 +57,7 @@ function switchControlMode(nextMode) {
         const startY = Math.max(getGroundHeightAt(singleJet.position.x, singleJet.position.z, singleJet.position.y), singleJet.position.y);
         singleJet.position.set(singleJet.position.x, startY, singleJet.position.z);
         singleJet.rotation.y = yaw;
-        jetSpeed = 1.2;
+        jetSpeed = 0;
         controlMode = 'jet';
         attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
     } else if (nextMode === 'heli') {
@@ -318,9 +318,14 @@ function updateFighterJet(dt) {
     yaw += turnInput * 0.032 * (dt * 60);
     jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
 
-    if (keys['KeyW'] || keys['ArrowUp']) jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
-    else if (keys['KeyS'] || keys['ArrowDown']) jetSpeed = Math.max(0.4, jetSpeed - 2.2 * dt);
-    else jetSpeed = THREE.MathUtils.lerp(jetSpeed, 1.8, dt * 2);
+    if (keys['KeyW'] || keys['ArrowUp']) {
+        jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
+    } else if (keys['KeyS'] || keys['ArrowDown']) {
+        jetSpeed = Math.max(-1.0, jetSpeed - 2.2 * dt);
+    } else {
+        jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 5);
+        if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
+    }
 
     let climbInput = 0;
     if (keys['KeyQ']) climbInput += 1;
