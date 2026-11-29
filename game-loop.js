@@ -61,6 +61,30 @@ function toggleTouchPad() {
     updateMobileControlVisibility();
 }
 
+function warpToSpaceForTest() {
+    if (typeof enterSpaceStationMap !== 'function') {
+        console.warn('enterSpaceStationMap is not defined');
+        return;
+    }
+
+    if (typeof controlMode !== 'undefined' && controlMode === 'vehicle' && typeof switchControlMode === 'function') {
+        switchControlMode('soldier');
+    }
+
+    enterSpaceStationMap();
+
+    if (typeof controlMode !== 'undefined' && controlMode === 'soldier' && typeof soldierGroup !== 'undefined' && soldierGroup) {
+        soldierGroup.position.set(
+            SPACE_STATION_CENTER.x,
+            SPACE_DECK_Y,
+            SPACE_STATION_CENTER.z + 15
+        );
+        yaw = Math.PI;
+        soldierGroup.rotation.order = 'YXZ';
+        soldierGroup.rotation.set(0, yaw, 0);
+    }
+}
+
 function updateVesselHudLabel() {
     const labelEl = document.getElementById('vessel-label');
     const ctrlEl = document.getElementById('controls-hud');
