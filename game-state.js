@@ -250,23 +250,16 @@ function updateTorchAim(defaultAimPoint) {
     const rig = getActiveRigObject();
     if (!rig || !spotLight) return;
 
-    const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.4 : 3.0, 0));
-
-    if (isMobileDevice || currentMap === 'space') {
+    if (isMobileDevice) {
+        const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.2 : 2.8, 0));
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(rig.quaternion).normalize();
-        const fixedTarget = origin.clone().addScaledVector(forward, 65);
-        fixedTarget.y = origin.y - 5.5;
-        spotLight.intensity = 5.5;
-        spotLight.distance = 320;
-        spotLight.angle = Math.PI / 4;
+        const fixedTarget = origin.clone().addScaledVector(forward, 120);
+        fixedTarget.y = Math.max(0.5, origin.y - 4);
         spotLight.position.copy(origin);
         spotLight.target.position.copy(fixedTarget);
         spotLight.target.updateMatrixWorld();
     } else {
-        spotLight.intensity = 3.2;
-        spotLight.distance = 220;
-        spotLight.angle = Math.PI / 5;
-        spotLight.position.copy(origin);
+        spotLight.position.copy(rig.position).add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.2 : 3.2, 0));
         spotLight.target.position.copy(defaultAimPoint);
         spotLight.target.updateMatrixWorld();
     }
