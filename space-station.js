@@ -41,6 +41,7 @@ function buildSpaceAirlockPortal() {
 
     const portalGroup = new THREE.Group();
     portalGroup.position.set(localX, localY, localZ);
+    portalGroup.lookAt(0, localY, 0);
 
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b2c38, metalness: 0.7, roughness: 0.35 });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
