@@ -299,6 +299,92 @@ function checkWoundedSoldierDialogue() {
     );
 }
 
+function buildAlienStasisPod(parentGroup, x, y, z, podIndex = 0) {
+    const podGrp = new THREE.Group();
+    podGrp.position.set(x, y, z);
+
+    const capMat = new THREE.MeshStandardMaterial({
+        color: 0x1b2832,
+        metalness: 0.75,
+        roughness: 0.35
+    });
+    const fluidMat = new THREE.MeshStandardMaterial({
+        color: 0x9eff24,
+        emissive: 0x3b6608,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.36,
+        roughness: 0.15,
+        metalness: 0.05,
+        depthWrite: false
+    });
+    const alienMat = new THREE.MeshStandardMaterial({
+        color: 0x141a18,
+        roughness: 0.5,
+        metalness: 0.25
+    });
+    const alienAccentMat = new THREE.MeshStandardMaterial({
+        color: 0x2d3b22,
+        emissive: 0x142408,
+        roughness: 0.45
+    });
+
+    const bottomCap = new THREE.Mesh(new THREE.CylinderGeometry(4.7, 4.9, 1.1, 20), capMat);
+    bottomCap.position.y = -4.95;
+    bottomCap.castShadow = true;
+    podGrp.add(bottomCap);
+
+    const topCap = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.7, 1.1, 20), capMat);
+    topCap.position.y = 4.95;
+    topCap.castShadow = true;
+    podGrp.add(topCap);
+
+    const tankGlass = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.3, 8.8, 24, 1, false), fluidMat);
+    tankGlass.position.y = 0;
+    podGrp.add(tankGlass);
+
+    const specimenGrp = new THREE.Group();
+    specimenGrp.position.y = Math.sin(podIndex * 1.7) * 0.35;
+    specimenGrp.rotation.y = podIndex * 0.9;
+
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.42, 3.1, 10), alienMat);
+    torso.position.y = 0.2;
+    specimenGrp.add(torso);
+
+    const elongatedHead = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.2, 10), alienMat);
+    elongatedHead.position.set(0, 2.55, 0.25);
+    elongatedHead.rotation.x = 0.28;
+    specimenGrp.add(elongatedHead);
+
+    [-0.45, 0.05, 0.55].forEach(ry => {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.09, 6, 14), alienAccentMat);
+        rib.position.y = ry;
+        rib.rotation.x = Math.PI / 2;
+        specimenGrp.add(rib);
+    });
+
+    [-1, 1].forEach(side => {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 1.9, 8), alienMat);
+        arm.position.set(side * 0.95, 0.55, 0.25);
+        arm.rotation.z = side * -0.55;
+        arm.rotation.x = -0.35;
+        specimenGrp.add(arm);
+
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.11, 2.1, 8), alienMat);
+        leg.position.set(side * 0.65, -1.65, 0.15);
+        leg.rotation.z = side * 0.25;
+        specimenGrp.add(leg);
+    });
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.6, 8), alienAccentMat);
+    tail.position.set(0, -1.5, -0.75);
+    tail.rotation.x = -2.45;
+    specimenGrp.add(tail);
+
+    podGrp.add(specimenGrp);
+    parentGroup.add(podGrp);
+}
+
 function buildPerimeterWalls(parentGroup, origin, halfSpan, wallHeight, wallThick, wallMat, registerBoxFn) {
     const ox = origin.x;
     const oz = origin.z;
@@ -545,10 +631,8 @@ function buildSubWorld(worldId) {
         addWallBloodStreaks(grp, -20, -20.4, 0, 4);
         buildFallenSoldierBody(grp, -14, -12, 1.2);
     } else if (worldId === 'west_wing') {
-        [-32, 0, 32].forEach(zOff => {
-            const pod = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 11, 16), accentMat);
-            pod.position.set(-28, 5.5, zOff);
-            grp.add(pod);
+        [-32, 0, 32].forEach((zOff, idx) => {
+            buildAlienStasisPod(grp, -28, 5.5, zOff, idx);
             registerSubWorldBox(worldId, ox - 32.5, ox - 23.5, oz + zOff - 4.5, oz + zOff + 4.5, 24, cfg.floorY);
         });
         addSeg(18, 22, 4, 36);
