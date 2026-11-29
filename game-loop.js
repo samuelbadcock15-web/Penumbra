@@ -90,7 +90,7 @@ function updateVesselHudLabel() {
         const hint = currentMap === 'space'
             ? (typeof spaceInteriorActive !== 'undefined' && spaceInteriorActive
                 ? 'MODE: EAST WING FIGHTER — FLY OUT OPEN DOOR OR PRESS [R] TO LAUNCH TO SPACE'
-                : 'MODE: ORBITAL FIGHTER — DIVE BELOW ALT 270 FOR EARTH RE-ENTRY')
+                : 'MODE: ORBITAL FIGHTER — LAND ON DECK TO EXIT OR DIVE BELOW ALT 270 FOR EARTH')
             : (hasSpaceFlightClearance()
                 ? `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`
                 : `MODE: FIGHTER JET — LIMIT REACHED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE}`);
@@ -128,23 +128,70 @@ function parkAircraftOnGround(aircraft, fallbackX, fallbackZ) {
     }
 }
 
+function isLandedInSpaceForExit(pos) {
+    if (!pos) return false;
+
+    if (typeof isOnMothershipDorsalDeck === 'function' && isOnMothershipDorsalDeck(pos)) {
+        const dy = pos.y - MOTHERSHIP_DECK_Y;
+        const onSurface = dy >= -1.5 && dy <= 2.2;
+        if (!onSurface) return false;
+        if (controlMode === 'jet') return Math.abs(typeof jetSpeed !== 'undefined' ? jetSpeed : 0) <= 0.65;
+        if (controlMode === 'heli') {
+            return Math.abs(typeof heliSpeed !== 'undefined' ? heliSpeed : 0) <= 0.65 &&
+                Math.abs(typeof heliVerticalSpeed !== 'undefined' ? heliVerticalSpeed : 0) <= 2.5;
+        }
+        return true;
+    }
+
+    const onStationDeck =
+        Math.abs(pos.x - SPACE_STATION_CENTER.x) <= 95 &&
+        Math.abs(pos.z - SPACE_STATION_CENTER.z) <= 130;
+    if (onStationDeck) {
+        const dy = pos.y - SPACE_DECK_Y;
+        const onSurface = dy >= -1.5 && dy <= 2.2;
+        if (!onSurface) return false;
+        if (controlMode === 'jet') return Math.abs(typeof jetSpeed !== 'undefined' ? jetSpeed : 0) <= 0.65;
+        if (controlMode === 'heli') {
+            return Math.abs(typeof heliSpeed !== 'undefined' ? heliSpeed : 0) <= 0.65 &&
+                Math.abs(typeof heliVerticalSpeed !== 'undefined' ? heliVerticalSpeed : 0) <= 2.5;
+        }
+        return true;
+    }
+
+    return false;
+}
+
 function switchControlMode(nextMode) {
     if (controlMode === nextMode) return;
     const prevRig = getActiveRigObject();
     const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
 
     if ((controlMode === 'jet' || controlMode === 'heli') && nextMode === 'soldier') {
-        const floorAtPos = getEffectiveFloorHeight(prevPos.x, prevPos.z, prevPos.y);
-        if (prevPos.y - floorAtPos > 6) {
-            if (typeof showEntryBanner === 'function') {
-                showEntryBanner(
-                    'LIMIT REACHED',
-                    'ALTITUDE LIMIT REACHED',
-                    '#ffaa00',
-                    'rgba(28, 16, 0, 0.94)'
-                );
+        if (currentMap === 'space') {
+            if (!isLandedInSpaceForExit(prevPos)) {
+                if (typeof showEntryBanner === 'function') {
+                    showEntryBanner(
+                        'CANNOT EXIT IN FLIGHT',
+                        'LAND ON THE STATION OR MOTHERSHIP DECK FIRST BEFORE PRESSING [R]',
+                        '#ffaa00',
+                        'rgba(28, 16, 0, 0.94)'
+                    );
+                }
+                return;
             }
-            return;
+        } else {
+            const floorAtPos = getEffectiveFloorHeight(prevPos.x, prevPos.z, prevPos.y);
+            if (prevPos.y - floorAtPos > 6) {
+                if (typeof showEntryBanner === 'function') {
+                    showEntryBanner(
+                        'LIMIT REACHED',
+                        'ALTITUDE LIMIT REACHED',
+                        '#ffaa00',
+                        'rgba(28, 16, 0, 0.94)'
+                    );
+                }
+                return;
+            }
         }
         parkAircraftOnGround(prevRig, prevPos.x, prevPos.z);
     }
