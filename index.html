@@ -80,10 +80,10 @@
 
     <div id="sc-os-auth" class="os-screen">
         <h3>MEMBER SYNC</h3>
-        <label>OPERATIVE NAME</label>
-        <input type="text" id="auth-name" value="Kaelen Vex">
-        <label>EMAIL</label>
-        <input type="text" id="auth-email" value="member@penumbra.io">
+        <label for="auth-name">OPERATIVE NAME</label>
+        <input type="text" id="auth-name" name="auth-name" value="Kaelen Vex">
+        <label for="auth-email">EMAIL</label>
+        <input type="text" id="auth-email" name="auth-email" value="member@penumbra.io">
         <button class="os-btn" onclick="memberSync(true, true)">LOG IN & SYNC</button>
         <button class="os-btn" onclick="memberSync(true, false)">REGISTER NEW ACCOUNT</button>
         <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-os-start")'>BACK</button>
@@ -130,7 +130,7 @@
         <button class="os-btn limit-ctrl" onclick="setPresetLimit(20)">£20 LIMIT</button>
         <button class="os-btn limit-ctrl" onclick="setPresetLimit(50)">£50 LIMIT</button>
         <button class="os-btn limit-ctrl" onclick="setPresetLimit(100)">£100 LIMIT</button>
-        <input type="number" id="limit-input" class="limit-ctrl" placeholder="CUSTOM £ AMOUNT">
+        <input type="number" id="limit-input" name="limit-input" class="limit-ctrl" placeholder="CUSTOM £ AMOUNT">
         <button class="os-btn limit-ctrl" onclick="saveLimits()">SAVE & LOCK LIMIT</button>
         <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
     </div>
@@ -144,7 +144,7 @@
     <div id="sc-chat" class="os-screen">
         <h3>FACILITY COMMS</h3>
         <div id="chat-box"></div>
-        <input type="text" id="chat-input" placeholder="MESSAGE...">
+        <input type="text" id="chat-input" name="chat-input" placeholder="MESSAGE...">
         <button class="os-btn" onclick="sendChat()">SEND</button>
         <button class="os-btn" style="border-color:#444;color:#666" onclick='showPenumbraScreen("sc-dashboard")'>BACK</button>
     </div>
@@ -170,8 +170,8 @@
         </div>
 
         <div id="satse-sec-form" class="satse-section">
-            <input type="text" id="satse-name" value="Kaelen Vex">
-            <select id="satse-duration">
+            <input type="text" id="satse-name" name="satse-name" value="Kaelen Vex">
+            <select id="satse-duration" name="satse-duration">
                 <option>6 Months</option>
                 <option>1 Year</option>
                 <option>5 Years</option>
@@ -182,13 +182,13 @@
         </div>
 
         <div id="satse-sec-venues" class="satse-section">
-            <select id="satse-v-type"><option>Casino</option><option>AGC</option><option>Betting Shop</option></select>
-            <input type="text" id="satse-v-name" placeholder="VENUE NAME">
+            <select id="satse-v-type" name="satse-v-type"><option>Casino</option><option>AGC</option><option>Betting Shop</option></select>
+            <input type="text" id="satse-v-name" name="satse-v-name" placeholder="VENUE NAME">
             <button class="os-btn" onclick="addSatseVenue()">ADD VENUE</button>
         </div>
 
         <div id="satse-sec-notify" class="satse-section">
-            <select id="satse-notify-sel"></select>
+            <select id="satse-notify-sel" name="satse-notify-sel"></select>
             <button class="os-btn" onclick="notifySatseVenue()">SEND ALERT</button>
             <div id="satse-notify-msg" style="color:#0ff;margin-top:4px"></div>
         </div>
@@ -205,7 +205,7 @@
             <button class="os-btn" onclick="openSatseChat()">OPEN SUPPORT CHAT</button>
             <div id="satse-chat-box" style="display:none;margin-top:6px">
                 <div id="satse-chat-msgs" style="height:80px;overflow-y:auto;border:1px solid #333;padding:4px"></div>
-                <input type="text" id="satse-chat-in" placeholder="ASK SUPPORT...">
+                <input type="text" id="satse-chat-in" name="satse-chat-in" placeholder="ASK SUPPORT...">
                 <button class="os-btn" onclick="sendSatseChat()">SEND</button>
             </div>
         </div>
@@ -246,7 +246,7 @@
 
 <!-- Middle Check-In Desk Container -->
 <div id="mobile-checkin-container">
-  <div id="checkin-lockdown-overlay" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;color:#ff3b30;border:2px solid #ff3b30;border-radius:18px;padding:16px;background:rgba(28,0,0,0.95);">
+    <div id="checkin-lockdown-overlay" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;color:#ff3b30;border:2px solid #ff3b30;border-radius:18px;padding:16px;background:rgba(28,0,0,0.95);">
         <h3 style="color:#ff3b30;letter-spacing:1px;">TERMINAL LOCKED</h3>
         <p style="font-size:0.72rem;color:#ff8877;line-height:1.45;">SELF-EXCLUSION ACTIVE.<br>MOBILE CHECK-IN IS DISABLED FOR YOUR ACCOUNT.</p>
         <button class="os-btn" style="border-color:#ff3b30;color:#ff3b30;margin-top:6px;" onclick="toggleMobileCheckin(false)">CLOSE</button>
@@ -267,10 +267,10 @@
     </div>
 
     <div id="sc-login" class="os-screen">
-        <label>USERNAME</label>
-        <input type="text" id="login-user-input" value="New Member">
-        <label>PASSWORD</label>
-        <input type="password" value="********">
+        <label for="login-user-input">USERNAME</label>
+        <input type="text" id="login-user-input" name="login-user-input" value="New Member">
+        <label for="login-pass-input">PASSWORD</label>
+        <input type="password" id="login-pass-input" name="login-pass-input" value="********">
         <button class="os-btn" onclick="startVerification()">LOG IN AS MEMBER</button>
         <button class="os-btn" style="border-color:#444;color:#444" onclick='showMobileScreen("sc-member-choice")'>BACK</button>
     </div>
@@ -283,7 +283,8 @@
             <div class="scan-laser" id="reg-laser-line" style="display:none"></div>
         </div>
         <div id="reg-scan-status" style="font-size:0.6rem;color:#0ff;min-height:25px">READY FOR CAPTURE</div>
-        <input type="text" placeholder="FULL NAME" id="reg-fn">
+        <label for="reg-fn">FULL NAME</label>
+        <input type="text" placeholder="FULL NAME" id="reg-fn" name="reg-fn">
         <button class="os-btn" id="upload-btn" onclick="uploadSelfie()">CAPTURE & ADD MUGSHOT TO DATABASE</button>
         <button class="os-btn" id="reg-final-btn" style="display:none" onclick="finishRegistration()">COMPLETE CHECK-IN</button>
         <button class="os-btn" style="border-color:#444;color:#444" onclick='showMobileScreen("sc-member-choice")'>BACK</button>
