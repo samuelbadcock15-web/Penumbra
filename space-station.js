@@ -329,12 +329,92 @@ function buildSubWorld(worldId) {
         grp.add(consoleDesk);
         registerSubWorldBox(worldId, ox - 8, ox + 8, oz - 20.5, oz - 15.5, 24, cfg.floorY);
     } else if (worldId === 'west_wing') {
-        [-32, 0, 32].forEach(zOff => {
-            const pod = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 11, 16), accentMat);
-            pod.position.set(-28, 5.5, zOff);
-            grp.add(pod);
-            registerSubWorldBox(worldId, ox - 32.5, ox - 23.5, oz + zOff - 4.5, oz + zOff + 4.5, 24, cfg.floorY);
+        const podGlassMat = new THREE.MeshStandardMaterial({
+            color: cfg.accentColor,
+            emissive: cfg.accentColor,
+            emissiveIntensity: 0.22,
+            transparent: true,
+            opacity: 0.34,
+            roughness: 0.2
         });
+        const alienSkinMat = new THREE.MeshStandardMaterial({
+            color: 0x66ff99,
+            emissive: 0x124d24,
+            roughness: 0.45
+        });
+        const alienEyeMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+        const podCapMat = new THREE.MeshStandardMaterial({
+            color: 0x15241c,
+            metalness: 0.6,
+            roughness: 0.4
+        });
+
+        [-32, 0, 32].forEach((zOff, idx) => {
+            const podX = -28;
+            const pod = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 11, 16), podGlassMat);
+            pod.position.set(podX, 5.5, zOff);
+            grp.add(pod);
+
+            const topCap = new THREE.Mesh(new THREE.CylinderGeometry(4.7, 4.7, 0.7, 16), podCapMat);
+            topCap.position.set(podX, 11.1, zOff);
+            grp.add(topCap);
+
+            const bottomCap = new THREE.Mesh(new THREE.CylinderGeometry(4.7, 4.7, 0.7, 16), podCapMat);
+            bottomCap.position.set(podX, 0.35, zOff);
+            grp.add(bottomCap);
+
+            const alienRig = new THREE.Group();
+            alienRig.position.set(podX, 1.2, zOff);
+            alienRig.rotation.y = Math.PI / 2;
+
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.7, 0.7), alienSkinMat);
+            torso.position.y = 2.4;
+            alienRig.add(torso);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 12), alienSkinMat);
+            head.scale.set(1.15, 0.95, 1.0);
+            head.position.y = 3.95;
+            alienRig.add(head);
+
+            const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.12), alienEyeMat);
+            leftEye.position.set(-0.34, 4.0, 0.78);
+            leftEye.rotation.z = -0.18;
+            alienRig.add(leftEye);
+
+            const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.12), alienEyeMat);
+            rightEye.position.set(0.34, 4.0, 0.78);
+            rightEye.rotation.z = 0.18;
+            alienRig.add(rightEye);
+
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.45, 0.28), alienSkinMat);
+            leftArm.position.set(-0.78, 2.35, 0.15);
+            leftArm.rotation.x = -0.25;
+            alienRig.add(leftArm);
+
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.45, 0.28), alienSkinMat);
+            rightArm.position.set(0.78, 2.35, 0.15);
+            rightArm.rotation.x = -0.25;
+            alienRig.add(rightArm);
+
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.4, 0.38), alienSkinMat);
+            leftLeg.position.set(-0.3, 0.75, 0);
+            alienRig.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.4, 0.38), alienSkinMat);
+            rightLeg.position.set(0.3, 0.75, 0);
+            alienRig.add(rightLeg);
+
+            grp.add(alienRig);
+            westWingAliens.push({
+                rig: alienRig,
+                head,
+                baseY: 1.2,
+                phase: idx * 1.7
+            });
+
+            registerSubWorldBox(worldId, ox + podX - 4.5, ox + podX + 4.5, oz + zOff - 4.5, oz + zOff + 4.5, 24, cfg.floorY);
+        });
+
         addSeg(18, 22, 4, 36);
         addSeg(18, -22, 4, 36);
     } else if (worldId === 'east_wing') {
