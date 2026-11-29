@@ -8,6 +8,20 @@ let redemptionCanvas = null;
 let redemptionTexture = null;
 
 function getGroundHeightAt(x, z, currentY = 0) {
+    if (currentMap === 'space') {
+        // Wide orbital landing & flight deck
+        const onMainDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 95 && Math.abs(z - SPACE_STATION_CENTER.z) <= 130;
+        if (onMainDeck && currentY >= SPACE_DECK_Y - 12) {
+            return SPACE_DECK_Y;
+        }
+        // Upper central command platform
+        const onHubDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 34 && Math.abs(z - SPACE_STATION_CENTER.z) <= 34;
+        if (onHubDeck && currentY >= SPACE_DECK_Y + 14) {
+            return SPACE_DECK_Y + 16;
+        }
+        return SPACE_DECK_Y - 18;
+    }
+
     const halfW = MEGA_WIDTH / 2;
     const halfD = MEGA_DEPTH / 2;
     const withinX = Math.abs(x - MEGA_X) <= halfW;
@@ -337,6 +351,249 @@ function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
     cachedObstacleBounds.push({ minX, maxX, minZ, maxZ, height });
 }
 
+function buildSpaceStation() {
+    if (spaceStationBuilt) return;
+    spaceStationBuilt = true;
+
+    spaceStationGroup = new THREE.Group();
+    spaceStationGroup.position.copy(SPACE_STATION_CENTER);
+
+    const hullDarkMat = new THREE.MeshStandardMaterial({ color: 0x16222d, roughness: 0.5, metalness: 0.65 });
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x1f313d, roughness: 0.6, metalness: 0.4 });
+    const trimCyanMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.35 });
+    const trimAmberMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x331d00, roughness: 0.4 });
+    const solarMat = new THREE.MeshStandardMaterial({ color: 0x0d2847, emissive: 0x051426, roughness: 0.25, metalness: 0.8 });
+
+    // Main flight & landing deck below center (deck top sits at SPACE_DECK_Y = 326)
+    const deckLocalY = SPACE_DECK_Y - SPACE_STATION_CENTER.y; // -14
+    const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(190, 4, 260), deckMat);
+    mainDeck.position.set(0, deckLocalY - 2, 0);
+    mainDeck.receiveShadow = true;
+    spaceStationGroup.add(mainDeck);
+    buildableMeshes.push(mainDeck);
+
+    // Runway / landing strips on the main deck
+    [-42, 42].forEach(lx => {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(6, 0.25, 220), trimCyanMat);
+        strip.position.set(lx, deckLocalY + 0.12, 0);
+        spaceStationGroup.add(strip);
+    });
+
+    // Central command core & elevated hub
+    const corePillar = new THREE.Mesh(new THREE.CylinderGeometry(28, 34, 48, 24), hullDarkMat);
+    corePillar.position.set(0, deckLocalY + 14, 0);
+    corePillar.castShadow = true;
+    corePillar.receiveShadow = true;
+    spaceStationGroup.add(corePillar);
+
+    const upperHubDeck = new THREE.Mesh(new THREE.BoxGeometry(68, 2.5, 68), deckMat);
+    upperHubDeck.position.set(0, deckLocalY + 15, 0);
+    upperHubDeck.receiveShadow = true;
+    spaceStationGroup.add(upperHubDeck);
+    buildableMeshes.push(upperHubDeck);
+
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 6, 46, 12), trimCyanMat);
+    spire.position.set(0, deckLocalY + 38, 0);
+    spaceStationGroup.add(spire);
+
+    // Massive outer ring segments around the station
+    const ringRadius = 155;
+    const numSegs = 12;
+    for (let i = 0; i < numSegs; i++) {
+        const angle = (i / numSegs) * Math.PI * 2;
+        const sx = Math.cos(angle) * ringRadius;
+        const sz = Math.sin(angle) * ringRadius;
+
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(34, 18, 78), hullDarkMat);
+        seg.position.set(sx, 0, sz);
+        seg.rotation.y = -angle;
+        seg.castShadow = true;
+        seg.receiveShadow = true;
+        spaceStationGroup.add(seg);
+
+        const beacon = new THREE.Mesh(new THREE.BoxGeometry(35, 1.5, 6), i % 2 === 0 ? trimCyanMat : trimAmberMat);
+        beacon.position.set(sx, 7, sz);
+        beacon.rotation.y = -angle;
+        spaceStationGroup.add(beacon);
+
+        // Spoke strut connecting ring to core
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(ringRadius - 30, 6, 8), hullDarkMat);
+        spoke.position.set(Math.cos(angle) * (ringRadius / 2), -6, Math.sin(angle) * (ringRadius / 2));
+        spoke.rotation.y = -angle;
+        spaceStationGroup.add(spoke);
+    }
+
+    // Sweeping solar wings extending outward
+    [-250, 250].forEach(wx => {
+        const wingBoom = new THREE.Mesh(new THREE.BoxGeometry(110, 3, 5), hullDarkMat);
+        wingBoom.position.set(wx, 6, 0);
+        spaceStationGroup.add(wingBoom);
+
+        [-36, 36].forEach(wz => {
+            const panel = new THREE.Mesh(new THREE.BoxGeometry(92, 0.5, 38), solarMat);
+            panel.position.set(wx, 6, wz);
+            spaceStationGroup.add(panel);
+        });
+    });
+
+    // Overhead station banner sign
+    const stationSign = createStationSign('ORBITAL STATION // ALPHA-9', 'EXCLUSION-FREE DEEP SECTOR', '#00ffff');
+    stationSign.scale.set(2.6, 2.6, 1);
+    stationSign.position.set(0, deckLocalY + 26, -24);
+    spaceStationGroup.add(stationSign);
+
+    scene.add(spaceStationGroup);
+
+    // Starfield particles surrounding the space sector
+    const starCount = 1400;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+        starPositions[i * 3]     = (Math.random() - 0.5) * 1600;
+        starPositions[i * 3 + 1] = SPACE_STATION_CENTER.y + (Math.random() - 0.35) * 900;
+        starPositions[i * 3 + 2] = (Math.random() - 0.5) * 1600;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2 });
+    spaceStarfield = new THREE.Points(starGeo, starMat);
+    spaceStarfield.visible = false;
+    scene.add(spaceStarfield);
+}
+
+function enterSpaceStationMap() {
+    buildSpaceStation();
+    currentMap = 'space';
+    if (secretMissionActive) {
+        secretMissionStage = 'orbit_reached';
+    }
+
+    scene.background = new THREE.Color(0x010308);
+    scene.fog = new THREE.FogExp2(0x010308, 0.00055);
+    if (spaceStarfield) spaceStarfield.visible = true;
+
+    const rig = getActiveRigObject();
+    if (rig) {
+        rig.position.set(SPACE_STATION_CENTER.x, SPACE_DECK_Y + 8, SPACE_STATION_CENTER.z + 75);
+        yaw = 0;
+        rig.rotation.order = 'YXZ';
+        rig.rotation.set(0, yaw, 0);
+        if (controlMode === 'jet') {
+            jetSpeed = 1.1;
+            jetPitch = 0;
+            jetRoll = 0;
+        } else if (controlMode === 'heli') {
+            heliSpeed = 0;
+            heliVerticalSpeed = 0;
+            heliPitch = 0;
+            heliRoll = 0;
+        }
+    }
+
+    updateStatusHud();
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+    showEntryBanner(
+        'ORBITAL SPACE STATION REACHED!',
+        'WELCOME TO ALPHA-9 // DIVE BELOW ALTITUDE 270 TO RETURN TO EARTH',
+        '#00ffff',
+        'rgba(0, 18, 34, 0.95)'
+    );
+}
+
+function returnToEarthMap() {
+    currentMap = 'earth';
+    scene.background = new THREE.Color(earthSkyColor);
+    scene.fog = new THREE.FogExp2(earthSkyColor, earthFogDensity);
+    if (spaceStarfield) spaceStarfield.visible = false;
+
+    const rig = getActiveRigObject();
+    if (rig) {
+        rig.position.set(16, controlMode === 'jet' ? 95 : 0, -106);
+        yaw = 0;
+        rig.rotation.order = 'YXZ';
+        rig.rotation.set(0, yaw, 0);
+        if (controlMode === 'jet') {
+            jetSpeed = 1.2;
+            jetPitch = 0;
+            jetRoll = 0;
+        }
+    }
+
+    updateStatusHud();
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+    showEntryBanner(
+        'RE-ENTRY COMPLETE',
+        'RETURNED TO QUANTUM_HIGH_STREET',
+        '#20c20e',
+        'rgba(4, 22, 8, 0.94)'
+    );
+}
+
+function buildReceptionist() {
+    receptionistGroup = new THREE.Group();
+    receptionistGroup.position.set(receptionZonePos.x + 4.6, 0, receptionZonePos.z);
+    receptionistGroup.rotation.y = Math.PI / 2;
+
+    const blazerMat = new THREE.MeshStandardMaterial({ color: 0x0f241d, roughness: 0.55, metalness: 0.2 });
+    const shirtMat  = new THREE.MeshStandardMaterial({ color: 0xe6f7f0, roughness: 0.5 });
+    const tieMat    = new THREE.MeshStandardMaterial({ color: 0x20c20e, emissive: 0x083804, roughness: 0.4 });
+    const skinMat   = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
+    const hairMat   = new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.8 });
+    const visorMat  = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.45), blazerMat);
+    leftLeg.position.set(-0.28, 0.675, 0);
+    receptionistGroup.add(leftLeg);
+
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.45), blazerMat);
+    rightLeg.position.set(0.28, 0.675, 0);
+    receptionistGroup.add(rightLeg);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.55, 0.65), blazerMat);
+    torso.position.y = 2.1;
+    torso.castShadow = true;
+    receptionistGroup.add(torso);
+
+    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.08), shirtMat);
+    shirt.position.set(0, 2.2, 0.31);
+    receptionistGroup.add(shirt);
+
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.1), tieMat);
+    tie.position.set(0, 2.1, 0.34);
+    receptionistGroup.add(tie);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 3.25, 0);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.72), skinMat);
+    head.castShadow = true;
+    headGroup.add(head);
+
+    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.28, 0.78), hairMat);
+    hair.position.set(0, 0.3, -0.02);
+    headGroup.add(hair);
+
+    const headset = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.12, 0.16), visorMat);
+    headset.position.set(0, 0.06, 0.32);
+    headGroup.add(headset);
+
+    receptionistGroup.add(headGroup);
+
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
+    leftArm.position.set(-0.74, 2.15, 0.28);
+    leftArm.rotation.x = -0.55;
+    leftArm.castShadow = true;
+    receptionistGroup.add(leftArm);
+
+    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
+    rightArm.position.set(0.74, 2.15, 0.28);
+    rightArm.rotation.x = -0.55;
+    rightArm.castShadow = true;
+    receptionistGroup.add(rightArm);
+
+    scene.add(receptionistGroup);
+    receptionistParts = { torso, headGroup, leftArm, rightArm };
+}
+
 function buildArenaEnvironment() {
     const groundGeo = new THREE.PlaneGeometry(1600, 1600);
     const groundMat = new THREE.MeshStandardMaterial({ color: 0x0b110e, roughness: 0.9, metalness: 0.1 });
@@ -578,84 +835,10 @@ function buildArenaEnvironment() {
     heldCrowbarMesh.add(hShaft);
     heldCrowbarMesh.visible = false;
 }
-function buildReceptionist() {
-    receptionistGroup = new THREE.Group();
-    // Stand just behind the desk (desk is at receptionZonePos.x + 2.5)
-    receptionistGroup.position.set(receptionZonePos.x + 4.6, 0, receptionZonePos.z);
-    // Face -X toward the incoming player
-    receptionistGroup.rotation.y = Math.PI / 2;
 
-    const blazerMat = new THREE.MeshStandardMaterial({ color: 0x0f241d, roughness: 0.55, metalness: 0.2 });
-    const shirtMat  = new THREE.MeshStandardMaterial({ color: 0xe6f7f0, roughness: 0.5 });
-    const tieMat    = new THREE.MeshStandardMaterial({ color: 0x20c20e, emissive: 0x083804, roughness: 0.4 });
-    const skinMat   = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
-    const hairMat   = new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.8 });
-    const visorMat  = new THREE.MeshBasicMaterial({ color: 0x00ffff });
-
-    // Legs (mostly behind desk, visible from side angles)
-    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.45), blazerMat);
-    leftLeg.position.set(-0.28, 0.675, 0);
-    receptionistGroup.add(leftLeg);
-
-    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.45), blazerMat);
-    rightLeg.position.set(0.28, 0.675, 0);
-    receptionistGroup.add(rightLeg);
-
-    // Torso & Shirt Front
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.55, 0.65), blazerMat);
-    torso.position.y = 2.1;
-    torso.castShadow = true;
-    receptionistGroup.add(torso);
-
-    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.08), shirtMat);
-    shirt.position.set(0, 2.2, 0.31);
-    receptionistGroup.add(shirt);
-
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.1), tieMat);
-    tie.position.set(0, 2.1, 0.34);
-    receptionistGroup.add(tie);
-
-    // Head & Hair
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 3.25, 0);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.72), skinMat);
-    head.castShadow = true;
-    headGroup.add(head);
-
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.28, 0.78), hairMat);
-    hair.position.set(0, 0.3, -0.02);
-    headGroup.add(hair);
-
-    // Cyber headset / visor strip
-    const headset = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.12, 0.16), visorMat);
-    headset.position.set(0, 0.06, 0.32);
-    headGroup.add(headset);
-
-    receptionistGroup.add(headGroup);
-
-    // Arms resting toward the desk/monitor
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
-    leftArm.position.set(-0.74, 2.15, 0.28);
-    leftArm.rotation.x = -0.55;
-    leftArm.castShadow = true;
-    receptionistGroup.add(leftArm);
-
-    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
-    rightArm.position.set(0.74, 2.15, 0.28);
-    rightArm.rotation.x = -0.55;
-    rightArm.castShadow = true;
-    receptionistGroup.add(rightArm);
-
-    scene.add(receptionistGroup);
-    receptionistParts = { torso, headGroup, leftArm, rightArm };
-}
-const recSign = createStationSign('RECEPTION DESK', 'MEMBER / GUEST CHECK-IN', '#20c20e');
-    recSign.position.set(receptionZonePos.x + 2.5, 6.2, receptionZonePos.z);
-    recSign.rotation.y = -Math.PI / 2;
-    scene.add(recSign);
-
-    buildReceptionist();
+function buildCheckInStations() {
+    renderReceptionMonitor();
+    renderKioskTouchScreen();
 
     const desk = new THREE.Mesh(
         new THREE.BoxGeometry(4.2, 2.2, 7.5),
@@ -678,6 +861,8 @@ const recSign = createStationSign('RECEPTION DESK', 'MEMBER / GUEST CHECK-IN', '
     recSign.position.set(receptionZonePos.x + 2.5, 6.2, receptionZonePos.z);
     recSign.rotation.y = -Math.PI / 2;
     scene.add(recSign);
+
+    buildReceptionist();
 
     const mobilePylon = new THREE.Mesh(
         new THREE.BoxGeometry(1.6, 4.2, 1.6),
@@ -979,10 +1164,10 @@ function initScene() {
     if (!container || typeof THREE === 'undefined') return;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x05080b);
-    scene.fog = new THREE.FogExp2(0x05080b, 0.0022);
+    scene.background = new THREE.Color(earthSkyColor);
+    scene.fog = new THREE.FogExp2(earthSkyColor, earthFogDensity);
 
-    camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 1200);
+    camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 1800);
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -999,7 +1184,7 @@ function initScene() {
     dirLight.castShadow = true;
     scene.add(dirLight);
 
-    spotLight = new THREE.SpotLight(0xeeffff, 3.2, 180, Math.PI / 5, 0.45, 1.2);
+    spotLight = new THREE.SpotLight(0xeeffff, 3.2, 220, Math.PI / 5, 0.45, 1.2);
     spotLight.position.set(16, 4, -106);
     spotLight.target.position.set(86, 2, -106);
     scene.add(spotLight);
