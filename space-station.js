@@ -190,9 +190,8 @@ function renderEastWingTouchScreen() {
 
     ctx.fillStyle = accent;
     ctx.font = 'bold 22px Courier New';
-    ctx.fillText(isOpen ? 'DOOR STATUS: OPEN' : 'DOOR STATUS: SEALED', canvas.width / 2, 104);
+    ctx.fillText(isOpen ? 'DOOR OPEN // JET READY' : 'DOOR SEALED // JET LOCKED', canvas.width / 2, 104);
 
-    // Touch button 1: OPEN DOOR
     const openBtn = { x: 66, y: 142, w: 380, h: 72 };
     ctx.fillStyle = isOpen ? '#0c2914' : '#122430';
     ctx.fillRect(openBtn.x, openBtn.y, openBtn.w, openBtn.h);
@@ -207,7 +206,6 @@ function renderEastWingTouchScreen() {
         action: () => setEastWingBlastDoorOpen(true)
     });
 
-    // Touch button 2: CLOSE DOOR
     const closeBtn = { x: 66, y: 234, w: 380, h: 72 };
     ctx.fillStyle = !isOpen ? '#2b1b06' : '#122430';
     ctx.fillRect(closeBtn.x, closeBtn.y, closeBtn.w, closeBtn.h);
@@ -224,7 +222,7 @@ function renderEastWingTouchScreen() {
 
     ctx.fillStyle = '#9bd8e8';
     ctx.font = '15px Courier New';
-    ctx.fillText('TOUCH SCREEN ACTIVE // CLICK OR PRESS [R]', canvas.width / 2, 344);
+    ctx.fillText('TAP SCREEN, SHOOT PANEL OR PRESS [R]', canvas.width / 2, 344);
 
     eastWingDoorState.touchTexture.needsUpdate = true;
     if (eastWingDoorState.touchScreenMesh && eastWingDoorState.touchScreenMesh.material) {
@@ -263,6 +261,145 @@ function handleEastWingTouchScreenClick(clientX, clientY) {
     return true;
 }
 
+function syncEastWingJetAvailability() {
+    const canFly = Boolean(eastWingDoorState.isOpen);
+    eastWingDoorState.jetUnlocked = canFly;
+
+    if (eastWingDoorState.lockBeaconMesh && eastWingDoorState.lockBeaconMesh.material) {
+        eastWingDoorState.lockBeaconMesh.material.color.setHex(canFly ? 0x20c20e : 0xff3b30);
+    }
+
+    if (!canFly && eastWingDoorState.jetActive && controlMode === 'jet' && soldierGroup) {
+        eastWingDoorState.jetActive = false;
+        soldierGroup.visible = true;
+        controlMode = 'soldier';
+        const cfg = SPACE_SUB_WORLDS.east_wing;
+        soldierGroup.position.set(
+            cfg.origin.x + eastWingDoorState.jetSpawnLocalPos.x - 10,
+            cfg.floorY,
+            cfg.origin.z + eastWingDoorState.jetSpawnLocalPos.z
+        );
+        if (typeof attachCameraToRig === 'function') {
+            attachCameraToRig(soldierGroup, 0, 5.2, 8.5, -0.22);
+        }
+        if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+        if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
+    }
+}
+
+function boardEastWingJet() {
+    const cfg = SPACE_SUB_WORLDS.east_wing;
+    if (!cfg || !singleJet) return;
+
+    if (!eastWingDoorState.jetUnlocked || !eastWingDoorState.isOpen) {
+        if (typeof showEntryBanner === 'function') {
+            showEntryBanner(
+                'EAST JET BAY LOCKED',
+                'OPEN THE EAST BLAST DOOR USING THE TOUCH PANEL FIRST',
+                '#ff3b30',
+                'rgba(28, 4, 4, 0.94)'
+            );
+        }
+        return;
+    }
+
+    eastWingDoorState.jetActive = true;
+    singleJet.position.set(
+        cfg.origin.x + eastWingDoorState.jetSpawnLocalPos.x,
+        cfg.floorY,
+        cfg.origin.z + eastWingDoorState.jetSpawnLocalPos.z
+    );
+    yaw = -Math.PI / 2; // Nose faces +X toward the open East Blast Door
+    singleJet.rotation.order = 'YXZ';
+    singleJet.rotation.set(0, yaw, 0);
+    jetSpeed = 0;
+    jetPitch = 0;
+    jetRoll = 0;
+
+    if (typeof switchControlMode === 'function') {
+        switchControlMode('jet');
+    } else {
+        if (soldierGroup) soldierGroup.visible = false;
+        controlMode = 'jet';
+        if (typeof attachCameraToRig === 'function') {
+            attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
+        }
+        if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+        if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
+    }
+
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            'VIPER-1 LAUNCH BAY READY',
+            'FLY OUT THE OPEN EAST DOOR OR PRESS [R] TO EXIT TO SPACE',
+            '#00ffff',
+            'rgba(0, 20, 32, 0.95)'
+        );
+    }
+}
+
+function launchEastWingJetIntoSpace() {
+    if (!eastWingDoorState.isOpen) {
+        if (typeof showEntryBanner === 'function') {
+            showEntryBanner(
+                'EAST BLAST DOOR CLOSED',
+                'OPEN THE DOOR WITH THE PANEL BEFORE LAUNCHING INTO SPACE',
+                '#ffaa00',
+                'rgba(28, 16, 0, 0.94)'
+            );
+        }
+        return;
+    }
+
+    if (typeof buildSpaceStation === 'function') {
+        buildSpaceStation();
+    }
+
+    currentMap = 'space';
+    spaceInteriorActive = false;
+    eastWingDoorState.jetActive = false;
+    spaceStationState.activeSubWorld = null;
+    spaceStationState.currentZone = 'EXTERIOR_DECK';
+
+    scene.background = new THREE.Color(0x010308);
+    scene.fog = new THREE.FogExp2(0x010308, 0.00045);
+    if (typeof spaceStarfield !== 'undefined' && spaceStarfield) {
+        spaceStarfield.visible = true;
+    }
+
+    if (singleJet) {
+        if (soldierGroup) soldierGroup.visible = false;
+        controlMode = 'jet';
+        // Position outside the East Wing opening facing +X into space
+        singleJet.position.set(
+            SPACE_STATION_CENTER.x + 118,
+            SPACE_DECK_Y + 6,
+            SPACE_STATION_CENTER.z
+        );
+        yaw = -Math.PI / 2;
+        singleJet.rotation.order = 'YXZ';
+        singleJet.rotation.set(0, yaw, 0);
+        jetSpeed = 1.8;
+        jetPitch = 0;
+        jetRoll = 0;
+        if (typeof attachCameraToRig === 'function') {
+            attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
+        }
+    }
+
+    if (typeof updateStatusHud === 'function') updateStatusHud();
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+    if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            'LAUNCHED INTO DEEP SPACE',
+            'EAST WING JET NOW IN ORBIT // FLY FREE OR DIVE BELOW ALT 270 FOR EARTH',
+            '#00ffff',
+            'rgba(0, 20, 32, 0.95)'
+        );
+    }
+}
+
 function setEastWingBlastDoorOpen(nextOpen) {
     eastWingDoorState.isOpen = Boolean(nextOpen);
     renderEastWingTouchScreen();
@@ -281,10 +418,12 @@ function setEastWingBlastDoorOpen(nextOpen) {
         colliders.push(eastWingDoorState.collider);
     }
 
+    syncEastWingJetAvailability();
+
     if (typeof showEntryBanner === 'function') {
         showEntryBanner(
-            eastWingDoorState.isOpen ? 'EAST BLAST DOOR OPENING' : 'EAST BLAST DOOR CLOSING',
-            eastWingDoorState.isOpen ? 'BULKHEAD RETRACTING // PASSAGE CLEAR' : 'BULKHEAD SEALING // BARRIER ACTIVE',
+            eastWingDoorState.isOpen ? 'EAST BLAST DOOR OPEN // JET UNLOCKED' : 'EAST BLAST DOOR CLOSED // JET LOCKED',
+            eastWingDoorState.isOpen ? 'WALK TO THE JET & PRESS [R] TO BOARD' : 'USE TOUCH PANEL TO OPEN DOOR & UNLOCK JET',
             eastWingDoorState.isOpen ? '#20c20e' : '#ffaa00',
             'rgba(4, 20, 16, 0.95)'
         );
@@ -293,6 +432,57 @@ function setEastWingBlastDoorOpen(nextOpen) {
 
 function toggleEastWingBlastDoor() {
     setEastWingBlastDoorOpen(!eastWingDoorState.isOpen);
+}
+
+function buildEastWingHangarJet(grp, cfg) {
+    const jetGrp = new THREE.Group();
+    jetGrp.position.set(
+        eastWingDoorState.jetSpawnLocalPos.x,
+        eastWingDoorState.jetSpawnLocalPos.y,
+        eastWingDoorState.jetSpawnLocalPos.z
+    );
+    jetGrp.rotation.y = -Math.PI / 2; // Nose faces +X toward the East Blast Door
+
+    const jetMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, metalness: 0.65, roughness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
+
+    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9.5, 8), jetMat);
+    fuselage.rotation.x = -Math.PI / 2;
+    fuselage.position.y = 1.6;
+    fuselage.castShadow = true;
+    jetGrp.add(fuselage);
+
+    const wings = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.25, 3.2), jetMat);
+    wings.position.set(0, 1.6, 0.8);
+    wings.castShadow = true;
+    jetGrp.add(wings);
+
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.8, 1.4), accentMat);
+    tail.position.set(0, 2.3, 3.8);
+    jetGrp.add(tail);
+
+    const lockBeacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.65, 12, 12),
+        new THREE.MeshBasicMaterial({ color: eastWingDoorState.isOpen ? 0x20c20e : 0xff3b30 })
+    );
+    lockBeacon.position.set(0, 4.2, 0);
+    jetGrp.add(lockBeacon);
+    eastWingDoorState.lockBeaconMesh = lockBeacon;
+
+    grp.add(jetGrp);
+    eastWingDoorState.jetGroup = jetGrp;
+
+    const jx = cfg.origin.x + eastWingDoorState.jetSpawnLocalPos.x;
+    const jz = cfg.origin.z + eastWingDoorState.jetSpawnLocalPos.z;
+    registerSubWorldBox('east_wing', jx - 5.5, jx + 5.5, jz - 5.5, jz + 5.5, 10, cfg.floorY);
+
+    spaceStationState.interactables.push({
+        id: 'east_wing_jet_board',
+        pos: new THREE.Vector3(jx - 7.5, cfg.floorY, jz),
+        radius: 9.0,
+        label: '[R] BOARD EAST WING JET',
+        action: () => boardEastWingJet()
+    });
 }
 
 function buildEastWingBlastDoor(grp, cfg, wallMat, accentMat) {
@@ -343,7 +533,6 @@ function buildEastWingBlastDoor(grp, cfg, wallMat, accentMat) {
         cfg.floorY
     );
 
-    // Touch screen console panel on the side of the doorway
     const panelX = halfSpan - 10;
     const panelZ = -18;
     const panelGroup = new THREE.Group();
@@ -366,7 +555,7 @@ function buildEastWingBlastDoor(grp, cfg, wallMat, accentMat) {
     panelGroup.add(screenMesh);
     eastWingDoorState.touchScreenMesh = screenMesh;
 
-    const panelSign = createStationSign('TOUCH SCREEN PANEL', 'TAP SCREEN OR PRESS [R]', '#00ffff');
+    const panelSign = createStationSign('TOUCH SCREEN PANEL', 'TAP, SHOOT OR PRESS [R]', '#00ffff');
     panelSign.scale.set(0.75, 0.75, 1);
     panelSign.position.set(-1.3, 5.8, 0);
     panelSign.rotation.y = -Math.PI / 2;
@@ -382,6 +571,9 @@ function buildEastWingBlastDoor(grp, cfg, wallMat, accentMat) {
         label: '[R] TOGGLE EAST BLAST DOOR',
         action: () => toggleEastWingBlastDoor()
     });
+
+    buildEastWingHangarJet(grp, cfg);
+    syncEastWingJetAvailability();
 }
 
 function buildTardisPocketInterior() {
@@ -707,6 +899,7 @@ function enterSubWorld(worldId) {
         subWorldGroups[worldId].userData.banner.visible = false;
     }
 
+    eastWingDoorState.jetActive = false;
     spaceInteriorActive = true;
     spaceStationState.activeSubWorld = worldId;
     spaceStationState.currentZone = worldId.toUpperCase();
@@ -732,6 +925,7 @@ function exitSubWorld(worldId) {
     const cfg = SPACE_SUB_WORLDS[worldId] || SPACE_SUB_WORLDS.bridge;
     if (!soldierGroup) return;
 
+    eastWingDoorState.jetActive = false;
     spaceStationState.activeSubWorld = null;
     spaceInteriorActive = true;
     spaceStationState.currentZone = 'TARDIS_FOYER';
@@ -777,6 +971,7 @@ function enterTardisInterior() {
     }
 
     buildTardisPocketInterior();
+    eastWingDoorState.jetActive = false;
     spaceInteriorActive = true;
     spaceStationState.activeSubWorld = null;
     spaceStationState.currentZone = 'TARDIS_FOYER';
@@ -803,6 +998,7 @@ function enterTardisInterior() {
 
 function exitTardisInterior() {
     if (!spaceInteriorActive || controlMode !== 'soldier') return;
+    eastWingDoorState.jetActive = false;
     spaceInteriorActive = false;
     spaceStationState.activeSubWorld = null;
     spaceStationState.currentZone = 'EXTERIOR_DECK';
@@ -847,6 +1043,7 @@ function teleportToThreePortalsTest() {
         }
     }
 
+    eastWingDoorState.jetActive = false;
     spaceInteriorActive = true;
     spaceStationState.activeSubWorld = null;
     spaceStationState.currentZone = 'TARDIS_FOYER';
