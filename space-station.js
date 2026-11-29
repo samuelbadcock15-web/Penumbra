@@ -132,7 +132,7 @@ function createWarpPadVisual(worldPos, colorHex, worldId = null) {
     tardisPortalBeacons.push(ring);
 }
 
-function buildPerimeterWalls(parentGroup, origin, halfSpan, wallHeight, wallThick, wallMat, registerBoxFn) {
+function buildPerimeterWalls(parentGroup, origin, halfSpan, wallHeight, wallThick, wallMat, registerBoxFn, skipEastDoor = false) {
     const ox = origin.x;
     const oz = origin.z;
 
@@ -148,8 +148,134 @@ function buildPerimeterWalls(parentGroup, origin, halfSpan, wallHeight, wallThic
     addSeg(0, -halfSpan, halfSpan * 2 + wallThick, wallThick);
     addSeg(0, halfSpan, halfSpan * 2 + wallThick, wallThick);
     addSeg(-halfSpan, 0, wallThick, halfSpan * 2 + wallThick);
-    addSeg(halfSpan, 0, wallThick, halfSpan * 2 + wallThick);
+
+    if (!skipEastDoor) {
+        addSeg(halfSpan, 0, wallThick, halfSpan * 2 + wallThick);
+    } else {
+        // Leave a 28-unit wide doorway centered at lz = 0 on the +X East wall
+        const doorHalfGap = 14;
+        const sideLen = (halfSpan + wallThick / 2) - doorHalfGap;
+        addSeg(halfSpan, -(doorHalfGap + sideLen / 2), wallThick, sideLen);
+        addSeg(halfSpan, +(doorHalfGap + sideLen / 2), wallThick, sideLen);
+    }
+
     return addSeg;
+}
+
+function buildEastWingBlastDoor(grp, cfg, wallMat, accentMat) {
+    const ox = cfg.origin.x;
+    const oz = cfg.origin.z;
+    const halfSpan = 96;
+
+    // Frame header above doorway so the door slides up cleanly into a housing
+    const header = new THREE.Mesh(new THREE.BoxGeometry(5, 8, 32), wallMat);
+    header.position.set(halfSpan, 20, 0);
+    grp.add(header);
+    registerSubWorldBox('east_wing', ox + halfSpan - 2.5, ox + halfSpan + 2.5, oz - 16, oz + 16, 24, cfg.floorY);
+
+    // Big blast door slab (28 wide x 16 tall x 2.6 thick)
+    const doorGroup = new THREE.Group();
+    doorGroup.position.set(halfSpan - 1.5, eastWingDoorState.currentY, 0);
+
+    const doorSlab = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 16, 28),
+        new THREE.MeshStandardMaterial({ color: 0x263848, metalness: 0.75, roughness: 0.35 })
+    );
+    doorSlab.castShadow = true;
+    doorSlab.receiveShadow = true;
+    doorGroup.add(doorSlab);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.1, 27.6), accentMat);
+    stripe.position.y = -5.5;
+    doorGroup.add(stripe);
+
+    const statusLight = new THREE.Mesh(
+        new THREE.BoxGeometry(2.9, 1.4, 2.2),
+        new THREE.MeshBasicMaterial({ color: 0xffaa00 })
+    );
+    statusLight.position.set(0, 4.5, 0);
+    doorGroup.add(statusLight);
+
+    grp.add(doorGroup);
+    eastWingDoorState.mesh = doorGroup;
+    eastWingDoorState.statusLightMesh = statusLight;
+
+    // Collision box for closed door
+    eastWingDoorState.collider = registerSubWorldBox(
+        'east_wing',
+        ox + halfSpan - 4.0,
+        ox + halfSpan + 1.5,
+        oz - 14.2,
+        oz + 14.2,
+        16,
+        cfg.floorY
+    );
+
+    // Side control panel console near the doorway
+    const panelX = halfSpan - 10;
+    const panelZ = -18;
+    const panelGroup = new THREE.Group();
+    panelGroup.position.set(panelX, 0, panelZ);
+
+    const pedestal = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 4.2, 3.0),
+        new THREE.MeshStandardMaterial({ color: 0x16222c, metalness: 0.6, roughness: 0.4 })
+    );
+    pedestal.position.y = 2.1;
+    pedestal.castShadow = true;
+    panelGroup.add(pedestal);
+
+    const screen = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 1.5, 2.1),
+        new THREE.MeshBasicMaterial({ color: 0x00ffff })
+    );
+    screen.position.set(-1.25, 3.3, 0);
+    panelGroup.add(screen);
+
+    const panelSign = createStationSign('BLAST DOOR PANEL', 'PRESS [R] TO TOGGLE EAST DOOR', '#00ffff');
+    panelSign.scale.set(0.75, 0.75, 1);
+    panelSign.position.set(-1.3, 5.6, 0);
+    panelSign.rotation.y = -Math.PI / 2;
+    panelGroup.add(panelSign);
+
+    grp.add(panelGroup);
+    registerSubWorldBox('east_wing', ox + panelX - 1.5, ox + panelX + 1.5, oz + panelZ - 1.8, oz + panelZ + 1.8, 24, cfg.floorY);
+
+    spaceStationState.interactables.push({
+        id: 'east_door_panel',
+        pos: new THREE.Vector3(ox + panelX - 3.5, cfg.floorY, oz + panelZ),
+        radius: 6.5,
+        label: '[R] TOGGLE EAST BLAST DOOR',
+        action: () => toggleEastWingBlastDoor()
+    });
+}
+
+function toggleEastWingBlastDoor() {
+    eastWingDoorState.isOpen = !eastWingDoorState.isOpen;
+
+    if (eastWingDoorState.statusLightMesh && eastWingDoorState.statusLightMesh.material) {
+        eastWingDoorState.statusLightMesh.material.color.setHex(
+            eastWingDoorState.isOpen ? 0x20c20e : 0xffaa00
+        );
+    }
+
+    // Update collision box immediately when opening/closing
+    const colliders = subWorldColliders.east_wing || [];
+    const idx = eastWingDoorState.collider ? colliders.indexOf(eastWingDoorState.collider) : -1;
+    if (eastWingDoorState.isOpen && idx !== -1) {
+        colliders.splice(idx, 1);
+    } else if (!eastWingDoorState.isOpen && eastWingDoorState.collider && idx === -1) {
+        colliders.push(eastWingDoorState.collider);
+    }
+
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            eastWingDoorState.isOpen ? 'EAST BLAST DOOR OPENING' : 'EAST BLAST DOOR CLOSING',
+            eastWingDoorState.isOpen ? 'BULKHEAD RETRACTING // PASSAGE CLEAR' : 'BULKHEAD SEALING // BARRIER ACTIVE',
+            eastWingDoorState.isOpen ? '#20c20e' : '#ffaa00',
+            'rgba(4, 20, 16, 0.95)'
+        );
+    }
 }
 
 function buildTardisPocketInterior() {
@@ -312,7 +438,8 @@ function buildSubWorld(worldId) {
         24,
         4,
         wallMat,
-        (minX, maxX, minZ, maxZ, h) => registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, h, cfg.floorY)
+        (minX, maxX, minZ, maxZ, h) => registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, h, cfg.floorY),
+        worldId === 'east_wing'
     );
 
     if (worldId === 'bridge') {
@@ -429,6 +556,8 @@ function buildSubWorld(worldId) {
             grp.add(pillar);
             registerSubWorldBox(worldId, ox + xOff - 3.5, ox + xOff + 3.5, oz - 13.5, oz - 6.5, 24, cfg.floorY);
         });
+
+        buildEastWingBlastDoor(grp, cfg, wallMat, accentMat);
     }
 
     const banner = createStationSign(cfg.name, cfg.subtitle, `#${cfg.accentColor.toString(16).padStart(6, '0')}`);
