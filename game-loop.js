@@ -104,7 +104,7 @@ function tryBoardNearbyAircraftOrToggleSoldier() {
 
 function handleInteractAction() {
     if (isAnyOverlayOpen()) {
-        if (dialogueActive) closeDialogue();
+        dismissOverlayIfSafe();
         return;
     }
 
@@ -398,6 +398,36 @@ function updateDoorsAndHatch(dt) {
         crowbarSwingTimer = Math.max(0, crowbarSwingTimer - dt);
         heldCrowbarMesh.rotation.x = Math.sin((1 - crowbarSwingTimer / 0.65) * Math.PI) * 1.1;
         if (crowbarSwingTimer === 0) heldCrowbarMesh.rotation.x = 0;
+    }
+
+    const playerPos = getActivePlayerPos();
+
+    if (fireExitOpen && fireExitAutoCloseArmed) {
+        const distDoor = Math.hypot(playerPos.x - fireExitWorldPos.x, playerPos.z - fireExitWorldPos.z);
+        if (distDoor > AUTO_CLOSE_CLEAR_RADIUS) {
+            fireExitAutoCloseTimer = Math.max(0, fireExitAutoCloseTimer - dt);
+            if (fireExitAutoCloseTimer === 0) {
+                fireExitOpen = false;
+                fireExitTargetAngle = 0;
+                fireExitAutoCloseArmed = false;
+            }
+        } else {
+            fireExitAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
+        }
+    }
+
+    if (roofHatchOpen && roofHatchAutoCloseArmed && !isRappelling && !ropeCutPending) {
+        const distHatch = Math.hypot(playerPos.x - roofHatchWorldPos.x, playerPos.z - roofHatchWorldPos.z);
+        if (distHatch > AUTO_CLOSE_CLEAR_RADIUS) {
+            roofHatchAutoCloseTimer = Math.max(0, roofHatchAutoCloseTimer - dt);
+            if (roofHatchAutoCloseTimer === 0) {
+                roofHatchOpen = false;
+                roofHatchTargetAngle = 0;
+                roofHatchAutoCloseArmed = false;
+            }
+        } else {
+            roofHatchAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
+        }
     }
 
     if (fireExitPivot) {
