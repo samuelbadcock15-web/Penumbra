@@ -148,6 +148,22 @@ function resolveSingleStepCollisions(stepPos, radius = 1.4) {
 }
 
 function resolveSpaceCollisions(prevPos, nextPos, radius = 1.4) {
+    if (
+        typeof mothershipInteriorActive !== 'undefined' &&
+        mothershipInteriorActive &&
+        typeof resolveMothershipCollisions === 'function'
+    ) {
+        return resolveMothershipCollisions(prevPos, nextPos, radius);
+    }
+
+    if (
+        typeof isNearMothershipExterior === 'function' &&
+        isNearMothershipExterior() &&
+        typeof resolveMothershipCollisions === 'function'
+    ) {
+        return resolveMothershipCollisions(prevPos, nextPos, radius);
+    }
+
     const start = prevPos ? prevPos.clone() : nextPos.clone();
     const totalDx = nextPos.x - start.x;
     const totalDz = nextPos.z - start.z;
@@ -189,7 +205,6 @@ function updateSpaceGame(dt) {
         typeof spaceStationState !== 'undefined' &&
         spaceStationState.activeSubWorld === 'east_wing'
     ) {
-        // Hide static hangar prop while flying the active singleJet inside East Wing
         eastWingDoorState.jetGroup.visible = !(eastWingDoorState.jetActive && controlMode === 'jet');
         if (eastWingDoorState.lockBeaconMesh) {
             eastWingDoorState.lockBeaconMesh.position.y = 4.2 + Math.sin(t * 2.2) * 0.2;
