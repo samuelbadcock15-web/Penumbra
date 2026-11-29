@@ -87,6 +87,8 @@ let membershipNumber = null;
 let userType = '';
 
 let receptionMonitorCanvas = null;
+let receptionistGroup = null;
+let receptionistParts = null;
 let receptionMonitorTexture = null;
 let showMemberDossierOnMonitor = false;
 
