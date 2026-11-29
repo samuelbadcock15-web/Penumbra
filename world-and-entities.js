@@ -650,9 +650,12 @@ function buildReceptionist() {
     scene.add(receptionistGroup);
     receptionistParts = { torso, headGroup, leftArm, rightArm };
 }
-function buildCheckInStations() {
-    renderReceptionMonitor();
-    renderKioskTouchScreen();
+const recSign = createStationSign('RECEPTION DESK', 'MEMBER / GUEST CHECK-IN', '#20c20e');
+    recSign.position.set(receptionZonePos.x + 2.5, 6.2, receptionZonePos.z);
+    recSign.rotation.y = -Math.PI / 2;
+    scene.add(recSign);
+
+    buildReceptionist();
 
     const desk = new THREE.Mesh(
         new THREE.BoxGeometry(4.2, 2.2, 7.5),
