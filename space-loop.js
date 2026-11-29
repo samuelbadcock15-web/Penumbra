@@ -139,6 +139,16 @@ function updateSpaceGame(dt) {
         }
     }
 
+    if (typeof flickeringSpaceLights !== 'undefined') {
+        for (let i = 0; i < flickeringSpaceLights.length; i++) {
+            const fl = flickeringSpaceLights[i];
+            if (!fl || !fl.light) continue;
+            const wave = Math.sin(t * fl.speed + fl.phase) * Math.sin(t * (fl.speed * 0.47) + fl.phase * 1.7);
+            const dip = wave < -0.55 ? 0.12 : (wave < -0.15 ? 0.45 : 1.0);
+            fl.light.intensity = fl.baseIntensity * dip;
+        }
+    }
+
     if (typeof subWorldSpinners !== 'undefined') {
         Object.keys(subWorldSpinners).forEach(worldId => {
             const list = subWorldSpinners[worldId] || [];
