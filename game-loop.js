@@ -2,6 +2,41 @@
 // INPUT HANDLING, MODE SWITCHING, MOVEMENT, SLOT SPIN & ANIMATION LOOP
 // =========================================================================
 
+const MAX_EARTH_FLIGHT_ALTITUDE = 135;
+let lastCeilingWarningTime = 0;
+
+function hasSpaceFlightClearance() {
+    const excluded = Boolean(
+        (typeof isSelfExcluded !== 'undefined' && isSelfExcluded) ||
+        (typeof hasSelfExcluded !== 'undefined' && hasSelfExcluded)
+    );
+    const hasMission = Boolean(typeof secretMissionActive !== 'undefined' && secretMissionActive);
+    return excluded && hasMission;
+}
+
+function warnFlightCeilingIfNeeded() {
+    const now = performance.now();
+    if (now - lastCeilingWarningTime < 2600) return;
+    lastCeilingWarningTime = now;
+
+    const excluded = Boolean(
+        (typeof isSelfExcluded !== 'undefined' && isSelfExcluded) ||
+        (typeof hasSelfExcluded !== 'undefined' && hasSelfExcluded)
+    );
+    const hasMission = Boolean(typeof secretMissionActive !== 'undefined' && secretMissionActive);
+
+    let reason = 'SELF-EXCLUDE VIA SATSE, THEN SPEAK TO RECEPTIONIST FOR MISSION';
+    if (excluded && !hasMission) {
+        reason = 'SPEAK TO RECEPTIONIST & COLLECT MISSION FOR HIGH-ALTITUDE / SPACE CLEARANCE';
+    } else if (!excluded && hasMission) {
+        reason = 'SELF-EXCLUDE VIA SATSE PORTAL FIRST TO UNLOCK HIGH-ALTITUDE CLEARANCE';
+    }
+
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner('ALTITUDE CEILING REACHED', reason, '#ffaa00', 'rgba(28, 16, 0, 0.94)');
+    }
+}
+
 function toggleFullscreen() {
     if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
@@ -35,11 +70,18 @@ function updateVesselHudLabel() {
         labelEl.innerText = `Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
             ? 'MODE: ORBITAL FIGHTER — DIVE BELOW ALT 270 FOR EARTH RE-ENTRY'
-            : `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`;
+            : (hasSpaceFlightClearance()
+                ? `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`
+                : `MODE: FIGHTER JET — CAPPED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE} (SATSE EXCLUSION + RECEPTION MISSION REQUIRED)`);
         ctrlEl.innerHTML = `[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else if (controlMode === 'heli') {
         labelEl.innerText = `Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: HELICOPTER — PRECISION ROOF LANDING READY</span>';
+        const hint = currentMap === 'space'
+            ? 'MODE: HELICOPTER — LAND ON DECK TO EXIT OR ENTER AIRLOCK'
+            : (hasSpaceFlightClearance()
+                ? 'MODE: HELICOPTER — HIGH-ALTITUDE & ROOF LANDING CLEARANCE ACTIVE'
+                : `MODE: HELICOPTER — CAPPED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE} (SATSE EXCLUSION + RECEPTION MISSION REQUIRED)`);
+        ctrlEl.innerHTML = `[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else {
         labelEl.innerText = `Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [${sectorTag}]`;
         ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
@@ -47,10 +89,45 @@ function updateVesselHudLabel() {
     updateStatusHud();
 }
 
+function parkAircraftOnGround(aircraft, fallbackX, fallbackZ) {
+    if (!aircraft) return;
+    const targetY = currentMap === 'space' ? SPACE_DECK_Y : getGroundHeightAt(fallbackX, fallbackZ, 0);
+    aircraft.position.set(fallbackX, targetY, fallbackZ);
+    aircraft.rotation.order = 'YXZ';
+    aircraft.rotation.set(0, yaw, 0);
+    if (aircraft === singleJet) {
+        jetSpeed = 0;
+        jetPitch = 0;
+        jetRoll = 0;
+    } else if (aircraft === singleHeli) {
+        heliSpeed = 0;
+        heliVerticalSpeed = 0;
+        heliPitch = 0;
+        heliRoll = 0;
+    }
+}
+
 function switchControlMode(nextMode) {
     if (controlMode === nextMode) return;
     const prevRig = getActiveRigObject();
     const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
+
+    // Prevent bailing out of an aircraft while high in the air
+    if ((controlMode === 'jet' || controlMode === 'heli') && nextMode === 'soldier') {
+        const floorAtPos = getGroundHeightAt(prevPos.x, prevPos.z, prevPos.y);
+        if (prevPos.y - floorAtPos > 6) {
+            if (typeof showEntryBanner === 'function') {
+                showEntryBanner(
+                    'LAND AIRCRAFT BEFORE EXITING',
+                    'TOUCH DOWN ON GROUND OR STATION DECK BEFORE PRESSING [R] TO EXIT',
+                    '#ffaa00',
+                    'rgba(28, 16, 0, 0.94)'
+                );
+            }
+            return;
+        }
+        parkAircraftOnGround(prevRig, prevPos.x, prevPos.z);
+    }
 
     if (nextMode === 'soldier') {
         if (!soldierGroup) return;
@@ -360,6 +437,12 @@ function updateFighterJet(dt) {
     if (keys['KeyQ']) climbInput += 1;
     if (keys['KeyE']) climbInput -= 1;
 
+    const unlockedHighFlight = (currentMap === 'space') || hasSpaceFlightClearance();
+    if (!unlockedHighFlight && climbInput > 0 && singleJet.position.y >= MAX_EARTH_FLIGHT_ALTITUDE) {
+        climbInput = 0;
+        warnFlightCeilingIfNeeded();
+    }
+
     jetPitch = THREE.MathUtils.lerp(jetPitch, climbInput * 0.35, dt * 6);
 
     const candidate = singleJet.position.clone();
@@ -367,7 +450,12 @@ function updateFighterJet(dt) {
     candidate.z -= Math.cos(yaw) * jetSpeed * (dt * 60);
 
     const floorY = getGroundHeightAt(candidate.x, candidate.z, singleJet.position.y);
-    candidate.y = Math.max(floorY, singleJet.position.y + climbInput * 16 * dt);
+    let nextY = Math.max(floorY, singleJet.position.y + climbInput * 16 * dt);
+    if (!unlockedHighFlight && nextY > MAX_EARTH_FLIGHT_ALTITUDE) {
+        nextY = Math.max(floorY, MAX_EARTH_FLIGHT_ALTITUDE);
+        warnFlightCeilingIfNeeded();
+    }
+    candidate.y = nextY;
 
     const resolved = resolveHorizontalCollisions(prevPos, candidate, 5.2);
     singleJet.position.copy(resolved);
@@ -384,7 +472,7 @@ function updateFighterJet(dt) {
 
     if (currentMap === 'earth') {
         checkAircraftFlyThrough(prevX, singleJet.position, 'VIPER-1 JET');
-        if (singleJet.position.y >= SPACE_WARP_ALTITUDE && typeof enterSpaceStationMap === 'function') {
+        if (hasSpaceFlightClearance() && singleJet.position.y >= SPACE_WARP_ALTITUDE && typeof enterSpaceStationMap === 'function') {
             enterSpaceStationMap();
             return;
         }
@@ -424,6 +512,12 @@ function updateHelicopter(dt) {
     if (keys['KeyQ']) vertInput += 1;
     if (keys['KeyE']) vertInput -= 1;
 
+    const unlockedHighFlight = (currentMap === 'space') || hasSpaceFlightClearance();
+    if (!unlockedHighFlight && vertInput > 0 && singleHeli.position.y >= MAX_EARTH_FLIGHT_ALTITUDE) {
+        vertInput = 0;
+        warnFlightCeilingIfNeeded();
+    }
+
     heliVerticalSpeed = THREE.MathUtils.lerp(heliVerticalSpeed, vertInput * 14, dt * 5);
 
     const candidate = singleHeli.position.clone();
@@ -431,7 +525,12 @@ function updateHelicopter(dt) {
     candidate.z -= Math.cos(yaw) * heliSpeed * (dt * 60);
 
     const floorY = getGroundHeightAt(candidate.x, candidate.z, singleHeli.position.y);
-    candidate.y = Math.max(floorY, singleHeli.position.y + heliVerticalSpeed * dt);
+    let nextY = Math.max(floorY, singleHeli.position.y + heliVerticalSpeed * dt);
+    if (!unlockedHighFlight && nextY > MAX_EARTH_FLIGHT_ALTITUDE) {
+        nextY = Math.max(floorY, MAX_EARTH_FLIGHT_ALTITUDE);
+        warnFlightCeilingIfNeeded();
+    }
+    candidate.y = nextY;
 
     const resolved = resolveHorizontalCollisions(prevPos, candidate, 4.5);
     singleHeli.position.copy(resolved);
