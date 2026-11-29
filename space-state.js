@@ -2,9 +2,9 @@
 // SPACE STATION, TARDIS POCKET INTERIOR & WARP SUB-WORLDS STATE
 // =========================================================================
 
-// Uses globals declared in game-state.js:
-// SPACE_WARP_ALTITUDE, SPACE_STATION_CENTER, SPACE_DECK_Y,
-// spaceStationGroup, spaceStationBuilt, spaceStationColliders, spaceStarfield
+// Note: SPACE_WARP_ALTITUDE, SPACE_STATION_CENTER, SPACE_DECK_Y,
+// spaceStationGroup, spaceStationBuilt, spaceStationColliders, and
+// spaceStarfield are already declared in game-state.js.
 
 const SPACE_AIRLOCK_POS = new THREE.Vector3(0, SPACE_DECK_Y, -45);
 
@@ -122,23 +122,23 @@ const spaceStationState = {
 
 function registerSpaceInteriorBox(minX, maxX, minZ, maxZ, height = 26, baseY = SPACE_INTERIOR_FLOOR_Y) {
     spaceInteriorColliders.push({
-        minX: Math.min(minX, maxX),
-        maxX: Math.max(minX, maxX),
-        minZ: Math.min(minZ, maxZ),
-        maxZ: Math.max(minZ, maxZ),
-        minY: baseY - 6,
-        maxY: baseY + height + 6
+        minX,
+        maxX,
+        minZ,
+        maxZ,
+        minY: baseY - 2,
+        maxY: baseY + height
     });
 }
 
 function registerSubWorldBox(worldId, minX, maxX, minZ, maxZ, height = 26, baseY = SPACE_INTERIOR_FLOOR_Y) {
     if (!subWorldColliders[worldId]) subWorldColliders[worldId] = [];
     subWorldColliders[worldId].push({
-        minX: Math.min(minX, maxX),
-        maxX: Math.max(minX, maxX),
-        minZ: Math.min(minZ, maxZ),
-        maxZ: Math.max(minZ, maxZ),
-        minY: baseY - 6,
-        maxY: baseY + height + 6
+        minX,
+        maxX,
+        minZ,
+        maxZ,
+        minY: baseY - 2,
+        maxY: baseY + height
     });
 }
