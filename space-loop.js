@@ -3,9 +3,7 @@
 // =========================================================================
 
 function getSpaceInteractableAtPos(pos) {
-    if (!pos || typeof spaceStationState === 'undefined' || !Array.isArray(spaceStationState.interactables)) {
-        return null;
-    }
+    if (!pos) return null;
 
     if (typeof spaceInteriorActive !== 'undefined' && !spaceInteriorActive) {
         const airlockPos = typeof SPACE_AIRLOCK_POS !== 'undefined'
@@ -15,10 +13,14 @@ function getSpaceInteractableAtPos(pos) {
         if (distAirlock <= 60 && typeof enterTardisInterior === 'function') {
             return {
                 id: 'tardis_airlock_enter',
-                label: '[R] ENTER TARDIS STATION INTERIOR',
+                label: '[R] ENTER SPACE STATION / TARDIS BAY',
                 action: () => enterTardisInterior()
             };
         }
+        return null;
+    }
+
+    if (typeof spaceStationState === 'undefined' || !Array.isArray(spaceStationState.interactables)) {
         return null;
     }
 
