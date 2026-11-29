@@ -693,29 +693,8 @@ function updateProjectilesAndParticles(dt) {
         const b = projectiles[i];
         b.mesh.position.addScaledVector(b.vel, dt * 60);
         b.life--;
-
-        let hitEastPanel = false;
-        if (
-            typeof eastWingDoorState !== 'undefined' &&
-            eastWingDoorState.touchScreenMesh &&
-            typeof spaceInteriorActive !== 'undefined' &&
-            spaceInteriorActive &&
-            typeof spaceStationState !== 'undefined' &&
-            spaceStationState.activeSubWorld === 'east_wing'
-        ) {
-            const panelPos = new THREE.Vector3();
-            eastWingDoorState.touchScreenMesh.getWorldPosition(panelPos);
-            if (b.mesh.position.distanceTo(panelPos) <= 3.6) {
-                hitEastPanel = true;
-                spawnExplosion(b.mesh.position);
-                if (typeof toggleEastWingBlastDoor === 'function') {
-                    toggleEastWingBlastDoor();
-                }
-            }
-        }
-
-        if (hitEastPanel || b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
-            if (!hitEastPanel && b.mesh.position.y <= minSurfaceY + 0.25) spawnExplosion(b.mesh.position);
+        if (b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
+            if (b.mesh.position.y <= minSurfaceY + 0.25) spawnExplosion(b.mesh.position);
             scene.remove(b.mesh);
             projectiles.splice(i, 1);
         }
@@ -880,7 +859,6 @@ function bindEvents() {
     renderer.domElement.addEventListener('pointerdown', (e) => {
         updatePointerFromClientXY(e.clientX, e.clientY);
         if (handleKioskScreenClick(e.clientX, e.clientY)) return;
-        if (typeof handleEastWingTouchScreenClick === 'function' && handleEastWingTouchScreenClick(e.clientX, e.clientY)) return;
         if (handleSceneObjectClick(e.clientX, e.clientY)) return;
         if (!isAnyOverlayOpen()) {
             fireProjectile();
