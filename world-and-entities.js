@@ -9,12 +9,10 @@ let redemptionTexture = null;
 
 function getGroundHeightAt(x, z, currentY = 0) {
     if (currentMap === 'space') {
-        // Wide orbital landing & flight deck
         const onMainDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 95 && Math.abs(z - SPACE_STATION_CENTER.z) <= 130;
         if (onMainDeck && currentY >= SPACE_DECK_Y - 12) {
             return SPACE_DECK_Y;
         }
-        // Upper central command platform
         const onHubDeck = Math.abs(x - SPACE_STATION_CENTER.x) <= 34 && Math.abs(z - SPACE_STATION_CENTER.z) <= 34;
         if (onHubDeck && currentY >= SPACE_DECK_Y + 14) {
             return SPACE_DECK_Y + 16;
@@ -354,6 +352,7 @@ function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
 function buildSpaceStation() {
     if (spaceStationBuilt) return;
     spaceStationBuilt = true;
+    spaceStationColliders = [];
 
     spaceStationGroup = new THREE.Group();
     spaceStationGroup.position.copy(SPACE_STATION_CENTER);
@@ -364,22 +363,19 @@ function buildSpaceStation() {
     const trimAmberMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x331d00, roughness: 0.4 });
     const solarMat = new THREE.MeshStandardMaterial({ color: 0x0d2847, emissive: 0x051426, roughness: 0.25, metalness: 0.8 });
 
-    // Main flight & landing deck below center (deck top sits at SPACE_DECK_Y = 326)
-    const deckLocalY = SPACE_DECK_Y - SPACE_STATION_CENTER.y; // -14
+    const deckLocalY = SPACE_DECK_Y - SPACE_STATION_CENTER.y;
     const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(190, 4, 260), deckMat);
     mainDeck.position.set(0, deckLocalY - 2, 0);
     mainDeck.receiveShadow = true;
     spaceStationGroup.add(mainDeck);
     buildableMeshes.push(mainDeck);
 
-    // Runway / landing strips on the main deck
     [-42, 42].forEach(lx => {
         const strip = new THREE.Mesh(new THREE.BoxGeometry(6, 0.25, 220), trimCyanMat);
         strip.position.set(lx, deckLocalY + 0.12, 0);
         spaceStationGroup.add(strip);
     });
 
-    // Central command core & elevated hub
     const corePillar = new THREE.Mesh(new THREE.CylinderGeometry(28, 34, 48, 24), hullDarkMat);
     corePillar.position.set(0, deckLocalY + 14, 0);
     corePillar.castShadow = true;
@@ -392,11 +388,19 @@ function buildSpaceStation() {
     spaceStationGroup.add(upperHubDeck);
     buildableMeshes.push(upperHubDeck);
 
+    spaceStationColliders.push({
+        minX: SPACE_STATION_CENTER.x - 34,
+        maxX: SPACE_STATION_CENTER.x + 34,
+        minZ: SPACE_STATION_CENTER.z - 34,
+        maxZ: SPACE_STATION_CENTER.z + 34,
+        minY: SPACE_DECK_Y - 14,
+        maxY: SPACE_DECK_Y + 42
+    });
+
     const spire = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 6, 46, 12), trimCyanMat);
     spire.position.set(0, deckLocalY + 38, 0);
     spaceStationGroup.add(spire);
 
-    // Massive outer ring segments around the station
     const ringRadius = 155;
     const numSegs = 12;
     for (let i = 0; i < numSegs; i++) {
@@ -416,14 +420,23 @@ function buildSpaceStation() {
         beacon.rotation.y = -angle;
         spaceStationGroup.add(beacon);
 
-        // Spoke strut connecting ring to core
         const spoke = new THREE.Mesh(new THREE.BoxGeometry(ringRadius - 30, 6, 8), hullDarkMat);
         spoke.position.set(Math.cos(angle) * (ringRadius / 2), -6, Math.sin(angle) * (ringRadius / 2));
         spoke.rotation.y = -angle;
         spaceStationGroup.add(spoke);
+
+        const wx = SPACE_STATION_CENTER.x + sx;
+        const wz = SPACE_STATION_CENTER.z + sz;
+        spaceStationColliders.push({
+            minX: wx - 42,
+            maxX: wx + 42,
+            minZ: wz - 42,
+            maxZ: wz + 42,
+            minY: SPACE_STATION_CENTER.y - 12,
+            maxY: SPACE_STATION_CENTER.y + 12
+        });
     }
 
-    // Sweeping solar wings extending outward
     [-250, 250].forEach(wx => {
         const wingBoom = new THREE.Mesh(new THREE.BoxGeometry(110, 3, 5), hullDarkMat);
         wingBoom.position.set(wx, 6, 0);
@@ -436,7 +449,6 @@ function buildSpaceStation() {
         });
     });
 
-    // Overhead station banner sign
     const stationSign = createStationSign('ORBITAL STATION // ALPHA-9', 'EXCLUSION-FREE DEEP SECTOR', '#00ffff');
     stationSign.scale.set(2.6, 2.6, 1);
     stationSign.position.set(0, deckLocalY + 26, -24);
@@ -444,7 +456,6 @@ function buildSpaceStation() {
 
     scene.add(spaceStationGroup);
 
-    // Starfield particles surrounding the space sector
     const starCount = 1400;
     const starPositions = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
@@ -468,17 +479,17 @@ function enterSpaceStationMap() {
     }
 
     scene.background = new THREE.Color(0x010308);
-    scene.fog = new THREE.FogExp2(0x010308, 0.00055);
+    scene.fog = new THREE.FogExp2(0x010308, 0.00045);
     if (spaceStarfield) spaceStarfield.visible = true;
 
     const rig = getActiveRigObject();
     if (rig) {
-        rig.position.set(SPACE_STATION_CENTER.x, SPACE_DECK_Y + 8, SPACE_STATION_CENTER.z + 75);
+        rig.position.set(SPACE_STATION_CENTER.x, SPACE_DECK_Y + 26, SPACE_STATION_CENTER.z + 420);
         yaw = 0;
         rig.rotation.order = 'YXZ';
         rig.rotation.set(0, yaw, 0);
         if (controlMode === 'jet') {
-            jetSpeed = 1.1;
+            jetSpeed = 2.4;
             jetPitch = 0;
             jetRoll = 0;
         } else if (controlMode === 'heli') {
@@ -492,8 +503,8 @@ function enterSpaceStationMap() {
     updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
     showEntryBanner(
-        'ORBITAL SPACE STATION REACHED!',
-        'WELCOME TO ALPHA-9 // DIVE BELOW ALTITUDE 270 TO RETURN TO EARTH',
+        'ORBITAL APPROACH DETECTED',
+        'FLY INBOUND TO ALPHA-9 STATION // DIVE BELOW ALT 270 TO RETURN TO EARTH',
         '#00ffff',
         'rgba(0, 18, 34, 0.95)'
     );
@@ -512,7 +523,7 @@ function returnToEarthMap() {
         rig.rotation.order = 'YXZ';
         rig.rotation.set(0, yaw, 0);
         if (controlMode === 'jet') {
-            jetSpeed = 1.2;
+            jetSpeed = 0;
             jetPitch = 0;
             jetRoll = 0;
         }
@@ -530,9 +541,7 @@ function returnToEarthMap() {
 
 function buildReceptionist() {
     receptionistGroup = new THREE.Group();
-    // Step cleanly behind the back edge of the desk (receptionZonePos.x + 4.6)
     receptionistGroup.position.set(receptionZonePos.x + 6.4, 0, receptionZonePos.z);
-    // 180° flip from +Math.PI/2 to -Math.PI/2 so local +Z faces -X toward the check-in lane
     receptionistGroup.rotation.y = -Math.PI / 2;
 
     const blazerMat = new THREE.MeshStandardMaterial({ color: 0x0f241d, roughness: 0.55, metalness: 0.2 });
