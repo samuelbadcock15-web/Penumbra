@@ -1,871 +1,598 @@
 // =========================================================================
-// THREE.JS SCENE SETUP, WORLD GEOMETRY, DISPLAYS, VEHICLES & STATIONS
+// INPUT HANDLING, MODE SWITCHING, MOVEMENT, SLOT SPIN & ANIMATION LOOP
 // =========================================================================
 
-// Shared canvas textures for slot machines & redemption kiosk
-let slotCanvas = null;
-let slotTexture = null;
-let redemptionCanvas = null;
-let redemptionTexture = null;
-
-// Ground level helper (accounts for casino/building roof vs open ground)
-function getGroundHeightAt(x, z, currentY = 0) {
-    const halfW = MEGA_WIDTH / 2;
-    const halfD = MEGA_DEPTH / 2;
-    const withinX = Math.abs(x - MEGA_X) <= halfW;
-    const withinZ = Math.abs(z - MEGA_CENTER_Z) <= halfD;
-    const isOpenFrontArch = (x >= MEGA_X - halfW - 2 && x <= MEGA_X - halfW + 8 && Math.abs(z - DOOR_OPENING_Z) <= DOOR_HALF_WIDTH_Z);
-
-    if (withinX && withinZ && !isOpenFrontArch) {
-        if (currentY >= MEGA_HEIGHT - 1.5 || isRappelling) {
-            return ROOF_TOP_Y;
-        }
-    }
-    return 0;
-}
-
-// =========================================================================
-// PROCEDURAL TEXTURES (SLOT SCREEN, REDEMPTION SCREEN, CASH, VOUCHER)
-// =========================================================================
-function renderSlotDisplay() {
-    if (!slotCanvas) {
-        slotCanvas = document.createElement('canvas');
-        slotCanvas.width = 512;
-        slotCanvas.height = 320;
-        slotTexture = new THREE.CanvasTexture(slotCanvas);
-    }
-    const ctx = slotCanvas.getContext('2d');
-    ctx.fillStyle = '#050b08';
-    ctx.fillRect(0, 0, slotCanvas.width, slotCanvas.height);
-
-    ctx.strokeStyle = isSelfExcluded || hasSelfExcluded ? '#ff3b30' : (isUnlocked ? '#00ffff' : '#20c20e');
-    ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, slotCanvas.width - 20, slotCanvas.height - 20);
-
-    ctx.fillStyle = '#20c20e';
-    ctx.font = 'bold 26px Courier New';
-    ctx.textAlign = 'center';
-    ctx.fillText('PENUMBRA QUANTUM SLOTS', slotCanvas.width / 2, 48);
-
-    const reelW = 126;
-    const reelH = 104;
-    const gap = 18;
-    const startX = (slotCanvas.width - (reelW * 3 + gap * 2)) / 2;
-    const reelY = 74;
-
-    reels.forEach((sym, i) => {
-        const rx = startX + i * (reelW + gap);
-        ctx.fillStyle = '#0e1a14';
-        ctx.fillRect(rx, reelY, reelW, reelH);
-        ctx.strokeStyle = '#ffdd00';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(rx, reelY, reelW, reelH);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '56px sans-serif';
-        ctx.fillText(sym, rx + reelW / 2, reelY + 72);
-    });
-
-    ctx.fillStyle = '#00ffff';
-    ctx.font = 'bold 22px Courier New';
-    ctx.fillText(`CREDITS: £${balance}`, slotCanvas.width / 2, 222);
-
-    ctx.fillStyle = (isSelfExcluded || hasSelfExcluded) ? '#ff3b30' : '#ffdd00';
-    ctx.font = 'bold 18px Courier New';
-    ctx.fillText(spinResultMsg, slotCanvas.width / 2, 266);
-
-    slotTexture.needsUpdate = true;
-
-    [arcadeScreen, arcadeScreen2].forEach(scr => {
-        if (scr) {
-            scr.material.map = slotTexture;
-            scr.material.needsUpdate = true;
-        }
-    });
-}
-
-function renderRedemptionDisplay() {
-    if (!redemptionCanvas) {
-        redemptionCanvas = document.createElement('canvas');
-        redemptionCanvas.width = 512;
-        redemptionCanvas.height = 256;
-        redemptionTexture = new THREE.CanvasTexture(redemptionCanvas);
-    }
-    const ctx = redemptionCanvas.getContext('2d');
-    ctx.fillStyle = '#120e02';
-    ctx.fillRect(0, 0, redemptionCanvas.width, redemptionCanvas.height);
-
-    ctx.strokeStyle = '#ffdd00';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, redemptionCanvas.width - 20, redemptionCanvas.height - 20);
-
-    ctx.fillStyle = '#ffdd00';
-    ctx.font = 'bold 24px Courier New';
-    ctx.textAlign = 'center';
-    ctx.fillText('VOUCHER REDEMPTION KIOSK', redemptionCanvas.width / 2, 52);
-
-    ctx.fillStyle = '#00ffff';
-    ctx.font = 'bold 28px Courier New';
-    ctx.fillText(`VOUCHER HELD: £${guestVoucherHeld}`, redemptionCanvas.width / 2, 115);
-
-    ctx.fillStyle = '#20c20e';
-    ctx.font = 'bold 20px Courier New';
-    ctx.fillText(`CASH HELD: £${guestCashHeld}`, redemptionCanvas.width / 2, 165);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '16px Courier New';
-    ctx.fillText(guestVoucherHeld > 0 ? 'REDEEM VOUCHER FOR CASH' : 'INSERT VOUCHER TO DISPENSE CASH', redemptionCanvas.width / 2, 212);
-
-    redemptionTexture.needsUpdate = true;
-    if (redemptionScreen) {
-        redemptionScreen.material.map = redemptionTexture;
-        redemptionScreen.material.needsUpdate = true;
+function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+    } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
     }
 }
 
-function createCashTexture(amount = 100) {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 128;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#134e26';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.strokeStyle = '#8ef5a8';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
-    ctx.fillStyle = '#d9ffe3';
-    ctx.font = 'bold 38px Courier New';
-    ctx.textAlign = 'center';
-    ctx.fillText(`£${amount} CASH`, c.width / 2, 76);
-    return new THREE.CanvasTexture(c);
+function toggleTouchPad() {
+    const pad = document.getElementById('touch-crosshair');
+    if (!pad) return;
+    pad.classList.toggle('visible');
+    updateMobileControlVisibility();
 }
 
-function createVoucherTexture(amount = 20) {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 128;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#261d04';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.strokeStyle = '#ffdd00';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
-    ctx.fillStyle = '#ffdd00';
-    ctx.font = 'bold 30px Courier New';
-    ctx.textAlign = 'center';
-    ctx.fillText(`VOUCHER £${amount}`, c.width / 2, 62);
-    ctx.fillStyle = '#00ffff';
-    ctx.font = '16px Courier New';
-    ctx.fillText('PENUMBRA PAYOUT', c.width / 2, 96);
-    return new THREE.CanvasTexture(c);
-}
+function updateVesselHudLabel() {
+    const labelEl = document.getElementById('vessel-label');
+    const ctrlEl = document.getElementById('controls-hud');
+    if (!labelEl || !ctrlEl) return;
 
-function renderReceptionMonitor() {
-    if (!receptionMonitorCanvas) {
-        receptionMonitorCanvas = document.createElement('canvas');
-        receptionMonitorCanvas.width = 512;
-        receptionMonitorCanvas.height = 256;
-        receptionMonitorTexture = new THREE.CanvasTexture(receptionMonitorCanvas);
-    }
-    const ctx = receptionMonitorCanvas.getContext('2d');
-    ctx.fillStyle = '#04120c';
-    ctx.fillRect(0, 0, receptionMonitorCanvas.width, receptionMonitorCanvas.height);
-
-    ctx.strokeStyle = showMemberDossierOnMonitor && (isSelfExcluded || hasSelfExcluded) ? '#ff3b30' : '#00ffff';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(8, 8, receptionMonitorCanvas.width - 16, receptionMonitorCanvas.height - 16);
-
-    ctx.fillStyle = '#00ffff';
-    ctx.font = 'bold 20px Courier New';
-    ctx.fillText('RECEPTION DESK // REGISTRY LINK', 24, 42);
-
-    if (showMemberDossierOnMonitor) {
-        const excludedFlag = Boolean(isSelfExcluded || hasSelfExcluded);
-        ctx.fillStyle = excludedFlag ? '#ff4433' : '#20c20e';
-        ctx.font = 'bold 22px Courier New';
-        ctx.fillText(`MEMBER #${membershipNumber || '12345678'}`, 24, 84);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '18px Courier New';
-        ctx.fillText(`STATUS: ${excludedFlag ? 'SELF-EXCLUDED (DENIED)' : 'ACTIVE MEMBER'}`, 24, 124);
-        ctx.fillText(`CHECK-IN: ${hasCheckedIn ? 'VERIFIED' : 'PENDING'}`, 24, 162);
+    if (controlMode === 'soldier') {
+        labelEl.innerText = 'Vessel: INFANTRY [QUANTUM_HIGH_STREET]';
+        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / ENTER VEHICLE | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
+    } else if (controlMode === 'jet') {
+        labelEl.innerText = 'Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [QUANTUM_HIGH_STREET]';
+        ctrlEl.innerHTML = '[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: FIGHTER JET — ROOFTOP & AIRSPACE READY</span>';
+    } else if (controlMode === 'heli') {
+        labelEl.innerText = 'Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [QUANTUM_HIGH_STREET]';
+        ctrlEl.innerHTML = '[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">MODE: HELICOPTER — PRECISION ROOF LANDING READY</span>';
     } else {
-        ctx.fillStyle = '#20c20e';
-        ctx.font = '18px Courier New';
-        ctx.fillText('LANE 01: READY FOR MEMBER / GUEST', 24, 92);
-        ctx.fillText('SCANNER: STANDBY', 24, 128);
-        ctx.fillText('EXCLUSION DB: SYNCED', 24, 164);
+        labelEl.innerText = 'Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [QUANTUM_HIGH_STREET]';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / EXIT VEHICLE<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
     }
-
-    receptionMonitorTexture.needsUpdate = true;
+    updateStatusHud();
 }
 
-function renderKioskTouchScreen() {
-    if (!kioskScreenCanvas) {
-        kioskScreenCanvas = document.createElement('canvas');
-        kioskScreenCanvas.width = 512;
-        kioskScreenCanvas.height = 384;
-        kioskScreenTexture = new THREE.CanvasTexture(kioskScreenCanvas);
-    }
-    const ctx = kioskScreenCanvas.getContext('2d');
-    kioskHitRegions = [];
+function switchControlMode(nextMode) {
+    if (controlMode === nextMode) return;
+    const prevRig = getActiveRigObject();
+    const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
 
-    ctx.fillStyle = '#061014';
-    ctx.fillRect(0, 0, kioskScreenCanvas.width, kioskScreenCanvas.height);
-
-    ctx.strokeStyle = kioskTouchActive ? '#00ffff' : '#20c20e';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, kioskScreenCanvas.width - 20, kioskScreenCanvas.height - 20);
-
-    ctx.fillStyle = '#00ffff';
-    ctx.font = 'bold 24px Courier New';
-    ctx.textAlign = 'center';
-    ctx.fillText('QUANTUM SELF-EXCLUSION KIOSK', kioskScreenCanvas.width / 2, 48);
-
-    const drawBtn = (x, y, w, h, label, borderColor, textColor, action) => {
-        ctx.fillStyle = '#0d2028';
-        ctx.fillRect(x, y, w, h);
-        ctx.strokeStyle = borderColor;
-        ctx.lineWidth = 3;
-        ctx.strokeRect(x, y, w, h);
-        ctx.fillStyle = textColor;
-        ctx.font = 'bold 20px Courier New';
-        ctx.fillText(label, x + w / 2, y + h / 2 + 7);
-        kioskHitRegions.push({ x, y, w, h, action });
-    };
-
-    if (kioskScreenState === 'start') {
-        ctx.fillStyle = '#a8e6cf';
-        ctx.font = '18px Courier New';
-        ctx.fillText('SELECT ACCESS PATHWAY:', kioskScreenCanvas.width / 2, 92);
-
-        drawBtn(76, 122, 360, 56, 'MEMBER CHECK-IN', '#20c20e', '#20c20e', () => {
-            kioskUserType = 'member';
-            kioskScreenState = 'scanning';
-            kioskScanStep = 0;
-            renderKioskTouchScreen();
-            startKioskScanSequence();
-        });
-
-        drawBtn(76, 196, 360, 56, 'GUEST OPTICAL SCAN', '#00ffff', '#00ffff', () => {
-            kioskUserType = 'guest';
-            kioskScreenState = 'scanning';
-            kioskScanStep = 0;
-            renderKioskTouchScreen();
-            startKioskScanSequence();
-        });
-
-        drawBtn(156, 276, 200, 44, 'CLOSE SCREEN', '#ff5544', '#ff5544', () => {
-            toggleKioskTouch(false);
-        });
-    } else if (kioskScreenState === 'scanning') {
-        ctx.fillStyle = '#00ffff';
-        ctx.font = 'bold 20px Courier New';
-        ctx.fillText(`SCANNING ${kioskUserType.toUpperCase()}... (${kioskScanStep + 1}/5)`, kioskScreenCanvas.width / 2, 130);
-        ctx.fillStyle = '#20c20e';
-        ctx.fillRect(96, 175, 320, 24);
-        ctx.fillStyle = '#00ffff';
-        ctx.fillRect(96, 175, Math.min(320, ((kioskScanStep + 1) / 5) * 320), 24);
-    } else if (kioskScreenState === 'success') {
-        ctx.fillStyle = '#20c20e';
-        ctx.font = 'bold 24px Courier New';
-        ctx.fillText('CLEARANCE APPROVED', kioskScreenCanvas.width / 2, 115);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '18px Courier New';
-        ctx.fillText('NO EXCLUSION MATCH FOUND.', kioskScreenCanvas.width / 2, 155);
-
-        drawBtn(96, 205, 320, 54, 'COMPLETE CHECK-IN', '#20c20e', '#000000', () => {
-            hasCheckedIn = true;
-            isMember = (kioskUserType === 'member');
-            if (isMember && !membershipNumber) membershipNumber = '12345678';
-            setReceptionMemberRecordVisible(isMember);
-            updateStatusHud();
-            toggleKioskTouch(false);
-        });
-    } else if (kioskScreenState === 'denied') {
-        ctx.fillStyle = '#ff3b30';
-        ctx.font = 'bold 24px Courier New';
-        ctx.fillText('SELF-EXCLUSION MATCH!', kioskScreenCanvas.width / 2, 115);
-        ctx.fillStyle = '#ff9988';
-        ctx.font = '18px Courier New';
-        ctx.fillText('ENTRY DENIED ON THIS TERMINAL.', kioskScreenCanvas.width / 2, 155);
-
-        drawBtn(126, 215, 260, 48, 'ACKNOWLEDGE', '#ff3b30', '#ff3b30', () => {
-            toggleKioskTouch(false);
-        });
+    if (nextMode === 'soldier') {
+        if (!soldierGroup) return;
+        soldierGroup.position.set(prevPos.x, Math.max(0, prevPos.y), prevPos.z);
+        soldierGroup.rotation.y = yaw;
+        soldierGroup.visible = true;
+        controlMode = 'soldier';
+        attachCameraToRig(soldierGroup, 0, 5.2, 8.5, -0.22);
+    } else if (nextMode === 'jet') {
+        if (!singleJet) return;
+        if (soldierGroup) soldierGroup.visible = false;
+        singleJet.position.set(prevPos.x, Math.max(8, prevPos.y + 4), prevPos.z);
+        singleJet.rotation.y = yaw;
+        jetSpeed = 1.6;
+        controlMode = 'jet';
+        attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
+    } else if (nextMode === 'heli') {
+        if (!singleHeli) return;
+        if (soldierGroup) soldierGroup.visible = false;
+        singleHeli.position.set(prevPos.x, Math.max(6, prevPos.y + 3), prevPos.z);
+        singleHeli.rotation.y = yaw;
+        heliSpeed = 0;
+        heliVerticalSpeed = 0;
+        controlMode = 'heli';
+        attachCameraToRig(singleHeli, 0, 6.5, 16.0, -0.18);
+    } else {
+        if (soldierGroup) soldierGroup.visible = false;
+        playerGroup.position.set(prevPos.x, Math.max(0, prevPos.y), prevPos.z);
+        playerGroup.rotation.y = yaw;
+        controlMode = 'vehicle';
+        attachCameraToRig(playerGroup, 0, 7.5, 13.5, -0.22);
     }
 
-    kioskScreenTexture.needsUpdate = true;
-    if (kioskScreenMesh && kioskScreenMesh.material) {
-        kioskScreenMesh.material.map = kioskScreenTexture;
-        kioskScreenMesh.material.needsUpdate = true;
+    updateVesselHudLabel();
+    updateMobileControlVisibility();
+}
+
+function tryBoardNearbyAircraftOrToggleSoldier() {
+    const pos = getActivePlayerPos();
+    if (controlMode === 'soldier') {
+        if (singleJet && pos.distanceTo(singleJet.position) < 12) {
+            switchControlMode('jet');
+            return;
+        }
+        if (singleHeli && pos.distanceTo(singleHeli.position) < 12) {
+            switchControlMode('heli');
+            return;
+        }
+        if (playerGroup && pos.distanceTo(playerGroup.position) < 10) {
+            switchControlMode('vehicle');
+            return;
+        }
+    } else {
+        switchControlMode('soldier');
     }
 }
 
-// =========================================================================
-// ENVIRONMENT, CASINO BUILDING, BREACH POINTS & CHECK-IN STATIONS
-// =========================================================================
-function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
-    cachedObstacleBounds.push({ minX, maxX, minZ, maxZ, height });
+function handleInteractAction() {
+    if (isAnyOverlayOpen()) {
+        if (dialogueActive) closeDialogue();
+        return;
+    }
+
+    if (handleCollectKeyR()) return;
+
+    const pos = getActivePlayerPos();
+    const ctxItem = getNearestContextualInteractable(pos);
+    if (ctxItem) {
+        ctxItem.action();
+        return;
+    }
+
+    const station = getNearestStation(pos);
+    if (station) {
+        openStationInteraction(station.id);
+        return;
+    }
+
+    tryBoardNearbyAircraftOrToggleSoldier();
 }
 
-function buildArenaEnvironment() {
-    // Ground plane
-    const groundGeo = new THREE.PlaneGeometry(1600, 1600);
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x0b110e, roughness: 0.9, metalness: 0.1 });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    scene.add(ground);
-    buildableMeshes.push(ground);
+function fireProjectile() {
+    const now = performance.now();
+    if (now - lastFireTime < 140) return;
+    lastFireTime = now;
 
-    // Subtle grid for spatial orientation
-    const grid = new THREE.GridHelper(1600, 80, 0x163824, 0x0d1f15);
-    grid.position.y = 0.03;
-    scene.add(grid);
+    const rig = getActiveRigObject();
+    if (!rig) return;
 
-    // Approach / Check-In Plaza floor pad
-    const plazaFloor = new THREE.Mesh(
-        new THREE.BoxGeometry(36, 0.25, 148),
-        new THREE.MeshStandardMaterial({ color: 0x13201b, roughness: 0.7 })
-    );
-    plazaFloor.position.set(51, 0.125, -106);
-    plazaFloor.receiveShadow = true;
-    scene.add(plazaFloor);
-    buildableMeshes.push(plazaFloor);
+    const aimTarget = getAimPointFromPointer();
+    const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.1 : 2.6, 0));
+    const dir = aimTarget.sub(origin).normalize();
 
-    // Main Quantum Casino / Building Shell
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x17242c, roughness: 0.65, metalness: 0.25 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x20c20e, emissive: 0x0a3806, roughness: 0.4 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x10181d, roughness: 0.75, metalness: 0.2 });
-
-    const leftWallX = MEGA_X - MEGA_WIDTH / 2;
-    const rightWallX = MEGA_X + MEGA_WIDTH / 2;
-    const minZ = MEGA_CENTER_Z - MEGA_DEPTH / 2;
-    const maxZ = MEGA_CENTER_Z + MEGA_DEPTH / 2;
-
-    // Front wall split around grand entrance opening
-    const frontWallZ = minZ;
-    const openMinZ = DOOR_OPENING_Z - DOOR_HALF_WIDTH_Z;
-    const openMaxZ = DOOR_OPENING_Z + DOOR_HALF_WIDTH_Z;
-
-    const frontSouthLen = Math.max(4, openMinZ - frontWallZ);
-    const frontSouthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontSouthLen), wallMat);
-    frontSouthWall.position.set(leftWallX, MEGA_HEIGHT / 2, frontWallZ + frontSouthLen / 2);
-    frontSouthWall.castShadow = true;
-    frontSouthWall.receiveShadow = true;
-    scene.add(frontSouthWall);
-    venueColliders.push(frontSouthWall);
-    registerObstacleBox(leftWallX - WALL_THICK / 2, leftWallX + WALL_THICK / 2, frontWallZ, frontWallZ + frontSouthLen, MEGA_HEIGHT);
-
-    const frontNorthLen = Math.max(4, maxZ - openMaxZ);
-    const frontNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontNorthLen), wallMat);
-    frontNorthWall.position.set(leftWallX, MEGA_HEIGHT / 2, openMaxZ + frontNorthLen / 2);
-    frontNorthWall.castShadow = true;
-    frontNorthWall.receiveShadow = true;
-    scene.add(frontNorthWall);
-    venueColliders.push(frontNorthWall);
-    registerObstacleBox(leftWallX - WALL_THICK / 2, leftWallX + WALL_THICK / 2, openMaxZ, openMaxZ + frontNorthLen, MEGA_HEIGHT);
-
-    // Lintel over main entrance arch (high enough for aircraft/vehicles)
-    const archLintel = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, 6.5, DOOR_HALF_WIDTH_Z * 2), trimMat);
-    archLintel.position.set(leftWallX, MEGA_HEIGHT - 3.25, DOOR_OPENING_Z);
-    scene.add(archLintel);
-    venueColliders.push(archLintel);
-
-    // Back wall split around Fire Exit door at (rightWallX, DOOR_OPENING_Z)
-    const fireDoorHalfW = 3.2;
-    const backSouthLen = Math.max(4, (DOOR_OPENING_Z - fireDoorHalfW) - frontWallZ);
-    const backSouthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backSouthLen), wallMat);
-    backSouthWall.position.set(rightWallX, MEGA_HEIGHT / 2, frontWallZ + backSouthLen / 2);
-    backSouthWall.castShadow = true;
-    backSouthWall.receiveShadow = true;
-    scene.add(backSouthWall);
-    venueColliders.push(backSouthWall);
-    registerObstacleBox(rightWallX - WALL_THICK / 2, rightWallX + WALL_THICK / 2, frontWallZ, frontWallZ + backSouthLen, MEGA_HEIGHT);
-
-    const backNorthLen = Math.max(4, maxZ - (DOOR_OPENING_Z + fireDoorHalfW));
-    const backNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backNorthLen), wallMat);
-    backNorthWall.position.set(rightWallX, MEGA_HEIGHT / 2, (DOOR_OPENING_Z + fireDoorHalfW) + backNorthLen / 2);
-    backNorthWall.castShadow = true;
-    backNorthWall.receiveShadow = true;
-    scene.add(backNorthWall);
-    venueColliders.push(backNorthWall);
-    registerObstacleBox(rightWallX - WALL_THICK / 2, rightWallX + WALL_THICK / 2, DOOR_OPENING_Z + fireDoorHalfW, DOOR_OPENING_Z + fireDoorHalfW + backNorthLen, MEGA_HEIGHT);
-
-    // Side walls (South & North)
-    const southSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
-    southSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, frontWallZ);
-    southSideWall.castShadow = true;
-    southSideWall.receiveShadow = true;
-    scene.add(southSideWall);
-    venueColliders.push(southSideWall);
-    registerObstacleBox(leftWallX - WALL_THICK, rightWallX + WALL_THICK, frontWallZ - WALL_THICK / 2, frontWallZ + WALL_THICK / 2, MEGA_HEIGHT);
-
-    const northSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
-    northSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, maxZ);
-    northSideWall.castShadow = true;
-    northSideWall.receiveShadow = true;
-    scene.add(northSideWall);
-    venueColliders.push(northSideWall);
-    registerObstacleBox(leftWallX - WALL_THICK, rightWallX + WALL_THICK, maxZ - WALL_THICK / 2, maxZ + WALL_THICK / 2, MEGA_HEIGHT);
-
-    // Roof slab with central hatch opening
-    const roofGroup = new THREE.Group();
-    const roofSouth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, 110), roofMat);
-    roofSouth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z - 58);
-    roofSouth.receiveShadow = true;
-    roofGroup.add(roofSouth);
-    buildableMeshes.push(roofSouth);
-
-    const roofNorth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, MEGA_DEPTH - 116), roofMat);
-    roofNorth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z + 6 + (MEGA_DEPTH - 116) / 2);
-    roofNorth.receiveShadow = true;
-    roofGroup.add(roofNorth);
-    buildableMeshes.push(roofNorth);
-
-    const roofWest = new THREE.Mesh(new THREE.BoxGeometry(33, ROOF_THICK, 12), roofMat);
-    roofWest.position.set(MEGA_X - 19.5, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
-    roofWest.receiveShadow = true;
-    roofGroup.add(roofWest);
-    buildableMeshes.push(roofWest);
-
-    const roofEast = new THREE.Mesh(new THREE.BoxGeometry(33, ROOF_THICK, 12), roofMat);
-    roofEast.position.set(MEGA_X + 19.5, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
-    roofEast.receiveShadow = true;
-    roofGroup.add(roofEast);
-    buildableMeshes.push(roofEast);
-
-    scene.add(roofGroup);
-
-    // Fire Exit Door Pivot & Mesh
-    fireExitPivot = new THREE.Group();
-    fireExitPivot.position.set(rightWallX, 0, DOOR_OPENING_Z - fireDoorHalfW);
-    scene.add(fireExitPivot);
-
-    fireExitDoorMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.6, 7.2, fireDoorHalfW * 2),
-        new THREE.MeshStandardMaterial({ color: 0xaa2211, roughness: 0.5, metalness: 0.4 })
-    );
-    fireExitDoorMesh.position.set(0, 3.6, fireDoorHalfW);
-    fireExitDoorMesh.castShadow = true;
-    fireExitPivot.add(fireExitDoorMesh);
-
-    fireExitLatchMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 0.35, fireDoorHalfW * 1.4),
-        new THREE.MeshStandardMaterial({ color: 0xffdd00, emissive: 0x443300, roughness: 0.3 })
-    );
-    fireExitLatchMesh.position.set(-0.45, 3.4, fireDoorHalfW);
-    fireExitPivot.add(fireExitLatchMesh);
-
-    // Rooftop Hatch Pivot & Lid
-    roofHatchPivot = new THREE.Group();
-    roofHatchPivot.position.set(roofHatchWorldPos.x - 3.0, ROOF_TOP_Y, roofHatchWorldPos.z);
-    scene.add(roofHatchPivot);
-
-    roofHatchLidMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(6.0, 0.45, 6.0),
-        new THREE.MeshStandardMaterial({ color: 0xffaa00, roughness: 0.45, metalness: 0.5 })
-    );
-    roofHatchLidMesh.position.set(3.0, 0.22, 0);
-    roofHatchLidMesh.castShadow = true;
-    roofHatchPivot.add(roofHatchLidMesh);
-
-    // Rappel Rope Assembly
-    rappelRopeGroup = new THREE.Group();
-    rappelRopeGroup.position.set(roofHatchWorldPos.x, 0, roofHatchWorldPos.z);
-    rappelRopeGroup.visible = false;
-    const ropeHeight = ROOF_TOP_Y + 0.4;
-    const ropeMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.14, ropeHeight, 8),
-        new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.6, transparent: true, opacity: 1.0 })
-    );
-    ropeMesh.position.y = ropeHeight / 2;
-    rappelRopeGroup.add(ropeMesh);
-    scene.add(rappelRopeGroup);
-
-    // Helper to build a crowbar mesh group
-    const makeCrowbar = (posVec) => {
-        const grp = new THREE.Group();
-        grp.position.copy(posVec);
-        const shaft = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.11, 0.11, 2.4, 8),
-            new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.7, roughness: 0.3 })
-        );
-        shaft.rotation.z = Math.PI / 2;
-        shaft.position.set(0, 0.2, 0);
-        grp.add(shaft);
-
-        const claw = new THREE.Mesh(
-            new THREE.BoxGeometry(0.45, 0.22, 0.25),
-            new THREE.MeshStandardMaterial({ color: 0xff4422, metalness: 0.7, roughness: 0.3 })
-        );
-        claw.position.set(1.25, 0.25, 0.1);
-        claw.rotation.y = 0.4;
-        grp.add(claw);
-
-        scene.add(grp);
-        return grp;
-    };
-
-    backCrowbarGroup = makeCrowbar(backCrowbarWorldPos);
-    roofCrowbarGroup = makeCrowbar(roofCrowbarWorldPos);
-
-    // Held Crowbar attached to Soldier right arm
-    heldCrowbarMesh = new THREE.Group();
-    const hShaft = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.08, 1.8, 8),
-        new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.7, roughness: 0.3 })
-    );
-    hShaft.rotation.x = Math.PI / 2;
-    hShaft.position.set(0, 0, 0.7);
-    heldCrowbarMesh.add(hShaft);
-    heldCrowbarMesh.visible = false;
-}
-
-// =========================================================================
-// CHECK-IN STATIONS, RECEPTION DESK, KIOSK TOUCH SCREEN & PENUMBRA SLOTS
-// =========================================================================
-function buildCheckInStations() {
-    renderReceptionMonitor();
-    renderKioskTouchScreen();
-
-    // Reception Desk at (52, 0, -155)
-    const desk = new THREE.Mesh(
-        new THREE.BoxGeometry(4.2, 2.2, 7.5),
-        new THREE.MeshStandardMaterial({ color: 0x1c2f28, roughness: 0.5 })
-    );
-    desk.position.set(receptionZonePos.x + 2.5, 1.1, receptionZonePos.z);
-    desk.castShadow = true;
-    scene.add(desk);
-    venueColliders.push(desk);
-
-    const pcScreen = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 1.3),
-        new THREE.MeshBasicMaterial({ map: receptionMonitorTexture })
-    );
-    pcScreen.position.set(receptionZonePos.x + 2.5, 2.9, receptionZonePos.z);
-    pcScreen.rotation.y = -Math.PI / 2;
-    scene.add(pcScreen);
-
-    // Mobile Check-In Pylon at (52, 0, -106)
-    const mobilePylon = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 4.2, 1.6),
-        new THREE.MeshStandardMaterial({ color: 0x142622, roughness: 0.4, metalness: 0.3 })
-    );
-    mobilePylon.position.set(mobileZonePos.x + 1.8, 2.1, mobileZonePos.z);
-    scene.add(mobilePylon);
-    venueColliders.push(mobilePylon);
-
-    // 3D Touch Kiosk at (52, 0, -56)
-    const kioskBody = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 4.8, 3.2),
-        new THREE.MeshStandardMaterial({ color: 0x101d24, roughness: 0.4, metalness: 0.4 })
-    );
-    kioskBody.position.set(kioskZonePos.x + 2.2, 2.4, kioskZonePos.z);
-    kioskBody.castShadow = true;
-    scene.add(kioskBody);
-    venueColliders.push(kioskBody);
-
-    kioskScreenMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.8, 2.1),
-        new THREE.MeshBasicMaterial({ map: kioskScreenTexture })
-    );
-    kioskScreenMesh.position.set(kioskZonePos.x + 1.05, 3.3, kioskZonePos.z);
-    kioskScreenMesh.rotation.y = -Math.PI / 2;
-    scene.add(kioskScreenMesh);
-
-    kioskCameraLens = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.18, 0.2, 12),
+    const bolt = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 8, 8),
         new THREE.MeshBasicMaterial({ color: 0x00ffff })
     );
-    kioskCameraLens.rotation.z = Math.PI / 2;
-    kioskCameraLens.position.set(kioskZonePos.x + 1.05, 4.55, kioskZonePos.z);
-    scene.add(kioskCameraLens);
+    bolt.position.copy(origin);
+    scene.add(bolt);
 
-    kioskCameraFlashLight = new THREE.PointLight(0xffffff, 0, 18);
-    kioskCameraFlashLight.position.set(kioskZonePos.x + 0.5, 4.7, kioskZonePos.z);
-    scene.add(kioskCameraFlashLight);
-
-    // Check-in Lane Barriers
-    const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x221100, roughness: 0.5 });
-    [-130, -81].forEach(zPos => {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.4, 0.6), barrierMat);
-        bar.position.set(52.5, 0.7, zPos);
-        scene.add(bar);
-        checkInBarriers.push(bar);
-        venueColliders.push(bar);
+    projectiles.push({
+        mesh: bolt,
+        vel: dir.multiplyScalar(4.8),
+        life: 90
     });
+
+    if (controlMode === 'soldier') {
+        rifleRecoilOffset = 0.25;
+    }
 }
 
-function buildPenumbraMachinesAndKiosk() {
-    renderSlotDisplay();
-    renderRedemptionDisplay();
-
-    const makeSlotCabinet = (x, y, z) => {
-        const grp = new THREE.Group();
-        grp.position.set(x, y, z);
-
-        const cab = new THREE.Mesh(
-            new THREE.BoxGeometry(4.2, 7.5, 3.8),
-            new THREE.MeshStandardMaterial({ color: 0x121820, roughness: 0.4, metalness: 0.5 })
+function spawnExplosion(pt) {
+    for (let i = 0; i < 12; i++) {
+        const p = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.45, 0.45),
+            new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffaa00 : 0x00ffff })
         );
-        cab.position.y = 3.75;
-        cab.castShadow = true;
-        grp.add(cab);
-
-        const scr = new THREE.Mesh(
-            new THREE.PlaneGeometry(3.4, 2.3),
-            new THREE.MeshBasicMaterial({ map: slotTexture })
-        );
-        scr.position.set(-2.12, 4.8, 0);
-        scr.rotation.y = -Math.PI / 2;
-        grp.add(scr);
-
-        scene.add(grp);
-        venueColliders.push(cab);
-        return { grp, scr };
-    };
-
-    const s1 = makeSlotCabinet(98, 0, -55);
-    penumbraGroup = s1.grp;
-    arcadeScreen = s1.scr;
-
-    const s2 = makeSlotCabinet(98, 0, -15);
-    penumbraGroup2 = s2.grp;
-    arcadeScreen2 = s2.scr;
-
-    // Voucher Redemption Kiosk inside casino
-    redemptionGroup = new THREE.Group();
-    redemptionGroup.position.set(98, 0, 35);
-
-    const rBody = new THREE.Mesh(
-        new THREE.BoxGeometry(4.4, 7.2, 4.0),
-        new THREE.MeshStandardMaterial({ color: 0x1c1606, roughness: 0.4, metalness: 0.5 })
-    );
-    rBody.position.y = 3.6;
-    rBody.castShadow = true;
-    redemptionGroup.add(rBody);
-
-    redemptionScreen = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.5, 2.2),
-        new THREE.MeshBasicMaterial({ map: redemptionTexture })
-    );
-    redemptionScreen.position.set(-2.22, 4.6, 0);
-    redemptionScreen.rotation.y = -Math.PI / 2;
-    redemptionGroup.add(redemptionScreen);
-
-    scene.add(redemptionGroup);
-    venueColliders.push(rBody);
+        p.position.copy(pt);
+        scene.add(p);
+        explosionParticles.push({
+            mesh: p,
+            vel: new THREE.Vector3(
+                (Math.random() - 0.5) * 1.4,
+                Math.random() * 1.1 + 0.2,
+                (Math.random() - 0.5) * 1.4
+            ),
+            life: 28
+        });
+    }
 }
 
-// =========================================================================
-// WASTELANDER VEHICLE, INFANTRY SOLDIER, FIGHTER JET & HELICOPTER
-// =========================================================================
-function buildWastelanderVehicle() {
-    playerGroup = new THREE.Group();
-    playerGroup.position.set(16, 0, -106);
-
-    vehicleChassisGroup = new THREE.Group();
-    playerGroup.add(vehicleChassisGroup);
-
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a3b2c, roughness: 0.6, metalness: 0.4 });
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x18221b, roughness: 0.7, metalness: 0.3 });
-
-    hull = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.5, 7.2), bodyMat);
-    hull.position.y = 1.45;
-    hull.castShadow = true;
-    vehicleChassisGroup.add(hull);
-
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.2, 3.2), armorMat);
-    cabin.position.set(0, 2.55, -0.4);
-    cabin.castShadow = true;
-    vehicleChassisGroup.add(cabin);
-
-    // Whip antenna
-    whipAntenna = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.03, 0.05, 4.5, 6),
-        new THREE.MeshBasicMaterial({ color: 0x20c20e })
-    );
-    whipAntenna.position.set(-1.5, 4.2, -2.8);
-    vehicleChassisGroup.add(whipAntenna);
-
-    // 4 Wheels
-    vehicleWheels = [];
-    frontWheelSteerPivots = [];
-    const wheelGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.75, 14);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0d0f0e, roughness: 0.85 });
-
-    const wheelCoords = [
-        { x: -2.05, y: 0.95, z: 2.3, front: true },
-        { x: 2.05,  y: 0.95, z: 2.3, front: true },
-        { x: -2.05, y: 0.95, z: -2.3, front: false },
-        { x: 2.05,  y: 0.95, z: -2.3, front: false }
-    ];
-
-    wheelCoords.forEach(wc => {
-        const spinWheel = new THREE.Mesh(wheelGeo, wheelMat);
-        spinWheel.castShadow = true;
-        if (wc.front) {
-            const steerPivot = new THREE.Group();
-            steerPivot.position.set(wc.x, wc.y, wc.z);
-            steerPivot.add(spinWheel);
-            vehicleChassisGroup.add(steerPivot);
-            frontWheelSteerPivots.push(steerPivot);
-        } else {
-            spinWheel.position.set(wc.x, wc.y, wc.z);
-            vehicleChassisGroup.add(spinWheel);
+function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
+    const res = nextPos.clone();
+    for (const b of cachedObstacleBounds) {
+        if (res.y > b.height) continue;
+        const closestX = Math.max(b.minX, Math.min(res.x, b.maxX));
+        const closestZ = Math.max(b.minZ, Math.min(res.z, b.maxZ));
+        const dx = res.x - closestX;
+        const dz = res.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < radius * radius) {
+            const dist = Math.sqrt(distSq) || 0.001;
+            const push = radius - dist;
+            res.x += (dx / dist) * push;
+            res.z += (dz / dist) * push;
         }
-        vehicleWheels.push(spinWheel);
-    });
-
-    scene.add(playerGroup);
+    }
+    return res;
 }
 
-function buildSoldierRig() {
-    soldierGroup = new THREE.Group();
-    soldierGroup.position.copy(playerGroup.position);
-    soldierGroup.visible = false;
+function updateVehicleMovement(dt) {
+    if (isAnyOverlayOpen()) return;
+    const prevX = playerGroup.position.x;
+    const prevPos = playerGroup.position.clone();
 
-    const suitMat = new THREE.MeshStandardMaterial({ color: 0x1f3629, roughness: 0.7 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
-    const gunMat = new THREE.MeshStandardMaterial({ color: 0x222629, metalness: 0.7, roughness: 0.35 });
+    let turning = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turning += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turning -= 1;
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.65), suitMat);
-    torso.position.y = 2.05;
-    torso.castShadow = true;
-    soldierGroup.add(torso);
+    yaw += turning * turnSpeed * (dt * 60);
+    playerGroup.rotation.y = yaw;
 
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), skinMat);
-    head.position.y = 3.2;
-    head.castShadow = true;
-    soldierGroup.add(head);
+    let forwardInput = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) forwardInput += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) forwardInput -= 0.7;
 
-    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.45), suitMat);
-    leftLeg.position.set(-0.28, 0.65, 0);
-    soldierGroup.add(leftLeg);
+    const speed = forwardInput * boatSpeed * (dt * 60);
+    const moveX = -Math.sin(yaw) * speed;
+    const moveZ = -Math.cos(yaw) * speed;
 
-    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.45), suitMat);
-    rightLeg.position.set(0.28, 0.65, 0);
-    soldierGroup.add(rightLeg);
+    const candidate = playerGroup.position.clone();
+    candidate.x += moveX;
+    candidate.z += moveZ;
 
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), suitMat);
-    leftArm.position.set(-0.72, 2.15, 0.25);
-    leftArm.rotation.x = -0.5;
-    soldierGroup.add(leftArm);
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 2.2);
+    playerGroup.position.x = resolved.x;
+    playerGroup.position.z = resolved.z;
+    playerGroup.position.y = getGroundHeightAt(resolved.x, resolved.z, playerGroup.position.y);
 
-    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), suitMat);
-    rightArm.position.set(0.72, 2.15, 0.25);
-    rightArm.rotation.x = -0.5;
-    soldierGroup.add(rightArm);
+    vehicleWheels.forEach(w => { w.rotation.x -= speed * 0.55; });
+    frontWheelSteerPivots.forEach(p => { p.rotation.y = turning * 0.35; });
 
-    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 1.7), gunMat);
-    rifle.position.set(0.35, 2.1, -0.55);
-    soldierGroup.add(rifle);
+    if (checkOneWaySneakCrossing(prevX, playerGroup.position, leftSneakGapPos)) {
+        triggerSneakThrough('SOUTH');
+    } else if (checkOneWaySneakCrossing(prevX, playerGroup.position, rightSneakGapPos)) {
+        triggerSneakThrough('NORTH');
+    }
+}
 
-    if (heldCrowbarMesh) {
-        heldCrowbarMesh.position.set(0.75, 2.0, -0.2);
-        soldierGroup.add(heldCrowbarMesh);
+function updateSoldierMovement(dt) {
+    if (!soldierGroup || isAnyOverlayOpen()) return;
+    const prevX = soldierGroup.position.x;
+    const prevPos = soldierGroup.position.clone();
+
+    if (isRappelling) {
+        const climbSpeed = 12 * dt;
+        if (soldierGroup.position.y > rappelTargetY + 0.15) {
+            soldierGroup.position.y = Math.max(rappelTargetY, soldierGroup.position.y - climbSpeed);
+        } else if (soldierGroup.position.y < rappelTargetY - 0.15) {
+            soldierGroup.position.y = Math.min(rappelTargetY, soldierGroup.position.y + climbSpeed);
+        } else {
+            isRappelling = false;
+            if (ropeCutPending && rappelTargetY === 0) {
+                roofHatchOpen = false;
+                roofHatchTargetAngle = 0;
+                beginRopeCutAndDrop();
+                triggerBrokenIn('RAPPEL ENTRY INTO CASINO');
+            }
+        }
+        return;
     }
 
-    soldierParts = { torso, head, leftLeg, rightLeg, leftArm, rightArm, rifle };
-    scene.add(soldierGroup);
+    let turning = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turning += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turning -= 1;
+
+    yaw += turning * (turnSpeed * 1.1) * (dt * 60);
+    soldierGroup.rotation.y = yaw;
+
+    let moveInput = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) moveInput += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveInput -= 0.75;
+
+    const walkSpeed = moveInput * 1.15 * (dt * 60);
+    const candidate = soldierGroup.position.clone();
+    candidate.x -= Math.sin(yaw) * walkSpeed;
+    candidate.z -= Math.cos(yaw) * walkSpeed;
+
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.1);
+    soldierGroup.position.x = resolved.x;
+    soldierGroup.position.z = resolved.z;
+
+    const groundY = getGroundHeightAt(resolved.x, resolved.z, soldierGroup.position.y);
+    soldierGroup.position.y = groundY;
+
+    if (Math.abs(moveInput) > 0.01) {
+        soldierWalkPhase += dt * 10;
+        if (soldierParts) {
+            soldierParts.leftLeg.rotation.x = Math.sin(soldierWalkPhase) * 0.65;
+            soldierParts.rightLeg.rotation.x = -Math.sin(soldierWalkPhase) * 0.65;
+            soldierParts.leftArm.rotation.x = -0.5 - Math.sin(soldierWalkPhase) * 0.45;
+            soldierParts.rightArm.rotation.x = -0.5 + Math.sin(soldierWalkPhase) * 0.45;
+        }
+    } else if (soldierParts) {
+        soldierParts.leftLeg.rotation.x = 0;
+        soldierParts.rightLeg.rotation.x = 0;
+        soldierParts.leftArm.rotation.x = -0.5;
+        soldierParts.rightArm.rotation.x = -0.5;
+    }
+
+    if (rifleRecoilOffset > 0 && soldierParts) {
+        rifleRecoilOffset = Math.max(0, rifleRecoilOffset - dt * 1.8);
+        soldierParts.rifle.position.z = -0.55 + rifleRecoilOffset;
+    }
+
+    if (checkOneWaySneakCrossing(prevX, soldierGroup.position, leftSneakGapPos)) {
+        triggerSneakThrough('SOUTH');
+    } else if (checkOneWaySneakCrossing(prevX, soldierGroup.position, rightSneakGapPos)) {
+        triggerSneakThrough('NORTH');
+    }
 }
 
-function buildFighterJet() {
-    singleJet = new THREE.Group();
-    singleJet.position.set(-14, 12, -106);
+function updateFighterJet(dt) {
+    if (!singleJet || isAnyOverlayOpen()) return;
+    const prevX = singleJet.position.x;
 
-    const jetMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, metalness: 0.65, roughness: 0.3 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
+    let turnInput = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turnInput -= 1;
 
-    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9.5, 8), jetMat);
-    fuselage.rotation.x = -Math.PI / 2;
-    fuselage.castShadow = true;
-    singleJet.add(fuselage);
+    yaw += turnInput * 0.032 * (dt * 60);
+    jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
 
-    const wings = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.25, 3.2), jetMat);
-    wings.position.set(0, 0, 0.8);
-    wings.castShadow = true;
-    singleJet.add(wings);
+    if (keys['KeyW'] || keys['ArrowUp']) jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
+    else if (keys['KeyS'] || keys['ArrowDown']) jetSpeed = Math.max(0.4, jetSpeed - 2.2 * dt);
+    else jetSpeed = THREE.MathUtils.lerp(jetSpeed, 1.8, dt * 2);
 
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.8, 1.4), accentMat);
-    tail.position.set(0, 0.7, 3.8);
-    singleJet.add(tail);
+    let climbInput = 0;
+    if (keys['KeyQ']) climbInput += 1;
+    if (keys['KeyE']) climbInput -= 1;
 
-    scene.add(singleJet);
+    jetPitch = THREE.MathUtils.lerp(jetPitch, climbInput * 0.35, dt * 6);
+
+    singleJet.position.x -= Math.sin(yaw) * jetSpeed * (dt * 60);
+    singleJet.position.z -= Math.cos(yaw) * jetSpeed * (dt * 60);
+    singleJet.position.y = Math.max(0.5, singleJet.position.y + climbInput * 16 * dt);
+
+    singleJet.rotation.order = 'YXZ';
+    singleJet.rotation.y = yaw;
+    singleJet.rotation.x = jetPitch;
+    singleJet.rotation.z = jetRoll;
+
+    checkAircraftFlyThrough(prevX, singleJet.position, 'VIPER-1 JET');
 }
 
-function buildHelicopter() {
-    singleHeli = new THREE.Group();
-    singleHeli.position.set(-34, 10, -106);
+function updateHelicopter(dt) {
+    if (!singleHeli || isAnyOverlayOpen()) return;
+    const prevX = singleHeli.position.x;
 
-    const heliMat = new THREE.MeshStandardMaterial({ color: 0x233d2b, metalness: 0.45, roughness: 0.5 });
-    const rotorMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
+    heliRotors.forEach((r, idx) => {
+        if (idx === 0) r.rotation.y += 28 * dt;
+        else r.rotation.x += 34 * dt;
+    });
 
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 5.4), heliMat);
-    pod.castShadow = true;
-    singleHeli.add(pod);
+    let turnInput = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turnInput -= 1;
 
-    const tailBoom = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 6.2), heliMat);
-    tailBoom.position.set(0, 0.4, 5.2);
-    singleHeli.add(tailBoom);
+    yaw += turnInput * 0.035 * (dt * 60);
 
-    const mainRotor = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.14, 0.55), rotorMat);
-    mainRotor.position.set(0, 1.6, 0);
-    singleHeli.add(mainRotor);
-    heliRotors.push(mainRotor);
+    let moveInput = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) moveInput += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveInput -= 1;
 
-    const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.4), rotorMat);
-    tailRotor.position.set(0.45, 0.6, 8.0);
-    singleHeli.add(tailRotor);
-    heliRotors.push(tailRotor);
+    heliSpeed = THREE.MathUtils.lerp(heliSpeed, moveInput * 1.9, dt * 4);
+    heliPitch = THREE.MathUtils.lerp(heliPitch, -moveInput * 0.22, dt * 5);
+    heliRoll = THREE.MathUtils.lerp(heliRoll, turnInput * 0.25, dt * 5);
 
-    scene.add(singleHeli);
+    let vertInput = 0;
+    if (keys['KeyQ']) vertInput += 1;
+    if (keys['KeyE']) vertInput -= 1;
+
+    heliVerticalSpeed = THREE.MathUtils.lerp(heliVerticalSpeed, vertInput * 14, dt * 5);
+
+    singleHeli.position.x -= Math.sin(yaw) * heliSpeed * (dt * 60);
+    singleHeli.position.z -= Math.cos(yaw) * heliSpeed * (dt * 60);
+
+    const floorY = getGroundHeightAt(singleHeli.position.x, singleHeli.position.z, singleHeli.position.y);
+    singleHeli.position.y = Math.max(floorY + 0.3, singleHeli.position.y + heliVerticalSpeed * dt);
+
+    singleHeli.rotation.order = 'YXZ';
+    singleHeli.rotation.y = yaw;
+    singleHeli.rotation.x = heliPitch;
+    singleHeli.rotation.z = heliRoll;
+
+    checkAircraftFlyThrough(prevX, singleHeli.position, 'CHOPPER-1');
 }
 
-// =========================================================================
-// INITIALIZE SCENE
-// =========================================================================
-function initScene() {
-    const container = document.getElementById('container');
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x05080b);
-    scene.fog = new THREE.FogExp2(0x05080b, 0.0022);
+function updateDoorsAndHatch(dt) {
+    if (pendingFireExitPryDelay > 0) {
+        pendingFireExitPryDelay = Math.max(0, pendingFireExitPryDelay - dt);
+        if (pendingFireExitPryDelay === 0) completeFireExitPry();
+    }
+    if (pendingRoofHatchPryDelay > 0) {
+        pendingRoofHatchPryDelay = Math.max(0, pendingRoofHatchPryDelay - dt);
+        if (pendingRoofHatchPryDelay === 0) completeRoofHatchPry();
+    }
 
-    camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 1200);
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-    container.appendChild(renderer.domElement);
+    if (crowbarSwingTimer > 0 && heldCrowbarMesh) {
+        crowbarSwingTimer = Math.max(0, crowbarSwingTimer - dt);
+        heldCrowbarMesh.rotation.x = Math.sin((1 - crowbarSwingTimer / 0.65) * Math.PI) * 1.1;
+        if (crowbarSwingTimer === 0) heldCrowbarMesh.rotation.x = 0;
+    }
 
-    clock = new THREE.Clock();
+    if (fireExitPivot) {
+        fireExitPivot.rotation.y = THREE.MathUtils.lerp(fireExitPivot.rotation.y, fireExitTargetAngle, dt * 5);
+    }
+    if (roofHatchPivot) {
+        roofHatchPivot.rotation.z = THREE.MathUtils.lerp(roofHatchPivot.rotation.z, roofHatchTargetAngle, dt * 5);
+    }
 
-    const ambientLight = new THREE.AmbientLight(0x88aa99, 0.9);
-    scene.add(ambientLight);
-
-    const dirLight = new THREE.DirectionalLight(0xdfffe8, 1.3);
-    dirLight.position.set(60, 120, -40);
-    dirLight.castShadow = true;
-    scene.add(dirLight);
-
-    // Torch / SpotLight aimed with pointer or forward on mobile
-    spotLight = new THREE.SpotLight(0xeeffff, 3.2, 180, Math.PI / 5, 0.45, 1.2);
-    spotLight.position.set(16, 4, -106);
-    spotLight.target.position.set(86, 2, -106);
-    scene.add(spotLight);
-    scene.add(spotLight.target);
-
-    buildArenaEnvironment();
-    buildCheckInStations();
-    buildPenumbraMachinesAndKiosk();
-    buildWastelanderVehicle();
-    buildSoldierRig();
-    buildFighterJet();
-    buildHelicopter();
-
-    attachCameraToRig(playerGroup, 0, 7.5, 13.5, -0.22);
-    updateStatusHud();
-    updatePenumbraHud();
+    if (ropeSeveredAndFalling && rappelRopeGroup) {
+        ropeFallVelY -= 18 * dt;
+        rappelRopeGroup.position.y += ropeFallVelY * dt;
+        ropeFadeOpacity = Math.max(0, ropeFadeOpacity - dt * 0.75);
+        rappelRopeGroup.children.forEach(ch => {
+            if (ch.material) {
+                ch.material.opacity = ropeFadeOpacity;
+            }
+        });
+        if (ropeFadeOpacity <= 0.02) {
+            rappelRopeGroup.visible = false;
+            resetRappelRopeMesh();
+        }
+    }
 }
+
+function updateProjectilesAndParticles(dt) {
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        const b = projectiles[i];
+        b.mesh.position.addScaledVector(b.vel, dt * 60);
+        b.life--;
+        if (b.life <= 0 || b.mesh.position.y <= 0.1) {
+            if (b.mesh.position.y <= 0.25) spawnExplosion(b.mesh.position);
+            scene.remove(b.mesh);
+            projectiles.splice(i, 1);
+        }
+    }
+
+    for (let i = explosionParticles.length - 1; i >= 0; i--) {
+        const p = explosionParticles[i];
+        p.vel.y -= 0.05 * (dt * 60);
+        p.mesh.position.addScaledVector(p.vel, dt * 60);
+        p.life--;
+        if (p.life <= 0) {
+            scene.remove(p.mesh);
+            explosionParticles.splice(i, 1);
+        }
+    }
+}
+
+function updateStationPrompts() {
+    const promptEl = document.getElementById('interact-prompt');
+    if (!promptEl) return;
+
+    if (isAnyOverlayOpen()) {
+        promptEl.style.display = 'none';
+        return;
+    }
+
+    const pos = getActivePlayerPos();
+    if (cashOnFloorAvailable) {
+        promptEl.innerText = `[R] COLLECT £${cashOnFloorAmount} CASH`;
+        promptEl.style.display = 'block';
+        return;
+    }
+    if (voucherAvailableToCollect) {
+        promptEl.innerText = `[R] COLLECT £${guestVoucherValue} VOUCHER`;
+        promptEl.style.display = 'block';
+        return;
+    }
+
+    const ctxItem = getNearestContextualInteractable(pos);
+    if (ctxItem) {
+        promptEl.innerText = ctxItem.label;
+        promptEl.style.display = 'block';
+        return;
+    }
+
+    const st = getNearestStation(pos);
+    if (st) {
+        promptEl.innerText = st.label;
+        promptEl.style.display = 'block';
+        return;
+    }
+
+    promptEl.style.display = 'none';
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+
+    if (controlMode === 'soldier') updateSoldierMovement(dt);
+    else if (controlMode === 'jet') updateFighterJet(dt);
+    else if (controlMode === 'heli') updateHelicopter(dt);
+    else updateVehicleMovement(dt);
+
+    updateDoorsAndHatch(dt);
+    updateProjectilesAndParticles(dt);
+
+    const activePos = getActivePlayerPos();
+    updatePenumbraProximity(activePos);
+    updateStationPrompts();
+
+    const defaultAim = getAimPointFromPointer();
+    updateTorchAim(defaultAim);
+
+    renderer.render(scene, camera);
+}
+
+function bindEvents() {
+    window.addEventListener('resize', () => {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+            if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+            e.preventDefault();
+        }
+        keys[e.code] = true;
+
+        if (e.code === 'KeyR') {
+            handleInteractAction();
+        } else if (e.code === 'Escape') {
+            if (phoneActive) togglePhone(false);
+            else if (mobileCheckinActive) toggleMobileCheckin(false);
+            else if (kioskTouchActive) toggleKioskTouch(false);
+            else if (dialogueActive) closeDialogue();
+        } else if (dialogueActive && currentDialogueOptions.length > 0) {
+            const numIdx = parseInt(e.key, 10) - 1;
+            if (numIdx >= 0 && numIdx < currentDialogueOptions.length) {
+                currentDialogueOptions[numIdx].action();
+            }
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+        updatePointerFromClientXY(e.clientX, e.clientY);
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+        updatePointerFromClientXY(e.clientX, e.clientY);
+        if (handleKioskScreenClick(e.clientX, e.clientY)) return;
+        if (handleSceneObjectClick(e.clientX, e.clientY)) return;
+        if (!isAnyOverlayOpen()) {
+            fireProjectile();
+        }
+    });
+
+    document.querySelectorAll('.pad-btn[data-key]').forEach(btn => {
+        const code = btn.getAttribute('data-key');
+        const press = (ev) => {
+            ev.preventDefault();
+            keys[code] = true;
+            btn.classList.add('active');
+        };
+        const release = (ev) => {
+            ev.preventDefault();
+            keys[code] = false;
+            btn.classList.remove('active');
+        };
+        btn.addEventListener('pointerdown', press);
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointerleave', release);
+        btn.addEventListener('pointercancel', release);
+    });
+
+    const actBtn = document.getElementById('pad-act');
+    if (actBtn) {
+        actBtn.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            handleInteractAction();
+        });
+    }
+
+    const spinBtn = document.getElementById('spin-touch-btn');
+    if (spinBtn) {
+        spinBtn.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            triggerSlotSpin();
+        });
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    detectMobilePlayer();
+    if (isMobileDevice) {
+        const pad = document.getElementById('touch-crosshair');
+        if (pad) pad.classList.add('visible');
+    }
+    initScene();
+    bindEvents();
+    updateMobileControlVisibility();
+    animate();
+});
