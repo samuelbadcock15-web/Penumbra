@@ -1,5 +1,5 @@
 // =========================================================================
-// SHARED STATE, PENUMBRA OS, CHECK-IN, DIALOGUE & ENTRY / BREACH LOGIC
+// SHARED STATE, PENUMBRA OS, NATIONAL APP, CHECK-IN, DIALOGUE & BREACH LOGIC
 // =========================================================================
 let scene, camera, renderer, clock, playerGroup, hull, spotLight;
 let buildableMeshes = [], venueColliders = [], checkInBarriers = [], heliRotors = [], turrets = [], keys = {};
@@ -91,6 +91,7 @@ const roofHatchWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, DOOR_OPENING_Z);
 let dialogueActive = false;
 let mobileCheckinActive = false;
 let kioskTouchActive = false;
+let nationalAppActive = false;
 let scanInterval = null;
 let kioskScanTimer = null;
 let currentStation = 'reception';
@@ -99,6 +100,7 @@ let isSelfExcluded = false;
 let isMember = false;
 let membershipNumber = null;
 let userType = '';
+let selfExclusionSource = 'NONE';
 
 let receptionMonitorCanvas = null;
 let receptionistGroup = null;
@@ -145,7 +147,7 @@ const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2(0, 0);
 
 // =========================================================================
-// PENUMBRA OS + PENUMBRA SLOTS + VOUCHER REDEMPTION KIOSK
+// PENUMBRA OS + NATIONAL GAMBLING APP + SLOTS + VOUCHER REDEMPTION KIOSK
 // =========================================================================
 let penumbraGroup = null;
 let penumbraGroup2 = null;
@@ -158,7 +160,7 @@ let phoneActive = false;
 let isScanning = false;
 let scanBeam = null;
 let currentUserEmail = null;
-let balance = 0;
+let balance = 333; // Shared wallet balance across UK National Gambling App & Penumbra OS Phone
 let isUnlocked = false;
 let readyToPlaySpin = false;
 let sessionLimit = Infinity;
@@ -221,6 +223,7 @@ function refreshSpinButtonVisibility() {
     const canShowSpin = Boolean(
         wasInPenumbraRange &&
         !phoneActive &&
+        !nationalAppActive &&
         readyToPlaySpin &&
         !excluded &&
         balance > 0
@@ -366,9 +369,191 @@ function updatePenumbraHud() {
     } else if (isGuestMode && balance === 0 && (guestCashHeld > 0 || guestVoucherHeld > 0)) {
         hud.innerHTML = "ENTER CASH OR VOUCHER IN MACHINE, OR WALK TO CASH KIOSK TO REDEEM";
     } else if (isGuestMode || guestCashHeld > 0 || guestVoucherHeld > 0 || balance > 0) {
-        hud.innerHTML = `PENUMBRA CREDITS: £${balance} | CASH HELD: £${guestCashHeld} | VOUCHER HELD: £${guestVoucherHeld}`;
+        hud.innerHTML = `SHARED WALLET: £${balance} | CASH HELD: £${guestCashHeld} | VOUCHER HELD: £${guestVoucherHeld}`;
     } else {
         hud.innerHTML = "";
+    }
+}
+
+// =========================================================================
+// UK NATIONAL GAMBLING APP & UNIFIED SELF-EXCLUSION ENGINE
+// =========================================================================
+function syncNationalAppUI() {
+    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
+    const toggle = document.getElementById('nga-master-exclusion-toggle');
+    const banner = document.getElementById('nga-exclusion-banner');
+    const sourceEl = document.getElementById('nga-excl-source');
+    const balSpan = document.getElementById('nga-bal-val');
+    const authBtn = document.getElementById('nga-auth-pill');
+    const topBtn = document.getElementById('btn-national-app');
+
+    if (toggle) toggle.checked = excluded;
+    if (balSpan) balSpan.innerText = balance;
+    if (authBtn) {
+        authBtn.innerText = excluded ? 'SELF-EXCLUDED' : 'Logged in';
+        authBtn.style.background = excluded ? '#b71c1c' : '#162447';
+    }
+    if (topBtn) {
+        topBtn.style.borderColor = excluded ? '#ff3b30' : '#4fc3f7';
+        topBtn.style.color = excluded ? '#ff3b30' : '#4fc3f7';
+        topBtn.innerText = excluded
+            ? `[ NATIONAL APP: EXCLUDED | £${balance} ]`
+            : `[ NATIONAL APP (£${balance}) ]`;
+    }
+    if (banner) banner.style.display = excluded ? 'block' : 'none';
+    if (sourceEl && excluded) {
+        sourceEl.innerText = `SOURCE: ${selfExclusionSource} // ALL GAMBLING & LAND-BASED VENUES LOCKED`;
+    }
+
+    document.querySelectorAll('#national-app-overlay .nga-bet').forEach(btn => {
+        btn.disabled = excluded || balance <= 0;
+    });
+
+    document.querySelectorAll('#national-app-overlay .nga-portal-btn').forEach(btn => {
+        btn.disabled = excluded;
+        if (excluded) {
+            btn.innerText = '✓ SELF-EXCLUSION REGISTERED GLOBALLY';
+        } else if (btn.dataset.defaultLabel) {
+            btn.innerText = btn.dataset.defaultLabel;
+        }
+    });
+}
+
+function toggleNationalApp(forceState = null) {
+    nationalAppActive = forceState !== null ? forceState : !nationalAppActive;
+    const overlay = document.getElementById('national-app-overlay');
+    if (!overlay) return;
+
+    if (nationalAppActive) {
+        closeDialogue();
+        togglePhone(false);
+        toggleMobileCheckin(false);
+        toggleKioskTouch(false);
+        isAimFiring = false;
+        const promptEl = document.getElementById('interact-prompt');
+        if (promptEl) promptEl.style.display = 'none';
+        syncNationalAppUI();
+        overlay.style.display = 'flex';
+    } else {
+        overlay.style.display = 'none';
+    }
+    refreshSpinButtonVisibility();
+}
+
+function openNgaTab(tabId, btnEl = null) {
+    document.querySelectorAll('#national-app-overlay .nga-tab-content').forEach(tab => tab.classList.remove('active'));
+    document.querySelectorAll('#national-app-overlay .nga-sidebar button').forEach(btn => btn.classList.remove('active'));
+
+    const target = document.getElementById('nga-tab-' + tabId);
+    if (target) target.classList.add('active');
+    if (btnEl) {
+        btnEl.classList.add('active');
+    } else {
+        const fallbackBtn = document.querySelector(`#national-app-overlay .nga-sidebar button[onclick*="'${tabId}'"]`);
+        if (fallbackBtn) fallbackBtn.classList.add('active');
+    }
+}
+
+function placeNgaBet(stake, label) {
+    if (isSelfExcluded || hasSelfExcluded) {
+        syncNationalAppUI();
+        return;
+    }
+    if (balance < stake) {
+        showEntryBanner(
+            'INSUFFICIENT BALANCE',
+            `SHARED WALLET HAS £${balance} — TOP UP ON HIGH STREET PHONE OR APP`,
+            '#FFAA00',
+            'rgba(28, 16, 0, 0.94)'
+        );
+        return;
+    }
+
+    balance -= stake;
+    history.unshift({
+        date: new Date().toLocaleTimeString(),
+        amt: `-£${stake}`,
+        loc: `NGA_${label.toUpperCase()}`
+    });
+
+    // Save and push the new balance immediately to the High Street phone & slot screens
+    saveUserData();
+    updatePenumbraStats();
+
+    showEntryBanner(
+        `BET PLACED: £${stake} ON ${label.toUpperCase()}`,
+        `SHARED BALANCE UPDATED TO £${balance} ACROSS APP & HIGH STREET PHONE`,
+        '#4fc3f7',
+        'rgba(4, 18, 32, 0.94)'
+    );
+}
+
+function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
+    selfExclusionSource = sourceLabel;
+    hasSelfExcluded = true;
+    isSelfExcluded = true;
+    hasCheckedIn = false;
+    isUnlocked = false;
+    readyToPlaySpin = false;
+    spinResultMsg = 'SELF-EXCLUDED // LOCKED';
+
+    // Refund any active shared wallet balance to cash held so funds aren't lost on exclusion
+    let refundNote = '';
+    if (balance > 0) {
+        const refunded = balance;
+        balance = 0;
+        guestCashHeld += refunded;
+        history.unshift({
+            date: new Date().toLocaleTimeString(),
+            amt: `£${refunded}`,
+            loc: 'SELF_EXCLUSION_REFUND'
+        });
+        refundNote = ` | £${refunded} RETURNED TO CASH HELD`;
+    }
+
+    // Automatically trigger the hidden orbital extraction mission
+    const wasAlreadyOnMission = secretMissionActive;
+    secretMissionActive = true;
+    if (secretMissionStage === 'none') {
+        secretMissionStage = 'launch_to_orbit';
+    }
+
+    const satseStatusEl = document.getElementById('satse-status');
+    if (satseStatusEl) satseStatusEl.innerText = `Self-Excluded (${sourceLabel})`;
+    logSatseHistory('Global Self-Exclusion', sourceLabel);
+
+    setReceptionMemberRecordVisible(true);
+    saveUserData();
+
+    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+    if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
+    updatePenumbraStats();
+    refreshSpinButtonVisibility();
+    updateStatusHud();
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+
+    if (!wasAlreadyOnMission) {
+        showEntryBanner(
+            'SELF-EXCLUSION SYNCED // HIDDEN MISSION UNLOCKED!',
+            `FLAGGED VIA ${sourceLabel}${refundNote} — BOARD VIPER-1 & CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE}`,
+            '#00FFFF',
+            'rgba(0, 22, 34, 0.96)'
+        );
+    }
+}
+
+function handleNationalAppToggle(isChecked) {
+    if (isChecked) {
+        triggerGlobalSelfExclusion('NATIONAL APP MASTER TOGGLE');
+    } else if (isSelfExcluded || hasSelfExcluded) {
+        const toggle = document.getElementById('nga-master-exclusion-toggle');
+        if (toggle) toggle.checked = true;
+        showEntryBanner(
+            'SELF-EXCLUSION LOCK ACTIVE',
+            'MINIMUM EXCLUSION PERIOD ENFORCED // USE [REBOOT] TO RESET DEMO',
+            '#FF4433',
+            'rgba(28, 4, 4, 0.95)'
+        );
     }
 }
 
@@ -451,7 +636,7 @@ function insertGuestCash(amount) {
     if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
     updateGuestMachineUI(`INSERTED £${amount} INTO MACHINE`);
     updateRedemptionUI();
-    updatePenumbraHud();
+    updatePenumbraStats();
 }
 
 function insertGuestVoucher() {
@@ -474,7 +659,7 @@ function insertGuestVoucher() {
     if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
     updateGuestMachineUI(`INSERTED £${amount} VOUCHER INTO MACHINE`);
     updateRedemptionUI();
-    updatePenumbraHud();
+    updatePenumbraStats();
 }
 
 function setGuestMachineLimit(lim) {
@@ -514,11 +699,12 @@ function cashOutGuestVoucher() {
     spawnVoucherOnFloor(payout);
     readyToPlaySpin = false;
     refreshSpinButtonVisibility();
+    updatePenumbraStats();
     updateGuestMachineUI(`VOUCHER £${payout} PRINTED — PRESS 'R' TO COLLECT`);
 }
 
 function saveUserData() {
-    if (!currentUserEmail) return;
+    const emailKey = currentUserEmail || "member@penumbra.io";
     try {
         const data = {
             balance,
@@ -527,7 +713,7 @@ function saveUserData() {
             limitLocked: isLimitLocked,
             name: document.getElementById("prof-name").innerText.replace("NAME: ", "")
         };
-        localStorage.setItem("penumbra_v7_" + currentUserEmail, JSON.stringify(data));
+        localStorage.setItem("penumbra_v7_" + emailKey, JSON.stringify(data));
     } catch (_) {}
 }
 
@@ -545,7 +731,7 @@ function showPenumbraScreen(id) {
     const target = document.getElementById(id);
     if (target) target.classList.add("active");
     if (id === "sc-history") updateHistoryUI();
-    if (id === "sc-deposit") updatePenumbraStats();
+    if (id === "sc-deposit" || id === "sc-dashboard") updatePenumbraStats();
     if (id === "sc-guest-scan") {
         document.getElementById("laser-line").style.display = "none";
         document.getElementById("guest-status").style.color = "#00FFFF";
@@ -578,7 +764,9 @@ function togglePhone(forceState = null) {
         closeDialogue();
         toggleMobileCheckin(false);
         toggleKioskTouch(false);
+        if (nationalAppActive) toggleNationalApp(false);
         isAimFiring = false;
+        updatePenumbraStats();
         ui.style.display = "flex";
         if (isSelfExcluded || hasSelfExcluded) {
             document.getElementById("phone-lockdown-overlay").style.display = "flex";
@@ -682,13 +870,16 @@ function memberSync(openDash = true, isLogin = true) {
 
     const saved = loadUserData(emailVal);
     if (isLogin && saved) {
-        balance = typeof saved.balance === "number" ? saved.balance : 0;
+        // Keep the live shared wallet balance in sync across the National App & Phone
+        if (typeof saved.balance === "number") {
+            balance = saved.balance;
+        }
         history = saved.history || [];
         sessionLimit = saved.limit || Infinity;
         isLimitLocked = saved.limitLocked || false;
         document.getElementById("prof-name").innerText = "NAME: " + saved.name;
     } else {
-        balance = 0;
+        // Preserve the shared National App wallet balance on first sync instead of zeroing it
         history = [];
         sessionLimit = Infinity;
         isLimitLocked = false;
@@ -706,7 +897,7 @@ function memberSync(openDash = true, isLogin = true) {
 
 function hardResetOS() {
     saveUserData();
-    balance = 0;
+    balance = 333; // Reset shared wallet back to starting £333
     isUnlocked = false;
     isScanning = false;
     isGuestMode = false;
@@ -730,6 +921,8 @@ function hardResetOS() {
     sessionLimit = Infinity;
     isLimitLocked = false;
     hasSelfExcluded = false;
+    isSelfExcluded = false;
+    selfExclusionSource = 'NONE';
     secretMissionActive = false;
     secretMissionStage = 'none';
     if (scanBeam) { scene.remove(scanBeam); scanBeam = null; }
@@ -741,7 +934,8 @@ function hardResetOS() {
     if (typeof renderRedemptionDisplay === 'function') renderRedemptionDisplay();
     readyToPlaySpin = false;
     refreshSpinButtonVisibility();
-    updatePenumbraHud();
+    updatePenumbraStats();
+    updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
 }
 
@@ -793,13 +987,19 @@ function saveLimits() {
 }
 
 function updatePenumbraStats() {
-    document.getElementById("ui-balance").innerText = balance;
-    document.getElementById("ui-balance-topup").innerText = balance;
-    document.getElementById("ui-limit-disp").innerText = sessionLimit === Infinity ? "NONE" : "£" + sessionLimit;
+    const balEl = document.getElementById("ui-balance");
+    const topupEl = document.getElementById("ui-balance-topup");
+    const limEl = document.getElementById("ui-limit-disp");
+
+    if (balEl) balEl.innerText = balance;
+    if (topupEl) topupEl.innerText = balance;
+    if (limEl) limEl.innerText = sessionLimit === Infinity ? "NONE" : "£" + sessionLimit;
+
     if (isUnlocked && !isSpinning && typeof renderSlotDisplay === 'function') renderSlotDisplay();
     if (isGuestMode) updateGuestMachineUI();
     if (inRedemptionRange) updateRedemptionUI();
     updatePenumbraHud();
+    syncNationalAppUI();
 }
 
 function updateHistoryUI() {
@@ -843,33 +1043,12 @@ function submitSatseExclusion() {
     else if (dur.includes("Indefinite")) years = 100;
     satseExpiry.setFullYear(satseExpiry.getFullYear() + years);
     const expStr = satseExpiry.toLocaleDateString();
-    document.getElementById("satse-status").innerText = "Self-Excluded (" + dur + ")";
     document.getElementById("satse-countdown").innerText = "Expires: " + expStr;
     satseTrack.push({ name: document.getElementById("satse-name").value, status: "Excluded", duration: dur, expiry: expStr });
     renderSatseTrack();
-    logSatseHistory("Exclusion Submitted", dur + " | Expires: " + expStr);
 
-    let refundNote = "";
-    if (balance > 0) {
-        const refunded = balance;
-        balance = 0;
-        guestCashHeld += refunded;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${refunded}`, loc: "SELF_EXCLUSION_REFUND" });
-        refundNote = ` | £${refunded} CREDITS RETURNED TO CASH HELD`;
-    }
-
-    hasSelfExcluded = true;
-    isSelfExcluded = true;
-    hasCheckedIn = false;
-    isUnlocked = false;
-    spinResultMsg = "SELF-EXCLUDED // LOCKED";
-    setReceptionMemberRecordVisible(true);
-    saveUserData();
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updatePenumbraStats();
-    updateStatusHud();
-
-    document.getElementById("satse-submit-msg").innerText = "EXCLUSION ACTIVE" + refundNote;
+    triggerGlobalSelfExclusion(`PENUMBRA S.A.T.S.E. (${dur})`);
+    document.getElementById("satse-submit-msg").innerText = "EXCLUSION ACTIVE — SYNCED WITH NATIONAL APP & SECRET MISSION UNLOCKED";
 }
 
 function exitSatsePortal() {
@@ -1055,7 +1234,7 @@ function updatePenumbraProximity(pos) {
             }
         }
         if (spinBtn) {
-            if (!phoneActive && !isGuestMode) {
+            if (!phoneActive && !nationalAppActive && !isGuestMode) {
                 spinBtn.style.display = "flex";
             } else {
                 spinBtn.style.display = "none";
@@ -1091,13 +1270,17 @@ function updatePenumbraProximity(pos) {
 }
 
 function isAnyOverlayOpen() {
-    return dialogueActive || mobileCheckinActive || kioskTouchActive || phoneActive;
+    return dialogueActive || mobileCheckinActive || kioskTouchActive || phoneActive || nationalAppActive;
 }
 
 function dismissOverlayIfSafe() {
     const activeEl = document.activeElement;
     if (activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName)) {
         return false;
+    }
+    if (nationalAppActive) {
+        toggleNationalApp(false);
+        return true;
     }
     if (dialogueActive) {
         closeDialogue();
@@ -1140,7 +1323,7 @@ function updateStatusHud() {
     } else if (currentMap === 'space') {
         statusHud.innerText = 'SECTOR: ORBITAL SPACE STATION';
         statusHud.style.color = '#00FFFF';
-    } else if (isSelfExcluded) {
+    } else if (isSelfExcluded || hasSelfExcluded) {
         statusHud.innerText = 'EXCLUDED (LOCKED)';
         statusHud.style.color = '#FF4433';
     } else if (hasCheckedIn) {
@@ -1258,6 +1441,7 @@ function toggleKioskTouch(forceState = null) {
         closeDialogue();
         toggleMobileCheckin(false);
         togglePhone(false);
+        if (nationalAppActive) toggleNationalApp(false);
         isAimFiring = false;
         kioskScreenState = 'start';
         document.getElementById('interact-prompt').style.display = 'none';
@@ -1328,6 +1512,7 @@ function toggleMobileCheckin(forceState = null) {
         closeDialogue();
         toggleKioskTouch(false);
         togglePhone(false);
+        if (nationalAppActive) toggleNationalApp(false);
         isAimFiring = false;
         resetMobileCheckinScreens();
         container.style.borderColor = (isSelfExcluded || hasSelfExcluded) ? '#ff3b30' : 'var(--alien-green)';
@@ -1581,7 +1766,7 @@ function receptionRegisterMember() {
 function receptionGuestPhotoConsent() {
     setDialogueNode(
         'RECEPTIONIST',
-        'I just need to take a quick photo of your face to ensure your details do not match any of the details of the self-excluded customers within our venue\'s database. Your image will be instantly deleted after this check. Are you happy to proceed?',
+        'I just need to take a quick photo of your face to ensure your details do not match any of the self-excluded customers within our venue\'s database. Your image will be instantly deleted after this check. Are you happy to proceed?',
         [
             { label: 'YES', action: receptionGuestApproved },
             { label: 'NO',  action: receptionGuestDeclined }
