@@ -245,6 +245,32 @@
     </div>
 </div>
 
+<!-- Safe House Terminal Overlay (Appearance & Burner Phone) -->
+<div id="safehouse-panel">
+    <h4>SAFE HOUSE // OVERHANG HIDEAWAY</h4>
+    <div class="gm-stats">
+        APPEARANCE: <span id="sh-look-label" style="color:#00ffff">STANDARD OPERATIVE</span><br>
+        BURNER PHONE: <span id="sh-phone-label" style="color:#ffdd00">SIM-001 (07700-900111)</span><br>
+        COVER STATUS: <span id="sh-cover-msg" style="color:#20c20e">READY TO TEST CHECK-IN</span>
+    </div>
+
+    <div style="font-size:0.65rem;color:#00ffff;margin-top:4px;">CHANGE APPEARANCE (RIG & DISGUISE)</div>
+    <div class="gm-row">
+        <button class="gm-btn gm-btn-cyan" onclick="setSafeHouseAppearance('shadow', 'SHADOW TRENCH', 0x161922, 0xd9a077)">SHADOW RIG</button>
+        <button class="gm-btn gm-btn-cyan" onclick="setSafeHouseAppearance('vip', 'HIGH-ROLLER SUIT', 0x4a148c, 0xf1c27d)">VIP SUIT</button>
+        <button class="gm-btn gm-btn-cyan" onclick="setSafeHouseAppearance('desert', 'WASTELAND DUSTER', 0x8d5524, 0x8d5524)">DUSTER RIG</button>
+    </div>
+
+    <div style="font-size:0.65rem;color:#ffdd00;margin-top:4px;">CHANGE MOBILE / BURNER PHONE</div>
+    <div class="gm-row">
+        <button class="gm-btn gm-btn-gold" onclick="swapBurnerPhone('BURNER-A (07700-900404)', 'ghost.a@burner.io')">PHONE A</button>
+        <button class="gm-btn gm-btn-gold" onclick="swapBurnerPhone('BURNER-B (07700-900808)', 'ghost.b@burner.io')">PHONE B</button>
+        <button class="gm-btn gm-btn-gold" onclick="swapBurnerPhone('BURNER-X (07700-900999)', 'ghost.x@burner.io')">PHONE X</button>
+    </div>
+
+    <button class="gm-btn" style="margin-top:6px;border-color:#ff5544;color:#ff5544;" onclick="toggleSafeHouse(false)">EXIT TERMINAL [R / ESC]</button>
+</div>
+
 <!-- Voucher Redemption Kiosk Panel -->
 <div id="redemption-panel">
     <h4>VOUCHER REDEMPTION KIOSK</h4>
@@ -475,6 +501,26 @@
         <p style="font-size:0.72rem;color:#ff8877;line-height:1.45;">SELF-EXCLUSION ACTIVE.<br>MOBILE CHECK-IN IS DISABLED FOR YOUR ACCOUNT.</p>
         <button class="os-btn" style="border-color:#ff3b30;color:#ff3b30;margin-top:6px;" onclick="toggleMobileCheckin(false)">CLOSE</button>
     </div>
+
+    <!-- Two-Step Cross-Account Warning Screen when Disguised / Burner Phone is Active -->
+    <div id="sc-cross-account" class="os-screen">
+        <div id="cross-acct-badge" style="color:#ffaa00;font-weight:800;font-size:0.85rem;letter-spacing:1px;">
+            ⚠ MATCHED TO ANOTHER ACCOUNT
+        </div>
+        <p id="cross-acct-desc" style="font-size:0.7rem;color:#f2fff9;line-height:1.45;">
+            New appearance & burner phone detected, but biometric/device telemetry cross-matches an excluded record.
+        </p>
+        <div id="cross-acct-question" style="font-size:0.74rem;color:#00ffff;font-weight:700;">
+            Do you wish to continue?
+        </div>
+        <button class="os-btn" id="cross-acct-yes-btn" style="border-color:#ffaa00;color:#ffaa00;" onclick="confirmCrossAccountContinue()">
+            YES — CONTINUE SCAN
+        </button>
+        <button class="os-btn" style="border-color:#444;color:#888;" onclick="toggleMobileCheckin(false)">
+            NO — CANCEL
+        </button>
+    </div>
+
     <div id="sc-start" class="os-screen active">
         <h2 style="margin-bottom:5px">MOBILE CHECK-IN</h2>
         <p style="font-size:0.7rem;color:#888">IDENTIFICATION REQUIRED</p>
