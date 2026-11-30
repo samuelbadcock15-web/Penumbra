@@ -66,15 +66,16 @@ function renderSlotDisplay() {
         slotCanvas.height = 320;
         slotTexture = new THREE.CanvasTexture(slotCanvas);
     }
+    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
     const ctx = slotCanvas.getContext('2d');
     ctx.fillStyle = '#050b08';
     ctx.fillRect(0, 0, slotCanvas.width, slotCanvas.height);
 
-    ctx.strokeStyle = isSelfExcluded || hasSelfExcluded ? '#ff3b30' : (isUnlocked ? '#00ffff' : '#20c20e');
+    ctx.strokeStyle = excluded ? '#ff3b30' : (isUnlocked ? '#00ffff' : '#20c20e');
     ctx.lineWidth = 6;
     ctx.strokeRect(10, 10, slotCanvas.width - 20, slotCanvas.height - 20);
 
-    ctx.fillStyle = '#20c20e';
+    ctx.fillStyle = excluded ? '#ff3b30' : '#20c20e';
     ctx.font = 'bold 26px Courier New';
     ctx.textAlign = 'center';
     ctx.fillText('PENUMBRA QUANTUM SLOTS', slotCanvas.width / 2, 48);
@@ -89,22 +90,22 @@ function renderSlotDisplay() {
         const rx = startX + i * (reelW + gap);
         ctx.fillStyle = '#0e1a14';
         ctx.fillRect(rx, reelY, reelW, reelH);
-        ctx.strokeStyle = '#ffdd00';
+        ctx.strokeStyle = excluded ? '#ff3b30' : '#ffdd00';
         ctx.lineWidth = 3;
         ctx.strokeRect(rx, reelY, reelW, reelH);
 
         ctx.fillStyle = '#ffffff';
         ctx.font = '56px sans-serif';
-        ctx.fillText(sym, rx + reelW / 2, reelY + 72);
+        ctx.fillText(excluded ? '🔒' : sym, rx + reelW / 2, reelY + 72);
     });
 
     ctx.fillStyle = '#00ffff';
     ctx.font = 'bold 22px Courier New';
-    ctx.fillText(`CREDITS: £${balance}`, slotCanvas.width / 2, 222);
+    ctx.fillText(`SHARED WALLET: £${balance}`, slotCanvas.width / 2, 222);
 
-    ctx.fillStyle = (isSelfExcluded || hasSelfExcluded) ? '#ff3b30' : '#ffdd00';
+    ctx.fillStyle = excluded ? '#ff3b30' : '#ffdd00';
     ctx.font = 'bold 18px Courier New';
-    ctx.fillText(spinResultMsg, slotCanvas.width / 2, 266);
+    ctx.fillText(excluded ? 'SELF-EXCLUDED // LOCKED' : spinResultMsg, slotCanvas.width / 2, 266);
 
     slotTexture.needsUpdate = true;
 
@@ -203,33 +204,39 @@ function renderReceptionMonitor() {
         receptionMonitorCanvas.height = 256;
         receptionMonitorTexture = new THREE.CanvasTexture(receptionMonitorCanvas);
     }
+    const excludedFlag = Boolean(isSelfExcluded || hasSelfExcluded);
     const ctx = receptionMonitorCanvas.getContext('2d');
     ctx.fillStyle = '#04120c';
     ctx.fillRect(0, 0, receptionMonitorCanvas.width, receptionMonitorCanvas.height);
 
-    ctx.strokeStyle = showMemberDossierOnMonitor && (isSelfExcluded || hasSelfExcluded) ? '#ff3b30' : '#00ffff';
+    ctx.strokeStyle = (showMemberDossierOnMonitor || excludedFlag) && excludedFlag ? '#ff3b30' : '#00ffff';
     ctx.lineWidth = 4;
     ctx.strokeRect(8, 8, receptionMonitorCanvas.width - 16, receptionMonitorCanvas.height - 16);
 
     ctx.fillStyle = '#00ffff';
     ctx.font = 'bold 20px Courier New';
-    ctx.fillText('RECEPTION DESK // REGISTRY LINK', 24, 42);
+    ctx.fillText('RECEPTION DESK // S.A.T.S.E. LINK', 24, 42);
 
-    if (showMemberDossierOnMonitor) {
-        const excludedFlag = Boolean(isSelfExcluded || hasSelfExcluded);
+    if (showMemberDossierOnMonitor || excludedFlag) {
         ctx.fillStyle = excludedFlag ? '#ff4433' : '#20c20e';
         ctx.font = 'bold 22px Courier New';
         ctx.fillText(`MEMBER #${membershipNumber || '12345678'}`, 24, 84);
         ctx.fillStyle = '#ffffff';
         ctx.font = '18px Courier New';
         ctx.fillText(`STATUS: ${excludedFlag ? 'SELF-EXCLUDED (DENIED)' : 'ACTIVE MEMBER'}`, 24, 124);
-        ctx.fillText(`CHECK-IN: ${hasCheckedIn ? 'VERIFIED' : 'PENDING'}`, 24, 162);
+        ctx.fillText(
+            excludedFlag
+                ? `FLAGGED VIA: ${(typeof selfExclusionSource !== 'undefined' ? selfExclusionSource : 'REGISTRY').slice(0, 26)}`
+                : `CHECK-IN: ${hasCheckedIn ? 'VERIFIED' : 'PENDING'}`,
+            24,
+            162
+        );
     } else {
         ctx.fillStyle = '#20c20e';
         ctx.font = '18px Courier New';
         ctx.fillText('LANE 01: READY FOR MEMBER / GUEST', 24, 92);
         ctx.fillText('SCANNER: STANDBY', 24, 128);
-        ctx.fillText('EXCLUSION DB: SYNCED', 24, 164);
+        ctx.fillText('NATIONAL S.A.T.S.E. DB: SYNCED', 24, 164);
     }
 
     receptionMonitorTexture.needsUpdate = true;
