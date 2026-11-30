@@ -13,16 +13,13 @@ function getGroundHeightAt(x, z, currentY = 0) {
     }
 
     const halfW = MEGA_WIDTH / 2;
-    const halfD = MEGA_DEPTH / 2;
+    const minZ = MEGA_CENTER_Z - MEGA_DEPTH / 2;
+    const maxZ = MEGA_CENTER_Z + MEGA_DEPTH / 2;
     const withinX = Math.abs(x - MEGA_X) <= halfW;
-    const withinZ = Math.abs(z - MEGA_CENTER_Z) <= halfD;
-    const isOpenFrontArch = (
-        x >= MEGA_X - halfW - 2 &&
-        x <= MEGA_X - halfW + 8 &&
-        Math.abs(z - DOOR_OPENING_Z) <= DOOR_HALF_WIDTH_Z
-    );
+    const withinZ = z >= minZ && z <= maxZ;
+    const inOpenArchZone = Math.abs(z - DOOR_OPENING_Z) <= DOOR_HALF_WIDTH_Z;
 
-    if (withinX && withinZ && !isOpenFrontArch) {
+    if (withinX && withinZ && !inOpenArchZone) {
         if (currentY >= MEGA_HEIGHT - 1.5 || isRappelling) {
             return ROOF_TOP_Y;
         }
@@ -400,8 +397,6 @@ function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
 }
 
 function buildSafeHouseHideaway() {
-    // Standalone exterior Safe House / Changing Room on the street/plaza side (x = 24, z = 428),
-    // completely outside the arcade building (whose west wall is at x = 50).
     const shGroup = new THREE.Group();
     shGroup.position.copy(SAFEHOUSE_CENTER);
 
@@ -411,14 +406,12 @@ function buildSafeHouseHideaway() {
     const bedMat = new THREE.MeshStandardMaterial({ color: 0x2d4a3e, roughness: 0.8 });
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x2b5c7a, roughness: 0.45, metalness: 0.4 });
 
-    // Standalone Safe House floor slab (32m wide x 34m deep)
     const shFloor = new THREE.Mesh(new THREE.BoxGeometry(32, 0.3, 34), floorMat);
     shFloor.position.set(0, 0.15, 0);
     shFloor.receiveShadow = true;
     shGroup.add(shFloor);
     buildableMeshes.push(shFloor);
 
-    // South exterior wall (local z = -17 -> world z = 411)
     const southWall = new THREE.Mesh(new THREE.BoxGeometry(32, 11, 1.5), wallMat);
     southWall.position.set(0, 5.5, -16.5);
     southWall.castShadow = true;
@@ -432,7 +425,6 @@ function buildSafeHouseHideaway() {
         11
     );
 
-    // North exterior wall (local z = +16.5 -> world z = 444.5)
     const northWall = new THREE.Mesh(new THREE.BoxGeometry(32, 11, 1.5), wallMat);
     northWall.position.set(0, 5.5, 16.5);
     northWall.castShadow = true;
@@ -446,7 +438,6 @@ function buildSafeHouseHideaway() {
         11
     );
 
-    // East wall facing the arcade exterior (local x = +15.2 -> world x = 39.2, clearly separated from arcade wall at x = 50)
     const eastWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 34), wallMat);
     eastWall.position.set(15.2, 5.5, 0);
     eastWall.castShadow = true;
@@ -460,7 +451,6 @@ function buildSafeHouseHideaway() {
         11
     );
 
-    // West / Street-Facing Front Wall split around a 7m front doorway at local x = -15.2, z = 0 (world x = 8, z = 428)
     const doorHalfGap = 3.5;
     const southFrontSeg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 13.5), wallMat);
     southFrontSeg.position.set(-15.2, 5.5, -10.25);
@@ -490,7 +480,6 @@ function buildSafeHouseHideaway() {
     doorHeader.position.set(-15.2, 9.4, 0);
     shGroup.add(doorHeader);
 
-    // Pivoting Street-Facing Front Door at local (-15.2, 0, -doorHalfGap)
     safeHouseDoorPivot = new THREE.Group();
     safeHouseDoorPivot.position.set(-15.2, 0, -doorHalfGap);
     shGroup.add(safeHouseDoorPivot);
@@ -511,14 +500,12 @@ function buildSafeHouseHideaway() {
         8
     );
 
-    // Safe House Roof
     const roof = new THREE.Mesh(new THREE.BoxGeometry(34, 0.8, 36), wallMat);
     roof.position.set(0, 11.2, 0);
     roof.castShadow = true;
     shGroup.add(roof);
     buildableMeshes.push(roof);
 
-    // Bed in corner
     const bed = new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.4, 10.5), bedMat);
     bed.position.set(-8.5, 0.7, 9.5);
     shGroup.add(bed);
@@ -530,7 +517,6 @@ function buildSafeHouseHideaway() {
         4
     );
 
-    // Wardrobe / Changing Mirror & Burner Phone Workbench inside Safe House
     const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(6.0, 7.5, 2.4), wallMat);
     wardrobe.position.set(1.5, 3.75, 14.0);
     shGroup.add(wardrobe);
@@ -553,18 +539,15 @@ function buildSafeHouseHideaway() {
         4
     );
 
-    // Glowing burner phone & disguise beacon on desk
     const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 1.0), accentMat);
     beacon.position.set(9.5, 2.6, 5.5);
     shGroup.add(beacon);
 
-    // Exterior Sign above street-facing front door
     const doorSign = createStationSign('SAFE HOUSE // CHANGING ROOM', 'PRESS [R] TO OPEN FRONT DOOR', '#00ffff');
     doorSign.position.set(-16.2, 6.4, 0);
     doorSign.rotation.y = -Math.PI / 2;
     shGroup.add(doorSign);
 
-    // Interior Sign above Changing & Burner Phone Desk (turned 180 deg so text reads left-to-right)
     const shSign = createStationSign('CHANGING & BURNER TERMINAL', 'PRESS [R] TO CHANGE LOOK & PHONE', '#00ffff');
     shSign.position.set(2.5, 8.8, 15.2);
     shSign.rotation.y = Math.PI;
@@ -970,30 +953,42 @@ function buildArenaEnvironment() {
         MEGA_HEIGHT
     );
 
+    // Exact-fit roof flush over the building [minZ, maxZ] and [leftWallX, rightWallX],
+    // cleanly split around the front arch opening [openMinZ, openMaxZ].
     const roofGroup = new THREE.Group();
-    const roofSouth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, 110), roofMat);
-    roofSouth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z - 58);
-    roofSouth.receiveShadow = true;
-    roofGroup.add(roofSouth);
-    buildableMeshes.push(roofSouth);
+    const southRoofLen = Math.max(0, openMinZ - minZ);
+    if (southRoofLen > 0) {
+        const roofSouth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, southRoofLen), roofMat);
+        roofSouth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, minZ + southRoofLen / 2);
+        roofSouth.receiveShadow = true;
+        roofGroup.add(roofSouth);
+        buildableMeshes.push(roofSouth);
+    }
 
-    const roofNorth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, MEGA_DEPTH - 116), roofMat);
-    roofNorth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z + 6 + (MEGA_DEPTH - 116) / 2);
-    roofNorth.receiveShadow = true;
-    roofGroup.add(roofNorth);
-    buildableMeshes.push(roofNorth);
+    const northRoofLen = Math.max(0, maxZ - openMaxZ);
+    if (northRoofLen > 0) {
+        const roofNorth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, northRoofLen), roofMat);
+        roofNorth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, openMaxZ + northRoofLen / 2);
+        roofNorth.receiveShadow = true;
+        roofGroup.add(roofNorth);
+        buildableMeshes.push(roofNorth);
+    }
 
-    const roofWest = new THREE.Mesh(new THREE.BoxGeometry(33, ROOF_THICK, 12), roofMat);
-    roofWest.position.set(MEGA_X - 19.5, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
-    roofWest.receiveShadow = true;
-    roofGroup.add(roofWest);
-    buildableMeshes.push(roofWest);
+    const archSpanLen = openMaxZ - openMinZ;
+    if (archSpanLen > 0) {
+        const sideStripW = (MEGA_WIDTH - 12) / 2;
+        const roofWest = new THREE.Mesh(new THREE.BoxGeometry(sideStripW, ROOF_THICK, archSpanLen), roofMat);
+        roofWest.position.set(MEGA_X - MEGA_WIDTH / 2 + sideStripW / 2, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
+        roofWest.receiveShadow = true;
+        roofGroup.add(roofWest);
+        buildableMeshes.push(roofWest);
 
-    const roofEast = new THREE.Mesh(new THREE.BoxGeometry(33, ROOF_THICK, 12), roofMat);
-    roofEast.position.set(MEGA_X + 19.5, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
-    roofEast.receiveShadow = true;
-    roofGroup.add(roofEast);
-    buildableMeshes.push(roofEast);
+        const roofEast = new THREE.Mesh(new THREE.BoxGeometry(sideStripW, ROOF_THICK, archSpanLen), roofMat);
+        roofEast.position.set(MEGA_X + MEGA_WIDTH / 2 - sideStripW / 2, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
+        roofEast.receiveShadow = true;
+        roofGroup.add(roofEast);
+        buildableMeshes.push(roofEast);
+    }
 
     scene.add(roofGroup);
 
