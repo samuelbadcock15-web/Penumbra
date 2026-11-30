@@ -480,6 +480,34 @@ body {
     letter-spacing: 1px;
 }
 
+#safehouse-panel {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 380px;
+    max-width: 92vw;
+    background: rgba(4, 14, 18, 0.97);
+    border: 3px solid var(--cyan);
+    border-radius: 14px;
+    padding: 16px;
+    z-index: 460;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 0 32px rgba(0, 255, 255, 0.35);
+    pointer-events: auto;
+}
+
+#safehouse-panel h4 {
+    color: var(--cyan);
+    font-size: 0.88rem;
+    text-align: center;
+    border-bottom: 1px solid var(--cyan);
+    padding-bottom: 6px;
+    letter-spacing: 1px;
+}
+
 .gm-stats {
     font-size: 0.68rem;
     color: var(--alien-green);
@@ -1176,6 +1204,11 @@ body {
         gap: 5px;
         border-width: 2px;
         border-radius: 10px;
+    }
+
+    #safehouse-panel {
+        width: 280px;
+        padding: 12px;
     }
 
     #nga-shell {
