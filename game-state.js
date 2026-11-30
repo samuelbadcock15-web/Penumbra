@@ -1,5 +1,5 @@
 // =========================================================================
-// SHARED STATE, PENUMBRA OS, NATIONAL APP, CHECK-IN, DIALOGUE & BREACH LOGIC
+// SHARED STATE, PENUMBRA OS, NATIONAL APP, SAFE HOUSE, CHECK-IN & BREACH LOGIC
 // =========================================================================
 let scene, camera, renderer, clock, playerGroup, hull, spotLight;
 let buildableMeshes = [], venueColliders = [], checkInBarriers = [], heliRotors = [], turrets = [], keys = {};
@@ -42,6 +42,17 @@ const ROOF_THICK = 1.4;
 const ROOF_TOP_Y = MEGA_HEIGHT + ROOF_THICK;
 const DOOR_OPENING_Z = -106;
 const DOOR_HALF_WIDTH_Z = 64;
+
+// Safe House under the North Roof Overhang (at the far end past the arcades)
+const SAFEHOUSE_CENTER = new THREE.Vector3(MEGA_X, 0, 428);
+const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(MEGA_X + 12, 0, 434);
+let safeHouseActive = false;
+let hasChangedAppearance = false;
+let hasChangedPhone = false;
+let activeAppearanceLabel = 'STANDARD OPERATIVE';
+let activeBurnerPhoneLabel = 'SIM-001 (07700-900111)';
+let crossAccountStage = 0; // 0 = none, 1 = matched another account prompt, 2 = confirmed different account -> go to reception
+let crossAccountFlaggedToReception = false;
 
 let sneakCount = 0;
 let flownInCount = 0;
@@ -224,6 +235,7 @@ function refreshSpinButtonVisibility() {
         wasInPenumbraRange &&
         !phoneActive &&
         !nationalAppActive &&
+        !safeHouseActive &&
         readyToPlaySpin &&
         !excluded &&
         balance > 0
@@ -376,6 +388,180 @@ function updatePenumbraHud() {
 }
 
 // =========================================================================
+// SAFE HOUSE (OVERHANG HIDEAWAY): APPEARANCE & BURNER PHONE SWAPPING
+// =========================================================================
+function updateSafeHouseUI() {
+    const lookEl = document.getElementById('sh-look-label');
+    const phoneEl = document.getElementById('sh-phone-label');
+    const coverEl = document.getElementById('sh-cover-msg');
+
+    if (lookEl) lookEl.innerText = activeAppearanceLabel;
+    if (phoneEl) phoneEl.innerText = activeBurnerPhoneLabel;
+    if (coverEl) {
+        if (hasChangedAppearance && hasChangedPhone) {
+            coverEl.innerText = 'NEW LOOK + BURNER PHONE READY — TRY CHECK-IN';
+            coverEl.style.color = '#00ffff';
+        } else if (hasChangedAppearance || hasChangedPhone) {
+            coverEl.innerText = 'PARTIAL DISGUISE — SWAP BOTH LOOK & PHONE FOR FULL TEST';
+            coverEl.style.color = '#ffaa00';
+        } else {
+            coverEl.innerText = 'ORIGINAL IDENTITY ACTIVE';
+            coverEl.style.color = '#20c20e';
+        }
+    }
+}
+
+function toggleSafeHouse(forceState = null) {
+    safeHouseActive = forceState !== null ? forceState : !safeHouseActive;
+    const panel = document.getElementById('safehouse-panel');
+    if (!panel) return;
+
+    if (safeHouseActive) {
+        closeDialogue();
+        togglePhone(false);
+        toggleMobileCheckin(false);
+        toggleKioskTouch(false);
+        if (nationalAppActive) toggleNationalApp(false);
+        isAimFiring = false;
+        const promptEl = document.getElementById('interact-prompt');
+        if (promptEl) promptEl.style.display = 'none';
+        updateSafeHouseUI();
+        panel.style.display = 'flex';
+    } else {
+        panel.style.display = 'none';
+    }
+    refreshSpinButtonVisibility();
+}
+
+function setSafeHouseAppearance(presetKey, label, suitHex, skinHex) {
+    hasChangedAppearance = true;
+    activeAppearanceLabel = label;
+    crossAccountStage = 0;
+
+    if (soldierParts) {
+        if (soldierParts.torso && soldierParts.torso.material) {
+            soldierParts.torso.material.color.setHex(suitHex);
+        }
+        if (soldierParts.leftLeg && soldierParts.leftLeg.material) {
+            soldierParts.leftLeg.material.color.setHex(suitHex);
+        }
+        if (soldierParts.rightLeg && soldierParts.rightLeg.material) {
+            soldierParts.rightLeg.material.color.setHex(suitHex);
+        }
+        if (soldierParts.leftArm && soldierParts.leftArm.material) {
+            soldierParts.leftArm.material.color.setHex(suitHex);
+        }
+        if (soldierParts.rightArm && soldierParts.rightArm.material) {
+            soldierParts.rightArm.material.color.setHex(suitHex);
+        }
+        if (soldierParts.head && soldierParts.head.material) {
+            soldierParts.head.material.color.setHex(skinHex);
+        }
+    }
+
+    updateSafeHouseUI();
+    updateStatusHud();
+    showEntryBanner(
+        'APPEARANCE CHANGED!',
+        `DISGUISE EQUIPPED: ${label}`,
+        '#00FFFF',
+        'rgba(0, 22, 34, 0.94)'
+    );
+}
+
+function swapBurnerPhone(phoneLabel, burnerEmail) {
+    hasChangedPhone = true;
+    activeBurnerPhoneLabel = phoneLabel;
+    crossAccountStage = 0;
+    currentUserEmail = burnerEmail;
+
+    const emailInp = document.getElementById('auth-email');
+    const nameInp = document.getElementById('auth-name');
+    const profEmail = document.getElementById('prof-email');
+    const profName = document.getElementById('prof-name');
+
+    if (emailInp) emailInp.value = burnerEmail;
+    if (nameInp) nameInp.value = 'Alias_' + phoneLabel.split(' ')[0];
+    if (profEmail) profEmail.innerText = burnerEmail;
+    if (profName) profName.innerText = 'NAME: Alias_' + phoneLabel.split(' ')[0];
+
+    updateSafeHouseUI();
+    updateStatusHud();
+    showEntryBanner(
+        'BURNER PHONE ACTIVATED!',
+        `${phoneLabel} // NEW IMEI & SIM READY`,
+        '#FFDD00',
+        'rgba(24, 18, 0, 0.94)'
+    );
+}
+
+function isDisguisedExclusionAttempt() {
+    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
+    return excluded && (hasChangedAppearance || hasChangedPhone);
+}
+
+function confirmCrossAccountContinue() {
+    // Stage 2: User chose YES to continue after "MATCHED TO ANOTHER ACCOUNT"
+    crossAccountStage = 2;
+    crossAccountFlaggedToReception = true;
+    secretMissionActive = true;
+    if (secretMissionStage === 'none') {
+        secretMissionStage = 'launch_to_orbit';
+    }
+
+    const linesEl = document.getElementById('scan-lines');
+    if (linesEl) linesEl.innerHTML = '';
+    showMobileScreen('sc-scanning');
+
+    let step = 0;
+    if (scanInterval) clearInterval(scanInterval);
+    scanInterval = setInterval(() => {
+        if (linesEl) {
+            linesEl.innerHTML += `> DEEP BIOMETRIC & IMEI GRAPH_${Math.floor(999 * Math.random())}...<br>`;
+            linesEl.scrollTop = linesEl.scrollHeight;
+        }
+        step++;
+        if (step > 8) {
+            clearInterval(scanInterval);
+            scanInterval = null;
+
+            const badge = document.getElementById('cross-acct-badge');
+            const desc = document.getElementById('cross-acct-desc');
+            const qEl = document.getElementById('cross-acct-question');
+            const yesBtn = document.getElementById('cross-acct-yes-btn');
+
+            if (badge) {
+                badge.style.color = '#ff3b30';
+                badge.innerText = '🚨 MATCHED A DIFFERENT ACCOUNT';
+            }
+            if (desc) {
+                desc.innerText = 'CONFIRMED LINK TO SELF-EXCLUDED ACCOUNT (#12345678). REPORT TO RECEPTION IMMEDIATELY.';
+            }
+            if (qEl) {
+                qEl.style.color = '#ffaa00';
+                qEl.innerText = 'DIRECTIVE: GO TO RECEPTION DESK';
+            }
+            if (yesBtn) {
+                yesBtn.style.display = 'none';
+            }
+
+            showMobileScreen('sc-cross-account');
+            triggerKioskFiveSecondAlarm();
+            setReceptionMemberRecordVisible(true);
+            updateStatusHud();
+            if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+
+            showEntryBanner(
+                'MATCHED A DIFFERENT ACCOUNT!',
+                'GO TO RECEPTION DESK — SECURITY & COVERT CHANNEL FLAGGED',
+                '#FF3B30',
+                'rgba(32, 4, 4, 0.96)'
+            );
+        }
+    }, 110);
+}
+
+// =========================================================================
 // UK NATIONAL GAMBLING APP & UNIFIED SELF-EXCLUSION ENGINE
 // =========================================================================
 function syncNationalAppUI() {
@@ -394,6 +580,7 @@ function syncNationalAppUI() {
         authBtn.style.background = excluded ? '#b71c1c' : '#162447';
     }
     if (topBtn) {
+        topBtn.style.display = currentMap === 'earth' ? 'inline-block' : 'none';
         topBtn.style.borderColor = excluded ? '#ff3b30' : '#4fc3f7';
         topBtn.style.color = excluded ? '#ff3b30' : '#4fc3f7';
         topBtn.innerText = excluded
@@ -420,6 +607,18 @@ function syncNationalAppUI() {
 }
 
 function toggleNationalApp(forceState = null) {
+    if (currentMap !== 'earth') {
+        if (typeof showEntryBanner === 'function') {
+            showEntryBanner(
+                'NO UK CELL SIGNAL',
+                'UK NATIONAL GAMBLING APP IS UNAVAILABLE IN DEEP SPACE',
+                '#00FFFF',
+                'rgba(0, 18, 34, 0.94)'
+            );
+        }
+        return;
+    }
+
     nationalAppActive = forceState !== null ? forceState : !nationalAppActive;
     const overlay = document.getElementById('national-app-overlay');
     if (!overlay) return;
@@ -429,6 +628,7 @@ function toggleNationalApp(forceState = null) {
         togglePhone(false);
         toggleMobileCheckin(false);
         toggleKioskTouch(false);
+        if (safeHouseActive) toggleSafeHouse(false);
         isAimFiring = false;
         const promptEl = document.getElementById('interact-prompt');
         if (promptEl) promptEl.style.display = 'none';
@@ -476,7 +676,6 @@ function placeNgaBet(stake, label) {
         loc: `NGA_${label.toUpperCase()}`
     });
 
-    // Save and push the new balance immediately to the High Street phone & slot screens
     saveUserData();
     updatePenumbraStats();
 
@@ -497,7 +696,6 @@ function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
     readyToPlaySpin = false;
     spinResultMsg = 'SELF-EXCLUDED // LOCKED';
 
-    // Refund any active shared wallet balance to cash held so funds aren't lost on exclusion
     let refundNote = '';
     if (balance > 0) {
         const refunded = balance;
@@ -509,13 +707,6 @@ function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
             loc: 'SELF_EXCLUSION_REFUND'
         });
         refundNote = ` | £${refunded} RETURNED TO CASH HELD`;
-    }
-
-    // Automatically trigger the hidden orbital extraction mission
-    const wasAlreadyOnMission = secretMissionActive;
-    secretMissionActive = true;
-    if (secretMissionStage === 'none') {
-        secretMissionStage = 'launch_to_orbit';
     }
 
     const satseStatusEl = document.getElementById('satse-status');
@@ -532,14 +723,12 @@ function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
     updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
 
-    if (!wasAlreadyOnMission) {
-        showEntryBanner(
-            'SELF-EXCLUSION SYNCED // HIDDEN MISSION UNLOCKED!',
-            `FLAGGED VIA ${sourceLabel}${refundNote} — BOARD VIPER-1 & CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE}`,
-            '#00FFFF',
-            'rgba(0, 22, 34, 0.96)'
-        );
-    }
+    showEntryBanner(
+        'SELF-EXCLUSION ACTIVE // VENUES LOCKED',
+        `FLAGGED VIA ${sourceLabel}${refundNote} — TRY SAFE HOUSE AT FAR END OF BUILDING`,
+        '#FF4433',
+        'rgba(28, 4, 4, 0.96)'
+    );
 }
 
 function handleNationalAppToggle(isChecked) {
@@ -765,6 +954,7 @@ function togglePhone(forceState = null) {
         toggleMobileCheckin(false);
         toggleKioskTouch(false);
         if (nationalAppActive) toggleNationalApp(false);
+        if (safeHouseActive) toggleSafeHouse(false);
         isAimFiring = false;
         updatePenumbraStats();
         ui.style.display = "flex";
@@ -870,7 +1060,6 @@ function memberSync(openDash = true, isLogin = true) {
 
     const saved = loadUserData(emailVal);
     if (isLogin && saved) {
-        // Keep the live shared wallet balance in sync across the National App & Phone
         if (typeof saved.balance === "number") {
             balance = saved.balance;
         }
@@ -879,7 +1068,6 @@ function memberSync(openDash = true, isLogin = true) {
         isLimitLocked = saved.limitLocked || false;
         document.getElementById("prof-name").innerText = "NAME: " + saved.name;
     } else {
-        // Preserve the shared National App wallet balance on first sync instead of zeroing it
         history = [];
         sessionLimit = Infinity;
         isLimitLocked = false;
@@ -897,7 +1085,7 @@ function memberSync(openDash = true, isLogin = true) {
 
 function hardResetOS() {
     saveUserData();
-    balance = 333; // Reset shared wallet back to starting £333
+    balance = 333;
     isUnlocked = false;
     isScanning = false;
     isGuestMode = false;
@@ -923,6 +1111,12 @@ function hardResetOS() {
     hasSelfExcluded = false;
     isSelfExcluded = false;
     selfExclusionSource = 'NONE';
+    hasChangedAppearance = false;
+    hasChangedPhone = false;
+    activeAppearanceLabel = 'STANDARD OPERATIVE';
+    activeBurnerPhoneLabel = 'SIM-001 (07700-900111)';
+    crossAccountStage = 0;
+    crossAccountFlaggedToReception = false;
     secretMissionActive = false;
     secretMissionStage = 'none';
     if (scanBeam) { scene.remove(scanBeam); scanBeam = null; }
@@ -1048,7 +1242,7 @@ function submitSatseExclusion() {
     renderSatseTrack();
 
     triggerGlobalSelfExclusion(`PENUMBRA S.A.T.S.E. (${dur})`);
-    document.getElementById("satse-submit-msg").innerText = "EXCLUSION ACTIVE — SYNCED WITH NATIONAL APP & SECRET MISSION UNLOCKED";
+    document.getElementById("satse-submit-msg").innerText = "EXCLUSION ACTIVE — SYNCED WITH NATIONAL APP";
 }
 
 function exitSatsePortal() {
@@ -1234,7 +1428,7 @@ function updatePenumbraProximity(pos) {
             }
         }
         if (spinBtn) {
-            if (!phoneActive && !nationalAppActive && !isGuestMode) {
+            if (!phoneActive && !nationalAppActive && !safeHouseActive && !isGuestMode) {
                 spinBtn.style.display = "flex";
             } else {
                 spinBtn.style.display = "none";
@@ -1270,13 +1464,17 @@ function updatePenumbraProximity(pos) {
 }
 
 function isAnyOverlayOpen() {
-    return dialogueActive || mobileCheckinActive || kioskTouchActive || phoneActive || nationalAppActive;
+    return dialogueActive || mobileCheckinActive || kioskTouchActive || phoneActive || nationalAppActive || safeHouseActive;
 }
 
 function dismissOverlayIfSafe() {
     const activeEl = document.activeElement;
     if (activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName)) {
         return false;
+    }
+    if (safeHouseActive) {
+        toggleSafeHouse(false);
+        return true;
     }
     if (nationalAppActive) {
         toggleNationalApp(false);
@@ -1309,6 +1507,9 @@ function updateStatusHud() {
         if (hasCrowbar) {
             gearHud.innerText = 'HEAVY CROWBAR EQUIPPED';
             gearHud.style.color = '#FFAA00';
+        } else if (hasChangedAppearance || hasChangedPhone) {
+            gearHud.innerText = `${activeAppearanceLabel} | ${activeBurnerPhoneLabel.split(' ')[0]}`;
+            gearHud.style.color = '#00FFFF';
         } else {
             gearHud.innerText = 'NONE';
             gearHud.style.color = '#668877';
@@ -1323,6 +1524,9 @@ function updateStatusHud() {
     } else if (currentMap === 'space') {
         statusHud.innerText = 'SECTOR: ORBITAL SPACE STATION';
         statusHud.style.color = '#00FFFF';
+    } else if (crossAccountFlaggedToReception) {
+        statusHud.innerText = 'FLAGGED: REPORT TO RECEPTION';
+        statusHud.style.color = '#FFAA00';
     } else if (isSelfExcluded || hasSelfExcluded) {
         statusHud.innerText = 'EXCLUDED (LOCKED)';
         statusHud.style.color = '#FF4433';
@@ -1421,7 +1625,11 @@ function startKioskScanSequence() {
         } else {
             clearInterval(kioskScanTimer);
             kioskScanTimer = null;
-            if (isSelfExcluded || hasSelfExcluded) {
+            if (isDisguisedExclusionAttempt()) {
+                // Step 1 on Kiosk: Matched to another account — do you wish to continue?
+                kioskScreenState = 'cross_match_prompt';
+                if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
+            } else if (isSelfExcluded || hasSelfExcluded) {
                 kioskScreenState = 'denied';
                 if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
                 if (kioskUserType === 'guest') {
@@ -1442,6 +1650,7 @@ function toggleKioskTouch(forceState = null) {
         toggleMobileCheckin(false);
         togglePhone(false);
         if (nationalAppActive) toggleNationalApp(false);
+        if (safeHouseActive) toggleSafeHouse(false);
         isAimFiring = false;
         kioskScreenState = 'start';
         document.getElementById('interact-prompt').style.display = 'none';
@@ -1501,6 +1710,26 @@ function resetMobileCheckinScreens() {
     document.getElementById('upload-btn').innerText = 'CAPTURE & ADD MUGSHOT TO DATABASE';
     document.getElementById('reg-final-btn').style.display = 'none';
     document.getElementById('ui-success-msg').innerText = 'Mugshot clear. Authorized.';
+
+    const badge = document.getElementById('cross-acct-badge');
+    const desc = document.getElementById('cross-acct-desc');
+    const qEl = document.getElementById('cross-acct-question');
+    const yesBtn = document.getElementById('cross-acct-yes-btn');
+    if (badge) {
+        badge.style.color = '#ffaa00';
+        badge.innerText = '⚠ MATCHED TO ANOTHER ACCOUNT';
+    }
+    if (desc) {
+        desc.innerText = 'New appearance & burner phone detected, but biometric/device telemetry cross-matches an excluded record.';
+    }
+    if (qEl) {
+        qEl.style.color = '#00ffff';
+        qEl.innerText = 'Do you wish to continue?';
+    }
+    if (yesBtn) {
+        yesBtn.style.display = 'block';
+    }
+
     showMobileScreen('sc-start');
 }
 
@@ -1513,12 +1742,22 @@ function toggleMobileCheckin(forceState = null) {
         toggleKioskTouch(false);
         togglePhone(false);
         if (nationalAppActive) toggleNationalApp(false);
+        if (safeHouseActive) toggleSafeHouse(false);
         isAimFiring = false;
         resetMobileCheckinScreens();
-        container.style.borderColor = (isSelfExcluded || hasSelfExcluded) ? '#ff3b30' : 'var(--alien-green)';
+
+        const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
+        const disguisedAttempt = isDisguisedExclusionAttempt();
+
+        container.style.borderColor = disguisedAttempt ? '#ffaa00' : (excluded ? '#ff3b30' : 'var(--alien-green)');
         container.style.display = 'flex';
         document.getElementById('interact-prompt').style.display = 'none';
-        if (isSelfExcluded || hasSelfExcluded) {
+
+        if (disguisedAttempt) {
+            // Allow disguised player to attempt check-in with their new appearance / burner phone
+            if (lockdown) lockdown.style.display = 'none';
+            showMobileScreen('sc-start');
+        } else if (excluded) {
             container.querySelectorAll('.os-screen').forEach(s => s.classList.remove('active'));
             if (lockdown) lockdown.style.display = 'flex';
         } else if (lockdown) {
@@ -1556,6 +1795,11 @@ function uploadSelfie() {
     document.getElementById('reg-scan-status').innerText = 'STORING NEW USER MUGSHOT IN VENUE DATABASE...';
     setTimeout(() => {
         document.getElementById('reg-laser-line').style.display = 'none';
+        if (isDisguisedExclusionAttempt()) {
+            crossAccountStage = 1;
+            showMobileScreen('sc-cross-account');
+            return;
+        }
         document.getElementById('reg-feed-border').style.borderColor = '#0f0';
         document.getElementById('reg-scan-status').style.color = '#0f0';
         document.getElementById('reg-scan-status').innerText = 'MUGSHOT SUCCESSFULLY ADDED. ACCESS GRANTED.';
@@ -1589,6 +1833,12 @@ function processScan() {
         if (count > 10) {
             clearInterval(scanInterval);
             scanInterval = null;
+            if (isDisguisedExclusionAttempt()) {
+                // Stage 1: Flagged as matched to another account — ask if they wish to continue
+                crossAccountStage = 1;
+                showMobileScreen('sc-cross-account');
+                return;
+            }
             document.getElementById('ui-success-msg').innerText = 'Mugshot clear. Authorized.';
             showMobileScreen('sc-success');
         }
@@ -1652,7 +1902,7 @@ function acceptSecretSpaceMission() {
     );
     setDialogueNode(
         'RECEPTIONIST [COVERT LINK]',
-        `Quietly—security is already tracing your exclusion ping. Head out to the VIPER-1 jet, hit [W] + [Q] to climb past altitude ${SPACE_WARP_ALTITUDE}, and break orbit to the deep-space station.`,
+        `Quietly—security is already tracing your cross-account ping. Head out to the VIPER-1 jet, hit [W] + [Q] to climb past altitude ${SPACE_WARP_ALTITUDE}, and break orbit to the deep-space station.`,
         [
             { label: 'COPY THAT — MOVING TO JET', action: closeDialogue }
         ]
@@ -1663,9 +1913,14 @@ function receptionCaughtSelfExcluded(reasonText) {
     hasCheckedIn = false;
     setReceptionMemberRecordVisible(true);
     updateStatusHud();
+
+    const disguiseNote = crossAccountFlaggedToReception
+        ? ' Nice try with the new outfit and burner phone—the scanner flagged your cross-account match anyway.'
+        : '';
+
     setDialogueNode(
         'RECEPTIONIST',
-        `${reasonText} Wait... hold on. My terminal just flashed an off-the-record orbital extraction channel. Since you're already flagged, do you want a secret mission?`,
+        `${reasonText}${disguiseNote} Wait... hold on. My terminal just flashed an off-the-record orbital extraction channel. Since you're already flagged, do you want a secret mission?`,
         [
             { label: 'ACCEPT SECRET SPACE MISSION (VIPER-1)', action: acceptSecretSpaceMission },
             { label: 'NO THANKS (STEP AWAY)', action: closeDialogue }
@@ -1674,6 +1929,11 @@ function receptionCaughtSelfExcluded(reasonText) {
 }
 
 function startReceptionDialogue() {
+    if (crossAccountFlaggedToReception) {
+        receptionCaughtSelfExcluded('Our security scanner just routed you here—your disguised scan matched a different self-excluded account (#12345678).');
+        return;
+    }
+
     setDialogueNode(
         'RECEPTIONIST',
         'Welcome to the check-in desk, are you a member?',
@@ -2015,7 +2275,17 @@ function interactWithRoofHatch(isOnRoof) {
 }
 
 function getNearestContextualInteractable(pos) {
-    if (controlMode !== 'soldier' || currentMap !== 'earth') return null;
+    if (currentMap !== 'earth') return null;
+
+    // Safe House Wardrobe & Burner Phone Terminal (accessible on foot or in vehicle near overhang)
+    if (pos.y < 8 && pos.distanceTo(SAFEHOUSE_TERMINAL_POS) < 6.5) {
+        return {
+            label: '[R] USE SAFE HOUSE TERMINAL (CHANGE LOOK / BURNER PHONE)',
+            action: () => toggleSafeHouse(true)
+        };
+    }
+
+    if (controlMode !== 'soldier') return null;
 
     if (backCrowbarGroup && backCrowbarGroup.visible && !hasCrowbar && pos.distanceTo(backCrowbarWorldPos) < 4.5) {
         return {
