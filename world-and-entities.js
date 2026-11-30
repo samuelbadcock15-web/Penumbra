@@ -255,7 +255,9 @@ function renderKioskTouchScreen() {
     ctx.fillStyle = '#061014';
     ctx.fillRect(0, 0, kioskScreenCanvas.width, kioskScreenCanvas.height);
 
-    ctx.strokeStyle = kioskTouchActive ? '#00ffff' : '#20c20e';
+    ctx.strokeStyle = kioskScreenState === 'cross_match_prompt' || kioskScreenState === 'cross_match_final'
+        ? '#ffaa00'
+        : (kioskTouchActive ? '#00ffff' : '#20c20e');
     ctx.lineWidth = 6;
     ctx.strokeRect(10, 10, kioskScreenCanvas.width - 20, kioskScreenCanvas.height - 20);
 
@@ -308,6 +310,53 @@ function renderKioskTouchScreen() {
         ctx.fillRect(96, 175, 320, 24);
         ctx.fillStyle = '#00ffff';
         ctx.fillRect(96, 175, Math.min(320, ((kioskScanStep + 1) / 5) * 320), 24);
+    } else if (kioskScreenState === 'cross_match_prompt') {
+        ctx.fillStyle = '#ffaa00';
+        ctx.font = 'bold 22px Courier New';
+        ctx.fillText('MATCHED TO ANOTHER ACCOUNT', kioskScreenCanvas.width / 2, 102);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '17px Courier New';
+        ctx.fillText('DISGUISE / BURNER LINK DETECTED.', kioskScreenCanvas.width / 2, 142);
+        ctx.fillStyle = '#00ffff';
+        ctx.font = 'bold 19px Courier New';
+        ctx.fillText('DO YOU WISH TO CONTINUE?', kioskScreenCanvas.width / 2, 178);
+
+        drawBtn(76, 206, 165, 50, 'YES', '#20c20e', '#20c20e', () => {
+            crossAccountStage = 2;
+            crossAccountFlaggedToReception = true;
+            secretMissionActive = true;
+            if (secretMissionStage === 'none') secretMissionStage = 'launch_to_orbit';
+            kioskScreenState = 'cross_match_final';
+            triggerKioskFiveSecondAlarm();
+            setReceptionMemberRecordVisible(true);
+            updateStatusHud();
+            if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+            renderKioskTouchScreen();
+            showEntryBanner(
+                'MATCHED A DIFFERENT ACCOUNT!',
+                'GO TO RECEPTION — SECRET SPACE MISSION UNLOCKED',
+                '#FF3B30',
+                'rgba(32, 4, 4, 0.96)'
+            );
+        });
+
+        drawBtn(271, 206, 165, 50, 'NO', '#ff5544', '#ff5544', () => {
+            toggleKioskTouch(false);
+        });
+    } else if (kioskScreenState === 'cross_match_final') {
+        ctx.fillStyle = '#ff3b30';
+        ctx.font = 'bold 22px Courier New';
+        ctx.fillText('MATCHED A DIFFERENT ACCOUNT', kioskScreenCanvas.width / 2, 106);
+        ctx.fillStyle = '#ffaa00';
+        ctx.font = 'bold 18px Courier New';
+        ctx.fillText('GO TO RECEPTION DESK!', kioskScreenCanvas.width / 2, 148);
+        ctx.fillStyle = '#00ffff';
+        ctx.font = '16px Courier New';
+        ctx.fillText('COVER CHANNEL & MISSION FLAGGED', kioskScreenCanvas.width / 2, 182);
+
+        drawBtn(126, 215, 260, 48, 'CLOSE SCREEN', '#ff3b30', '#ff3b30', () => {
+            toggleKioskTouch(false);
+        });
     } else if (kioskScreenState === 'success') {
         ctx.fillStyle = '#20c20e';
         ctx.font = 'bold 24px Courier New';
@@ -346,6 +395,77 @@ function renderKioskTouchScreen() {
 
 function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
     cachedObstacleBounds.push({ minX, maxX, minZ, maxZ, height });
+}
+
+function buildSafeHouseHideaway() {
+    const shGroup = new THREE.Group();
+    shGroup.position.copy(SAFEHOUSE_CENTER);
+
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.75, metalness: 0.2 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x222b36, roughness: 0.65, metalness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0x2d4a3e, roughness: 0.8 });
+
+    // Safe house floor slab
+    const shFloor = new THREE.Mesh(new THREE.BoxGeometry(36, 0.3, 34), floorMat);
+    shFloor.position.set(0, 0.15, 0);
+    shFloor.receiveShadow = true;
+    shGroup.add(shFloor);
+    buildableMeshes.push(shFloor);
+
+    // Back wall & side walls (leaving front/west side open for entry)
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(36, 11, 1.5), wallMat);
+    backWall.position.set(0, 5.5, 16.5);
+    backWall.castShadow = true;
+    shGroup.add(backWall);
+    registerObstacleBox(SAFEHOUSE_CENTER.x - 18, SAFEHOUSE_CENTER.x + 18, SAFEHOUSE_CENTER.z + 15.7, SAFEHOUSE_CENTER.z + 17.3, 11);
+
+    const northWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 34), wallMat);
+    northWall.position.set(17.2, 5.5, 0);
+    northWall.castShadow = true;
+    shGroup.add(northWall);
+    registerObstacleBox(SAFEHOUSE_CENTER.x + 16.4, SAFEHOUSE_CENTER.x + 18, SAFEHOUSE_CENTER.z - 17, SAFEHOUSE_CENTER.z + 17, 11);
+
+    const southWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 20), wallMat);
+    southWall.position.set(-17.2, 5.5, 7);
+    southWall.castShadow = true;
+    shGroup.add(southWall);
+    registerObstacleBox(SAFEHOUSE_CENTER.x - 18, SAFEHOUSE_CENTER.x - 16.4, SAFEHOUSE_CENTER.z - 3, SAFEHOUSE_CENTER.z + 17, 11);
+
+    // Overhang canopy roof above the Safe House
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(38, 0.8, 36), wallMat);
+    canopy.position.set(0, 11.2, 0);
+    canopy.castShadow = true;
+    shGroup.add(canopy);
+    buildableMeshes.push(canopy);
+
+    // Bed in corner
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(7.5, 1.4, 11), bedMat);
+    bed.position.set(-10.5, 0.7, 9.5);
+    shGroup.add(bed);
+    registerObstacleBox(SAFEHOUSE_CENTER.x - 14.3, SAFEHOUSE_CENTER.x - 6.7, SAFEHOUSE_CENTER.z + 4, SAFEHOUSE_CENTER.z + 15, 4);
+
+    // Wardrobe / Disguise Rack & Burner Phone Workbench
+    const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(6.5, 7.5, 2.4), wallMat);
+    wardrobe.position.set(0, 3.75, 14.2);
+    shGroup.add(wardrobe);
+    registerObstacleBox(SAFEHOUSE_CENTER.x - 3.3, SAFEHOUSE_CENTER.x + 3.3, SAFEHOUSE_CENTER.z + 13, SAFEHOUSE_CENTER.z + 15.5, 8);
+
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(6.0, 2.4, 3.2), wallMat);
+    desk.position.set(11.5, 1.2, 6.0);
+    shGroup.add(desk);
+    registerObstacleBox(SAFEHOUSE_CENTER.x + 8.5, SAFEHOUSE_CENTER.x + 14.5, SAFEHOUSE_CENTER.z + 4.4, SAFEHOUSE_CENTER.z + 7.6, 4);
+
+    // Glowing burner phone & disguise beacon on desk
+    const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 1.0), accentMat);
+    beacon.position.set(11.5, 2.6, 6.0);
+    shGroup.add(beacon);
+
+    const shSign = createStationSign('SAFE HOUSE // OVERHANG', 'CHANGE LOOK & BURNER PHONE [R]', '#00ffff');
+    shSign.position.set(0, 8.8, 15.5);
+    shGroup.add(shSign);
+
+    scene.add(shGroup);
 }
 
 function buildSpaceStation() {
@@ -478,6 +598,12 @@ function enterSpaceStationMap() {
     if (secretMissionActive) {
         secretMissionStage = 'orbit_reached';
     }
+    if (typeof nationalAppActive !== 'undefined' && nationalAppActive && typeof toggleNationalApp === 'function') {
+        nationalAppActive = false;
+        const ngaEl = document.getElementById('national-app-overlay');
+        if (ngaEl) ngaEl.style.display = 'none';
+    }
+    if (typeof syncNationalAppUI === 'function') syncNationalAppUI();
 
     scene.background = new THREE.Color(0x010308);
     scene.fog = new THREE.FogExp2(0x010308, 0.00045);
@@ -515,6 +641,7 @@ function returnToEarthMap() {
     currentMap = 'earth';
     if (typeof spaceInteriorActive !== 'undefined') spaceInteriorActive = false;
     if (typeof spaceStationState !== 'undefined') spaceStationState.currentZone = 'EXTERIOR_DECK';
+    if (typeof syncNationalAppUI === 'function') syncNationalAppUI();
 
     scene.background = new THREE.Color(earthSkyColor);
     scene.fog = new THREE.FogExp2(earthSkyColor, earthFogDensity);
@@ -764,6 +891,8 @@ function buildArenaEnvironment() {
     buildableMeshes.push(roofEast);
 
     scene.add(roofGroup);
+
+    buildSafeHouseHideaway();
 
     fireExitPivot = new THREE.Group();
     fireExitPivot.position.set(rightWallX, 0, DOOR_OPENING_Z - fireDoorHalfW);
