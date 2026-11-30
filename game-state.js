@@ -43,9 +43,18 @@ const ROOF_TOP_Y = MEGA_HEIGHT + ROOF_THICK;
 const DOOR_OPENING_Z = -106;
 const DOOR_HALF_WIDTH_Z = 64;
 
-// Safe House under the North Roof Overhang (at the far end past the arcades)
+// Safe House under the North Roof Overhang (walled off from arcade, with its own front door)
 const SAFEHOUSE_CENTER = new THREE.Vector3(MEGA_X, 0, 428);
-const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(MEGA_X + 12, 0, 434);
+const SAFEHOUSE_DIVIDER_Z = SAFEHOUSE_CENTER.z - 17; // z = 411 wall separating arcade from Safe House
+const SAFEHOUSE_FRONT_DOOR_POS = new THREE.Vector3(MEGA_X - 18, 0, SAFEHOUSE_CENTER.z); // x = 68, z = 428
+const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(MEGA_X + 12, 0, SAFEHOUSE_CENTER.z + 6);
+
+let safeHouseDoorPivot = null;
+let safeHouseDoorMesh = null;
+let safeHouseDoorOpen = false;
+let safeHouseDoorTargetAngle = 0;
+let safeHouseDoorCollider = null;
+
 let safeHouseActive = false;
 let hasChangedAppearance = false;
 let hasChangedPhone = false;
@@ -171,7 +180,7 @@ let phoneActive = false;
 let isScanning = false;
 let scanBeam = null;
 let currentUserEmail = null;
-let balance = 333; // Shared wallet balance across UK National Gambling App & Penumbra OS Phone
+let balance = 333;
 let isUnlocked = false;
 let readyToPlaySpin = false;
 let sessionLimit = Infinity;
@@ -388,8 +397,33 @@ function updatePenumbraHud() {
 }
 
 // =========================================================================
-// SAFE HOUSE (OVERHANG HIDEAWAY): APPEARANCE & BURNER PHONE SWAPPING
+// SAFE HOUSE (OVERHANG HIDEAWAY): FRONT DOOR, APPEARANCE & BURNER PHONE
 // =========================================================================
+function setSafeHouseFrontDoorOpen(nextOpen) {
+    safeHouseDoorOpen = Boolean(nextOpen);
+    safeHouseDoorTargetAngle = safeHouseDoorOpen ? -Math.PI * 0.56 : 0;
+
+    if (safeHouseDoorCollider) {
+        const idx = cachedObstacleBounds.indexOf(safeHouseDoorCollider);
+        if (safeHouseDoorOpen && idx !== -1) {
+            cachedObstacleBounds.splice(idx, 1);
+        } else if (!safeHouseDoorOpen && idx === -1) {
+            cachedObstacleBounds.push(safeHouseDoorCollider);
+        }
+    }
+
+    showEntryBanner(
+        safeHouseDoorOpen ? 'SAFE HOUSE FRONT DOOR OPEN' : 'SAFE HOUSE FRONT DOOR CLOSED',
+        safeHouseDoorOpen ? 'WALK INSIDE TO USE APPEARANCE & BURNER PHONE TERMINAL' : 'HOME PERIMETER SECURED',
+        '#00FFFF',
+        'rgba(0, 22, 34, 0.94)'
+    );
+}
+
+function toggleSafeHouseFrontDoor() {
+    setSafeHouseFrontDoorOpen(!safeHouseDoorOpen);
+}
+
 function updateSafeHouseUI() {
     const lookEl = document.getElementById('sh-look-label');
     const phoneEl = document.getElementById('sh-phone-label');
@@ -501,7 +535,6 @@ function isDisguisedExclusionAttempt() {
 }
 
 function confirmCrossAccountContinue() {
-    // Stage 2: User chose YES to continue after "MATCHED TO ANOTHER ACCOUNT"
     crossAccountStage = 2;
     crossAccountFlaggedToReception = true;
     secretMissionActive = true;
@@ -1117,6 +1150,8 @@ function hardResetOS() {
     activeBurnerPhoneLabel = 'SIM-001 (07700-900111)';
     crossAccountStage = 0;
     crossAccountFlaggedToReception = false;
+    safeHouseDoorOpen = false;
+    safeHouseDoorTargetAngle = 0;
     secretMissionActive = false;
     secretMissionStage = 'none';
     if (scanBeam) { scene.remove(scanBeam); scanBeam = null; }
@@ -1626,7 +1661,6 @@ function startKioskScanSequence() {
             clearInterval(kioskScanTimer);
             kioskScanTimer = null;
             if (isDisguisedExclusionAttempt()) {
-                // Step 1 on Kiosk: Matched to another account — do you wish to continue?
                 kioskScreenState = 'cross_match_prompt';
                 if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
             } else if (isSelfExcluded || hasSelfExcluded) {
@@ -1754,7 +1788,6 @@ function toggleMobileCheckin(forceState = null) {
         document.getElementById('interact-prompt').style.display = 'none';
 
         if (disguisedAttempt) {
-            // Allow disguised player to attempt check-in with their new appearance / burner phone
             if (lockdown) lockdown.style.display = 'none';
             showMobileScreen('sc-start');
         } else if (excluded) {
@@ -1834,7 +1867,6 @@ function processScan() {
             clearInterval(scanInterval);
             scanInterval = null;
             if (isDisguisedExclusionAttempt()) {
-                // Stage 1: Flagged as matched to another account — ask if they wish to continue
                 crossAccountStage = 1;
                 showMobileScreen('sc-cross-account');
                 return;
@@ -2275,10 +2307,18 @@ function interactWithRoofHatch(isOnRoof) {
 }
 
 function getNearestContextualInteractable(pos) {
-    if (currentMap !== 'earth') return null;
+    if (currentMap !== 'earth' || pos.y >= 8) return null;
 
-    // Safe House Wardrobe & Burner Phone Terminal (accessible on foot or in vehicle near overhang)
-    if (pos.y < 8 && pos.distanceTo(SAFEHOUSE_TERMINAL_POS) < 6.5) {
+    // Front Door to the Safe House
+    if (pos.distanceTo(SAFEHOUSE_FRONT_DOOR_POS) < 6.0) {
+        return {
+            label: safeHouseDoorOpen ? '[R / CLICK] CLOSE SAFE HOUSE FRONT DOOR' : '[R / CLICK] OPEN SAFE HOUSE FRONT DOOR',
+            action: () => toggleSafeHouseFrontDoor()
+        };
+    }
+
+    // Safe House Terminal (Appearance & Burner Phone)
+    if (pos.distanceTo(SAFEHOUSE_TERMINAL_POS) < 6.5) {
         return {
             label: '[R] USE SAFE HOUSE TERMINAL (CHANGE LOOK / BURNER PHONE)',
             action: () => toggleSafeHouse(true)
@@ -2302,7 +2342,7 @@ function getNearestContextualInteractable(pos) {
     }
 
     const distFireExit = Math.hypot(pos.x - fireExitWorldPos.x, pos.z - fireExitWorldPos.z);
-    if (distFireExit < 5.5 && pos.y < 8) {
+    if (distFireExit < 5.5) {
         const isInside = pos.x < fireExitWorldPos.x;
         if (isInside) {
             return {
@@ -2376,7 +2416,7 @@ function getNearestStation(pos) {
 }
 
 function handleSceneObjectClick(clientX, clientY) {
-    if (controlMode !== 'soldier' || currentMap !== 'earth' || !renderer) return false;
+    if (currentMap !== 'earth' || !renderer) return false;
     const rect = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(
         ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -2386,18 +2426,28 @@ function handleSceneObjectClick(clientX, clientY) {
     clickRay.setFromCamera(ndc, camera);
 
     const clickTargets = [];
-    if (fireExitDoorMesh) clickTargets.push(fireExitDoorMesh);
-    if (fireExitLatchMesh) clickTargets.push(fireExitLatchMesh);
-    if (roofHatchLidMesh) clickTargets.push(roofHatchLidMesh);
-    if (backCrowbarGroup && backCrowbarGroup.visible) clickTargets.push(backCrowbarGroup);
-    if (roofCrowbarGroup && roofCrowbarGroup.visible) clickTargets.push(roofCrowbarGroup);
-    if (rappelRopeGroup && rappelRopeGroup.visible && !ropeSeveredAndFalling) clickTargets.push(rappelRopeGroup);
+    if (safeHouseDoorMesh) clickTargets.push(safeHouseDoorMesh);
+    if (controlMode === 'soldier') {
+        if (fireExitDoorMesh) clickTargets.push(fireExitDoorMesh);
+        if (fireExitLatchMesh) clickTargets.push(fireExitLatchMesh);
+        if (roofHatchLidMesh) clickTargets.push(roofHatchLidMesh);
+        if (backCrowbarGroup && backCrowbarGroup.visible) clickTargets.push(backCrowbarGroup);
+        if (roofCrowbarGroup && roofCrowbarGroup.visible) clickTargets.push(roofCrowbarGroup);
+        if (rappelRopeGroup && rappelRopeGroup.visible && !ropeSeveredAndFalling) clickTargets.push(rappelRopeGroup);
+    }
 
     const hits = clickRay.intersectObjects(clickTargets, true);
-    if (hits.length === 0 || hits[0].distance > 11) return false;
+    if (hits.length === 0 || hits[0].distance > 12) return false;
 
     const hitObj = hits[0].object;
-    const pos = soldierGroup.position;
+    const pos = getActivePlayerPos();
+
+    if (hitObj === safeHouseDoorMesh) {
+        toggleSafeHouseFrontDoor();
+        return true;
+    }
+
+    if (controlMode !== 'soldier') return false;
 
     if (backCrowbarGroup && (hitObj === backCrowbarGroup || backCrowbarGroup.children.includes(hitObj))) {
         equipCrowbarFromWorld(backCrowbarGroup);
