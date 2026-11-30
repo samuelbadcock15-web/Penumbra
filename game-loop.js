@@ -669,6 +669,9 @@ function updateDoorsAndHatch(dt) {
     if (roofHatchPivot) {
         roofHatchPivot.rotation.z = THREE.MathUtils.lerp(roofHatchPivot.rotation.z, roofHatchTargetAngle, dt * 5);
     }
+    if (typeof safeHouseDoorPivot !== 'undefined' && safeHouseDoorPivot && typeof safeHouseDoorTargetAngle !== 'undefined') {
+        safeHouseDoorPivot.rotation.y = THREE.MathUtils.lerp(safeHouseDoorPivot.rotation.y, safeHouseDoorTargetAngle, dt * 5);
+    }
 
     if (ropeSeveredAndFalling && rappelRopeGroup) {
         ropeFallVelY -= 18 * dt;
@@ -857,7 +860,8 @@ function bindEvents() {
         if (e.code === 'KeyR') {
             handleInteractAction();
         } else if (e.code === 'Escape') {
-            if (typeof nationalAppActive !== 'undefined' && nationalAppActive) toggleNationalApp(false);
+            if (typeof safeHouseActive !== 'undefined' && safeHouseActive) toggleSafeHouse(false);
+            else if (typeof nationalAppActive !== 'undefined' && nationalAppActive) toggleNationalApp(false);
             else if (phoneActive) togglePhone(false);
             else if (mobileCheckinActive) toggleMobileCheckin(false);
             else if (kioskTouchActive) toggleKioskTouch(false);
