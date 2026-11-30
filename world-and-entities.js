@@ -954,40 +954,47 @@ function buildArenaEnvironment() {
     );
 
     // Exact-fit roof flush over the building [minZ, maxZ] and [leftWallX, rightWallX],
-    // cleanly split around the front arch opening [openMinZ, openMaxZ].
+    // with a clean 12m x 6m cutout centered at roofHatchWorldPos (x = 86, z = -240)
     const roofGroup = new THREE.Group();
-    const southRoofLen = Math.max(0, openMinZ - minZ);
-    if (southRoofLen > 0) {
-        const roofSouth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, southRoofLen), roofMat);
-        roofSouth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, minZ + southRoofLen / 2);
-        roofSouth.receiveShadow = true;
-        roofGroup.add(roofSouth);
-        buildableMeshes.push(roofSouth);
+    const hatchHalfZ = 6.0;
+    const hatchHalfX = 3.0;
+    const hatchZ = roofHatchWorldPos.z;
+    const hatchX = roofHatchWorldPos.x;
+
+    const southOfHatchLen = Math.max(0, (hatchZ - hatchHalfZ) - minZ);
+    if (southOfHatchLen > 0) {
+        const rSouth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, southOfHatchLen), roofMat);
+        rSouth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, minZ + southOfHatchLen / 2);
+        rSouth.receiveShadow = true;
+        roofGroup.add(rSouth);
+        buildableMeshes.push(rSouth);
     }
 
-    const northRoofLen = Math.max(0, maxZ - openMaxZ);
-    if (northRoofLen > 0) {
-        const roofNorth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, northRoofLen), roofMat);
-        roofNorth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, openMaxZ + northRoofLen / 2);
-        roofNorth.receiveShadow = true;
-        roofGroup.add(roofNorth);
-        buildableMeshes.push(roofNorth);
+    const northOfHatchLen = Math.max(0, maxZ - (hatchZ + hatchHalfZ));
+    if (northOfHatchLen > 0) {
+        const rNorth = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, northOfHatchLen), roofMat);
+        rNorth.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, (hatchZ + hatchHalfZ) + northOfHatchLen / 2);
+        rNorth.receiveShadow = true;
+        roofGroup.add(rNorth);
+        buildableMeshes.push(rNorth);
     }
 
-    const archSpanLen = openMaxZ - openMinZ;
-    if (archSpanLen > 0) {
-        const sideStripW = (MEGA_WIDTH - 12) / 2;
-        const roofWest = new THREE.Mesh(new THREE.BoxGeometry(sideStripW, ROOF_THICK, archSpanLen), roofMat);
-        roofWest.position.set(MEGA_X - MEGA_WIDTH / 2 + sideStripW / 2, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
-        roofWest.receiveShadow = true;
-        roofGroup.add(roofWest);
-        buildableMeshes.push(roofWest);
+    const westStripW = Math.max(0, (hatchX - hatchHalfX) - leftWallX);
+    if (westStripW > 0) {
+        const rWest = new THREE.Mesh(new THREE.BoxGeometry(westStripW, ROOF_THICK, hatchHalfZ * 2), roofMat);
+        rWest.position.set(leftWallX + westStripW / 2, MEGA_HEIGHT + ROOF_THICK / 2, hatchZ);
+        rWest.receiveShadow = true;
+        roofGroup.add(rWest);
+        buildableMeshes.push(rWest);
+    }
 
-        const roofEast = new THREE.Mesh(new THREE.BoxGeometry(sideStripW, ROOF_THICK, archSpanLen), roofMat);
-        roofEast.position.set(MEGA_X + MEGA_WIDTH / 2 - sideStripW / 2, MEGA_HEIGHT + ROOF_THICK / 2, DOOR_OPENING_Z);
-        roofEast.receiveShadow = true;
-        roofGroup.add(roofEast);
-        buildableMeshes.push(roofEast);
+    const eastStripW = Math.max(0, rightWallX - (hatchX + hatchHalfX));
+    if (eastStripW > 0) {
+        const rEast = new THREE.Mesh(new THREE.BoxGeometry(eastStripW, ROOF_THICK, hatchHalfZ * 2), roofMat);
+        rEast.position.set((hatchX + hatchHalfX) + eastStripW / 2, MEGA_HEIGHT + ROOF_THICK / 2, hatchZ);
+        rEast.receiveShadow = true;
+        roofGroup.add(rEast);
+        buildableMeshes.push(rEast);
     }
 
     scene.add(roofGroup);
@@ -1013,20 +1020,22 @@ function buildArenaEnvironment() {
     fireExitLatchMesh.position.set(-0.45, 3.4, fireDoorHalfW);
     fireExitPivot.add(fireExitLatchMesh);
 
+    // Roof Hatch hinged directly along the west edge of the hatch cutout at roofHatchWorldPos
     roofHatchPivot = new THREE.Group();
-    roofHatchPivot.position.set(roofHatchWorldPos.x - 3.0, ROOF_TOP_Y, roofHatchWorldPos.z);
+    roofHatchPivot.position.set(hatchX - hatchHalfX, ROOF_TOP_Y, hatchZ);
     scene.add(roofHatchPivot);
 
     roofHatchLidMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(6.0, 0.45, 12.0),
+        new THREE.BoxGeometry(hatchHalfX * 2, 0.45, hatchHalfZ * 2),
         new THREE.MeshStandardMaterial({ color: 0xffaa00, roughness: 0.45, metalness: 0.5 })
     );
-    roofHatchLidMesh.position.set(3.0, 0.225, 0);
+    roofHatchLidMesh.position.set(hatchHalfX, 0.225, 0);
     roofHatchLidMesh.castShadow = true;
     roofHatchPivot.add(roofHatchLidMesh);
 
+    // Rappel Rope positioned directly through the center of the roof hatch opening
     rappelRopeGroup = new THREE.Group();
-    rappelRopeGroup.position.set(roofHatchWorldPos.x, 0, roofHatchWorldPos.z);
+    rappelRopeGroup.position.set(hatchX, 0, hatchZ);
     rappelRopeGroup.visible = false;
     const ropeHeight = ROOF_TOP_Y + 0.4;
     const ropeMesh = new THREE.Mesh(
