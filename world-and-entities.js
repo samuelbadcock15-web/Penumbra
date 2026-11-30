@@ -564,9 +564,10 @@ function buildSafeHouseHideaway() {
     doorSign.rotation.y = -Math.PI / 2;
     shGroup.add(doorSign);
 
-    // Interior Sign above Changing & Burner Phone Desk
+    // Interior Sign above Changing & Burner Phone Desk (turned 180 deg so text reads left-to-right)
     const shSign = createStationSign('CHANGING & BURNER TERMINAL', 'PRESS [R] TO CHANGE LOOK & PHONE', '#00ffff');
     shSign.position.set(2.5, 8.8, 15.2);
+    shSign.rotation.y = Math.PI;
     shGroup.add(shSign);
 
     scene.add(shGroup);
