@@ -394,7 +394,9 @@ function renderKioskTouchScreen() {
 }
 
 function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
-    cachedObstacleBounds.push({ minX, maxX, minZ, maxZ, height });
+    const box = { minX, maxX, minZ, maxZ, height };
+    cachedObstacleBounds.push(box);
+    return box;
 }
 
 function buildSafeHouseHideaway() {
@@ -403,8 +405,10 @@ function buildSafeHouseHideaway() {
 
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.75, metalness: 0.2 });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x222b36, roughness: 0.65, metalness: 0.3 });
+    const dividerMat = new THREE.MeshStandardMaterial({ color: 0x1a232e, roughness: 0.7, metalness: 0.35 });
     const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
     const bedMat = new THREE.MeshStandardMaterial({ color: 0x2d4a3e, roughness: 0.8 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x2b5c7a, roughness: 0.45, metalness: 0.4 });
 
     // Safe house floor slab
     const shFloor = new THREE.Mesh(new THREE.BoxGeometry(36, 0.3, 34), floorMat);
@@ -413,7 +417,21 @@ function buildSafeHouseHideaway() {
     shGroup.add(shFloor);
     buildableMeshes.push(shFloor);
 
-    // Back wall & side walls (leaving front/west side open for entry)
+    // Solid dividing wall between the arcade area and the Safe House (local z = -17 -> world z = 411)
+    const dividerWall = new THREE.Mesh(new THREE.BoxGeometry(36, 11, 1.8), dividerMat);
+    dividerWall.position.set(0, 5.5, -17);
+    dividerWall.castShadow = true;
+    dividerWall.receiveShadow = true;
+    shGroup.add(dividerWall);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 18,
+        SAFEHOUSE_CENTER.x + 18,
+        SAFEHOUSE_CENTER.z - 17.9,
+        SAFEHOUSE_CENTER.z - 16.1,
+        11
+    );
+
+    // Back wall & North wall
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(36, 11, 1.5), wallMat);
     backWall.position.set(0, 5.5, 16.5);
     backWall.castShadow = true;
@@ -426,11 +444,44 @@ function buildSafeHouseHideaway() {
     shGroup.add(northWall);
     registerObstacleBox(SAFEHOUSE_CENTER.x + 16.4, SAFEHOUSE_CENTER.x + 18, SAFEHOUSE_CENTER.z - 17, SAFEHOUSE_CENTER.z + 17, 11);
 
-    const southWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 20), wallMat);
-    southWall.position.set(-17.2, 5.5, 7);
-    southWall.castShadow = true;
-    shGroup.add(southWall);
-    registerObstacleBox(SAFEHOUSE_CENTER.x - 18, SAFEHOUSE_CENTER.x - 16.4, SAFEHOUSE_CENTER.z - 3, SAFEHOUSE_CENTER.z + 17, 11);
+    // Front/West wall split around a 7-unit wide front doorway at local z = 0 (world x = 68, z = 428)
+    const doorHalfGap = 3.5;
+    const southFrontSeg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 13.5), wallMat);
+    southFrontSeg.position.set(-17.2, 5.5, -10.25);
+    southFrontSeg.castShadow = true;
+    shGroup.add(southFrontSeg);
+    registerObstacleBox(SAFEHOUSE_CENTER.x - 18, SAFEHOUSE_CENTER.x - 16.4, SAFEHOUSE_CENTER.z - 17, SAFEHOUSE_CENTER.z - doorHalfGap, 11);
+
+    const northFrontSeg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 13.5), wallMat);
+    northFrontSeg.position.set(-17.2, 5.5, 10.25);
+    northFrontSeg.castShadow = true;
+    shGroup.add(northFrontSeg);
+    registerObstacleBox(SAFEHOUSE_CENTER.x - 18, SAFEHOUSE_CENTER.x - 16.4, SAFEHOUSE_CENTER.z + doorHalfGap, SAFEHOUSE_CENTER.z + 17, 11);
+
+    const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.2, doorHalfGap * 2), wallMat);
+    doorHeader.position.set(-17.2, 9.4, 0);
+    shGroup.add(doorHeader);
+
+    // Pivoting Front Door at local (-17.2, 0, -doorHalfGap)
+    safeHouseDoorPivot = new THREE.Group();
+    safeHouseDoorPivot.position.set(-17.2, 0, -doorHalfGap);
+    shGroup.add(safeHouseDoorPivot);
+
+    safeHouseDoorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.6, 7.8, doorHalfGap * 2),
+        doorMat
+    );
+    safeHouseDoorMesh.position.set(0, 3.9, doorHalfGap);
+    safeHouseDoorMesh.castShadow = true;
+    safeHouseDoorPivot.add(safeHouseDoorMesh);
+
+    safeHouseDoorCollider = registerObstacleBox(
+        SAFEHOUSE_FRONT_DOOR_POS.x - 1.2,
+        SAFEHOUSE_FRONT_DOOR_POS.x + 1.2,
+        SAFEHOUSE_FRONT_DOOR_POS.z - doorHalfGap,
+        SAFEHOUSE_FRONT_DOOR_POS.z + doorHalfGap,
+        8
+    );
 
     // Overhang canopy roof above the Safe House
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(38, 0.8, 36), wallMat);
@@ -460,6 +511,11 @@ function buildSafeHouseHideaway() {
     const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 1.0), accentMat);
     beacon.position.set(11.5, 2.6, 6.0);
     shGroup.add(beacon);
+
+    const doorSign = createStationSign('SAFE HOUSE FRONT DOOR', 'PRESS [R] TO OPEN / ENTER HOME', '#00ffff');
+    doorSign.position.set(-18.2, 6.2, 0);
+    doorSign.rotation.y = -Math.PI / 2;
+    shGroup.add(doorSign);
 
     const shSign = createStationSign('SAFE HOUSE // OVERHANG', 'CHANGE LOOK & BURNER PHONE [R]', '#00ffff');
     shSign.position.set(0, 8.8, 15.5);
