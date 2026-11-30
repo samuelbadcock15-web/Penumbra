@@ -64,6 +64,7 @@ body {
     z-index: 100;
     display: flex;
     gap: 8px;
+    flex-wrap: wrap;
 }
 
 .ui-btn {
@@ -759,6 +760,321 @@ body {
     padding: 20px;
 }
 
+/* =========================================================================
+   UK NATIONAL GAMBLING APP OVERLAY
+   ========================================================================= */
+#national-app-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 600;
+    pointer-events: auto;
+    padding: 18px;
+}
+
+#nga-shell {
+    width: 1120px;
+    max-width: 96vw;
+    height: 86vh;
+    background: #f0f2f5;
+    color: #222;
+    font-family: 'Segoe UI', sans-serif;
+    border-radius: 12px;
+    border: 2px solid #4fc3f7;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#nga-shell * {
+    overflow: visible;
+    user-select: auto;
+    -webkit-user-select: auto;
+}
+
+.nga-header {
+    background: #1a1a2e;
+    color: #fff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 20px;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.nga-logo {
+    font-size: 1.3em;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+}
+
+.nga-nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.nga-nav > button {
+    background: #162447;
+    border: none;
+    color: #fff;
+    font-size: 0.9em;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-weight: 600;
+}
+
+.nga-toggle-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #162447;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid #4fc3f7;
+}
+
+.nga-toggle-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #4fc3f7;
+}
+
+.nga-switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 22px;
+}
+
+.nga-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.nga-slider {
+    position: absolute;
+    cursor: pointer;
+    inset: 0;
+    background-color: #3a4a6b;
+    transition: 0.25s;
+    border-radius: 22px;
+}
+
+.nga-slider::before {
+    position: absolute;
+    content: "";
+    height: 16px;
+    width: 16px;
+    left: 3px;
+    bottom: 3px;
+    background-color: #fff;
+    transition: 0.25s;
+    border-radius: 50%;
+}
+
+.nga-switch input:checked + .nga-slider {
+    background-color: #ff3b30;
+}
+
+.nga-switch input:checked + .nga-slider::before {
+    transform: translateX(22px);
+}
+
+.nga-profile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: bold;
+}
+
+.nga-profile img {
+    width: 35px;
+    height: 35px;
+    border-radius: 50%;
+    border: 2px solid #4fc3f7;
+}
+
+.nga-close-btn {
+    background: #ff4c4c;
+    color: #fff;
+    border: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+#nga-exclusion-banner {
+    display: none;
+    background: #2b0606;
+    color: #fff;
+    padding: 10px 20px;
+    border-bottom: 2px solid #ff3b30;
+    text-align: center;
+}
+
+.nga-excl-title {
+    color: #ff5252;
+    font-weight: 800;
+    font-size: 0.95rem;
+}
+
+.nga-excl-sub {
+    font-size: 0.78rem;
+    color: #ffcccc;
+    margin-top: 2px;
+}
+
+.nga-excl-mission {
+    font-size: 0.8rem;
+    color: #00ffff;
+    font-weight: 700;
+    margin-top: 4px;
+}
+
+.nga-main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+.nga-sidebar {
+    width: 220px;
+    background: #162447;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    padding: 14px;
+    gap: 8px;
+    overflow-y: auto;
+}
+
+.nga-sidebar button {
+    background: #1f4068;
+    border: none;
+    color: #fff;
+    padding: 11px 12px;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 6px;
+    font-weight: bold;
+    transition: 0.2s;
+}
+
+.nga-sidebar button:hover,
+.nga-sidebar button.active {
+    background: #4fc3f7;
+    color: #000;
+}
+
+.nga-content {
+    flex: 1;
+    padding: 22px;
+    overflow-y: auto;
+}
+
+.nga-tab-content {
+    display: none;
+}
+
+.nga-tab-content.active {
+    display: block;
+}
+
+.nga-tab-content h2 {
+    color: #162447;
+    margin-bottom: 8px;
+}
+
+.nga-tab-content p {
+    margin-bottom: 14px;
+    line-height: 1.45;
+}
+
+.nga-tab-section,
+.nga-venue-card {
+    background: #fff;
+    padding: 15px;
+    margin-bottom: 16px;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.nga-venue-card h3 {
+    margin-bottom: 6px;
+    color: #162447;
+}
+
+#nga-shell table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#nga-shell th,
+#nga-shell td {
+    padding: 10px 8px;
+    text-align: center;
+}
+
+#nga-shell th {
+    background: #1f4068;
+    color: #fff;
+}
+
+#nga-shell tr:nth-child(even) {
+    background: #f5f5f5;
+}
+
+.nga-bet {
+    background: #ffcc00;
+    border: none;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-weight: bold;
+    border-radius: 5px;
+}
+
+.nga-bet:hover:not(:disabled) {
+    background: #ffb700;
+}
+
+.nga-portal-btn {
+    padding: 11px 20px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    background: #4fc3f7;
+    color: #000;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-top: 8px;
+}
+
+.nga-portal-btn:hover:not(:disabled) {
+    background: #1f8ecd;
+    color: #fff;
+}
+
+.nga-bet:disabled,
+.nga-portal-btn:disabled {
+    background: #ccc !important;
+    color: #666 !important;
+    cursor: not-allowed;
+}
+
 @media (max-width: 640px) {
     .ship-label {
         top: 10px;
@@ -860,5 +1176,19 @@ body {
         gap: 5px;
         border-width: 2px;
         border-radius: 10px;
+    }
+
+    #nga-shell {
+        height: 92vh;
+    }
+
+    .nga-sidebar {
+        width: 140px;
+        padding: 10px;
+    }
+
+    .nga-sidebar button {
+        padding: 8px 8px;
+        font-size: 0.78rem;
     }
 }
