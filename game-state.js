@@ -45,8 +45,8 @@ const DOOR_HALF_WIDTH_Z = 64;
 
 // Safe House / Changing Room positioned OUTSIDE the arcade building on the street/plaza side (x = 24, z = 428)
 const SAFEHOUSE_CENTER = new THREE.Vector3(24, 0, 428);
-const SAFEHOUSE_FRONT_DOOR_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x - 16, 0, SAFEHOUSE_CENTER.z); // x = 8, z = 428 (street-facing front door)
-const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x + 8, 0, SAFEHOUSE_CENTER.z + 4); // x = 32, z = 432 (inside changing/burner desk)
+const SAFEHOUSE_FRONT_DOOR_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x - 16, 0, SAFEHOUSE_CENTER.z); // x = 8, z = 428
+const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x + 8, 0, SAFEHOUSE_CENTER.z + 4); // x = 32, z = 432
 
 let safeHouseDoorPivot = null;
 let safeHouseDoorMesh = null;
@@ -90,7 +90,10 @@ let heldCrowbarMesh = null;
 let crowbarSwingTimer = 0;
 let pendingRoofHatchPryDelay = 0;
 const backCrowbarWorldPos = new THREE.Vector3(MEGA_X + MEGA_WIDTH / 2 + 2.4, 0, DOOR_OPENING_Z + 5.2);
-const roofCrowbarWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, DOOR_OPENING_Z + 12);
+
+// Repositioned Roof Hatch & Roof Crowbar squarely onto the solid south roof deck
+const roofHatchWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, -240);
+const roofCrowbarWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, -228);
 
 let roofHatchPivot = null;
 let roofHatchLidMesh = null;
@@ -105,7 +108,6 @@ let ropeFadeOpacity = 1.0;
 let rappelRopeGroup = null;
 let isRappelling = false;
 let rappelTargetY = 0;
-const roofHatchWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, DOOR_OPENING_Z);
 
 let dialogueActive = false;
 let mobileCheckinActive = false;
@@ -2306,9 +2308,22 @@ function interactWithRoofHatch(isOnRoof) {
 }
 
 function getNearestContextualInteractable(pos) {
-    if (currentMap !== 'earth' || pos.y >= 8) return null;
+    if (currentMap !== 'earth') return null;
 
-    // Front Door to the exterior Safe House / Changing Room
+    // Roof Hatch & Roof Crowbar (accessible on roof or from inside below hatch)
+    if (pos.distanceTo(roofHatchWorldPos) < 6.0 && pos.y >= ROOF_TOP_Y - 2.0) {
+        if (controlMode === 'soldier') {
+            return {
+                label: !roofHatchOpen
+                    ? (hasCrowbar ? '[R / CLICK] BREAK OPEN ROOF HATCH WITH CROWBAR' : '[LOCKED] PICK UP ROOF CROWBAR TO BREAK IN')
+                    : '[R / CLICK] RAPPEL DOWN ROPE INTO BUILDING',
+                action: () => interactWithRoofHatch(true)
+            };
+        }
+    }
+
+    if (pos.y >= 8) return null;
+
     if (pos.distanceTo(SAFEHOUSE_FRONT_DOOR_POS) < 6.0) {
         return {
             label: safeHouseDoorOpen ? '[R / CLICK] CLOSE SAFE HOUSE FRONT DOOR' : '[R / CLICK] OPEN SAFE HOUSE FRONT DOOR',
@@ -2316,7 +2331,6 @@ function getNearestContextualInteractable(pos) {
         };
     }
 
-    // Safe House Terminal (Changing Look & Burner Phone)
     if (pos.distanceTo(SAFEHOUSE_TERMINAL_POS) < 6.5) {
         return {
             label: '[R] USE CHANGING & BURNER PHONE TERMINAL',
@@ -2363,32 +2377,17 @@ function getNearestContextualInteractable(pos) {
     }
 
     const distHatchXZ = Math.hypot(pos.x - roofHatchWorldPos.x, pos.z - roofHatchWorldPos.z);
-    if (distHatchXZ < 5.5) {
-        const isOnRoof = pos.y >= ROOF_TOP_Y - 1.5;
-        if (isOnRoof) {
-            if (!roofHatchOpen) {
-                return {
-                    label: hasCrowbar ? '[R / CLICK] BREAK OPEN ROOF HATCH WITH CROWBAR' : '[LOCKED] PICK UP ROOF CROWBAR TO BREAK IN',
-                    action: () => interactWithRoofHatch(true)
-                };
-            } else {
-                return {
-                    label: '[R / CLICK] RAPPEL DOWN ROPE INTO BUILDING',
-                    action: () => interactWithRoofHatch(true)
-                };
-            }
-        } else if (pos.y < 6) {
-            if (roofHatchOpen && !ropeSeveredAndFalling) {
-                return {
-                    label: '[R / CLICK] CLIMB RAPPEL ROPE TO ROOFTOP',
-                    action: () => interactWithRoofHatch(false)
-                };
-            } else {
-                return {
-                    label: '[ROOF HATCH] SEALED FROM INSIDE',
-                    action: () => interactWithRoofHatch(false)
-                };
-            }
+    if (distHatchXZ < 5.5 && pos.y < 6) {
+        if (roofHatchOpen && !ropeSeveredAndFalling) {
+            return {
+                label: '[R / CLICK] CLIMB RAPPEL ROPE TO ROOFTOP',
+                action: () => interactWithRoofHatch(false)
+            };
+        } else {
+            return {
+                label: '[ROOF HATCH] SEALED FROM INSIDE',
+                action: () => interactWithRoofHatch(false)
+            };
         }
     }
 
