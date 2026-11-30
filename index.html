@@ -18,7 +18,231 @@
 <div id="top-bar">
     <button class="ui-btn" onclick="toggleFullscreen()">[ FULLSCREEN ]</button>
     <button class="ui-btn" onclick="toggleTouchPad()">[ MOBILE PAD ]</button>
+    <button class="ui-btn" id="btn-national-app" style="border-color:#4fc3f7;color:#4fc3f7" onclick="toggleNationalApp()">[ NATIONAL APP ]</button>
     <button class="ui-btn" style="border-color:#ff5544;color:#ff5544" onclick="localStorage.clear();location.reload()">[ REBOOT ]</button>
+</div>
+
+<!-- UK National Gambling App Overlay -->
+<div id="national-app-overlay">
+    <div id="nga-shell">
+        <header class="nga-header">
+            <div class="nga-logo">UK National Gambling APP</div>
+            <div class="nga-nav">
+                <button id="nga-auth-pill">Logged in</button>
+                <button id="nga-balance-pill">Balance £<span id="nga-bal-val">0</span></button>
+                <div class="nga-toggle-wrap" title="Global S.A.T.S.E. Self-Exclusion Switch">
+                    <span class="nga-toggle-label">SELF-EXCLUDE</span>
+                    <label class="nga-switch">
+                        <input type="checkbox" id="nga-master-exclusion-toggle" onchange="handleNationalAppToggle(this.checked)">
+                        <span class="nga-slider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="nga-profile">
+                <img src="https://i.pravatar.cc/35" alt="Profile">
+                <span id="nga-user-name">JohnDoe</span>
+                <button class="nga-close-btn" onclick="toggleNationalApp(false)">✕</button>
+            </div>
+        </header>
+
+        <div id="nga-exclusion-banner">
+            <div class="nga-excl-title">⚠ NATIONAL S.A.T.S.E. SELF-EXCLUSION ACTIVE</div>
+            <div id="nga-excl-source" class="nga-excl-sub">SOURCE: NATIONAL APP // ALL GAMBLING & LAND-BASED VENUES LOCKED</div>
+            <div class="nga-excl-mission">COVERT ORBITAL EXTRACTION CHANNEL UNLOCKED — BOARD VIPER-1 & CLIMB ABOVE ALT 160</div>
+        </div>
+
+        <div class="nga-main">
+            <div class="nga-sidebar">
+                <button class="active" onclick="openNgaTab('horse', this)">Horse Racing</button>
+                <button onclick="openNgaTab('greyhounds', this)">Greyhounds</button>
+                <button onclick="openNgaTab('sports', this)">Sports</button>
+                <button onclick="openNgaTab('poolbets', this)">Pool Bets</button>
+                <button onclick="openNgaTab('esports', this)">Esports</button>
+                <button onclick="openNgaTab('fantasy', this)">Fantasy</button>
+                <button onclick="openNgaTab('landbased', this)">Land-Based</button>
+            </div>
+
+            <div class="nga-content">
+                <!-- Horse Racing -->
+                <div id="nga-tab-horse" class="nga-tab-content active">
+                    <h2>Horse Racing</h2>
+                    <p>Live UK & Irish meetings across major racecourses.</p>
+                    <div class="nga-tab-section">
+                        <table>
+                            <thead>
+                                <tr><th>Race</th><th>Course</th><th>Time</th><th>Horse</th><th>Odds</th><th>Action</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>14:30 Gold Cup</td><td>Cheltenham</td><td>14:30</td><td>Quantum Stride</td><td>5/2</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'Quantum Stride')">Bet £10</button></td></tr>
+                                <tr><td>15:15 Sprint</td><td>Ascot</td><td>15:15</td><td>Cyber Gallop</td><td>3/1</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'Cyber Gallop')">Bet £10</button></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('NATIONAL APP (HORSE RACING S.A.T.S.E.)')">
+                        Access your S.A.T.S.E account
+                    </button>
+                </div>
+
+                <!-- Greyhounds -->
+                <div id="nga-tab-greyhounds" class="nga-tab-content">
+                    <h2>Greyhound Racing</h2>
+                    <p>Fast-paced greyhound races from UK stadiums.</p>
+                    <div class="nga-tab-section">
+                        <table>
+                            <thead>
+                                <tr><th>Race</th><th>Track</th><th>Time</th><th>Dog</th><th>Trap</th><th>Odds</th><th>Action</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Evening Sprint</td><td>Romford</td><td>19:10</td><td>Rapid Rocket</td><td>3</td><td>6/4</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'Rapid Rocket')">Bet £10</button></td></tr>
+                                <tr><td>Night Dash</td><td>Sheffield</td><td>19:40</td><td>Silver Bullet</td><td>1</td><td>9/4</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'Silver Bullet')">Bet £10</button></td></tr>
+                                <tr><td>Stadium Challenge</td><td>Monmore</td><td>20:05</td><td>Storm Runner</td><td>5</td><td>3/1</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'Storm Runner')">Bet £10</button></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('NATIONAL APP (GREYHOUNDS S.A.T.S.E.)')">
+                        Access your S.A.T.S.E account
+                    </button>
+                </div>
+
+                <!-- Sports -->
+                <div id="nga-tab-sports" class="nga-tab-content">
+                    <h2>Sports Betting</h2>
+                    <p>Popular sporting events across football, rugby and tennis.</p>
+                    <div class="nga-tab-section">
+                        <table>
+                            <thead>
+                                <tr><th>Sport</th><th>League</th><th>Start</th><th>Home</th><th>Away</th><th>Home Odds</th><th>Draw</th><th>Away Odds</th><th>Action</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Football</td><td>Premier League</td><td>19:45</td><td>Arsenal</td><td>Chelsea</td><td>2/1</td><td>5/2</td><td>3/1</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'Arsenal vs Chelsea')">Bet £10</button></td></tr>
+                                <tr><td>Rugby</td><td>Premiership</td><td>18:30</td><td>Leicester</td><td>Bath</td><td>6/4</td><td>-</td><td>11/8</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'Leicester vs Bath')">Bet £10</button></td></tr>
+                                <tr><td>Tennis</td><td>ATP Tour</td><td>20:00</td><td>Alcaraz</td><td>Sinner</td><td>4/5</td><td>-</td><td>11/10</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'Alcaraz vs Sinner')">Bet £10</button></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('NATIONAL APP (SPORTS S.A.T.S.E.)')">
+                        Access your S.A.T.S.E account
+                    </button>
+                </div>
+
+                <!-- Pool Bets -->
+                <div id="nga-tab-poolbets" class="nga-tab-content">
+                    <h2>Football Pools</h2>
+                    <p>Predict match outcomes to compete for large jackpots.</p>
+                    <div class="nga-tab-section">
+                        <table>
+                            <thead>
+                                <tr><th>Pool</th><th>Matches</th><th>Jackpot</th><th>Closing Time</th><th>Action</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Saturday Pool</td><td>10 Matches</td><td>£250,000</td><td>12:30</td><td><button class="nga-bet" onclick="placeNgaBet(5, 'Saturday Pool')">Enter £5</button></td></tr>
+                                <tr><td>Midweek Pool</td><td>8 Matches</td><td>£75,000</td><td>17:00</td><td><button class="nga-bet" onclick="placeNgaBet(5, 'Midweek Pool')">Enter £5</button></td></tr>
+                                <tr><td>Premier Jackpot</td><td>12 Matches</td><td>£500,000</td><td>14:00</td><td><button class="nga-bet" onclick="placeNgaBet(5, 'Premier Jackpot')">Enter £5</button></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('NATIONAL APP (POOLS S.A.T.S.E.)')">
+                        Access your S.A.T.S.E account
+                    </button>
+                </div>
+
+                <!-- Esports -->
+                <div id="nga-tab-esports" class="nga-tab-content">
+                    <h2>Esports Betting</h2>
+                    <p>Competitive gaming markets across global tournaments.</p>
+                    <div class="nga-tab-section">
+                        <table>
+                            <thead>
+                                <tr><th>Game</th><th>Tournament</th><th>Start</th><th>Team A</th><th>Team B</th><th>Odds A</th><th>Odds B</th><th>Action</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>CS2</td><td>Major Qualifier</td><td>21:00</td><td>FaZe</td><td>Vitality</td><td>5/4</td><td>4/6</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'CS2 Major')">Bet £10</button></td></tr>
+                                <tr><td>League of Legends</td><td>Worlds</td><td>20:30</td><td>T1</td><td>G2</td><td>10/11</td><td>10/11</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'LoL Worlds')">Bet £10</button></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('NATIONAL APP (ESPORTS S.A.T.S.E.)')">
+                        Access your S.A.T.S.E account
+                    </button>
+                </div>
+
+                <!-- Fantasy -->
+                <div id="nga-tab-fantasy" class="nga-tab-content">
+                    <h2>Fantasy Sports</h2>
+                    <p>Create a team, compete against other players and win prizes based on real-world performance.</p>
+                    <div class="nga-tab-section">
+                        <table>
+                            <thead>
+                                <tr><th>Contest</th><th>Sport</th><th>Entry Fee</th><th>Prize Pool</th><th>Players Joined</th><th>Action</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Premier League Challenge</td><td>Football</td><td>£5</td><td>£10,000</td><td>1,245</td><td><button class="nga-bet" onclick="placeNgaBet(5, 'PL Fantasy')">Join £5</button></td></tr>
+                                <tr><td>Grand Slam Fantasy</td><td>Tennis</td><td>£2</td><td>£3,000</td><td>532</td><td><button class="nga-bet" onclick="placeNgaBet(2, 'Grand Slam Fantasy')">Join £2</button></td></tr>
+                                <tr><td>Weekend Multisport</td><td>Mixed</td><td>£10</td><td>£25,000</td><td>2,140</td><td><button class="nga-bet" onclick="placeNgaBet(10, 'Weekend Multisport')">Join £10</button></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('NATIONAL APP (FANTASY S.A.T.S.E.)')">
+                        Access your S.A.T.S.E account
+                    </button>
+                </div>
+
+                <!-- LAND BASED GAMBLING -->
+                <div id="nga-tab-landbased" class="nga-tab-content">
+                    <h2>Land-Based Gambling Environments</h2>
+                    <p>Across the UK, gambling products appear in physical venues including casinos, betting shops, arcades, and bingo halls. Self-excluding here locks participating venues, syncs with Penumbra OS & your phone in the High Street, and unlocks the hidden space mission.</p>
+
+                    <div class="nga-venue-card" style="background:#ffecec; border-left:5px solid #ff4c4c;">
+                        <h3>Casinos</h3>
+                        <p>Casinos offer traditional table games and electronic gaming machines including roulette, blackjack, poker, and high-stake slot machines.</p>
+                        <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('LAND-BASED: CASINOS')">
+                            Register for Casino Self-Exclusion
+                        </button>
+                    </div>
+
+                    <div class="nga-venue-card" style="background:#ecf7ff; border-left:5px solid #4fc3f7;">
+                        <h3>Arcades / Adult Gaming Centres</h3>
+                        <p>Adult Gaming Centres (AGCs) contain electronic roulette, digital slots, and category B3 machines.</p>
+                        <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('LAND-BASED: ARCADES / AGCs')">
+                            Register for Arcade Self-Exclusion
+                        </button>
+                    </div>
+
+                    <div class="nga-venue-card" style="background:#f5ffe5; border-left:5px solid #4caf50;">
+                        <h3>Bingo</h3>
+                        <p>Bingo clubs provide scheduled games, electronic bingo terminals, and gaming machines.</p>
+                        <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('LAND-BASED: BINGO HALLS')">
+                            Register for Bingo Self-Exclusion
+                        </button>
+                    </div>
+
+                    <div class="nga-venue-card" style="background:#fff4e5; border-left:5px solid #ff9800;">
+                        <h3>Bookmakers</h3>
+                        <p>Bookmakers provide betting on horse racing, sports, and fast digital casino-style games.</p>
+                        <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('LAND-BASED: BOOKMAKERS')">
+                            Register for Bookmaker Self-Exclusion
+                        </button>
+                    </div>
+
+                    <div class="nga-venue-card" style="background:#f0e5ff; border-left:5px solid #9c27b0;">
+                        <h3>Family Entertainment Centres</h3>
+                        <p>FECs are amusement venues in tourist and seaside locations with prize and low-stake gaming machines.</p>
+                        <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('LAND-BASED: FECs')">
+                            Register for Venue Self-Exclusion
+                        </button>
+                    </div>
+
+                    <div class="nga-venue-card" style="background:#fff0f5; border-left:5px solid #e91e63;">
+                        <h3>Service Stations</h3>
+                        <p>Motorway and roadside service stations containing gaming machines inside retail or leisure sections.</p>
+                        <button class="nga-portal-btn" onclick="triggerGlobalSelfExclusion('LAND-BASED: SERVICE STATIONS')">
+                            Register for Self-Exclusion
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Voucher Redemption Kiosk Panel -->
