@@ -400,71 +400,99 @@ function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
 }
 
 function buildSafeHouseHideaway() {
+    // Standalone exterior Safe House / Changing Room on the street/plaza side (x = 24, z = 428),
+    // completely outside the arcade building (whose west wall is at x = 50).
     const shGroup = new THREE.Group();
     shGroup.position.copy(SAFEHOUSE_CENTER);
 
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.75, metalness: 0.2 });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x222b36, roughness: 0.65, metalness: 0.3 });
-    const dividerMat = new THREE.MeshStandardMaterial({ color: 0x1a232e, roughness: 0.7, metalness: 0.35 });
     const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
     const bedMat = new THREE.MeshStandardMaterial({ color: 0x2d4a3e, roughness: 0.8 });
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x2b5c7a, roughness: 0.45, metalness: 0.4 });
 
-    // Safe house floor slab
-    const shFloor = new THREE.Mesh(new THREE.BoxGeometry(36, 0.3, 34), floorMat);
+    // Standalone Safe House floor slab (32m wide x 34m deep)
+    const shFloor = new THREE.Mesh(new THREE.BoxGeometry(32, 0.3, 34), floorMat);
     shFloor.position.set(0, 0.15, 0);
     shFloor.receiveShadow = true;
     shGroup.add(shFloor);
     buildableMeshes.push(shFloor);
 
-    // Solid dividing wall between the arcade area and the Safe House (local z = -17 -> world z = 411)
-    const dividerWall = new THREE.Mesh(new THREE.BoxGeometry(36, 11, 1.8), dividerMat);
-    dividerWall.position.set(0, 5.5, -17);
-    dividerWall.castShadow = true;
-    dividerWall.receiveShadow = true;
-    shGroup.add(dividerWall);
+    // South exterior wall (local z = -17 -> world z = 411)
+    const southWall = new THREE.Mesh(new THREE.BoxGeometry(32, 11, 1.5), wallMat);
+    southWall.position.set(0, 5.5, -16.5);
+    southWall.castShadow = true;
+    southWall.receiveShadow = true;
+    shGroup.add(southWall);
     registerObstacleBox(
-        SAFEHOUSE_CENTER.x - 18,
-        SAFEHOUSE_CENTER.x + 18,
-        SAFEHOUSE_CENTER.z - 17.9,
-        SAFEHOUSE_CENTER.z - 16.1,
+        SAFEHOUSE_CENTER.x - 16,
+        SAFEHOUSE_CENTER.x + 16,
+        SAFEHOUSE_CENTER.z - 17.3,
+        SAFEHOUSE_CENTER.z - 15.7,
         11
     );
 
-    // Back wall & North wall
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(36, 11, 1.5), wallMat);
-    backWall.position.set(0, 5.5, 16.5);
-    backWall.castShadow = true;
-    shGroup.add(backWall);
-    registerObstacleBox(SAFEHOUSE_CENTER.x - 18, SAFEHOUSE_CENTER.x + 18, SAFEHOUSE_CENTER.z + 15.7, SAFEHOUSE_CENTER.z + 17.3, 11);
-
-    const northWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 34), wallMat);
-    northWall.position.set(17.2, 5.5, 0);
+    // North exterior wall (local z = +16.5 -> world z = 444.5)
+    const northWall = new THREE.Mesh(new THREE.BoxGeometry(32, 11, 1.5), wallMat);
+    northWall.position.set(0, 5.5, 16.5);
     northWall.castShadow = true;
+    northWall.receiveShadow = true;
     shGroup.add(northWall);
-    registerObstacleBox(SAFEHOUSE_CENTER.x + 16.4, SAFEHOUSE_CENTER.x + 18, SAFEHOUSE_CENTER.z - 17, SAFEHOUSE_CENTER.z + 17, 11);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 16,
+        SAFEHOUSE_CENTER.x + 16,
+        SAFEHOUSE_CENTER.z + 15.7,
+        SAFEHOUSE_CENTER.z + 17.3,
+        11
+    );
 
-    // Front/West wall split around a 7-unit wide front doorway at local z = 0 (world x = 68, z = 428)
+    // East wall facing the arcade exterior (local x = +15.2 -> world x = 39.2, clearly separated from arcade wall at x = 50)
+    const eastWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 34), wallMat);
+    eastWall.position.set(15.2, 5.5, 0);
+    eastWall.castShadow = true;
+    eastWall.receiveShadow = true;
+    shGroup.add(eastWall);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x + 14.4,
+        SAFEHOUSE_CENTER.x + 16,
+        SAFEHOUSE_CENTER.z - 17,
+        SAFEHOUSE_CENTER.z + 17,
+        11
+    );
+
+    // West / Street-Facing Front Wall split around a 7m front doorway at local x = -15.2, z = 0 (world x = 8, z = 428)
     const doorHalfGap = 3.5;
     const southFrontSeg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 13.5), wallMat);
-    southFrontSeg.position.set(-17.2, 5.5, -10.25);
+    southFrontSeg.position.set(-15.2, 5.5, -10.25);
     southFrontSeg.castShadow = true;
     shGroup.add(southFrontSeg);
-    registerObstacleBox(SAFEHOUSE_CENTER.x - 18, SAFEHOUSE_CENTER.x - 16.4, SAFEHOUSE_CENTER.z - 17, SAFEHOUSE_CENTER.z - doorHalfGap, 11);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 16,
+        SAFEHOUSE_CENTER.x - 14.4,
+        SAFEHOUSE_CENTER.z - 17,
+        SAFEHOUSE_CENTER.z - doorHalfGap,
+        11
+    );
 
     const northFrontSeg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 13.5), wallMat);
-    northFrontSeg.position.set(-17.2, 5.5, 10.25);
+    northFrontSeg.position.set(-15.2, 5.5, 10.25);
     northFrontSeg.castShadow = true;
     shGroup.add(northFrontSeg);
-    registerObstacleBox(SAFEHOUSE_CENTER.x - 18, SAFEHOUSE_CENTER.x - 16.4, SAFEHOUSE_CENTER.z + doorHalfGap, SAFEHOUSE_CENTER.z + 17, 11);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 16,
+        SAFEHOUSE_CENTER.x - 14.4,
+        SAFEHOUSE_CENTER.z + doorHalfGap,
+        SAFEHOUSE_CENTER.z + 17,
+        11
+    );
 
     const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.2, doorHalfGap * 2), wallMat);
-    doorHeader.position.set(-17.2, 9.4, 0);
+    doorHeader.position.set(-15.2, 9.4, 0);
     shGroup.add(doorHeader);
 
-    // Pivoting Front Door at local (-17.2, 0, -doorHalfGap)
+    // Pivoting Street-Facing Front Door at local (-15.2, 0, -doorHalfGap)
     safeHouseDoorPivot = new THREE.Group();
-    safeHouseDoorPivot.position.set(-17.2, 0, -doorHalfGap);
+    safeHouseDoorPivot.position.set(-15.2, 0, -doorHalfGap);
     shGroup.add(safeHouseDoorPivot);
 
     safeHouseDoorMesh = new THREE.Mesh(
@@ -483,42 +511,62 @@ function buildSafeHouseHideaway() {
         8
     );
 
-    // Overhang canopy roof above the Safe House
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(38, 0.8, 36), wallMat);
-    canopy.position.set(0, 11.2, 0);
-    canopy.castShadow = true;
-    shGroup.add(canopy);
-    buildableMeshes.push(canopy);
+    // Safe House Roof
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(34, 0.8, 36), wallMat);
+    roof.position.set(0, 11.2, 0);
+    roof.castShadow = true;
+    shGroup.add(roof);
+    buildableMeshes.push(roof);
 
     // Bed in corner
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(7.5, 1.4, 11), bedMat);
-    bed.position.set(-10.5, 0.7, 9.5);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.4, 10.5), bedMat);
+    bed.position.set(-8.5, 0.7, 9.5);
     shGroup.add(bed);
-    registerObstacleBox(SAFEHOUSE_CENTER.x - 14.3, SAFEHOUSE_CENTER.x - 6.7, SAFEHOUSE_CENTER.z + 4, SAFEHOUSE_CENTER.z + 15, 4);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 12.0,
+        SAFEHOUSE_CENTER.x - 5.0,
+        SAFEHOUSE_CENTER.z + 4.2,
+        SAFEHOUSE_CENTER.z + 14.8,
+        4
+    );
 
-    // Wardrobe / Disguise Rack & Burner Phone Workbench
-    const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(6.5, 7.5, 2.4), wallMat);
-    wardrobe.position.set(0, 3.75, 14.2);
+    // Wardrobe / Changing Mirror & Burner Phone Workbench inside Safe House
+    const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(6.0, 7.5, 2.4), wallMat);
+    wardrobe.position.set(1.5, 3.75, 14.0);
     shGroup.add(wardrobe);
-    registerObstacleBox(SAFEHOUSE_CENTER.x - 3.3, SAFEHOUSE_CENTER.x + 3.3, SAFEHOUSE_CENTER.z + 13, SAFEHOUSE_CENTER.z + 15.5, 8);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 1.5,
+        SAFEHOUSE_CENTER.x + 4.5,
+        SAFEHOUSE_CENTER.z + 12.8,
+        SAFEHOUSE_CENTER.z + 15.2,
+        8
+    );
 
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(6.0, 2.4, 3.2), wallMat);
-    desk.position.set(11.5, 1.2, 6.0);
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.4, 3.2), wallMat);
+    desk.position.set(9.5, 1.2, 5.5);
     shGroup.add(desk);
-    registerObstacleBox(SAFEHOUSE_CENTER.x + 8.5, SAFEHOUSE_CENTER.x + 14.5, SAFEHOUSE_CENTER.z + 4.4, SAFEHOUSE_CENTER.z + 7.6, 4);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x + 6.75,
+        SAFEHOUSE_CENTER.x + 12.25,
+        SAFEHOUSE_CENTER.z + 3.9,
+        SAFEHOUSE_CENTER.z + 7.1,
+        4
+    );
 
     // Glowing burner phone & disguise beacon on desk
     const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 1.0), accentMat);
-    beacon.position.set(11.5, 2.6, 6.0);
+    beacon.position.set(9.5, 2.6, 5.5);
     shGroup.add(beacon);
 
-    const doorSign = createStationSign('SAFE HOUSE FRONT DOOR', 'PRESS [R] TO OPEN / ENTER HOME', '#00ffff');
-    doorSign.position.set(-18.2, 6.2, 0);
+    // Exterior Sign above street-facing front door
+    const doorSign = createStationSign('SAFE HOUSE // CHANGING ROOM', 'PRESS [R] TO OPEN FRONT DOOR', '#00ffff');
+    doorSign.position.set(-16.2, 6.4, 0);
     doorSign.rotation.y = -Math.PI / 2;
     shGroup.add(doorSign);
 
-    const shSign = createStationSign('SAFE HOUSE // OVERHANG', 'CHANGE LOOK & BURNER PHONE [R]', '#00ffff');
-    shSign.position.set(0, 8.8, 15.5);
+    // Interior Sign above Changing & Burner Phone Desk
+    const shSign = createStationSign('CHANGING & BURNER TERMINAL', 'PRESS [R] TO CHANGE LOOK & PHONE', '#00ffff');
+    shSign.position.set(2.5, 8.8, 15.2);
     shGroup.add(shSign);
 
     scene.add(shGroup);
