@@ -857,7 +857,8 @@ function bindEvents() {
         if (e.code === 'KeyR') {
             handleInteractAction();
         } else if (e.code === 'Escape') {
-            if (phoneActive) togglePhone(false);
+            if (typeof nationalAppActive !== 'undefined' && nationalAppActive) toggleNationalApp(false);
+            else if (phoneActive) togglePhone(false);
             else if (mobileCheckinActive) toggleMobileCheckin(false);
             else if (kioskTouchActive) toggleKioskTouch(false);
             else if (dialogueActive) closeDialogue();
@@ -933,5 +934,6 @@ window.addEventListener('DOMContentLoaded', () => {
     initScene();
     bindEvents();
     updateMobileControlVisibility();
+    if (typeof syncNationalAppUI === 'function') syncNationalAppUI();
     animate();
 });
