@@ -43,11 +43,10 @@ const ROOF_TOP_Y = MEGA_HEIGHT + ROOF_THICK;
 const DOOR_OPENING_Z = -106;
 const DOOR_HALF_WIDTH_Z = 64;
 
-// Safe House under the North Roof Overhang (walled off from arcade, with its own front door)
-const SAFEHOUSE_CENTER = new THREE.Vector3(MEGA_X, 0, 428);
-const SAFEHOUSE_DIVIDER_Z = SAFEHOUSE_CENTER.z - 17; // z = 411 wall separating arcade from Safe House
-const SAFEHOUSE_FRONT_DOOR_POS = new THREE.Vector3(MEGA_X - 18, 0, SAFEHOUSE_CENTER.z); // x = 68, z = 428
-const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(MEGA_X + 12, 0, SAFEHOUSE_CENTER.z + 6);
+// Safe House / Changing Room positioned OUTSIDE the arcade building on the street/plaza side (x = 24, z = 428)
+const SAFEHOUSE_CENTER = new THREE.Vector3(24, 0, 428);
+const SAFEHOUSE_FRONT_DOOR_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x - 16, 0, SAFEHOUSE_CENTER.z); // x = 8, z = 428 (street-facing front door)
+const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x + 8, 0, SAFEHOUSE_CENTER.z + 4); // x = 32, z = 432 (inside changing/burner desk)
 
 let safeHouseDoorPivot = null;
 let safeHouseDoorMesh = null;
@@ -397,7 +396,7 @@ function updatePenumbraHud() {
 }
 
 // =========================================================================
-// SAFE HOUSE (OVERHANG HIDEAWAY): FRONT DOOR, APPEARANCE & BURNER PHONE
+// SAFE HOUSE / CHANGING ROOM (OUTSIDE ARCADE): FRONT DOOR, LOOK & PHONE
 // =========================================================================
 function setSafeHouseFrontDoorOpen(nextOpen) {
     safeHouseDoorOpen = Boolean(nextOpen);
@@ -414,7 +413,7 @@ function setSafeHouseFrontDoorOpen(nextOpen) {
 
     showEntryBanner(
         safeHouseDoorOpen ? 'SAFE HOUSE FRONT DOOR OPEN' : 'SAFE HOUSE FRONT DOOR CLOSED',
-        safeHouseDoorOpen ? 'WALK INSIDE TO USE APPEARANCE & BURNER PHONE TERMINAL' : 'HOME PERIMETER SECURED',
+        safeHouseDoorOpen ? 'WALK INSIDE TO USE CHANGING & BURNER PHONE TERMINAL' : 'EXTERIOR SAFE HOUSE LOCKED',
         '#00FFFF',
         'rgba(0, 22, 34, 0.94)'
     );
@@ -758,7 +757,7 @@ function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
 
     showEntryBanner(
         'SELF-EXCLUSION ACTIVE // VENUES LOCKED',
-        `FLAGGED VIA ${sourceLabel}${refundNote} — TRY SAFE HOUSE AT FAR END OF BUILDING`,
+        `FLAGGED VIA ${sourceLabel}${refundNote} — VISIT OUTSIDE SAFE HOUSE`,
         '#FF4433',
         'rgba(28, 4, 4, 0.96)'
     );
@@ -2309,7 +2308,7 @@ function interactWithRoofHatch(isOnRoof) {
 function getNearestContextualInteractable(pos) {
     if (currentMap !== 'earth' || pos.y >= 8) return null;
 
-    // Front Door to the Safe House
+    // Front Door to the exterior Safe House / Changing Room
     if (pos.distanceTo(SAFEHOUSE_FRONT_DOOR_POS) < 6.0) {
         return {
             label: safeHouseDoorOpen ? '[R / CLICK] CLOSE SAFE HOUSE FRONT DOOR' : '[R / CLICK] OPEN SAFE HOUSE FRONT DOOR',
@@ -2317,10 +2316,10 @@ function getNearestContextualInteractable(pos) {
         };
     }
 
-    // Safe House Terminal (Appearance & Burner Phone)
+    // Safe House Terminal (Changing Look & Burner Phone)
     if (pos.distanceTo(SAFEHOUSE_TERMINAL_POS) < 6.5) {
         return {
-            label: '[R] USE SAFE HOUSE TERMINAL (CHANGE LOOK / BURNER PHONE)',
+            label: '[R] USE CHANGING & BURNER PHONE TERMINAL',
             action: () => toggleSafeHouse(true)
         };
     }
