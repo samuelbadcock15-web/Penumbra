@@ -225,6 +225,7 @@ function switchControlMode(nextMode) {
         controlMode = 'heli';
         attachCameraToRig(singleHeli, 0, 6.5, 16.0, -0.18);
     } else {
+        if (!playerGroup) return;
         if (soldierGroup) soldierGroup.visible = false;
         const groundY = getEffectiveFloorHeight(playerGroup.position.x, playerGroup.position.z, playerGroup.position.y);
         playerGroup.position.set(playerGroup.position.x, groundY, playerGroup.position.z);
@@ -294,7 +295,7 @@ function fireProjectile() {
     lastFireTime = now;
 
     const rig = getActiveRigObject();
-    if (!rig) return;
+    if (!rig || !scene) return;
 
     const aimTarget = getAimPointFromPointer();
     const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.1 : 2.6, 0));
@@ -319,6 +320,7 @@ function fireProjectile() {
 }
 
 function spawnExplosion(pt) {
+    if (!scene) return;
     for (let i = 0; i < 12; i++) {
         const p = new THREE.Mesh(
             new THREE.BoxGeometry(0.45, 0.45, 0.45),
@@ -476,7 +478,7 @@ function clampAltitudeAgainstArcadeRoof(x, z, currY, nextY) {
 }
 
 function updateVehicleMovement(dt) {
-    if (isAnyOverlayOpen()) return;
+    if (!playerGroup || isAnyOverlayOpen()) return;
     const prevX = playerGroup.position.x;
     const prevPos = playerGroup.position.clone();
 
@@ -797,6 +799,7 @@ function updateDoorsAndHatch(dt) {
 }
 
 function updateProjectilesAndParticles(dt) {
+    if (!scene) return;
     const minSurfaceY = getEffectiveFloorHeight(0, 0, 0);
 
     for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -913,6 +916,7 @@ function updateStationPrompts() {
 
 function animate() {
     requestAnimationFrame(animate);
+    if (!clock || !renderer || !scene || !camera) return;
     const dt = Math.min(clock.getDelta(), 0.05);
 
     if (controlMode === 'soldier') updateSoldierMovement(dt);
@@ -985,19 +989,21 @@ function bindEvents() {
         keys[e.code] = false;
     });
 
-    renderer.domElement.addEventListener('pointermove', (e) => {
-        updatePointerFromClientXY(e.clientX, e.clientY);
-    });
+    if (renderer && renderer.domElement) {
+        renderer.domElement.addEventListener('pointermove', (e) => {
+            updatePointerFromClientXY(e.clientX, e.clientY);
+        });
 
-    renderer.domElement.addEventListener('pointerdown', (e) => {
-        updatePointerFromClientXY(e.clientX, e.clientY);
-        if (handleKioskScreenClick(e.clientX, e.clientY)) return;
-        if (typeof handleEastWingTouchScreenClick === 'function' && handleEastWingTouchScreenClick(e.clientX, e.clientY)) return;
-        if (handleSceneObjectClick(e.clientX, e.clientY)) return;
-        if (!isAnyOverlayOpen()) {
-            fireProjectile();
-        }
-    });
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            updatePointerFromClientXY(e.clientX, e.clientY);
+            if (handleKioskScreenClick(e.clientX, e.clientY)) return;
+            if (typeof handleEastWingTouchScreenClick === 'function' && handleEastWingTouchScreenClick(e.clientX, e.clientY)) return;
+            if (handleSceneObjectClick(e.clientX, e.clientY)) return;
+            if (!isAnyOverlayOpen()) {
+                fireProjectile();
+            }
+        });
+    }
 
     document.querySelectorAll('.pad-btn[data-key]').forEach(btn => {
         const code = btn.getAttribute('data-key');
