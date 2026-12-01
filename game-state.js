@@ -226,6 +226,33 @@ function isExcludedEverywhere() {
     return Boolean(isSelfExcluded || hasSelfExcluded);
 }
 
+function enforceGlobalSelfExclusionLockdown() {
+    if (!isExcludedEverywhere()) return;
+
+    isUnlocked = false;
+    readyToPlaySpin = false;
+    hasCheckedIn = false;
+    spinResultMsg = "SELF-EXCLUDED // LOCKED";
+
+    const spinBtn = document.getElementById("spin-touch-btn");
+    if (spinBtn) spinBtn.style.display = "none";
+
+    const gmPanel = document.getElementById("guest-machine-panel");
+    if (gmPanel) gmPanel.style.display = "none";
+
+    const lockdownEl = document.getElementById("phone-lockdown-overlay");
+    if (lockdownEl && phoneActive) {
+        lockdownEl.style.display = "flex";
+    }
+
+    if (typeof renderSlotDisplay === "function") renderSlotDisplay();
+    if (typeof renderReceptionMonitor === "function") renderReceptionMonitor();
+    if (typeof renderKioskTouchScreen === "function") renderKioskTouchScreen();
+    if (typeof syncNationalAppUI === "function") syncNationalAppUI();
+    if (typeof updateStatusHud === "function") updateStatusHud();
+    if (typeof updateMobileControlVisibility === "function") updateMobileControlVisibility();
+}
+
 function detectMobilePlayer() {
     const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     const touchCapable = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
@@ -760,21 +787,8 @@ function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
     if (satseStatusEl) satseStatusEl.innerText = `Self-Excluded (${sourceLabel})`;
     logSatseHistory('Global Self-Exclusion', sourceLabel);
 
-    const spinBtn = document.getElementById("spin-touch-btn");
-    if (spinBtn) spinBtn.style.display = "none";
-
-    const gmPanel = document.getElementById("guest-machine-panel");
-    if (gmPanel) gmPanel.style.display = "none";
-
     setReceptionMemberRecordVisible(true);
     saveUserData();
-
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-    updatePenumbraStats();
-    refreshSpinButtonVisibility();
-    updateStatusHud();
-    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
 
     showEntryBanner(
         'SELF-EXCLUSION ACTIVE // VENUES LOCKED',
@@ -782,6 +796,8 @@ function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
         '#FF4433',
         'rgba(28, 4, 4, 0.96)'
     );
+
+    enforceGlobalSelfExclusionLockdown();
 }
 
 function handleNationalAppToggle(isChecked) {
@@ -1339,23 +1355,10 @@ function applySatseMobileExclusion(dur) {
         triggerGlobalSelfExclusion(selfExclusionSource);
     }
 
-    const spinBtn = document.getElementById("spin-touch-btn");
-    if (spinBtn) spinBtn.style.display = "none";
-
-    const gmPanel = document.getElementById("guest-machine-panel");
-    if (gmPanel) gmPanel.style.display = "none";
-
-    const lockdownEl = document.getElementById("phone-lockdown-overlay");
-    if (lockdownEl) lockdownEl.style.display = "flex";
-
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    if (typeof renderReceptionMonitor === 'function') renderReceptionMonitor();
-    if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-    if (typeof syncNationalAppUI === 'function') syncNationalAppUI();
-    if (typeof updateStatusHud === 'function') updateStatusHud();
-
     const msgEl = document.getElementById("satse-submit-msg");
     if (msgEl) msgEl.innerText = "EXCLUSION ACTIVE — ALL GAMBLING & CHECK-INS LOCKED";
+
+    enforceGlobalSelfExclusionLockdown();
 }
 
 function submitSatseExclusion() {
@@ -1435,12 +1438,7 @@ function saveSatseConsent() {
 
 function triggerSlotSpin() {
     if (isExcludedEverywhere()) {
-        isUnlocked = false;
-        readyToPlaySpin = false;
-        spinResultMsg = "SELF-EXCLUDED // LOCKED";
-        const spinBtn = document.getElementById("spin-touch-btn");
-        if (spinBtn) spinBtn.style.display = "none";
-        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+        enforceGlobalSelfExclusionLockdown();
         return;
     }
     if (isSpinning || !isUnlocked || balance < 2) return;
