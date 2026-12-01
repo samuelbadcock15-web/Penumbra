@@ -1028,6 +1028,10 @@ function animate() {
     updateProjectilesAndParticles(dt);
     updateImpactMarks(dt);
 
+    if (typeof updateStreetEntities === 'function') {
+        updateStreetEntities(dt);
+    }
+
     if (typeof updateSpaceGame === 'function') {
         updateSpaceGame(dt);
     }
