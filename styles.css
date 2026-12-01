@@ -18,13 +18,18 @@
     -webkit-touch-callout: none;
 }
 
+html,
+body,
+#container {
+    width: 100%;
+    height: 100%;
+}
+
 body {
     background: var(--dark-bg);
     color: var(--alien-green);
     font-family: 'Courier New', monospace;
     overscroll-behavior: none;
-    height: 100%;
-    width: 100%;
 }
 
 #ui-layer {
