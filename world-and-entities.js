@@ -7,6 +7,7 @@ let slotTexture = null;
 let redemptionCanvas = null;
 let redemptionTexture = null;
 let streetEntities = [];
+let pedestriansHitCount = 0;
 
 function getGroundHeightAt(x, z, currentY = 0) {
     if (currentMap === 'space' && typeof getSpaceGroundHeightAt === 'function') {
@@ -615,7 +616,8 @@ function buildStreetEntities() {
             max: spec.max,
             speed: spec.speed,
             dir: idx % 2 === 0 ? 1 : -1,
-            phase: idx * 1.4
+            phase: idx * 1.4,
+            knockedTimer: 0
         });
     });
 
@@ -675,9 +677,24 @@ function buildStreetEntities() {
 function updateStreetEntities(dt) {
     if (!Array.isArray(streetEntities) || streetEntities.length === 0) return;
     const now = performance.now() * 0.008;
+    const activeRig = typeof getActiveRigObject === 'function' ? getActiveRigObject() : null;
+    const playerPos = activeRig ? activeRig.position : null;
+    const isVehicularOrFlying = (controlMode === 'vehicle' || controlMode === 'jet' || controlMode === 'heli');
 
     for (const ent of streetEntities) {
         if (!ent || !ent.mesh) continue;
+
+        if (ent.kind === 'pedestrian' && ent.knockedTimer > 0) {
+            ent.knockedTimer = Math.max(0, ent.knockedTimer - dt);
+            ent.mesh.rotation.x = THREE.MathUtils.lerp(ent.mesh.rotation.x, Math.PI / 2, dt * 12);
+            ent.mesh.position.y = 0.45;
+            if (ent.knockedTimer === 0) {
+                ent.mesh.rotation.x = 0;
+                ent.mesh.position.y = 0;
+            }
+            continue;
+        }
+
         const step = ent.speed * ent.dir * dt;
 
         if (ent.axis === 'x') {
@@ -696,6 +713,24 @@ function updateStreetEntities(dt) {
             ent.phase += dt * 9;
             if (ent.legL) ent.legL.rotation.x = Math.sin(ent.phase) * 0.6;
             if (ent.legR) ent.legR.rotation.x = -Math.sin(ent.phase) * 0.6;
+
+            if (currentMap === 'earth' && playerPos && Math.abs(playerPos.y) < 3.5) {
+                const hitRadius = isVehicularOrFlying ? 4.4 : 2.1;
+                const distXZ = Math.hypot(playerPos.x - ent.mesh.position.x, playerPos.z - ent.mesh.position.z);
+                if (distXZ < hitRadius) {
+                    ent.knockedTimer = 3.2;
+                    ent.dir *= -1;
+                    pedestriansHitCount++;
+                    if (typeof showEntryBanner === 'function') {
+                        showEntryBanner(
+                            'PEDESTRIAN KNOCKED DOWN!',
+                            `HIT #${pedestriansHitCount} // SIRENS RESPONDING`,
+                            '#FFAA00',
+                            'rgba(28, 14, 0, 0.94)'
+                        );
+                    }
+                }
+            }
         } else if (ent.lightBar && ent.lightBar.material) {
             const flash = Math.sin(now + ent.phase) > 0;
             if (ent.kind === 'cop') {
