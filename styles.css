@@ -6,7 +6,7 @@
 }
 
 body {
-  background: #05070a;
+  background: #04060b;
   color: #ffffff;
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   overflow: hidden;
@@ -37,35 +37,35 @@ body {
 }
 
 #district-name {
-  font-size: 24px;
+  font-size: 25px;
   font-weight: 900;
   letter-spacing: 2.5px;
-  background: linear-gradient(90deg, #ff2a85, #38bdf8);
+  background: linear-gradient(90deg, #ff2a85, #38bdf8, #a78bfa);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.9));
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.95));
 }
 
 #time-display {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 1.5px;
-  color: #cbd5e1;
-  text-shadow: 1px 1px 3px #000;
+  color: #e2e8f0;
+  text-shadow: 1px 1px 4px #000;
 }
 
 #wanted-stars {
   font-size: 26px;
   letter-spacing: 5px;
   color: #facc15;
-  text-shadow: 0 0 10px rgba(250, 204, 21, 0.6), 2px 2px 0 #000;
+  text-shadow: 0 0 14px rgba(250, 204, 21, 0.75), 2px 2px 0 #000;
 }
 
 #money-display {
-  font-size: 28px;
+  font-size: 29px;
   font-weight: 900;
   color: #4ade80;
-  text-shadow: 2px 2px 0 #000;
+  text-shadow: 0 0 12px rgba(74, 222, 128, 0.35), 2px 2px 0 #000;
 }
 
 .hud-top-right {
@@ -82,11 +82,12 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(10, 15, 25, 0.78);
-  backdrop-filter: blur(8px);
+  background: rgba(8, 13, 24, 0.72);
+  backdrop-filter: blur(12px);
   padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 #health-bar-wrap span {
@@ -96,7 +97,7 @@ body {
 }
 
 .bar-bg {
-  width: 150px;
+  width: 156px;
   height: 12px;
   background: #1e293b;
   border-radius: 6px;
@@ -105,32 +106,45 @@ body {
 
 #health-bar {
   height: 100%;
-  background: linear-gradient(90deg, #f43f5e, #10b981);
+  background: linear-gradient(90deg, #f43f5e, #fb923c, #10b981);
   transition: width 0.15s ease;
 }
 
 #vehicle-info {
-  background: rgba(10, 15, 25, 0.8);
-  backdrop-filter: blur(8px);
+  background: rgba(8, 13, 24, 0.76);
+  backdrop-filter: blur(12px);
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 14px;
   font-weight: 800;
   letter-spacing: 1px;
   color: #38bdf8;
-  border: 1px solid rgba(56, 189, 248, 0.4);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 #prompt-banner {
-  background: rgba(255, 42, 133, 0.9);
-  padding: 8px 16px;
-  border-radius: 8px;
+  background: linear-gradient(90deg, #ff2a85, #db2777);
+  padding: 9px 18px;
+  border-radius: 10px;
   font-size: 14px;
   font-weight: 800;
   letter-spacing: 1px;
   color: #fff;
-  box-shadow: 0 4px 15px rgba(255, 42, 133, 0.5);
-  transition: opacity 0.15s ease;
+  box-shadow: 0 6px 22px rgba(255, 42, 133, 0.55);
+}
+
+#radar-canvas {
+  position: fixed;
+  bottom: 58px;
+  left: 26px;
+  width: 176px;
+  height: 176px;
+  border-radius: 50%;
+  border: 3px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 25px rgba(0, 0, 0, 0.85), inset 0 0 18px rgba(15, 23, 42, 0.9);
+  background: rgba(6, 11, 20, 0.88);
+  z-index: 12;
 }
 
 .hidden {
@@ -140,8 +154,8 @@ body {
 #house-modal {
   position: fixed;
   inset: 0;
-  background: rgba(5, 8, 15, 0.75);
-  backdrop-filter: blur(10px);
+  background: rgba(4, 7, 15, 0.78);
+  backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -150,13 +164,13 @@ body {
 }
 
 .modal-card {
-  background: #0f172a;
+  background: #0b1220;
   border: 2px solid #38bdf8;
-  border-radius: 16px;
-  padding: 32px;
-  width: 380px;
+  border-radius: 18px;
+  padding: 34px;
+  width: 390px;
   text-align: center;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
 }
 
 .modal-card h2 {
@@ -178,28 +192,28 @@ body {
 
 .modal-actions button {
   padding: 12px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: none;
   font-weight: 800;
   font-size: 14px;
   cursor: pointer;
-  background: #38bdf8;
-  color: #0f172a;
-  transition: transform 0.1s ease;
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  color: #060b14;
+  transition: transform 0.12s ease;
 }
 
 .modal-actions button:hover {
-  transform: scale(1.02);
+  transform: scale(1.03);
 }
 
 #controls-hint {
   position: absolute;
-  bottom: 18px;
+  bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(10, 15, 25, 0.82);
-  backdrop-filter: blur(8px);
-  padding: 9px 20px;
+  background: rgba(8, 13, 24, 0.82);
+  backdrop-filter: blur(10px);
+  padding: 9px 22px;
   border-radius: 24px;
   font-size: 12.5px;
   color: #e2e8f0;
