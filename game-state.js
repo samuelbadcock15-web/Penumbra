@@ -1337,28 +1337,10 @@ function applySatseMobileExclusion(dur) {
     satseTrack.push({ name: nameVal, status: "Excluded", duration: cleanDur, expiry: expStr });
     if (typeof renderSatseTrack === 'function') renderSatseTrack();
 
-    hasSelfExcluded = true;
-    isSelfExcluded = true;
-    selfExclusionSource = `MOBILE S.A.T.S.E. (${cleanDur})`;
-    hasCheckedIn = false;
-    isUnlocked = false;
-    readyToPlaySpin = false;
-    spinResultMsg = "SELF-EXCLUDED // LOCKED";
-
-    if (hasChangedAppearance || hasChangedPhone) {
-        crossAccountStage = 1;
-        crossAccountFlaggedToReception = true;
-        duplicateAccountDetected = true;
-    }
-
-    if (typeof triggerGlobalSelfExclusion === 'function') {
-        triggerGlobalSelfExclusion(selfExclusionSource);
-    }
-
     const msgEl = document.getElementById("satse-submit-msg");
-    if (msgEl) msgEl.innerText = "EXCLUSION ACTIVE — ALL GAMBLING & CHECK-INS LOCKED";
+    if (msgEl) msgEl.innerText = "EXCLUSION ACTIVE — SYNCED WITH NATIONAL APP";
 
-    enforceGlobalSelfExclusionLockdown();
+    triggerGlobalSelfExclusion(`MACHINE PORTAL (${cleanDur})`);
 }
 
 function submitSatseExclusion() {
