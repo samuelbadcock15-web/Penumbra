@@ -4,26 +4,38 @@ window.GTA7 = window.GTA7 || {};
   const container = document.getElementById('canvas-container');
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f172a);
-  scene.fog = new THREE.FogExp2(0x0f172a, 0.0016);
+  scene.fog = new THREE.FogExp2(0x1b1438, 0.0014);
 
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1600);
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
   container.appendChild(renderer.domElement);
 
-  const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.65);
-  scene.add(ambientLight);
+  // Create Radar Minimap Canvas in HUD
+  const radarCanvas = document.createElement('canvas');
+  radarCanvas.id = 'radar-canvas';
+  radarCanvas.width = 176;
+  radarCanvas.height = 176;
+  document.getElementById('hud').appendChild(radarCanvas);
+  const rCtx = radarCanvas.getContext('2d');
 
-  const sunLight = new THREE.DirectionalLight(0xffedd5, 1.25);
-  sunLight.position.set(250, 420, 200);
+  // Hemisphere + Warm Sun + Cool Rim Lighting
+  const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.8);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xffedd5, 1.45);
+  sunLight.position.set(260, 440, 210);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048;
   sunLight.shadow.mapSize.height = 2048;
   sunLight.shadow.camera.near = 50;
-  sunLight.shadow.camera.far = 1200;
-  const d = 450;
+  sunLight.shadow.camera.far = 1300;
+  const d = 480;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -49,22 +61,38 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     S.timeOfDay = (S.timeOfDay + 0.0015) % 24;
     const h = S.timeOfDay;
+    const isNight = h < 6 || h >= 20;
 
     if (h >= 6 && h < 17) {
       scene.background.setHex(0x38bdf8);
-      scene.fog.color.setHex(0x7dd3fc);
-      sunLight.intensity = 1.3;
-      sunLight.color.setHex(0xffffff);
+      scene.fog.color.setHex(0x93c5fd);
+      if (S.skyDome) S.skyDome.material.color.setHex(0x0284c7);
+      sunLight.intensity = 1.5;
+      sunLight.color.setHex(0xfffbeb);
+      hemiLight.intensity = 0.9;
     } else if (h >= 17 && h < 20) {
-      scene.background.setHex(0x4c1d95);
-      scene.fog.color.setHex(0x831843);
-      sunLight.intensity = 1.05;
-      sunLight.color.setHex(0xfb7185);
+      scene.background.setHex(0x581c87);
+      scene.fog.color.setHex(0x9d174d);
+      if (S.skyDome) S.skyDome.material.color.setHex(0x4c1d95);
+      sunLight.intensity = 1.25;
+      sunLight.color.setHex(0xff7eb3);
+      hemiLight.intensity = 0.7;
     } else {
-      scene.background.setHex(0x050814);
-      scene.fog.color.setHex(0x090d1f);
-      sunLight.intensity = 0.35;
-      sunLight.color.setHex(0x6366f1);
+      scene.background.setHex(0x050816);
+      scene.fog.color.setHex(0x0b1026);
+      if (S.skyDome) S.skyDome.material.color.setHex(0x040714);
+      sunLight.intensity = 0.42;
+      sunLight.color.setHex(0x818cf8);
+      hemiLight.intensity = 0.55;
+    }
+
+    // Illuminate street lamps at dusk & night
+    if (S.streetLamps) {
+      for (const lamp of S.streetLamps) {
+        if (lamp.userData.bulb) {
+          lamp.userData.bulb.material.color.setHex(isNight ? 0xfef08a : 0x64748b);
+        }
+      }
     }
   }
 
@@ -86,7 +114,6 @@ window.GTA7 = window.GTA7 || {};
 
     if (!p.insideHouse) {
       if (!p.inVehicle) {
-        // ON FOOT: A/D rotates character & camera; W/S moves forward/backward
         if (k['a'] || k['arrowleft']) p.yaw += p.turnSpeed;
         if (k['d'] || k['arrowright']) p.yaw -= p.turnSpeed;
 
@@ -107,7 +134,6 @@ window.GTA7 = window.GTA7 || {};
         p.mesh.position.set(p.x, p.y, p.z);
         p.mesh.rotation.y = p.yaw;
       } else {
-        // IN VEHICLE: Steering rotates vehicle & camera follows behind
         const v = p.inVehicle;
         const accel = v.type === 'plane' ? 0.032 : 0.045;
 
@@ -125,7 +151,7 @@ window.GTA7 = window.GTA7 || {};
         }
 
         if (v.type === 'plane') {
-          if (v.speed > 1.6 && k[' ']) v.y = Math.min(260, v.y + 0.85);
+          if (v.speed > 1.6 && k[' ']) v.y = Math.min(280, v.y + 0.85);
           if (k['shift'] && v.y > 0) v.y = Math.max(0, v.y - 0.85);
           if (v.speed < 1.3 && v.y > 0) v.y = Math.max(0, v.y - 0.6);
         }
@@ -149,13 +175,12 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // LOCKED CHASE CAMERA: Always sits directly behind player/vehicle yaw
     const activeYaw = p.inVehicle ? p.inVehicle.yaw : p.yaw;
     const camYaw = activeYaw + Math.PI + S.mouse.lookOffset;
-    const camDist = p.inVehicle ? (p.inVehicle.type === 'plane' ? 42 : 21) : 13;
+    const camDist = p.inVehicle ? (p.inVehicle.type === 'plane' ? 44 : 21) : 13;
 
     const targetX = p.x;
-    const targetY = p.y + (p.inVehicle ? 3.2 : 2.8);
+    const targetY = p.y + (p.inVehicle ? 3.3 : 2.8);
     const targetZ = p.z;
 
     const camX = targetX + Math.sin(camYaw) * Math.cos(S.mouse.pitch) * camDist;
@@ -168,6 +193,65 @@ window.GTA7 = window.GTA7 || {};
       targetY,
       targetZ + Math.cos(activeYaw) * 6
     );
+  }
+
+  function drawRadar() {
+    const S = GTA7.State;
+    const p = S.player;
+    const cx = radarCanvas.width / 2;
+    const cy = radarCanvas.height / 2;
+    const scale = 0.22;
+
+    rCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
+    rCtx.save();
+    rCtx.beginPath();
+    rCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
+    rCtx.clip();
+
+    rCtx.fillStyle = '#070c17';
+    rCtx.fillRect(0, 0, radarCanvas.width, radarCanvas.height);
+
+    rCtx.translate(cx, cy);
+    rCtx.rotate(p.yaw + Math.PI);
+
+    // Roads on radar
+    rCtx.strokeStyle = '#334155';
+    rCtx.lineWidth = 4;
+    [-300, -100, 100, 300].forEach((coord) => {
+      rCtx.beginPath();
+      rCtx.moveTo((-330 - p.x) * scale, (coord - p.z) * scale);
+      rCtx.lineTo((330 - p.x) * scale, (coord - p.z) * scale);
+      rCtx.stroke();
+
+      rCtx.beginPath();
+      rCtx.moveTo((coord - p.x) * scale, (-330 - p.z) * scale);
+      rCtx.lineTo((coord - p.x) * scale, (330 - p.z) * scale);
+      rCtx.stroke();
+    });
+
+    // Vehicles blips
+    for (const v of S.vehicles) {
+      const rx = (v.x - p.x) * scale;
+      const rz = (v.z - p.z) * scale;
+      if (v.type === 'police') rCtx.fillStyle = '#38bdf8';
+      else if (v.type === 'ambulance') rCtx.fillStyle = '#f87171';
+      else if (v.type === 'tram' || v.type === 'bus') rCtx.fillStyle = '#facc15';
+      else if (v.type === 'plane') rCtx.fillStyle = '#c084fc';
+      else rCtx.fillStyle = '#94a3b8';
+
+      rCtx.fillRect(rx - 2.5, rz - 2.5, 5, 5);
+    }
+
+    rCtx.restore();
+
+    // Player center arrow
+    rCtx.fillStyle = '#4ade80';
+    rCtx.beginPath();
+    rCtx.moveTo(cx, cy - 6);
+    rCtx.lineTo(cx - 4.5, cy + 5);
+    rCtx.lineTo(cx + 4.5, cy + 5);
+    rCtx.closePath();
+    rCtx.fill();
   }
 
   function updateHUD() {
@@ -227,6 +311,7 @@ window.GTA7 = window.GTA7 || {};
     updatePlayerAndCamera();
     GTA7.updateStreetLife();
     updateHUD();
+    drawRadar();
     renderer.render(scene, camera);
   }
 
