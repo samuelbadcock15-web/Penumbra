@@ -658,6 +658,25 @@ function buildStreetEntities() {
             g.add(lightBar);
         }
 
+        let driverMesh = null;
+        if (kind === 'civilian_car' || kind === 'cop' || kind === 'ambulance') {
+            const driverMat = new THREE.MeshStandardMaterial({
+                color: kind === 'cop' ? 0x1b3b6f : (kind === 'ambulance' ? 0x1e6f43 : 0x4a5568),
+                roughness: 0.65
+            });
+            driverMesh = new THREE.Group();
+            const dTorso = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.05, 0.5), driverMat);
+            dTorso.position.set(0, scaleY * 0.5 + 0.85, 0.35);
+            driverMesh.add(dTorso);
+            const dHead = new THREE.Mesh(
+                new THREE.BoxGeometry(0.55, 0.55, 0.55),
+                new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 })
+            );
+            dHead.position.set(0, scaleY * 0.5 + 1.65, 0.35);
+            driverMesh.add(dHead);
+            g.add(driverMesh);
+        }
+
         const wheelGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.65, 12);
         wheelGeo.rotateZ(Math.PI / 2);
         const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
@@ -672,6 +691,8 @@ function buildStreetEntities() {
         streetEntities.push({
             mesh: g,
             lightBar,
+            driverMesh,
+            hijacked: false,
             kind,
             axis,
             min,
@@ -688,6 +709,75 @@ function buildStreetEntities() {
 
     makeVehicleEntity(4, -220, 0x162447, 0x00ffff, 0xff2222, 'cop', 'z', -260, 120, 15.5, 3.4, 2.0, 7.4);
     makeVehicleEntity(-8, 60,  0xe8f1f2, 0x20c20e, 0x00ff88, 'ambulance', 'z', -220, 140, 12.0, 3.5, 2.2, 7.8);
+}
+
+function getNearestHijackableVehicle(pos) {
+    if (!pos || currentMap !== 'earth' || !Array.isArray(streetEntities)) return null;
+    let best = null;
+    let bestDist = 14;
+    for (const ent of streetEntities) {
+        if (!ent || !ent.mesh) continue;
+        if (ent.kind !== 'civilian_car' && ent.kind !== 'cop' && ent.kind !== 'ambulance') continue;
+        const d = pos.distanceTo(ent.mesh.position);
+        if (d < bestDist) {
+            bestDist = d;
+            best = ent;
+        }
+    }
+    return best;
+}
+
+function hijackStreetVehicle(ent) {
+    if (!ent || !ent.mesh) return false;
+
+    if (ent.driverMesh && ent.driverMesh.visible) {
+        ent.driverMesh.visible = false;
+        const ejectedMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.65 });
+        const ejectedPed = new THREE.Group();
+        ejectedPed.position.set(ent.mesh.position.x - 3.2, 0, ent.mesh.position.z);
+        const eBody = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.45, 0.55), ejectedMat);
+        eBody.position.y = 1.4;
+        ejectedPed.add(eBody);
+        const eHead = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.58), ejectedMat);
+        eHead.position.y = 2.45;
+        ejectedPed.add(eHead);
+        scene.add(ejectedPed);
+        streetEntities.push({
+            mesh: ejectedPed,
+            kind: 'pedestrian',
+            axis: 'x',
+            min: ejectedPed.position.x - 16,
+            max: ejectedPed.position.x + 16,
+            speed: 3.0,
+            dir: 1,
+            phase: 0,
+            knockedTimer: 1.8
+        });
+    }
+
+    if (playerGroup && !(typeof playerCarImpounded !== 'undefined' && playerCarImpounded)) {
+        playerGroup.visible = true;
+    }
+    if (soldierGroup) soldierGroup.visible = false;
+
+    activeHijackedVehicle = ent;
+    ent.hijacked = true;
+    yaw = ent.mesh.rotation.y;
+    controlMode = 'hijacked_car';
+    attachCameraToRig(ent.mesh, 0, 7.2, 13.0, -0.22);
+
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+    if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
+    if (typeof triggerPoliceAlert === 'function') triggerPoliceAlert('VEHICLE HIJACKED');
+    if (typeof showEntryBanner === 'function') {
+        showEntryBanner(
+            'DRIVER PULLED OUT — VEHICLE HIJACKED!',
+            'YOUR OWN CAR STAYED PARKED // PRESS [R] TO EXIT',
+            '#00FFFF',
+            'rgba(0, 22, 34, 0.95)'
+        );
+    }
+    return true;
 }
 
 function triggerPoliceAlert(reasonText) {
@@ -708,9 +798,11 @@ function triggerPoliceAlert(reasonText) {
 function updateStreetEntities(dt) {
     if (!Array.isArray(streetEntities) || streetEntities.length === 0) return;
     const now = performance.now() * 0.008;
-    const activeRig = typeof getActiveRigObject === 'function' ? getActiveRigObject() : null;
+    const activeRig = controlMode === 'hijacked_car' && typeof activeHijackedVehicle !== 'undefined' && activeHijackedVehicle
+        ? activeHijackedVehicle.mesh
+        : (typeof getActiveRigObject === 'function' ? getActiveRigObject() : null);
     const playerPos = activeRig ? activeRig.position : null;
-    const isVehicularOrFlying = (controlMode === 'vehicle' || controlMode === 'jet' || controlMode === 'heli');
+    const isVehicularOrFlying = (controlMode === 'vehicle' || controlMode === 'hijacked_car' || controlMode === 'jet' || controlMode === 'heli');
 
     if (currentMap === 'earth' && playerPos && policeResponseTimer > 0 && !policeChaseActive) {
         const distFromScene = Math.hypot(playerPos.x - 16, playerPos.z - (-106));
@@ -743,6 +835,10 @@ function updateStreetEntities(dt) {
                 ent.mesh.rotation.x = 0;
                 ent.mesh.position.y = 0;
             }
+            continue;
+        }
+
+        if (ent.hijacked && controlMode === 'hijacked_car') {
             continue;
         }
 
