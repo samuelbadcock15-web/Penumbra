@@ -341,6 +341,7 @@ function spawnExplosion(pt) {
 }
 
 let earthVenueBoxes = null;
+const _rigBoxHelper = new THREE.Box3();
 
 function getEarthCollisionBoxes() {
     const boxes = cachedObstacleBounds.slice();
@@ -366,6 +367,35 @@ function getEarthCollisionBoxes() {
 
     if (earthVenueBoxes) {
         for (const vb of earthVenueBoxes) boxes.push(vb);
+    }
+
+    // Dynamic solid collision boxes for unboarded vehicles/aircraft so they never ghost through each other or on foot
+    const activeRig = typeof getActiveRigObject === 'function' ? getActiveRigObject() : null;
+    const activePos = typeof getActivePlayerPos === 'function' ? getActivePlayerPos() : null;
+    const otherRigs = [
+        { rig: typeof playerGroup !== 'undefined' ? playerGroup : null, boardDist: 12, allowSoldier: true },
+        { rig: typeof singleJet !== 'undefined' ? singleJet : null, boardDist: 16, allowSoldier: true },
+        { rig: typeof singleHeli !== 'undefined' ? singleHeli : null, boardDist: 16, allowSoldier: true }
+    ];
+
+    for (const entry of otherRigs) {
+        const r = entry.rig;
+        if (!r || r === activeRig || r.visible === false) continue;
+        if (controlMode === 'soldier' && entry.allowSoldier && activePos && activePos.distanceTo(r.position) < entry.boardDist) {
+            continue;
+        }
+        r.updateMatrixWorld(true);
+        _rigBoxHelper.setFromObject(r);
+        if (!_rigBoxHelper.isEmpty()) {
+            boxes.push({
+                minX: _rigBoxHelper.min.x,
+                maxX: _rigBoxHelper.max.x,
+                minZ: _rigBoxHelper.min.z,
+                maxZ: _rigBoxHelper.max.z,
+                minY: _rigBoxHelper.min.y - 1.5,
+                maxY: _rigBoxHelper.max.y + 1.0
+            });
+        }
     }
 
     if (
