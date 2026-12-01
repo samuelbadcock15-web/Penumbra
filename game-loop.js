@@ -82,9 +82,12 @@ function updateVesselHudLabel() {
                     : 'ORBITAL_SPACE_STATION')))
         : 'QUANTUM_HIGH_STREET';
 
-    if (controlMode === 'soldier') {
+    if (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar) {
+        labelEl.innerText = `Vessel: HIJACKED CAR #${activeBoardedNpcCar.id} [${sectorTag}]`;
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE | [R] EXIT CAR ON FOOT<br><span id="threat-level">MODE: STOLEN STREET VEHICLE — HIGH HEAT PROFILE</span>';
+    } else if (controlMode === 'soldier') {
         labelEl.innerText = `Vessel: INFANTRY [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / EXIT | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
+        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / TAKE CAR | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
     } else if (controlMode === 'jet') {
         labelEl.innerText = `Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -164,7 +167,16 @@ function isLandedInSpaceForExit(pos) {
 
 function switchControlMode(nextMode) {
     if (controlMode === nextMode) return;
-    const prevRig = getActiveRigObject();
+    if (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar && nextMode === 'soldier') {
+        if (typeof exitNpcCarToSoldier === 'function') {
+            exitNpcCarToSoldier();
+        }
+        return;
+    }
+
+    const prevRig = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar)
+        ? activeBoardedNpcCar.mesh
+        : getActiveRigObject();
     const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
 
     if ((controlMode === 'jet' || controlMode === 'heli') && nextMode === 'soldier') {
@@ -227,6 +239,7 @@ function switchControlMode(nextMode) {
     } else {
         if (!playerGroup) return;
         if (soldierGroup) soldierGroup.visible = false;
+        playerGroup.visible = true;
         const groundY = getEffectiveFloorHeight(playerGroup.position.x, playerGroup.position.z, playerGroup.position.y);
         playerGroup.position.set(playerGroup.position.x, groundY, playerGroup.position.z);
         playerGroup.rotation.y = yaw;
@@ -273,6 +286,10 @@ function handleInteractAction() {
         if (handleSpaceInteract()) return;
     }
 
+    if (typeof handleStreetLifeInteract === 'function' && handleStreetLifeInteract()) {
+        return;
+    }
+
     const pos = getActivePlayerPos();
     const ctxItem = getNearestContextualInteractable(pos);
     if (ctxItem) {
@@ -294,7 +311,9 @@ function fireProjectile() {
     if (now - lastFireTime < 140) return;
     lastFireTime = now;
 
-    const rig = getActiveRigObject();
+    const rig = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar)
+        ? activeBoardedNpcCar.mesh
+        : getActiveRigObject();
     if (!rig || !scene) return;
 
     const aimTarget = getAimPointFromPointer();
@@ -369,14 +388,26 @@ function getEarthCollisionBoxes() {
         for (const vb of earthVenueBoxes) boxes.push(vb);
     }
 
-    // Dynamic solid collision boxes for unboarded vehicles/aircraft so they never ghost through each other or on foot
-    const activeRig = typeof getActiveRigObject === 'function' ? getActiveRigObject() : null;
-    const activePos = typeof getActivePlayerPos === 'function' ? getActivePlayerPos() : null;
+    const activeRig = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar)
+        ? activeBoardedNpcCar.mesh
+        : (typeof getActiveRigObject === 'function' ? getActiveRigObject() : null);
+    const activePos = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar)
+        ? activeBoardedNpcCar.mesh.position
+        : (typeof getActivePlayerPos === 'function' ? getActivePlayerPos() : null);
+
     const otherRigs = [
         { rig: typeof playerGroup !== 'undefined' ? playerGroup : null, boardDist: 12, allowSoldier: true },
         { rig: typeof singleJet !== 'undefined' ? singleJet : null, boardDist: 16, allowSoldier: true },
         { rig: typeof singleHeli !== 'undefined' ? singleHeli : null, boardDist: 16, allowSoldier: true }
     ];
+
+    if (typeof streetNpcCars !== 'undefined' && Array.isArray(streetNpcCars)) {
+        for (const npcCar of streetNpcCars) {
+            if (npcCar && npcCar.mesh) {
+                otherRigs.push({ rig: npcCar.mesh, boardDist: 9.5, allowSoldier: true });
+            }
+        }
+    }
 
     for (const entry of otherRigs) {
         const r = entry.rig;
@@ -508,6 +539,7 @@ function clampAltitudeAgainstArcadeRoof(x, z, currY, nextY) {
 }
 
 function updateVehicleMovement(dt) {
+    if (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar) return;
     if (!playerGroup || isAnyOverlayOpen()) return;
     const prevX = playerGroup.position.x;
     const prevPos = playerGroup.position.clone();
@@ -772,7 +804,9 @@ function updateDoorsAndHatch(dt) {
         if (crowbarSwingTimer === 0) heldCrowbarMesh.rotation.x = 0;
     }
 
-    const playerPos = getActivePlayerPos();
+    const playerPos = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar)
+        ? activeBoardedNpcCar.mesh.position
+        : getActivePlayerPos();
 
     if (fireExitOpen && fireExitAutoCloseArmed) {
         const distDoor = Math.hypot(playerPos.x - fireExitWorldPos.x, playerPos.z - fireExitWorldPos.z);
@@ -833,13 +867,31 @@ function getProjectileSolidTargets() {
     if (Array.isArray(buildableMeshes)) targets.push(...buildableMeshes);
     if (Array.isArray(venueColliders)) targets.push(...venueColliders);
 
-    const activeRig = typeof getActiveRigObject === 'function' ? getActiveRigObject() : null;
+    const activeRig = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar)
+        ? activeBoardedNpcCar.mesh
+        : (typeof getActiveRigObject === 'function' ? getActiveRigObject() : null);
     const rigs = [
         typeof singleJet !== 'undefined' ? singleJet : null,
         typeof singleHeli !== 'undefined' ? singleHeli : null,
         typeof playerGroup !== 'undefined' ? playerGroup : null,
         typeof vehicleChassisGroup !== 'undefined' ? vehicleChassisGroup : null
     ];
+
+    if (typeof streetNpcCars !== 'undefined' && Array.isArray(streetNpcCars)) {
+        for (const npcCar of streetNpcCars) {
+            if (npcCar && npcCar.mesh) rigs.push(npcCar.mesh);
+        }
+    }
+    if (typeof streetPoliceCars !== 'undefined' && Array.isArray(streetPoliceCars)) {
+        for (const cop of streetPoliceCars) {
+            if (cop && cop.mesh) rigs.push(cop.mesh);
+        }
+    }
+    if (typeof streetAmbulances !== 'undefined' && Array.isArray(streetAmbulances)) {
+        for (const amb of streetAmbulances) {
+            if (amb && amb.mesh) rigs.push(amb.mesh);
+        }
+    }
 
     for (const rig of rigs) {
         if (!rig || rig === activeRig || rig.visible === false) continue;
@@ -907,6 +959,11 @@ function updateProjectilesAndParticles(dt) {
             }
         }
 
+        const nextPos = prevPos.clone().add(stepVec);
+        if (!hitPoint && typeof checkStreetProjectileHits === 'function' && checkStreetProjectileHits(nextPos)) {
+            hitPoint = nextPos.clone();
+        }
+
         if (!hitPoint && stepDist > 0.0001 && solidTargets.length > 0) {
             stepRay.set(prevPos, stepVec.clone().normalize());
             stepRay.far = stepDist + 0.35;
@@ -916,7 +973,7 @@ function updateProjectilesAndParticles(dt) {
             }
         }
 
-        b.mesh.position.add(stepVec);
+        b.mesh.position.copy(nextPos);
         b.life--;
 
         const minSurfaceY = getEffectiveFloorHeight(b.mesh.position.x, b.mesh.position.z, 0);
@@ -955,7 +1012,10 @@ function updateStationPrompts() {
         return;
     }
 
-    const pos = getActivePlayerPos();
+    const pos = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar)
+        ? activeBoardedNpcCar.mesh.position
+        : getActivePlayerPos();
+
     if (cashOnFloorAvailable) {
         promptEl.innerText = `[R] COLLECT £${cashOnFloorAmount} CASH`;
         promptEl.style.display = 'block';
@@ -965,6 +1025,15 @@ function updateStationPrompts() {
         promptEl.innerText = `[R] COLLECT £${guestVoucherValue} VOUCHER`;
         promptEl.style.display = 'block';
         return;
+    }
+
+    if (typeof getStreetLifeInteractLabel === 'function') {
+        const stLbl = getStreetLifeInteractLabel(pos);
+        if (stLbl) {
+            promptEl.innerText = stLbl;
+            promptEl.style.display = 'block';
+            return;
+        }
     }
 
     if (currentMap === 'space' && typeof getMothershipInteractableAtPos === 'function') {
@@ -1027,6 +1096,10 @@ function animate() {
     updateDoorsAndHatch(dt);
     updateProjectilesAndParticles(dt);
 
+    if (typeof updateStreetLife === 'function') {
+        updateStreetLife(dt);
+    }
+
     if (typeof updateSpaceGame === 'function') {
         updateSpaceGame(dt);
     }
@@ -1035,7 +1108,9 @@ function animate() {
         updateMothershipGame(dt);
     }
 
-    const activePos = getActivePlayerPos();
+    const activePos = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar)
+        ? activeBoardedNpcCar.mesh.position
+        : getActivePlayerPos();
     updatePenumbraProximity(activePos);
     updateStationPrompts();
 
