@@ -3,6 +3,15 @@ window.GTA7 = window.GTA7 || {};
 GTA7.initWorld = function (scene) {
   const S = GTA7.State;
   S.scene = scene;
+  S.colliders = [];
+  S.roofs = [];
+  S.interactiveSpots = [];
+  S.vehicles = [];
+  S.pedestrians = [];
+  S.cops = [];
+  S.bullets = [];
+  S.grenades = [];
+  S.smokeClouds = [];
 
   const skyDome = GTA7.Models.createSkyDome();
   scene.add(skyDome);
@@ -146,6 +155,7 @@ GTA7.initWorld = function (scene) {
     const built = GTA7.Models.createWalkInBuilding(b);
     scene.add(built.group);
     S.colliders.push(...built.colliders);
+    if (built.roof) S.roofs.push(built.roof);
 
     if (b.modal) {
       const spotX = b.x - b.w * 0.05;
@@ -182,6 +192,7 @@ GTA7.initWorld = function (scene) {
   });
   scene.add(customsGarage.group);
   S.colliders.push(...customsGarage.colliders);
+  if (customsGarage.roof) S.roofs.push(customsGarage.roof);
 
   const customsPad = new THREE.Mesh(
     new THREE.RingGeometry(4.5, 6.2, 32),
@@ -208,7 +219,7 @@ GTA7.initWorld = function (scene) {
     skinHex: 0xe0ac69,
     hairHex: 0x18181b
   });
-  S.player.mesh.position.set(S.player.x, 0, S.player.z);
+  S.player.mesh.position.set(S.player.x, S.player.y, S.player.z);
 
   S.player.parachuteMesh = GTA7.Models.createParachuteMesh();
   S.player.parachuteMesh.visible = false;
@@ -518,31 +529,68 @@ GTA7.triggerMelee = function (type) {
   }
 };
 
-GTA7.firePlayerWeapon = function () {
+GTA7.getAimYawFromClick = function (aimNDC) {
+  const S = GTA7.State;
+  const p = S.player;
+  const cam = S.camera;
+  const target = aimNDC || (S.mouse.hasMoved ? { ndcX: S.mouse.ndcX, ndcY: S.mouse.ndcY } : null);
+
+  if (!target || !cam || !window.THREE) {
+    return p.yaw;
+  }
+
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(new THREE.Vector2(target.ndcX, target.ndcY), cam);
+
+  const planeY = p.y + 3.1;
+  const dir = raycaster.ray.direction;
+  const orig = raycaster.ray.origin;
+
+  if (Math.abs(dir.y) > 0.0001) {
+    const t = (planeY - orig.y) / dir.y;
+    if (t > 0 && t < 600) {
+      const hitX = orig.x + dir.x * t;
+      const hitZ = orig.z + dir.z * t;
+      const dx = hitX - p.x;
+      const dz = hitZ - p.z;
+      if (Math.hypot(dx, dz) > 0.4) {
+        return Math.atan2(dx, dz);
+      }
+    }
+  }
+
+  return p.yaw;
+};
+
+GTA7.firePlayerWeapon = function (aimNDC = null) {
   const S = GTA7.State;
   const p = S.player;
   if (p.inVehicle || p.activeModal || p.isFreefalling) return;
   if (p.currentWeapon === 'fists' || p.fireCooldown > 0) return;
 
   const specs = {
-    pistol: { cooldown: 16, damage: 45, spread: 0.03, pellets: 1, speed: 5.2, explosive: false },
-    shotgun: { cooldown: 38, damage: 35, spread: 0.16, pellets: 5, speed: 4.6, explosive: false },
-    rifle: { cooldown: 8, damage: 34, spread: 0.04, pellets: 1, speed: 6.0, explosive: false },
-    sniper: { cooldown: 45, damage: 120, spread: 0.005, pellets: 1, speed: 8.5, explosive: false },
-    rpg: { cooldown: 65, damage: 220, spread: 0.02, pellets: 1, speed: 3.8, explosive: true }
+    pistol: { cooldown: 16, damage: 45, spread: 0.02, pellets: 1, speed: 5.5, explosive: false },
+    shotgun: { cooldown: 38, damage: 35, spread: 0.14, pellets: 5, speed: 4.8, explosive: false },
+    rifle: { cooldown: 8, damage: 34, spread: 0.03, pellets: 1, speed: 6.2, explosive: false },
+    sniper: { cooldown: 45, damage: 120, spread: 0.004, pellets: 1, speed: 8.8, explosive: false },
+    rpg: { cooldown: 65, damage: 220, spread: 0.015, pellets: 1, speed: 4.0, explosive: true }
   };
   const cfg = specs[p.currentWeapon];
   if (!cfg) return;
+
+  const shotYaw = GTA7.getAimYawFromClick(aimNDC);
+  p.yaw = shotYaw;
+  if (p.mesh) p.mesh.rotation.y = p.yaw;
 
   p.fireCooldown = cfg.cooldown;
   GTA7.reportCrimeAt(p.x, p.z);
 
   for (let i = 0; i < cfg.pellets; i++) {
-    const angle = p.yaw + (Math.random() - 0.5) * cfg.spread;
+    const angle = shotYaw + (Math.random() - 0.5) * cfg.spread;
     GTA7.spawnBullet(
-      p.x + Math.sin(p.yaw) * 1.6,
-      3.1,
-      p.z + Math.cos(p.yaw) * 1.6,
+      p.x + Math.sin(shotYaw) * 1.6,
+      p.y + 3.1,
+      p.z + Math.cos(shotYaw) * 1.6,
       angle,
       cfg.speed,
       cfg.damage,
@@ -566,13 +614,13 @@ GTA7.throwGrenade = function () {
     new THREE.SphereGeometry(0.35, 10, 10),
     new THREE.MeshStandardMaterial({ color: colorMap[type], roughness: 0.3 })
   );
-  mesh.position.set(p.x, 3.2, p.z);
+  mesh.position.set(p.x, p.y + 3.2, p.z);
   S.scene.add(mesh);
 
   S.grenades.push({
     type,
     x: p.x,
-    y: 3.2,
+    y: p.y + 3.2,
     z: p.z,
     vx: Math.sin(p.yaw) * 1.15,
     vy: 0.45,
@@ -631,8 +679,15 @@ GTA7.handleInteract = function () {
     }
 
     const v = p.inVehicle;
-    p.x = v.x + Math.cos(v.yaw) * 6.5;
-    p.z = v.z - Math.sin(v.yaw) * 6.5;
+    let exitX = v.x + Math.cos(v.yaw) * 6.5;
+    let exitZ = v.z - Math.sin(v.yaw) * 6.5;
+    if (GTA7.collidesWithWorld(exitX, exitZ, 1.4, true)) {
+      exitX = v.x - Math.cos(v.yaw) * 6.5;
+      exitZ = v.z + Math.sin(v.yaw) * 6.5;
+    }
+
+    p.x = exitX;
+    p.z = exitZ;
     p.y = v.y;
     p.inVehicle = null;
     p.mesh.visible = true;
@@ -640,12 +695,13 @@ GTA7.handleInteract = function () {
     if (v.type === 'tram') v.aiState = 'tram_route';
     if (v.type === 'bus') v.aiState = 'bus_route';
 
-    if (p.y > 4) {
+    const surfaceY = GTA7.getSurfaceHeightAt(p.x, p.z, p.y);
+    if (p.y - surfaceY > 4) {
       p.isFreefalling = true;
       p.parachuteOpen = false;
       p.vy = -0.15;
     } else {
-      p.y = 0;
+      p.y = surfaceY;
     }
     return;
   }
@@ -679,6 +735,14 @@ GTA7.handleInteract = function () {
     if (p.parachuteMesh) p.parachuteMesh.visible = false;
     p.mesh.visible = false;
     closest.aiState = 'player_driven';
+
+    if (closest.type === 'police') {
+      closest.doorsOpen = false;
+      for (const off of closest.officers) {
+        off.state = 'in_car';
+        off.mesh.visible = false;
+      }
+    }
 
     if ((closest.type === 'police' || closest.type === 'tank') && p.wantedLevel < 2) {
       p.wantedLevel = closest.type === 'tank' ? 5 : 2;
