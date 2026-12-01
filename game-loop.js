@@ -498,6 +498,26 @@ function getEarthCollisionBoxes() {
         }
     }
 
+    // Solid boxes for jet and helicopter across ALL modes (car, hijacked_car, soldier, and other aircraft)
+    [
+        { mesh: singleJet, isCurrent: controlMode === 'jet', pad: 1.2 },
+        { mesh: singleHeli, isCurrent: controlMode === 'heli', pad: 1.2 }
+    ].forEach(ac => {
+        if (!ac.mesh || !ac.mesh.visible || ac.isCurrent) return;
+        ac.mesh.updateMatrixWorld(true);
+        const acBox = new THREE.Box3().setFromObject(ac.mesh);
+        if (!acBox.isEmpty()) {
+            boxes.push({
+                minX: acBox.min.x - ac.pad,
+                maxX: acBox.max.x + ac.pad,
+                minZ: acBox.min.z - ac.pad,
+                maxZ: acBox.max.z + ac.pad,
+                minY: acBox.min.y - 3.0,
+                maxY: acBox.max.y + 4.0
+            });
+        }
+    });
+
     if (
         typeof fireExitOpen !== 'undefined' &&
         !fireExitOpen &&
@@ -625,9 +645,12 @@ function updateHijackedVehicleMovement(dt) {
     if (keys['KeyS'] || keys['ArrowDown']) forwardInput -= 0.75;
 
     const speed = forwardInput * (boatSpeed * 1.15) * (dt * 60);
+    const moveX = -Math.sin(yaw) * speed;
+    const moveZ = -Math.cos(yaw) * speed;
+
     const candidate = carMesh.position.clone();
-    candidate.x -= Math.sin(yaw) * speed;
-    candidate.z -= Math.cos(yaw) * speed;
+    candidate.x += moveX;
+    candidate.z += moveZ;
 
     const resolved = resolveHorizontalCollisions(prevPos, candidate, 2.5);
     carMesh.position.x = resolved.x;
@@ -991,7 +1014,7 @@ function updateProjectilesAndParticles(dt) {
         if (stepLen > 0.0001 && solidTargets.length > 0) {
             const dir = stepVec.clone().normalize();
             hitRay.set(startPt, dir);
-            hitRay.near = controlMode === 'soldier' ? 2.4 : 0.4;
+            hitRay.near = 0.05;
             hitRay.far = stepLen + 0.35;
             const hits = hitRay.intersectObjects(solidTargets, true);
             if (hits.length > 0) {
