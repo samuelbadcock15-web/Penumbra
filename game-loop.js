@@ -25,6 +25,9 @@ const wantedSystem = {
 };
 
 function getWantedStars() {
+    if (typeof streetWantedLevel !== 'undefined' && typeof streetWantedLevel === 'number') {
+        return Math.max(wantedSystem.stars, streetWantedLevel);
+    }
     if (typeof wantedLevel !== 'undefined' && typeof wantedLevel === 'number') {
         return Math.max(wantedSystem.stars, wantedLevel);
     }
@@ -32,12 +35,16 @@ function getWantedStars() {
 }
 
 function syncWantedStarsToGlobals(stars) {
-    wantedSystem.stars = stars;
+    const clamped = Math.max(0, Math.min(5, Math.floor(stars)));
+    wantedSystem.stars = clamped;
+    if (typeof streetWantedLevel !== 'undefined') {
+        streetWantedLevel = clamped;
+    }
     if (typeof wantedLevel !== 'undefined') {
-        wantedLevel = stars;
+        wantedLevel = clamped;
     }
     if (typeof gameState !== 'undefined' && gameState) {
-        gameState.wantedLevel = stars;
+        gameState.wantedLevel = clamped;
     }
 }
 
@@ -77,6 +84,7 @@ function getNearestPoliceDistance(playerPos) {
     for (const arr of policeArrays) {
         if (!arr) continue;
         for (const unit of arr) {
+            if (unit?.destroyed) continue;
             const uPos = unit?.mesh?.position ?? unit?.position;
             if (!uPos || typeof uPos.x !== 'number' || typeof uPos.z !== 'number') continue;
             const d = Math.hypot(uPos.x - playerPos.x, uPos.z - playerPos.z);
@@ -84,7 +92,6 @@ function getNearestPoliceDistance(playerPos) {
         }
     }
 
-    // If no police unit is within range yet, measure from the crime/pursuit origin
     if (!Number.isFinite(nearest) && wantedSystem.lastCrimePos) {
         nearest = Math.hypot(
             wantedSystem.lastCrimePos.x - playerPos.x,
@@ -103,7 +110,6 @@ function updateWantedLevel(dt, playerPos) {
         return;
     }
 
-    // Keep pursuit active whenever wanted >= 1
     wantedSystem.pursuitActive = true;
     if (typeof dispatchPolicePursuit === 'function') {
         dispatchPolicePursuit(stars, playerPos);
@@ -123,7 +129,6 @@ function updateWantedLevel(dt, playerPos) {
             }
         }
     } else {
-        // Still inside pursuit zone: keep stars locked and reset escape countdown
         wantedSystem.escapeTimer = 0;
     }
 }
@@ -158,68 +163,6 @@ function clampPositionToEarthBounds(pos, radius = 2.0, speedRef = null) {
     return clamped;
 }
 
-function separateEntityCircles(aPos, aRad, bPos, bRad, weightA = 0.5, weightB = 0.5) {
-    if (!aPos || !bPos) return false;
-    const dx = bPos.x - aPos.x;
-    const dz = bPos.z - aPos.z;
-    const dist = Math.hypot(dx, dz);
-    const minDist = aRad + bRad;
-    if (dist >= minDist) return false;
-
-    const nx = dist > 0.0001 ? dx / dist : 1;
-    const nz = dist > 0.0001 ? dz / dist : 0;
-    const overlap = minDist - dist;
-
-    aPos.x -= nx * overlap * weightA;
-    aPos.z -= nz * overlap * weightA;
-    bPos.x += nx * overlap * weightB;
-    bPos.z += nz * overlap * weightB;
-    return true;
-}
-
-function updateBoardedNpcCarPhysics(dt) {
-    if (typeof activeBoardedNpcCar === 'undefined' || !activeBoardedNpcCar || !activeBoardedNpcCar.mesh) return;
-    if (isAnyOverlayOpen()) return;
-
-    const car = activeBoardedNpcCar;
-    const pos = car.mesh.position;
-    const radius = car.collisionRadius ?? car.radius ?? 2.3;
-
-    if (!car._prevPhysicsPos) {
-        car._prevPhysicsPos = pos.clone();
-    }
-
-    const candidate = pos.clone();
-    const resolved = resolveHorizontalCollisions(car._prevPhysicsPos, candidate, radius);
-    pos.x = resolved.x;
-    pos.z = resolved.z;
-
-    const hitObstacle =
-        Math.abs(pos.x - candidate.x) > 0.001 ||
-        Math.abs(pos.z - candidate.z) > 0.001;
-
-    if (hitObstacle && typeof car.speed === 'number') {
-        car.speed *= -0.25;
-    }
-
-    const speedBox = typeof car.speed === 'number' ? { value: car.speed } : null;
-    clampPositionToEarthBounds(pos, radius, speedBox);
-    if (speedBox) car.speed = speedBox.value;
-
-    const floorY = getEffectiveFloorHeight(pos.x, pos.z, pos.y);
-    if (typeof floorY === 'number' && Number.isFinite(floorY)) {
-        const targetY = floorY + (car.groundOffset ?? 0);
-        if (pos.y < targetY) {
-            pos.y = targetY;
-            car.vy = 0;
-        } else {
-            pos.y = THREE.MathUtils.lerp(pos.y, targetY, Math.min(1, dt * 18));
-        }
-    }
-
-    car._prevPhysicsPos.copy(pos);
-}
-
 function getAllDrivableOrPilotedVehicles() {
     const list = [];
 
@@ -227,7 +170,7 @@ function getAllDrivableOrPilotedVehicles() {
         list.push({
             obj: activeBoardedNpcCar,
             mesh: activeBoardedNpcCar.mesh,
-            radius: activeBoardedNpcCar.collisionRadius ?? activeBoardedNpcCar.radius ?? 2.3,
+            radius: activeBoardedNpcCar.collisionRadius ?? activeBoardedNpcCar.radius ?? 2.2,
             height: activeBoardedNpcCar.height ?? 2.4,
             getSpeed: () => Math.abs(activeBoardedNpcCar.speed ?? 0),
             applyImpactDrag: (factor) => {
@@ -254,9 +197,6 @@ function getAllDrivableOrPilotedVehicles() {
                 return Math.abs(fwd * baseSpeed * 60);
             },
             applyImpactDrag: (factor) => {
-                if (typeof boatSpeed === 'number') {
-                    // Keep subtle momentum drag without breaking base tuning
-                }
                 if (playerGroup.userData && typeof playerGroup.userData.momentumSpeed === 'number') {
                     playerGroup.userData.momentumSpeed *= factor;
                 }
@@ -303,7 +243,7 @@ function handleVehiclePedestrianCollisions(dt) {
     const vehicles = getAllDrivableOrPilotedVehicles();
     if (vehicles.length === 0) return;
 
-    const minHitSpeed = 3.5; // units/sec required to knock down/launch a pedestrian
+    const minHitSpeed = 3.5;
 
     for (const ped of streetPeds) {
         if (!ped || !ped.mesh || ped.mesh.visible === false) continue;
@@ -323,14 +263,12 @@ function handleVehiclePedestrianCollisions(dt) {
             const minDist = v.radius + pedRadius;
 
             if (dist < minDist) {
-                // Push pedestrian outside the vehicle collision circle so they cannot clip inside
                 const nx = dist > 0.0001 ? dx / dist : -Math.sin(v.mesh.rotation.y || 0);
                 const nz = dist > 0.0001 ? dz / dist : -Math.cos(v.mesh.rotation.y || 0);
                 const overlap = minDist - dist;
                 pedPos.x += nx * overlap;
                 pedPos.z += nz * overlap;
 
-                // Keep pushed pedestrian out of obstacles
                 if (typeof resolveHorizontalCollisions === 'function') {
                     const safePed = resolveHorizontalCollisions(pedPos, pedPos, pedRadius);
                     pedPos.x = safePed.x;
@@ -340,10 +278,10 @@ function handleVehiclePedestrianCollisions(dt) {
                 const speed = v.getSpeed();
                 if (speed >= minHitSpeed && ped.hitCooldown <= 0) {
                     ped.hitCooldown = 0.45;
+                    ped.downed = true;
                     ped.isKnockedDown = true;
-                    ped.knockdownTimer = 2.0;
+                    ped.knockdownTimer = 2.2;
 
-                    // Blend outward normal with vehicle heading direction
                     const yawAngle = v.mesh.rotation.y || 0;
                     const fwdX = -Math.sin(yawAngle);
                     const fwdZ = -Math.cos(yawAngle);
@@ -357,7 +295,8 @@ function handleVehiclePedestrianCollisions(dt) {
                     ped.vy = Math.min(10.5, 3.2 + speed * 0.12);
 
                     if (ped.mesh.rotation) {
-                        ped.mesh.rotation.x = -Math.PI * 0.42;
+                        ped.mesh.rotation.order = 'YXZ';
+                        ped.mesh.rotation.x = Math.PI / 2;
                     }
 
                     v.applyImpactDrag(0.9);
@@ -368,146 +307,6 @@ function handleVehiclePedestrianCollisions(dt) {
                 }
             }
         }
-    }
-}
-
-function enforceStreetSolidCollisions(dt) {
-    const npcCars = (typeof streetNpcCars !== 'undefined' && Array.isArray(streetNpcCars))
-        ? streetNpcCars
-        : [];
-    const peds = (typeof streetPeds !== 'undefined' && Array.isArray(streetPeds))
-        ? streetPeds
-        : [];
-
-    const allSolidCars = [];
-    for (const c of npcCars) {
-        if (c && c.mesh && c.mesh.visible !== false) allSolidCars.push(c);
-    }
-    if (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar && activeBoardedNpcCar.mesh && activeBoardedNpcCar.mesh.visible !== false) {
-        if (!allSolidCars.includes(activeBoardedNpcCar)) {
-            allSolidCars.push(activeBoardedNpcCar);
-        }
-    }
-
-    // 1. Prevent NPC cars from ghosting through world obstacles, bounds, or terrain
-    for (const car of npcCars) {
-        if (!car || !car.mesh || car.mesh.visible === false) continue;
-        if (typeof activeBoardedNpcCar !== 'undefined' && car === activeBoardedNpcCar) continue;
-
-        const pos = car.mesh.position;
-        const rad = car.collisionRadius ?? car.radius ?? 2.3;
-        if (!car._prevSolidPos) car._prevSolidPos = pos.clone();
-
-        const resolved = resolveHorizontalCollisions(car._prevSolidPos, pos, rad);
-        const blocked =
-            Math.abs(resolved.x - pos.x) > 0.001 ||
-            Math.abs(resolved.z - pos.z) > 0.001;
-
-        pos.x = resolved.x;
-        pos.z = resolved.z;
-
-        const speedBox = typeof car.speed === 'number' ? { value: car.speed } : null;
-        const hitEdge = clampPositionToEarthBounds(pos, rad, speedBox);
-        if (speedBox) car.speed = speedBox.value;
-
-        if ((blocked || hitEdge) && typeof car.speed === 'number') {
-            car.speed *= 0.25;
-        }
-
-        const floorY = getEffectiveFloorHeight(pos.x, pos.z, pos.y);
-        if (typeof floorY === 'number' && Number.isFinite(floorY)) {
-            pos.y = floorY + (car.groundOffset ?? 0);
-        }
-
-        car._prevSolidPos.copy(pos);
-    }
-
-    // 2. Prevent cars from ghosting through each other
-    for (let i = 0; i < allSolidCars.length; i++) {
-        const a = allSolidCars[i];
-        const aRad = a.collisionRadius ?? a.radius ?? 2.3;
-        const aIsBoarded = (typeof activeBoardedNpcCar !== 'undefined' && a === activeBoardedNpcCar);
-
-        for (let j = i + 1; j < allSolidCars.length; j++) {
-            const b = allSolidCars[j];
-            const bRad = b.collisionRadius ?? b.radius ?? 2.3;
-            const bIsBoarded = (typeof activeBoardedNpcCar !== 'undefined' && b === activeBoardedNpcCar);
-
-            // If one car is currently driven by the player, push the NPC car more strongly
-            const wA = aIsBoarded ? 0.15 : (bIsBoarded ? 0.85 : 0.5);
-            const wB = 1 - wA;
-
-            if (separateEntityCircles(a.mesh.position, aRad, b.mesh.position, bRad, wA, wB)) {
-                if (!aIsBoarded && typeof a.speed === 'number') a.speed *= 0.6;
-                if (!bIsBoarded && typeof b.speed === 'number') b.speed *= 0.6;
-            }
-        }
-    }
-
-    // 3. Knockdown physics, obstacle collision, car push-out, and ped-vs-ped separation
-    for (let i = 0; i < peds.length; i++) {
-        const ped = peds[i];
-        if (!ped || !ped.mesh || ped.mesh.visible === false) continue;
-
-        const pPos = ped.mesh.position;
-        const pRad = ped.radius ?? ped.collisionRadius ?? 0.65;
-        if (!ped._prevSolidPos) ped._prevSolidPos = pPos.clone();
-
-        const floorY = getEffectiveFloorHeight(pPos.x, pPos.z, pPos.y);
-        const groundY = (typeof floorY === 'number' && Number.isFinite(floorY))
-            ? floorY + (ped.groundOffset ?? 0)
-            : 0;
-
-        if (ped.isKnockedDown) {
-            ped.knockdownTimer = (ped.knockdownTimer ?? 1.5) - dt;
-            ped.vy = (ped.vy ?? 0) - 24 * dt;
-            pPos.x += (ped.vx ?? 0) * dt;
-            pPos.y += (ped.vy ?? 0) * dt;
-            pPos.z += (ped.vz ?? 0) * dt;
-
-            const damping = Math.pow(0.22, dt);
-            ped.vx = (ped.vx ?? 0) * damping;
-            ped.vz = (ped.vz ?? 0) * damping;
-
-            if (pPos.y <= groundY) {
-                pPos.y = groundY;
-                ped.vy = 0;
-            }
-
-            if (ped.knockdownTimer <= 0 && pPos.y <= groundY + 0.05) {
-                ped.isKnockedDown = false;
-                ped.vx = 0;
-                ped.vz = 0;
-                ped.vy = 0;
-                if (ped.mesh.rotation) ped.mesh.rotation.x = 0;
-            }
-        } else {
-            pPos.y = groundY;
-        }
-
-        // Keep pedestrians from ghosting through walls/props/bounds
-        const resolvedPed = resolveHorizontalCollisions(ped._prevSolidPos, pPos, pRad);
-        pPos.x = resolvedPed.x;
-        pPos.z = resolvedPed.z;
-        clampPositionToEarthBounds(pPos, pRad, null);
-
-        // Keep standing/walking pedestrians out of cars
-        if (!ped.isKnockedDown) {
-            for (const car of allSolidCars) {
-                const cRad = car.collisionRadius ?? car.radius ?? 2.3;
-                separateEntityCircles(pPos, pRad, car.mesh.position, cRad, 1.0, 0.0);
-            }
-        }
-
-        // Prevent pedestrians from stacking/ghosting through each other
-        for (let j = i + 1; j < peds.length; j++) {
-            const other = peds[j];
-            if (!other || !other.mesh || other.mesh.visible === false) continue;
-            const oRad = other.radius ?? other.collisionRadius ?? 0.65;
-            separateEntityCircles(pPos, pRad, other.mesh.position, oRad, 0.5, 0.5);
-        }
-
-        ped._prevSolidPos.copy(pPos);
     }
 }
 
@@ -590,10 +389,10 @@ function updateVesselHudLabel() {
 
     if (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar) {
         labelEl.innerText = `Vessel: HIJACKED CAR #${activeBoardedNpcCar.id} [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE | [R] EXIT CAR ON FOOT<br><span id="threat-level">MODE: STOLEN STREET VEHICLE — HIGH HEAT PROFILE</span>';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE | [G] DETONATE | [R] EXIT CAR ON FOOT<br><span id="threat-level">MODE: STOLEN STREET VEHICLE — HIGH HEAT PROFILE</span>';
     } else if (controlMode === 'soldier') {
         labelEl.innerText = `Vessel: INFANTRY [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / TAKE CAR | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
+        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / TAKE CAR | [CLICK] FIRE | [G] DETONATE<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
     } else if (controlMode === 'jet') {
         labelEl.innerText = `Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -603,7 +402,7 @@ function updateVesselHudLabel() {
             : (hasSpaceFlightClearance()
                 ? `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`
                 : `MODE: FIGHTER JET — LIMIT REACHED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE}`);
-        ctrlEl.innerHTML = `[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
+        ctrlEl.innerHTML = `[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [G] DETONATE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else if (controlMode === 'heli') {
         labelEl.innerText = `Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -611,10 +410,10 @@ function updateVesselHudLabel() {
             : (hasSpaceFlightClearance()
                 ? 'MODE: HELICOPTER — HIGH-ALTITUDE & ROOF LANDING CLEARANCE ACTIVE'
                 : `MODE: HELICOPTER — LIMIT REACHED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE}`);
-        ctrlEl.innerHTML = `[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
+        ctrlEl.innerHTML = `[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [G] DETONATE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else {
         labelEl.innerText = `Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [G] DETONATE | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
     }
     updateStatusHud();
 }
@@ -824,7 +623,7 @@ function fireProjectile() {
 
     const aimTarget = getAimPointFromPointer();
     const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.1 : 2.6, 0));
-    const dir = aimTarget.sub(origin).normalize();
+    const dir = aimTarget.clone().sub(origin).normalize();
 
     const bolt = new THREE.Mesh(
         new THREE.SphereGeometry(0.28, 8, 8),
@@ -841,6 +640,10 @@ function fireProjectile() {
 
     if (controlMode === 'soldier') {
         rifleRecoilOffset = 0.25;
+    }
+
+    if (typeof notifyPlayerFiredWeapon === 'function') {
+        notifyPlayerFiredWeapon(aimTarget);
     }
 }
 
@@ -906,14 +709,6 @@ function getEarthCollisionBoxes() {
         { rig: typeof singleJet !== 'undefined' ? singleJet : null, boardDist: 16, allowSoldier: true },
         { rig: typeof singleHeli !== 'undefined' ? singleHeli : null, boardDist: 16, allowSoldier: true }
     ];
-
-    if (typeof streetNpcCars !== 'undefined' && Array.isArray(streetNpcCars)) {
-        for (const npcCar of streetNpcCars) {
-            if (npcCar && npcCar.mesh) {
-                otherRigs.push({ rig: npcCar.mesh, boardDist: 9.5, allowSoldier: true });
-            }
-        }
-    }
 
     for (const entry of otherRigs) {
         const r = entry.rig;
@@ -1467,7 +1262,7 @@ function updateProjectilesAndParticles(dt) {
         }
 
         const nextPos = prevPos.clone().add(stepVec);
-        if (!hitPoint && typeof checkStreetProjectileHits === 'function' && checkStreetProjectileHits(nextPos)) {
+        if (!hitPoint && !b.fromPolice && typeof checkStreetProjectileHits === 'function' && checkStreetProjectileHits(nextPos)) {
             hitPoint = nextPos.clone();
         }
 
@@ -1600,7 +1395,6 @@ function animate() {
     else if (controlMode === 'heli') updateHelicopter(dt);
     else updateVehicleMovement(dt);
 
-    updateBoardedNpcCarPhysics(dt);
     updateDoorsAndHatch(dt);
     updateProjectilesAndParticles(dt);
 
@@ -1608,7 +1402,6 @@ function animate() {
         updateStreetLife(dt);
     }
 
-    enforceStreetSolidCollisions(dt);
     handleVehiclePedestrianCollisions(dt);
 
     if (typeof updateSpaceGame === 'function') {
@@ -1658,6 +1451,10 @@ function bindEvents() {
 
         if (e.code === 'KeyR') {
             handleInteractAction();
+        } else if (e.code === 'KeyG') {
+            if (typeof triggerDetonationAtAimOrPlayer === 'function') {
+                triggerDetonationAtAimOrPlayer();
+            }
         } else if (e.code === 'Escape') {
             if (typeof safeHouseActive !== 'undefined' && safeHouseActive) toggleSafeHouse(false);
             else if (typeof nationalAppActive !== 'undefined' && nationalAppActive) toggleNationalApp(false);
