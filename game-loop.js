@@ -106,7 +106,7 @@ function updateVesselHudLabel() {
         ctrlEl.innerHTML = `[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else {
         labelEl.innerText = `Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE / RICOCHET | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE / RICOCHET | [R] INTERACT / EXIT CAR<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
     }
     updateStatusHud();
 }
@@ -165,10 +165,11 @@ function isLandedInSpaceForExit(pos) {
 
 function switchControlMode(nextMode) {
     if (controlMode === nextMode) return;
+    const prevMode = controlMode;
     const prevRig = getActiveRigObject();
     const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
 
-    if ((controlMode === 'jet' || controlMode === 'heli') && nextMode === 'soldier') {
+    if ((prevMode === 'jet' || prevMode === 'heli') && nextMode === 'soldier') {
         if (currentMap === 'space') {
             if (!isLandedInSpaceForExit(prevPos)) {
                 if (typeof showEntryBanner === 'function') {
@@ -198,10 +199,22 @@ function switchControlMode(nextMode) {
         parkAircraftOnGround(prevRig, prevPos.x, prevPos.z);
     }
 
+    // Keep the Wastelander car visible and parked in place whenever you step out on foot
+    if (playerGroup && !(typeof playerCarImpounded !== 'undefined' && playerCarImpounded)) {
+        playerGroup.visible = true;
+    }
+
     if (nextMode === 'soldier') {
         if (!soldierGroup) return;
-        const landY = getEffectiveFloorHeight(prevPos.x, prevPos.z, prevPos.y);
-        soldierGroup.position.set(prevPos.x, landY, prevPos.z);
+        let spawnX = prevPos.x;
+        let spawnZ = prevPos.z;
+        if (prevMode === 'vehicle' && playerGroup) {
+            // Step out beside the driver's door so the soldier doesn't clip inside the parked car
+            spawnX = playerGroup.position.x - Math.cos(yaw) * 3.6;
+            spawnZ = playerGroup.position.z + Math.sin(yaw) * 3.6;
+        }
+        const landY = getEffectiveFloorHeight(spawnX, spawnZ, prevPos.y);
+        soldierGroup.position.set(spawnX, landY, spawnZ);
         soldierGroup.rotation.y = yaw;
         soldierGroup.visible = true;
         controlMode = 'soldier';
@@ -211,7 +224,7 @@ function switchControlMode(nextMode) {
         if (soldierGroup) soldierGroup.visible = false;
         const startY = Math.max(getEffectiveFloorHeight(singleJet.position.x, singleJet.position.z, singleJet.position.y), singleJet.position.y);
         singleJet.position.set(singleJet.position.x, startY, singleJet.position.z);
-        singleJet.rotation.y = yaw;
+        yaw = singleJet.rotation.y;
         jetSpeed = 0;
         controlMode = 'jet';
         attachCameraToRig(singleJet, 0, 6.5, 16.5, -0.18);
@@ -220,17 +233,18 @@ function switchControlMode(nextMode) {
         if (soldierGroup) soldierGroup.visible = false;
         const startY = Math.max(getEffectiveFloorHeight(singleHeli.position.x, singleHeli.position.z, singleHeli.position.y), singleHeli.position.y);
         singleHeli.position.set(singleHeli.position.x, startY, singleHeli.position.z);
-        singleHeli.rotation.y = yaw;
+        yaw = singleHeli.rotation.y;
         heliSpeed = 0;
         heliVerticalSpeed = 0;
         controlMode = 'heli';
         attachCameraToRig(singleHeli, 0, 6.5, 16.0, -0.18);
     } else {
-        if (!playerGroup) return;
+        if (!playerGroup || (typeof playerCarImpounded !== 'undefined' && playerCarImpounded)) return;
         if (soldierGroup) soldierGroup.visible = false;
         const groundY = getEffectiveFloorHeight(playerGroup.position.x, playerGroup.position.z, playerGroup.position.y);
         playerGroup.position.set(playerGroup.position.x, groundY, playerGroup.position.z);
-        playerGroup.rotation.y = yaw;
+        playerGroup.visible = true;
+        yaw = playerGroup.rotation.y;
         controlMode = 'vehicle';
         attachCameraToRig(playerGroup, 0, 7.5, 13.5, -0.22);
     }
@@ -250,7 +264,8 @@ function tryBoardNearbyAircraftOrToggleSoldier() {
         return;
     }
     if (controlMode === 'soldier') {
-        if (playerGroup && pos.distanceTo(playerGroup.position) < 12) {
+        const carAvailable = playerGroup && playerGroup.visible && !(typeof playerCarImpounded !== 'undefined' && playerCarImpounded);
+        if (carAvailable && pos.distanceTo(playerGroup.position) < 12) {
             switchControlMode('vehicle');
         }
     } else {
@@ -299,8 +314,18 @@ function fireProjectile() {
     if (!rig || !scene) return;
 
     const aimTarget = getAimPointFromPointer();
-    const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.1 : 2.6, 0));
-    const dir = aimTarget.sub(origin).normalize();
+    const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const muzzleOffset = controlMode === 'soldier'
+        ? forward.clone().multiplyScalar(1.35).add(new THREE.Vector3(0, 2.1, 0))
+        : forward.clone().multiplyScalar(3.6).add(new THREE.Vector3(0, 2.6, 0));
+
+    const origin = rig.position.clone().add(muzzleOffset);
+    const dir = aimTarget.sub(origin);
+    if (dir.lengthSq() < 0.001) {
+        dir.copy(forward);
+    } else {
+        dir.normalize();
+    }
 
     const bolt = new THREE.Mesh(
         new THREE.SphereGeometry(0.28, 8, 8),
@@ -429,6 +454,22 @@ function getEarthCollisionBoxes() {
         }
     }
 
+    // Add parked car collision box when player is on foot so you don't walk through it
+    if (controlMode !== 'vehicle' && playerGroup && playerGroup.visible && !(typeof playerCarImpounded !== 'undefined' && playerCarImpounded)) {
+        playerGroup.updateMatrixWorld(true);
+        const carBox = new THREE.Box3().setFromObject(playerGroup);
+        if (!carBox.isEmpty()) {
+            boxes.push({
+                minX: carBox.min.x - 0.2,
+                maxX: carBox.max.x + 0.2,
+                minZ: carBox.min.z - 0.2,
+                maxZ: carBox.max.z + 0.2,
+                minY: carBox.min.y - 1.0,
+                maxY: carBox.max.y + 1.0
+            });
+        }
+    }
+
     if (
         typeof fireExitOpen !== 'undefined' &&
         !fireExitOpen &&
@@ -540,6 +581,7 @@ function clampAltitudeAgainstArcadeRoof(x, z, currY, nextY) {
 
 function updateVehicleMovement(dt) {
     if (!playerGroup || isAnyOverlayOpen()) return;
+    if (typeof playerCarImpounded !== 'undefined' && playerCarImpounded) return;
     const prevX = playerGroup.position.x;
     const prevPos = playerGroup.position.clone();
 
@@ -863,13 +905,15 @@ function updateProjectilesAndParticles(dt) {
     if (!scene) return;
     const minSurfaceY = getEffectiveFloorHeight(0, 0, 0);
     const hitRay = new THREE.Raycaster();
+    const firingRig = typeof getActiveRigObject === 'function' ? getActiveRigObject() : null;
+
     const solidTargets = [];
     buildableMeshes.forEach(m => { if (m) solidTargets.push(m); });
     venueColliders.forEach(m => { if (m) solidTargets.push(m); });
-    if (playerGroup) solidTargets.push(playerGroup);
-    if (soldierGroup && soldierGroup.visible) solidTargets.push(soldierGroup);
-    if (singleJet) solidTargets.push(singleJet);
-    if (singleHeli) solidTargets.push(singleHeli);
+    if (playerGroup && playerGroup.visible && playerGroup !== firingRig) solidTargets.push(playerGroup);
+    if (soldierGroup && soldierGroup.visible && soldierGroup !== firingRig) solidTargets.push(soldierGroup);
+    if (singleJet && singleJet !== firingRig) solidTargets.push(singleJet);
+    if (singleHeli && singleHeli !== firingRig) solidTargets.push(singleHeli);
 
     for (let i = projectiles.length - 1; i >= 0; i--) {
         const b = projectiles[i];
@@ -881,7 +925,7 @@ function updateProjectilesAndParticles(dt) {
         if (stepLen > 0.0001 && solidTargets.length > 0) {
             const dir = stepVec.clone().normalize();
             hitRay.set(startPt, dir);
-            hitRay.near = 0;
+            hitRay.near = controlMode === 'soldier' ? 2.4 : 0.4;
             hitRay.far = stepLen + 0.35;
             const hits = hitRay.intersectObjects(solidTargets, true);
             if (hits.length > 0) {
@@ -892,6 +936,24 @@ function updateProjectilesAndParticles(dt) {
 
                 spawnImpactMark(hit.point, worldNormal);
                 spawnExplosion(hit.point);
+
+                // Check if the shot hit a street pedestrian or vehicle
+                if (Array.isArray(streetEntities)) {
+                    for (const ent of streetEntities) {
+                        if (!ent || !ent.mesh) continue;
+                        if (hit.object === ent.mesh || ent.mesh.children.includes(hit.object)) {
+                            if (ent.kind === 'pedestrian') {
+                                ent.knockedTimer = 3.5;
+                                ent.dir *= -1;
+                                if (typeof pedestriansHitCount !== 'undefined') pedestriansHitCount++;
+                                if (typeof triggerPoliceAlert === 'function') triggerPoliceAlert('SHOTS FIRED AT PEDESTRIAN');
+                            } else if (ent.kind === 'civilian_car' || ent.kind === 'cop' || ent.kind === 'ambulance') {
+                                if (typeof triggerPoliceAlert === 'function') triggerPoliceAlert('SHOTS FIRED AT VEHICLE');
+                            }
+                            break;
+                        }
+                    }
+                }
 
                 if (
                     typeof eastWingDoorState !== 'undefined' &&
@@ -994,6 +1056,18 @@ function updateStationPrompts() {
     const st = getNearestStation(pos);
     if (st) {
         promptEl.innerText = st.label;
+        promptEl.style.display = 'block';
+        return;
+    }
+
+    if (
+        controlMode === 'soldier' &&
+        playerGroup &&
+        playerGroup.visible &&
+        !(typeof playerCarImpounded !== 'undefined' && playerCarImpounded) &&
+        pos.distanceTo(playerGroup.position) < 12
+    ) {
+        promptEl.innerText = '[R] ENTER WASTELANDER CAR';
         promptEl.style.display = 'block';
         return;
     }
