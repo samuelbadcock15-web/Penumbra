@@ -816,6 +816,21 @@ function getProjectileSolidTargets() {
         targets.push(rig);
     }
 
+    if (typeof safeHouseGroup !== 'undefined' && safeHouseGroup) {
+        targets.push(safeHouseGroup);
+    }
+    if (typeof safeHouseMeshes !== 'undefined' && Array.isArray(safeHouseMeshes)) {
+        targets.push(...safeHouseMeshes);
+    }
+    if (typeof safeHouseDoorOpen === 'undefined' || !safeHouseDoorOpen) {
+        if (typeof safeHouseDoorMesh !== 'undefined' && safeHouseDoorMesh) {
+            targets.push(safeHouseDoorMesh);
+        }
+        if (typeof safeHouseDoorPivot !== 'undefined' && safeHouseDoorPivot) {
+            targets.push(safeHouseDoorPivot);
+        }
+    }
+
     if (typeof fireExitOpen === 'undefined' || !fireExitOpen) {
         if (typeof fireExitDoorMesh !== 'undefined' && fireExitDoorMesh) {
             targets.push(fireExitDoorMesh);
