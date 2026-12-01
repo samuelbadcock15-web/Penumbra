@@ -3,6 +3,7 @@
 // =========================================================================
 
 const MAX_EARTH_FLIGHT_ALTITUDE = 135;
+const IMPACT_MARK_LIFETIME_SEC = 6.0;
 let lastCeilingWarningTime = 0;
 
 function getEffectiveFloorHeight(x, z, fallbackY = 0) {
@@ -320,6 +321,16 @@ function fireProjectile() {
     }
 }
 
+function removeImpactMarkEntry(entry) {
+    if (!entry) return;
+    const mesh = entry.mesh || entry;
+    if (mesh) {
+        if (scene) scene.remove(mesh);
+        if (mesh.geometry && typeof mesh.geometry.dispose === 'function') mesh.geometry.dispose();
+        if (mesh.material && typeof mesh.material.dispose === 'function') mesh.material.dispose();
+    }
+}
+
 function spawnImpactMark(pt, normal) {
     if (!scene) return;
     const markGeo = new THREE.CircleGeometry(0.55, 12);
@@ -336,10 +347,42 @@ function spawnImpactMark(pt, normal) {
     scene.add(mark);
 
     if (Array.isArray(impactMarks)) {
-        impactMarks.push(mark);
+        impactMarks.push({
+            mesh: mark,
+            age: 0,
+            maxAge: IMPACT_MARK_LIFETIME_SEC,
+            initialOpacity: 0.9
+        });
         if (impactMarks.length > 140) {
             const oldest = impactMarks.shift();
-            if (oldest) scene.remove(oldest);
+            removeImpactMarkEntry(oldest);
+        }
+    }
+}
+
+function updateImpactMarks(dt) {
+    if (!Array.isArray(impactMarks) || impactMarks.length === 0) return;
+
+    for (let i = impactMarks.length - 1; i >= 0; i--) {
+        const entry = impactMarks[i];
+        const mesh = entry && entry.mesh ? entry.mesh : entry;
+        if (!mesh) {
+            impactMarks.splice(i, 1);
+            continue;
+        }
+
+        if (typeof entry.age === 'number' && typeof entry.maxAge === 'number') {
+            entry.age += dt;
+            const progress = Math.min(1, entry.age / entry.maxAge);
+            const startOp = typeof entry.initialOpacity === 'number' ? entry.initialOpacity : 0.9;
+            if (mesh.material) {
+                mesh.material.transparent = true;
+                mesh.material.opacity = startOp * (1 - progress);
+            }
+            if (entry.age >= entry.maxAge) {
+                removeImpactMarkEntry(entry);
+                impactMarks.splice(i, 1);
+            }
         }
     }
 }
@@ -983,6 +1026,7 @@ function animate() {
 
     updateDoorsAndHatch(dt);
     updateProjectilesAndParticles(dt);
+    updateImpactMarks(dt);
 
     if (typeof updateSpaceGame === 'function') {
         updateSpaceGame(dt);
