@@ -233,7 +233,7 @@ window.GTA7 = window.GTA7 || {};
         if (k['a'] || k['arrowleft']) p.yaw += 0.04;
         if (k['d'] || k['arrowright']) p.yaw -= 0.04;
 
-        let forwardGlide = p.parachuteOpen ? 0.55 : 0.35;
+        let forwardGlide = p.parachuteOpen ? 0.55 : 0.45;
         if (k['w'] || k['arrowup']) forwardGlide = p.parachuteOpen ? 1.15 : 0.75;
         if (k['s'] || k['arrowdown']) forwardGlide = p.parachuteOpen ? 0.15 : 0.1;
 
@@ -245,7 +245,7 @@ window.GTA7 = window.GTA7 || {};
           p.mesh.rotation.x = 0.12;
         } else {
           p.vy = Math.max(-2.4, p.vy - 0.045);
-          p.mesh.rotation.x = 1.15;
+          p.mesh.rotation.x = p.vy < -0.6 ? 1.15 : 0;
         }
 
         const prevY = p.y;
@@ -289,7 +289,12 @@ window.GTA7 = window.GTA7 || {};
         }
 
         const supportY = GTA7.getSurfaceHeightAt(p.x, p.z, p.y + 1.5);
-        if (p.y > supportY + 0.5) {
+        if (k[' '] && p.y <= supportY + 0.5) {
+          p.vy = 0.72;
+          p.y += 0.55;
+          p.isFreefalling = true;
+          p.parachuteOpen = false;
+        } else if (p.y > supportY + 0.5) {
           p.isFreefalling = true;
           p.parachuteOpen = false;
           p.vy = -0.15;
