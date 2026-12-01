@@ -82,8 +82,7 @@ GTA7.Models = {
     }
 
     const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     return tex;
   },
 
@@ -120,7 +119,6 @@ GTA7.Models = {
     return group;
   },
 
-  // Detailed Walk-In Building with Hollow Ground-Floor Lobby, Furniture & Wall Colliders!
   createWalkInBuilding(spec) {
     const { x, z, w, h, d, color, sky, neon, interiorType } = spec;
     const group = new THREE.Group();
@@ -135,13 +133,11 @@ GTA7.Models = {
     const doorW = 10;
     const wallThick = 1.6;
 
-    // 1. Polished Interior Floor Tile
     const floor = new THREE.Mesh(new THREE.BoxGeometry(w - 0.5, 0.25, d - 0.5), floorMat);
     floor.position.y = 0.14;
     floor.receiveShadow = true;
     group.add(floor);
 
-    // 2. Ground Floor Hollow Perimeter Walls (Doorway opening on +X East facade)
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, lobbyH, d), wallMat);
     backWall.position.set(-w / 2 + wallThick / 2, lobbyH / 2, 0);
     backWall.castShadow = true;
@@ -166,13 +162,11 @@ GTA7.Models = {
       group.add(frontN, frontS);
     }
 
-    // Glowing Doorframe Arch
     const archMat = new THREE.MeshBasicMaterial({ color: neonHex });
     const archTop = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.8, doorW + 1.5), archMat);
     archTop.position.set(w / 2, lobbyH - 0.4, 0);
     group.add(archTop);
 
-    // 3. Upper Tower Block (Above lobby ceiling)
     if (h > lobbyH) {
       const upperH = h - lobbyH;
       const upper = new THREE.Mesh(new THREE.BoxGeometry(w, upperH, d), wallMat);
@@ -195,11 +189,9 @@ GTA7.Models = {
       group.add(spire);
     }
 
-    // 4. Detailed Interior Props & Furniture
     const counterMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.7 });
     const propAccent = new THREE.MeshStandardMaterial({ color: neonHex, roughness: 0.3, metalness: 0.5 });
 
-    // Service Counter / Reception Desk inside back half of lobby
     const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, Math.min(d * 0.55, 18)), counterMat);
     counter.position.set(-w * 0.18, 1.2, 0);
     counter.castShadow = true;
@@ -209,7 +201,6 @@ GTA7.Models = {
     counterTop.position.set(-w * 0.18, 2.45, 0);
     group.add(counterTop);
 
-    // Interior Ceiling Light Strip
     const ceilLight = new THREE.Mesh(
       new THREE.BoxGeometry(w * 0.5, 0.3, d * 0.5),
       new THREE.MeshBasicMaterial({ color: 0xf8fafc })
@@ -217,9 +208,7 @@ GTA7.Models = {
     ceilLight.position.set(0, lobbyH - 0.3, 0);
     group.add(ceilLight);
 
-    // Specialized Furniture based on Building Type
     if (interiorType === 'gunstore') {
-      // Weapon Display Wall Racks
       for (let rz = -10; rz <= 10; rz += 5) {
         const rack = new THREE.Mesh(new THREE.BoxGeometry(1.2, 5.5, 3.2), counterMat);
         rack.position.set(-w / 2 + 2.4, 2.8, rz);
@@ -228,7 +217,6 @@ GTA7.Models = {
         group.add(rack, gunDisplay);
       }
     } else if (interiorType === 'style') {
-      // Barber Chairs & Illuminated Mirrors
       [-7, 0, 7].forEach((cz) => {
         const chair = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 2.2), propAccent);
         chair.position.set(-w / 2 + 5.5, 1.1, cz);
@@ -240,7 +228,6 @@ GTA7.Models = {
         group.add(chair, mirror);
       });
     } else if (interiorType === 'hospital') {
-      // Medical Beds
       [-14, 0, 14].forEach((bz) => {
         const bed = new THREE.Mesh(
           new THREE.BoxGeometry(5.5, 1.6, 3.0),
@@ -250,7 +237,6 @@ GTA7.Models = {
         group.add(bed);
       });
     } else {
-      // Office / Supermarket Aisles & Lounge Sofas
       [-d * 0.25, d * 0.25].forEach((az) => {
         const shelf = new THREE.Mesh(new THREE.BoxGeometry(w * 0.35, 3.4, 2.2), counterMat);
         shelf.position.set(w * 0.1, 1.7, az);
@@ -258,7 +244,6 @@ GTA7.Models = {
       });
     }
 
-    // 5. Perimeter Wall Colliders (Leaving the +X East Doorway completely open to walk inside!)
     const colliders = [
       { x: x - w / 2 + wallThick / 2, z, halfW: wallThick / 2 + 0.5, halfD: d / 2 },
       { x, z: z - d / 2 + wallThick / 2, halfW: w / 2, halfD: wallThick / 2 + 0.5 },
@@ -340,7 +325,6 @@ GTA7.Models = {
       });
     };
 
-    // Military Battle Tank (5-Star Airbase Defense!)
     if (type === 'tank') {
       const armorMat = new THREE.MeshStandardMaterial({ color: 0x3f4e3c, roughness: 0.55, metalness: 0.45 });
       const treadMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85, metalness: 0.3 });
@@ -366,7 +350,6 @@ GTA7.Models = {
       turretGroup.add(turret, barrel);
       group.add(turretGroup);
       group.userData.turret = turretGroup;
-
       return group;
     }
 
@@ -482,7 +465,6 @@ GTA7.Models = {
       return group;
     }
 
-    // Standard Cars, Police & Ambulance (With Respray, GT Spoiler & Neon Underglow Support!)
     const isEmergency = type === 'police' || type === 'ambulance';
     const width = type === 'ambulance' ? 4.3 : 3.7;
     const height = type === 'ambulance' ? 3.7 : 2.15;
@@ -520,7 +502,6 @@ GTA7.Models = {
     visor.position.set(0, height * 0.96 + 0.4, -0.35);
     group.add(visor);
 
-    // Carbon GT Spoiler (Hidden until installed at Vice Customs!)
     const spoiler = new THREE.Group();
     const wing = new THREE.Mesh(
       new THREE.BoxGeometry(width * 0.95, 0.18, 0.85),
@@ -536,7 +517,6 @@ GTA7.Models = {
     group.add(spoiler);
     group.userData.spoiler = spoiler;
 
-    // Neon Underglow Strip (Hidden until installed at Vice Customs!)
     const neonGlow = new THREE.Mesh(
       new THREE.PlaneGeometry(width * 1.15, length * 1.05),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
@@ -606,4 +586,181 @@ GTA7.Models = {
     const accentHex = options.accentHex || (isCop ? 0xfacc15 : isPlayer ? 0xff2a85 : 0xfbbf24);
     const pantsHex = options.pantsHex || (isCop ? 0x172554 : isPlayer ? 0x111827 : 0x1e293b);
     const skinHex = options.skinHex || 0xf1c27d;
-    const hairHex = options.hairHex || 0x1c1
+    const hairHex = options.hairHex || 0x1c1917;
+
+    const root = new THREE.Group();
+    const materials = [];
+
+    const makeMat = (params) => {
+      const m = new THREE.MeshStandardMaterial(params);
+      materials.push(m);
+      return m;
+    };
+
+    const skinMat = makeMat({ color: skinHex, roughness: 0.42, metalness: 0.05 });
+    const jacketMat = makeMat({ color: jacketHex, roughness: 0.32, metalness: 0.28 });
+    const accentMat = makeMat({ color: accentHex, roughness: 0.25, metalness: 0.55 });
+    const pantsMat = makeMat({ color: pantsHex, roughness: 0.65, metalness: 0.1 });
+    const shoeMat = makeMat({ color: isCop ? 0x090d16 : 0xf8fafc, roughness: 0.3, metalness: 0.2 });
+    const soleMat = makeMat({ color: accentHex, roughness: 0.4 });
+    const hairMat = makeMat({ color: hairHex, roughness: 0.6 });
+    const shadeMat = makeMat({ color: 0x050811, roughness: 0.08, metalness: 0.95 });
+
+    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.45, 0.68), pantsMat);
+    pelvis.position.y = 1.75;
+    pelvis.castShadow = true;
+    root.add(pelvis);
+
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.16, 0.72), makeMat({ color: 0x090d16 }));
+    belt.position.y = 1.98;
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.76), accentMat);
+    buckle.position.y = 1.98;
+    root.add(belt, buckle);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.36, 1.55, 0.76), jacketMat);
+    torso.position.y = 2.75;
+    torso.castShadow = true;
+    root.add(torso);
+
+    const chestPanel = new THREE.Mesh(new THREE.BoxGeometry(isCop ? 0.28 : 0.52, 1.48, 0.8), accentMat);
+    chestPanel.position.set(isCop ? 0.32 : 0, 2.75, 0);
+    root.add(chestPanel);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.28, 12), jacketMat);
+    collar.position.y = 3.55;
+    root.add(collar);
+
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.32, 10), skinMat);
+    neck.position.y = 3.68;
+    root.add(neck);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 4.18, 0);
+
+    const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.92, 0.86), skinMat);
+    cranium.castShadow = true;
+    headGroup.add(cranium);
+
+    if (isCop) {
+      const capCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.46, 0.26, 14), jacketMat);
+      capCrown.position.set(0, 0.52, 0);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.42), shadeMat);
+      visor.position.set(0, 0.4, 0.48);
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.08), accentMat);
+      badge.position.set(0, 0.52, 0.48);
+      headGroup.add(capCrown, visor, badge);
+    } else {
+      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.32, 0.92), hairMat);
+      hairTop.position.set(0, 0.42, -0.02);
+      const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.58, 0.24), hairMat);
+      hairBack.position.set(0, 0.14, -0.36);
+      headGroup.add(hairTop, hairBack);
+    }
+
+    if (isPlayer || isCop || Math.random() > 0.55) {
+      const shades = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.24, 0.14), shadeMat);
+      shades.position.set(0, 0.08, 0.44);
+      const frameRim = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.15), accentMat);
+      frameRim.position.set(0, 0.2, 0.44);
+      headGroup.add(shades, frameRim);
+    } else {
+      const eyeWhite = makeMat({ color: 0xffffff });
+      const pupilMat = makeMat({ color: 0x0f172a });
+      [-0.2, 0.2].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.06), eyeWhite);
+        eye.position.set(ex, 0.08, 0.43);
+        const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.07), pupilMat);
+        pupil.position.set(ex, 0.08, 0.44);
+        headGroup.add(eye, pupil);
+      });
+    }
+
+    if (isPlayer) {
+      const chain = new THREE.Mesh(
+        new THREE.TorusGeometry(0.36, 0.045, 8, 18),
+        makeMat({ color: 0xfacc15, metalness: 0.95, roughness: 0.15 })
+      );
+      chain.rotation.x = Math.PI / 2.3;
+      chain.position.set(0, 3.45, 0.16);
+      root.add(chain);
+    }
+
+    root.add(headGroup);
+
+    const buildArm = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.88, 3.38, 0);
+
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), jacketMat);
+      pivot.add(shoulder);
+
+      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.72, 0.4), jacketMat);
+      upperArm.position.y = -0.36;
+      upperArm.castShadow = true;
+      pivot.add(upperArm);
+
+      const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.68, 0.34), skinMat);
+      forearm.position.y = -1.02;
+      forearm.castShadow = true;
+      pivot.add(forearm);
+
+      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.37), accentMat);
+      cuff.position.y = -1.32;
+      const fist = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.36), skinMat);
+      fist.position.y = -1.5;
+      pivot.add(cuff, fist);
+
+      if (side === 1) {
+        const gunMesh = new THREE.Group();
+        const barrel = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.24, 0.95),
+          makeMat({ color: 0x0f172a, metalness: 0.9, roughness: 0.2 })
+        );
+        barrel.position.set(0, -1.5, 0.35);
+        gunMesh.add(barrel);
+        gunMesh.visible = !!isCop;
+        pivot.add(gunMesh);
+        pivot.userData.gunMesh = gunMesh;
+      }
+
+      root.add(pivot);
+      return pivot;
+    };
+
+    const leftArm = buildArm(-1);
+    const rightArm = buildArm(1);
+
+    const buildLeg = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.34, 1.62, 0);
+
+      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.82, 0.5), pantsMat);
+      thigh.position.y = -0.4;
+      thigh.castShadow = true;
+      pivot.add(thigh);
+
+      const shin = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.78, 0.44), pantsMat);
+      shin.position.y = -1.16;
+      shin.castShadow = true;
+      pivot.add(shin);
+
+      const sneaker = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.24, 0.74), shoeMat);
+      sneaker.position.set(0, -1.52, 0.12);
+      sneaker.castShadow = true;
+
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.76), soleMat);
+      sole.position.set(0, -1.62, 0.12);
+
+      pivot.add(sneaker, sole);
+      root.add(pivot);
+      return pivot;
+    };
+
+    const leftLeg = buildLeg(-1);
+    const rightLeg = buildLeg(1);
+
+    root.userData.rig = { headGroup, leftArm, rightArm, leftLeg, rightLeg };
+    root.userData.materials = materials;
+    return root;
+  }
+};
