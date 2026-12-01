@@ -226,6 +226,9 @@ window.GTA7 = window.GTA7 || {};
       p.y = 0;
       p.z = -180;
       p.money = Math.max(0, p.money - 1000);
+      if (typeof GTA7.resetPoliceAfterDeath === 'function') {
+        GTA7.resetPoliceAfterDeath();
+      }
     }
 
     if (!p.activeModal) {
@@ -371,7 +374,7 @@ window.GTA7 = window.GTA7 || {};
             }
           }
 
-          v.roll = ((v.roll || 0) + (targetRoll - (v.roll || 0)) * 0.16);
+          v.roll = (v.roll || 0) + (targetRoll - (v.roll || 0)) * 0.16;
           if (!inAir) v.roll *= 0.7;
 
           if (v.type === 'helicopter') {
