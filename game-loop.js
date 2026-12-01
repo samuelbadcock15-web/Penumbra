@@ -94,7 +94,7 @@ function updateVesselHudLabel() {
             : (hasSpaceFlightClearance()
                 ? `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`
                 : `MODE: FIGHTER JET — LIMIT REACHED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE}`);
-        ctrlEl.innerHTML = `[W] REVERSE | [S] FORWARD | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
+        ctrlEl.innerHTML = `[W] FORWARD | [S] REVERSE | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else if (controlMode === 'heli') {
         labelEl.innerText = `Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -623,11 +623,11 @@ function updateFighterJet(dt) {
     yaw += turnInput * 0.032 * (dt * 60);
     jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
 
-    // 'W' / ArrowUp drives the jet into REVERSE (negative jetSpeed); 'S' / ArrowDown drives FORWARD
+    // 'W' / ArrowUp drives the jet FORWARD (+jetSpeed); 'S' / ArrowDown drives BACK / REVERSE (-jetSpeed)
     if (keys['KeyW'] || keys['ArrowUp']) {
-        jetSpeed = Math.max(-3.2, jetSpeed - 2.6 * dt);
-    } else if (keys['KeyS'] || keys['ArrowDown']) {
         jetSpeed = Math.min(4.2, jetSpeed + 2.6 * dt);
+    } else if (keys['KeyS'] || keys['ArrowDown']) {
+        jetSpeed = Math.max(-3.2, jetSpeed - 2.6 * dt);
     } else {
         jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 3.5);
         if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
