@@ -1165,7 +1165,6 @@ function buildPenumbraMachinesAndKiosk() {
 
         scene.add(grp);
         venueColliders.push(cab);
-        registerObstacleBox(x - 2.4, x + 2.4, z - 2.2, z + 2.2, 8.0);
         return { grp, scr };
     };
 
@@ -1208,7 +1207,6 @@ function buildPenumbraMachinesAndKiosk() {
 
     scene.add(redemptionGroup);
     venueColliders.push(rBody);
-    registerObstacleBox(98 - 2.5, 98 + 2.5, 35 - 2.3, 35 + 2.3, 8.0);
 
     const redempSign = createStationSign('REDEMPTION KIOSK', 'VOUCHER TO CASH', '#ffdd00');
     redempSign.position.set(98, 9.2, 35);
