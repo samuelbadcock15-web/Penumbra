@@ -13,6 +13,7 @@
       <div id="district-name">VICE-NEO DOWNTOWN</div>
       <div id="time-display">18:30 • SUNSET</div>
       <div id="wanted-stars">☆☆☆☆☆</div>
+      <div id="dispatch-alert" class="hidden">911 DISPATCH IN 7.0s — LEAVE AREA!</div>
       <div id="money-display">$25,000</div>
     </div>
 
@@ -21,29 +22,123 @@
         <span>HP</span>
         <div class="bar-bg"><div id="health-bar" style="width: 100%"></div></div>
       </div>
+      <div id="armor-bar-wrap">
+        <span>ARMOR</span>
+        <div class="bar-bg"><div id="armor-bar" style="width: 0%"></div></div>
+      </div>
+      <div id="weapon-info">WEAPON: FISTS</div>
+      <div id="throwable-info">THROWABLE [G]: FRAG (3)</div>
       <div id="vehicle-info">ON FOOT</div>
-      <div id="prompt-banner" class="hidden">Press [E] to Interact</div>
+      <div id="prompt-banner" class="hidden">Press [R] to Interact</div>
     </div>
 
+    <!-- Center-Screen Low-Altitude Parachute Warning -->
+    <div id="chute-warning" class="hidden">
+      LOW ALTITUDE! PRESS [R] TO DEPLOY PARACHUTE!
+    </div>
+
+    <!-- Restricted Military Base Alert -->
+    <div id="military-warning" class="hidden">
+      RESTRICTED AIRBASE ZONE — 5-STAR MILITARY RESPONSE ACTIVE!
+    </div>
+
+    <!-- Safehouse Modal -->
     <div id="house-modal" class="hidden">
       <div class="modal-card">
         <h2 id="house-title">SAFEHOUSE #101</h2>
         <p id="house-status">Safe & Secure • Health Restored</p>
         <div class="modal-actions">
-          <button id="btn-sleep">Sleep (+6 Hrs / Heal)</button>
-          <button id="btn-exit-house">Exit to Street [E]</button>
+          <button id="btn-sleep">Sleep (+6 Hrs / Full Heal)</button>
+          <button id="btn-exit-house" class="secondary-btn">Exit to Street [R]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ammu-Nation Gun Store Modal -->
+    <div id="gunstore-modal" class="hidden">
+      <div class="modal-card gun-card">
+        <h2>AMMU-NATION • ARSENAL & ARMOR</h2>
+        <p id="gunstore-status">Purchase firearms, armor & tactical grenades</p>
+        <div class="modal-actions modal-grid">
+          <button data-weapon="pistol" data-cost="400">9mm Pistol — $400</button>
+          <button data-weapon="smg" data-cost="950">Micro SMG — $950</button>
+          <button data-weapon="shotgun" data-cost="1200">Pump Shotgun — $1,200</button>
+          <button data-weapon="rifle" data-cost="2500">M4 Carbine — $2,500</button>
+          <button data-weapon="sniper" data-cost="3800">Heavy Sniper — $3,800</button>
+          <button data-weapon="rpg" data-cost="6500">RPG Launcher — $6,500</button>
+          <button data-weapon="armor" data-cost="500">Heavy Body Armor — $500</button>
+          <button data-weapon="frag" data-cost="300">Frag Grenades (x3) — $300</button>
+          <button data-weapon="flash" data-cost="250">Flashbangs (x3) — $250</button>
+          <button data-weapon="smoke" data-cost="200">Smoke Grenades (x3) — $200</button>
+        </div>
+        <div class="modal-actions" style="margin-top: 10px;">
+          <button id="btn-exit-gunstore" class="secondary-btn">Leave Counter [R]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Barber & Clothing Appearance Modal (Clears Wanted Level!) -->
+    <div id="style-modal" class="hidden">
+      <div class="modal-card style-card">
+        <h2>VICE STYLE • BARBER & APPAREL</h2>
+        <p id="style-status">Changing appearance clears your Cop Wanted Level!</p>
+        <div class="modal-actions modal-grid">
+          <button data-style="hair" data-val="0xfacc15" data-cost="150">Bleach Blonde Fade — $150</button>
+          <button data-style="hair" data-val="0xef4444" data-cost="150">Crimson Mohican — $150</button>
+          <button data-style="hair" data-val="0x090d16" data-cost="150">Jet Black Crop — $150</button>
+          <button data-style="hair" data-val="0x38bdf8" data-cost="200">Neon Cyan Buzz — $200</button>
+          <button data-style="outfit" data-jacket="0xf8fafc" data-accent="0x38bdf8" data-cost="350">Vice White Suit — $350</button>
+          <button data-style="outfit" data-jacket="0xdc2626" data-accent="0xfacc15" data-cost="350">Red Track Jacket — $350</button>
+          <button data-style="outfit" data-jacket="0x10b981" data-accent="0x0f172a" data-cost="350">Emerald Bomber — $350</button>
+          <button data-style="outfit" data-jacket="0x7c3aed" data-accent="0xff2a85" data-cost="400">Midnight Neon Fit — $400</button>
+        </div>
+        <div class="modal-actions" style="margin-top: 10px;">
+          <button id="btn-exit-style" class="secondary-btn">Step Out [R]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Need-for-Speed Style Car Customs Modal -->
+    <div id="customs-modal" class="hidden">
+      <div class="modal-card customs-card">
+        <h2>VICE CUSTOMS • TUNING & RESPRAY</h2>
+        <p id="customs-status">Respray clears Wanted Stars • Performance upgrades unlocked</p>
+        <div class="modal-actions modal-grid">
+          <button data-mod="paint" data-val="0xff2a85" data-cost="500">Hot Neon Pink Paint — $500</button>
+          <button data-mod="paint" data-val="0x38bdf8" data-cost="500">Electric Blue Paint — $500</button>
+          <button data-mod="paint" data-val="0xfacc15" data-cost="500">Solar Gold Paint — $500</button>
+          <button data-mod="paint" data-val="0x090d16" data-cost="500">Stealth Matte Black — $500</button>
+          <button data-mod="spoiler" data-cost="800">Carbon GT Spoiler — $800</button>
+          <button data-mod="neon" data-val="0x38bdf8" data-cost="650">Cyan Neon Underglow — $650</button>
+          <button data-mod="neon" data-val="0xff2a85" data-cost="650">Magenta Underglow — $650</button>
+          <button data-mod="turbo" data-cost="1500">Twin-Turbo Stage 3 — $1,500</button>
+        </div>
+        <div class="modal-actions" style="margin-top: 10px;">
+          <button id="btn-exit-customs" class="secondary-btn">Exit Garage [R]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 24/7 Convenience Store Modal -->
+    <div id="shop-modal" class="hidden">
+      <div class="modal-card">
+        <h2>24/7 SUPERMARKET • VICE-NEO</h2>
+        <p id="shop-status">Snacks & Energy Drinks restore Health</p>
+        <div class="modal-actions">
+          <button data-snack="35" data-cost="40">Sprunk Energy Can (+35 HP) — $40</button>
+          <button data-snack="100" data-cost="120">Full Deluxe Meal (+100 HP) — $120</button>
+          <button id="btn-exit-shop" class="secondary-btn">Exit Shop [R]</button>
         </div>
       </div>
     </div>
 
     <div id="controls-hint">
-      <b>WASD:</b> Move / Drive / Fly &nbsp;|&nbsp;
-      <b>Q:</b> Punch (On Foot) &nbsp;|&nbsp;
-      <b>E:</b> Enter/Exit Vehicle or House &nbsp;|&nbsp;
-      <b>Space:</b> Brake / Ascend &nbsp;|&nbsp;
-      <b>Shift:</b> Descend &nbsp;|&nbsp;
-      <b>T:</b> Cycle Time &nbsp;|&nbsp;
-      <b>C:</b> Clear Wanted
+      <b>WASD:</b> Move/Drive &nbsp;|&nbsp;
+      <b>R:</b> Enter/Exit/Chute/Shops &nbsp;|&nbsp;
+      <b>Q/E:</b> Punch/Kick or Air Alt &nbsp;|&nbsp;
+      <b>Click/F:</b> Shoot &nbsp;|&nbsp;
+      <b>G:</b> Throw Grenade &nbsp;|&nbsp;
+      <b>1-7:</b> Weapons
     </div>
   </div>
 
