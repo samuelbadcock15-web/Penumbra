@@ -18,7 +18,7 @@ GTA7.initWorld = function (scene) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // 2. Wet-Look PBR Asphalt Road Network (-300, -100, 100, 300)
+  // 2. Wet-Look PBR Asphalt Road Network
   const asphalt = GTA7.Models.createAsphaltTextures();
   const roadCoords = [-300, -100, 100, 300];
   const roadMat = new THREE.MeshStandardMaterial({
@@ -53,7 +53,6 @@ GTA7.initWorld = function (scene) {
     lV.position.set(pos, 0.08, 0);
     scene.add(lV);
 
-    // Street Lamps along avenues
     for (let offset = -240; offset <= 240; offset += 120) {
       const lamp = GTA7.Models.createStreetLamp(offset, pos - 16);
       scene.add(lamp);
@@ -89,22 +88,23 @@ GTA7.initWorld = function (scene) {
     scene.add(rail);
   }
 
-  // 4. GTA 7 International Airport (East Sector)
+  // 4. GTA 7 International Airport + Helipad & Fighter Jet Apron
   const tarmac = new THREE.Mesh(
-    new THREE.PlaneGeometry(340, 680),
+    new THREE.PlaneGeometry(360, 700),
     new THREE.MeshStandardMaterial({ color: 0x242933, roughness: 0.72, metalness: 0.2 })
   );
   tarmac.rotation.x = -Math.PI / 2;
-  tarmac.position.set(560, 0.05, 0);
+  tarmac.position.set(570, 0.05, 0);
   tarmac.receiveShadow = true;
   scene.add(tarmac);
 
+  // Main Commercial Runway
   const runway = new THREE.Mesh(
     new THREE.PlaneGeometry(58, 620),
     new THREE.MeshStandardMaterial({ color: 0x090c12, roughness: 0.55, metalness: 0.3 })
   );
   runway.rotation.x = -Math.PI / 2;
-  runway.position.set(620, 0.09, 0);
+  runway.position.set(630, 0.09, 0);
   runway.receiveShadow = true;
   scene.add(runway);
 
@@ -114,9 +114,37 @@ GTA7.initWorld = function (scene) {
       new THREE.MeshBasicMaterial({ color: 0xf8fafc })
     );
     stripe.rotation.x = -Math.PI / 2;
-    stripe.position.set(620, 0.12, z);
+    stripe.position.set(630, 0.12, z);
     scene.add(stripe);
   }
+
+  // Dedicated Helipad Circle ("H" Pad) on Airpad Apron (X: 520, Z: -180)
+  const helipadBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(24, 24, 0.25, 32),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+  );
+  helipadBase.position.set(520, 0.12, -180);
+  scene.add(helipadBase);
+
+  const helipadRing = new THREE.Mesh(
+    new THREE.RingGeometry(19, 21.5, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+  );
+  helipadRing.rotation.x = -Math.PI / 2;
+  helipadRing.position.set(520, 0.26, -180);
+  scene.add(helipadRing);
+
+  // Letter "H" inside Helipad
+  const hMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const hLeft = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 14), hMat);
+  hLeft.rotation.x = -Math.PI / 2;
+  hLeft.position.set(515.5, 0.27, -180);
+  const hRight = hLeft.clone();
+  hRight.position.x = 524.5;
+  const hBar = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), hMat);
+  hBar.rotation.x = -Math.PI / 2;
+  hBar.position.set(520, 0.27, -180);
+  scene.add(hLeft, hRight, hBar);
 
   // 5. Buildings, Skyscrapers, Police HQ, Hospital, Airport Terminal & Enterable Houses
   const buildingSpecs = [
@@ -157,12 +185,19 @@ GTA7.initWorld = function (scene) {
     S.houses.push({ name: h.name, doorX: h.x + 25, doorZ: h.z });
   });
 
-  // 6. Player 3D Mesh
-  S.player.mesh = GTA7.Models.createHumanMesh(0x38bdf8);
+  // 6. Upgraded Player 3D Mesh (Signature Vice-Neo Jacket, Gold Chain, Shades & Articulated Limbs)
+  S.player.mesh = GTA7.Models.createHumanMesh({
+    isPlayer: true,
+    jacketHex: 0x0f172a,
+    accentHex: 0xff2a85,
+    pantsHex: 0x111827,
+    skinHex: 0xe0ac69,
+    hairHex: 0x18181b
+  });
   S.player.mesh.position.set(S.player.x, 0, S.player.z);
   scene.add(S.player.mesh);
 
-  // 7. Spawn 3D Vehicles
+  // 7. Spawn 3D Vehicles (Including Helicopter & Fighter Jet on Airpad)
   const spawnVehicle = (type, name, x, z, yaw, color, maxSpeed) => {
     const mesh = GTA7.Models.createVehicleMesh(type, color);
     mesh.position.set(x, 0, z);
@@ -195,14 +230,27 @@ GTA7.initWorld = function (scene) {
   spawnVehicle('ambulance', 'All Saints EMS', 150, -200, -Math.PI / 2, 0xf8fafc, 1.65);
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -100, -100, Math.PI / 2, 0xf59e0b, 0.85);
-  spawnVehicle('plane', 'GTA-747 Airliner', 620, -220, 0, 0xf8fafc, 3.2);
 
-  // 8. Spawn 3D Pedestrians
-  const shirtPalette = [0xff2a85, 0xa78bfa, 0x34d399, 0xfbbf24, 0x38bdf8, 0xfb923c];
+  // Airport Airpad Fleet: Helicopter on Helipad, Fighter Jet & Jumbo Jet on Runway/Apron
+  spawnVehicle('helicopter', 'LSPD Buzzard Chopper', 520, -180, -Math.PI / 2, 0x0f172a, 2.35);
+  spawnVehicle('jet', 'P-996 Lazer Fighter Jet', 535, 140, 0, 0x475569, 4.4);
+  spawnVehicle('plane', 'GTA-747 Airliner', 630, -220, 0, 0xf8fafc, 3.2);
+
+  // 8. Spawn 32 Upgraded Articulated Pedestrians with Diverse Outfits & Skin Tones
+  const jacketPalette = [0x38bdf8, 0xff2a85, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xef4444, 0x14b8a6];
+  const skinPalette = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524];
+  const hairPalette = [0x090d16, 0x3f2305, 0x713f12, 0xd97706, 0x94a3b8];
+
   for (let i = 0; i < 32; i++) {
     const px = -280 + Math.random() * 560;
     const pz = -280 + Math.random() * 560;
-    const mesh = GTA7.Models.createHumanMesh(shirtPalette[i % shirtPalette.length]);
+    const mesh = GTA7.Models.createHumanMesh({
+      isPlayer: false,
+      jacketHex: jacketPalette[i % jacketPalette.length],
+      accentHex: jacketPalette[(i + 2) % jacketPalette.length],
+      skinHex: skinPalette[i % skinPalette.length],
+      hairHex: hairPalette[i % hairPalette.length]
+    });
     mesh.position.set(px, 0, pz);
     scene.add(mesh);
 
@@ -212,6 +260,8 @@ GTA7.initWorld = function (scene) {
       yaw: Math.random() * Math.PI * 2,
       speed: 0.14 + Math.random() * 0.08,
       state: 'walking',
+      health: 100,
+      walkCycle: Math.random() * 10,
       turnTimer: 60 + Math.floor(Math.random() * 120),
       mesh
     });
@@ -226,6 +276,34 @@ GTA7.initWorld = function (scene) {
   document.getElementById('btn-exit-house').addEventListener('click', () => {
     GTA7.exitHouse();
   });
+};
+
+// Q-Key Melee Punch Handler
+GTA7.triggerPunch = function () {
+  const S = GTA7.State;
+  const p = S.player;
+
+  if (p.inVehicle || p.insideHouse || p.punchTimer > 0) return;
+
+  p.punchTimer = 16;
+  p.punchHand = p.punchHand === 'right' ? 'left' : 'right';
+
+  // Reach slightly ahead of player facing direction
+  const strikeX = p.x + Math.sin(p.yaw) * 2.4;
+  const strikeZ = p.z + Math.cos(p.yaw) * 2.4;
+
+  for (const ped of S.pedestrians) {
+    if (ped.state === 'injured') continue;
+    const dist = Math.hypot(ped.x - strikeX, ped.z - strikeZ);
+    if (dist < 3.4) {
+      // Knockback + Knockout
+      ped.x += Math.sin(p.yaw) * 2.2;
+      ped.z += Math.cos(p.yaw) * 2.2;
+      ped.state = 'injured';
+      p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+      break;
+    }
+  }
 };
 
 GTA7.handleInteract = function () {
@@ -260,7 +338,7 @@ GTA7.handleInteract = function () {
   }
 
   let closest = null;
-  let minDist = 11;
+  let minDist = 12;
   for (const v of S.vehicles) {
     const dist = Math.hypot(v.x - p.x, v.z - p.z);
     if (dist < minDist) {
