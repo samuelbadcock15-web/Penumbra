@@ -15,8 +15,8 @@ const EARTH_WORLD_BOUNDS = {
 const wantedSystem = {
     stars: 0,
     escapeTimer: 0,
-    requiredEscapeTime: 15,
-    escapeRadius: 180,
+    requiredEscapeTime: 12,
+    escapeRadius: 135,
     lastCrimePos: null,
     pursuitActive: false
 };
@@ -85,16 +85,6 @@ function getNearestPoliceDistance(playerPos) {
             const uPos = unit?.mesh?.position ?? unit?.position;
             if (!uPos || typeof uPos.x !== 'number' || typeof uPos.z !== 'number') continue;
             const d = Math.hypot(uPos.x - playerPos.x, uPos.z - playerPos.z);
-            if (d < nearest) nearest = d;
-        }
-    }
-
-    if (typeof streetPoliceOfficers !== 'undefined' && Array.isArray(streetPoliceOfficers)) {
-        for (const off of streetPoliceOfficers) {
-            if (!off || off.dead || off.downed) continue;
-            const oPos = off?.mesh?.position;
-            if (!oPos || typeof oPos.x !== 'number' || typeof oPos.z !== 'number') continue;
-            const d = Math.hypot(oPos.x - playerPos.x, oPos.z - playerPos.z);
             if (d < nearest) nearest = d;
         }
     }
@@ -253,9 +243,8 @@ function handleVehiclePedestrianCollisions(dt) {
     }
     if (typeof streetPoliceOfficers !== 'undefined' && Array.isArray(streetPoliceOfficers)) {
         for (const off of streetPoliceOfficers) {
-            if (off && off.mesh && off.mesh.visible !== false && !off.dead && !off.downed) {
-                off.isPoliceOfficer = true;
-                targets.push(off);
+            if (off && off.mesh && off.mesh.visible !== false && !off.dead) {
+                targets.push({ ...off, isPoliceOfficer: true });
             }
         }
     }
