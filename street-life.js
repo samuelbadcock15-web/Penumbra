@@ -7,6 +7,7 @@ const streetNpcCars = [];
 const streetPoliceCars = [];
 const streetAmbulances = [];
 const streetPoliceOfficers = [];
+const streetParamedics = [];
 const streetBlastEffects = [];
 
 let activeBoardedNpcCar = null;
@@ -24,7 +25,7 @@ let playerFiringAtPoliceTimer = 0;
 const REPORT_ESCAPE_RADIUS = 50;
 const STREET_WANTED_ESCAPE_RADIUS = 135;
 const STREET_WANTED_ESCAPE_TIME = 12.0;
-const POLICE_STANDOFF_DELAY = 2.2; // seconds stopped near police before they exit & fire
+const POLICE_STANDOFF_DELAY = 2.2;
 const POLICE_ENGAGE_RANGE = 26.0;
 
 function syncStreetWantedToSystem(stars, originPos = null) {
@@ -49,7 +50,7 @@ function syncStreetWantedToSystem(stars, originPos = null) {
     }
 }
 
-function createStreetPedestrianMesh(shirtHex, pantsHex, skinHex, isCop = false) {
+function createStreetPedestrianMesh(shirtHex, pantsHex, skinHex, role = 'ped') {
     const grp = new THREE.Group();
     const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.7 });
     const pantsMat = new THREE.MeshStandardMaterial({ color: pantsHex, roughness: 0.8 });
@@ -65,7 +66,7 @@ function createStreetPedestrianMesh(shirtHex, pantsHex, skinHex, isCop = false) 
     head.castShadow = true;
     grp.add(head);
 
-    if (isCop) {
+    if (role === 'cop') {
         const cap = new THREE.Mesh(
             new THREE.BoxGeometry(0.7, 0.24, 0.74),
             new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
@@ -73,13 +74,19 @@ function createStreetPedestrianMesh(shirtHex, pantsHex, skinHex, isCop = false) 
         cap.position.set(0, 3.24, 0.04);
         grp.add(cap);
 
-        // Gun barrel pointing forward (-Z)
         const gun = new THREE.Mesh(
             new THREE.BoxGeometry(0.16, 0.18, 0.85),
             new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 })
         );
         gun.position.set(0.45, 1.95, -0.55);
         grp.add(gun);
+    } else if (role === 'medic') {
+        const cross = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.45, 0.62),
+            new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        cross.position.set(0, 1.95, 0);
+        grp.add(cross);
     }
 
     const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.15, 0.4), pantsMat);
@@ -144,6 +151,70 @@ function safeFloorY(x, z, fallback = 0) {
     return fallback;
 }
 
+function makePedRecord(cfg, idx) {
+    const built = createStreetPedestrianMesh(cfg.shirt, cfg.pants, cfg.skin, 'ped');
+    const floorY = safeFloorY(cfg.x, cfg.z, 0);
+    built.grp.position.set(cfg.x, floorY, cfg.z);
+    scene.add(built.grp);
+    return {
+        id: idx + 1,
+        mesh: built.grp,
+        leftLeg: built.leftLeg,
+        rightLeg: built.rightLeg,
+        x: cfg.x,
+        z: cfg.z,
+        spawnX: cfg.x,
+        spawnZ: cfg.z,
+        minZ: cfg.minZ,
+        maxZ: cfg.maxZ,
+        shirt: cfg.shirt,
+        pants: cfg.pants,
+        skin: cfg.skin,
+        dir: idx % 2 === 0 ? 1 : -1,
+        speed: 4.5 + (idx % 4) * 0.6,
+        radius: 0.65,
+        hp: 50,
+        downed: false,
+        dead: false,
+        beingTreated: false,
+        treatedDone: false,
+        recycleTimer: 0,
+        isKnockedDown: false,
+        knockdownTimer: 0,
+        hitCooldown: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        fleeing: false,
+        walkPhase: idx
+    };
+}
+
+function recyclePedestrian(ped) {
+    if (!ped || !ped.mesh) return;
+    ped.downed = false;
+    ped.dead = false;
+    ped.beingTreated = false;
+    ped.treatedDone = false;
+    ped.recycleTimer = 0;
+    ped.isKnockedDown = false;
+    ped.knockdownTimer = 0;
+    ped.hitCooldown = 0;
+    ped.hp = 50;
+    ped.vx = 0;
+    ped.vy = 0;
+    ped.vz = 0;
+    ped.dir = Math.random() < 0.5 ? 1 : -1;
+
+    const rx = ped.spawnX ?? 28;
+    const rz = ped.minZ + Math.random() * Math.max(10, (ped.maxZ - ped.minZ));
+    const ry = safeFloorY(rx, rz, 0);
+    ped.mesh.visible = true;
+    ped.mesh.position.set(rx, ry, rz);
+    ped.mesh.rotation.order = 'YXZ';
+    ped.mesh.rotation.set(0, ped.dir > 0 ? 0 : Math.PI, 0);
+}
+
 function initStreetLife() {
     if (streetLifeInitialized || typeof scene === 'undefined' || !scene) return;
     streetLifeInitialized = true;
@@ -156,32 +227,7 @@ function initStreetLife() {
     ];
 
     pedConfigs.forEach((cfg, idx) => {
-        const built = createStreetPedestrianMesh(cfg.shirt, cfg.pants, cfg.skin, false);
-        const floorY = safeFloorY(cfg.x, cfg.z, 0);
-        built.grp.position.set(cfg.x, floorY, cfg.z);
-        scene.add(built.grp);
-        streetPeds.push({
-            id: idx + 1,
-            mesh: built.grp,
-            leftLeg: built.leftLeg,
-            rightLeg: built.rightLeg,
-            x: cfg.x,
-            z: cfg.z,
-            minZ: cfg.minZ,
-            maxZ: cfg.maxZ,
-            dir: idx % 2 === 0 ? 1 : -1,
-            speed: 4.5 + idx * 0.6,
-            radius: 0.65,
-            downed: false,
-            isKnockedDown: false,
-            knockdownTimer: 0,
-            hitCooldown: 0,
-            vx: 0,
-            vy: 0,
-            vz: 0,
-            fleeing: false,
-            walkPhase: idx
-        });
+        streetPeds.push(makePedRecord(cfg, idx));
     });
 
     const carConfigs = [
@@ -207,16 +253,118 @@ function initStreetLife() {
             speed: 14,
             hp: 60,
             destroyed: false,
-            collisionRadius: 2.2,
+            collisionRadius: 2.4,
             stolen: false
         });
     });
 }
 
+function resolveVehicleToVehicleCollisions() {
+    const entries = [];
+
+    if (activeBoardedNpcCar && activeBoardedNpcCar.mesh && activeBoardedNpcCar.mesh.visible !== false && !activeBoardedNpcCar.destroyed) {
+        entries.push({
+            mesh: activeBoardedNpcCar.mesh,
+            radius: activeBoardedNpcCar.collisionRadius ?? 2.4,
+            isPlayerControlled: true,
+            carObj: activeBoardedNpcCar
+        });
+    }
+
+    if (
+        typeof playerGroup !== 'undefined' &&
+        playerGroup &&
+        playerGroup.visible !== false &&
+        typeof controlMode !== 'undefined' &&
+        controlMode === 'vehicle' &&
+        !activeBoardedNpcCar
+    ) {
+        entries.push({
+            mesh: playerGroup,
+            radius: 2.4,
+            isPlayerControlled: true,
+            carObj: null
+        });
+    }
+
+    for (const car of streetNpcCars) {
+        if (!car || !car.mesh || car.mesh.visible === false || car.destroyed) continue;
+        if (car === activeBoardedNpcCar) continue;
+        entries.push({
+            mesh: car.mesh,
+            radius: car.collisionRadius ?? 2.4,
+            isPlayerControlled: false,
+            carObj: car
+        });
+    }
+
+    for (const cop of streetPoliceCars) {
+        if (!cop || !cop.mesh || cop.mesh.visible === false || cop.destroyed) continue;
+        entries.push({
+            mesh: cop.mesh,
+            radius: cop.collisionRadius ?? 2.4,
+            isPlayerControlled: false,
+            carObj: cop
+        });
+    }
+
+    for (const amb of streetAmbulances) {
+        if (!amb || !amb.mesh || amb.mesh.visible === false || amb.destroyed) continue;
+        entries.push({
+            mesh: amb.mesh,
+            radius: amb.collisionRadius ?? 2.4,
+            isPlayerControlled: false,
+            carObj: amb
+        });
+    }
+
+    for (let i = 0; i < entries.length; i++) {
+        const a = entries[i];
+        for (let j = i + 1; j < entries.length; j++) {
+            const b = entries[j];
+            const dx = b.mesh.position.x - a.mesh.position.x;
+            const dz = b.mesh.position.z - a.mesh.position.z;
+            const dist = Math.hypot(dx, dz);
+            const minDist = a.radius + b.radius;
+
+            if (dist < minDist) {
+                const nx = dist > 0.0001 ? dx / dist : 1;
+                const nz = dist > 0.0001 ? dz / dist : 0;
+                const overlap = minDist - dist;
+
+                let wA = 0.5;
+                let wB = 0.5;
+                if (a.isPlayerControlled && !b.isPlayerControlled) {
+                    wA = 0.15;
+                    wB = 0.85;
+                } else if (!a.isPlayerControlled && b.isPlayerControlled) {
+                    wA = 0.85;
+                    wB = 0.15;
+                }
+
+                // Gentle push-out so cars never ghost through each other
+                a.mesh.position.x -= nx * overlap * wA;
+                a.mesh.position.z -= nz * overlap * wA;
+                b.mesh.position.x += nx * overlap * wB;
+                b.mesh.position.z += nz * overlap * wB;
+
+                a.mesh.position.y = safeFloorY(a.mesh.position.x, a.mesh.position.z, a.mesh.position.y);
+                b.mesh.position.y = safeFloorY(b.mesh.position.x, b.mesh.position.z, b.mesh.position.y);
+
+                if (a.carObj && !a.isPlayerControlled && typeof a.carObj.dir === 'number') {
+                    a.carObj.dir *= -1;
+                }
+                if (b.carObj && !b.isPlayerControlled && typeof b.carObj.dir === 'number') {
+                    b.carObj.dir *= -1;
+                }
+            }
+        }
+    }
+}
+
 function triggerMegaExplosion(centerPos, radius = 14, damage = 120) {
     if (typeof scene === 'undefined' || !scene || !centerPos) return;
 
-    // Expanding shockwave ring + debris bursts
     const ringGeo = new THREE.SphereGeometry(1, 14, 10);
     const ringMat = new THREE.MeshBasicMaterial({
         color: 0xff6b00,
@@ -241,7 +389,6 @@ function triggerMegaExplosion(centerPos, radius = 14, damage = 120) {
         spawnExplosion(new THREE.Vector3(centerPos.x + 1.5, centerPos.y + 0.8, centerPos.z - 1.2));
     }
 
-    // Damage / blow up NPC cars, police cars, ambulances, and nearby peds
     const allVehicles = [...streetNpcCars, ...streetPoliceCars, ...streetAmbulances];
     for (const veh of allVehicles) {
         if (!veh || !veh.mesh || veh.destroyed) continue;
@@ -251,7 +398,6 @@ function triggerMegaExplosion(centerPos, radius = 14, damage = 120) {
             if (veh.hp <= 0) {
                 veh.destroyed = true;
                 veh.speed = 0;
-                // Char & tilt wreck on ground
                 veh.mesh.rotation.z = (Math.random() - 0.5) * 0.45;
                 veh.mesh.rotation.x = (Math.random() - 0.5) * 0.25;
                 veh.mesh.traverse((child) => {
@@ -268,14 +414,23 @@ function triggerMegaExplosion(centerPos, radius = 14, damage = 120) {
     }
 
     for (const ped of streetPeds) {
-        if (!ped || !ped.mesh || ped.downed) continue;
+        if (!ped || !ped.mesh || ped.dead) continue;
         const dx = ped.mesh.position.x - centerPos.x;
         const dz = ped.mesh.position.z - centerPos.z;
         const dist = Math.hypot(dx, dz);
         if (dist <= radius * 0.85) {
             const nx = dist > 0.001 ? dx / dist : 0;
             const nz = dist > 0.001 ? dz / dist : 1;
-            knockDownStreetPed(ped, nx * 16, 9, nz * 16);
+            knockDownStreetPed(ped, nx * 16, 9, nz * 16, 60);
+        }
+    }
+
+    for (let i = streetPoliceOfficers.length - 1; i >= 0; i--) {
+        const off = streetPoliceOfficers[i];
+        if (!off?.mesh) continue;
+        if (off.mesh.position.distanceTo(centerPos) <= radius) {
+            scene.remove(off.mesh);
+            streetPoliceOfficers.splice(i, 1);
         }
     }
 
@@ -306,15 +461,14 @@ function triggerDetonationAtAimOrPlayer() {
 function notifyPlayerFiredWeapon(aimPoint = null) {
     playerFiringAtPoliceTimer = 3.5;
 
-    // If aiming near or firing at police cars/officers, escalate immediately
     let nearPolice = false;
     for (const cop of streetPoliceCars) {
-        if (!cop?.mesh) continue;
-        if (aimPoint && aimPoint.distanceTo(cop.mesh.position) < 18) nearPolice = true;
+        if (!cop?.mesh || cop.destroyed) continue;
+        if (aimPoint && aimPoint.distanceTo(cop.mesh.position) < 20) nearPolice = true;
     }
     for (const off of streetPoliceOfficers) {
         if (!off?.mesh) continue;
-        if (aimPoint && aimPoint.distanceTo(off.mesh.position) < 14) nearPolice = true;
+        if (aimPoint && aimPoint.distanceTo(off.mesh.position) < 18) nearPolice = true;
     }
 
     if (nearPolice && streetWantedLevel === 0) {
@@ -323,21 +477,21 @@ function notifyPlayerFiredWeapon(aimPoint = null) {
 }
 
 function spawnPoliceOfficersFromCar(copCar) {
-    if (!copCar || !copCar.mesh || copCar.officersExited) return;
+    if (!copCar || !copCar.mesh || copCar.destroyed || copCar.officersExited) return;
     copCar.officersExited = true;
     copCar.speed = 0;
 
     const basePos = copCar.mesh.position;
     const offsets = [
-        { x: -3.2, z: 0.8 },
-        { x: 3.2, z: -0.8 }
+        { x: -3.4, z: 0.9 },
+        { x: 3.4, z: -0.9 }
     ];
 
     offsets.forEach((off, idx) => {
         const ox = basePos.x + off.x;
         const oz = basePos.z + off.z;
         const oy = safeFloorY(ox, oz, basePos.y);
-        const built = createStreetPedestrianMesh(0x1d4ed8, 0x0f172a, 0xe0ac69, true);
+        const built = createStreetPedestrianMesh(0x1d4ed8, 0x0f172a, 0xe0ac69, 'cop');
         built.grp.position.set(ox, oy, oz);
         scene.add(built.grp);
 
@@ -347,6 +501,11 @@ function spawnPoliceOfficersFromCar(copCar) {
             leftLeg: built.leftLeg,
             rightLeg: built.rightLeg,
             car: copCar,
+            radius: 0.75,
+            hp: 60,
+            downed: false,
+            dead: false,
+            hitCooldown: 0,
             fireCooldown: 0.45 + idx * 0.25,
             walkPhase: idx * 1.5
         });
@@ -354,7 +513,7 @@ function spawnPoliceOfficersFromCar(copCar) {
 }
 
 function firePoliceTracerAtPlayer(officer, playerPos) {
-    if (typeof scene === 'undefined' || !scene || !officer?.mesh || !playerPos) return;
+    if (typeof scene === 'undefined' || !scene || !officer?.mesh || !playerPos || officer.downed || officer.dead) return;
 
     const start = officer.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0));
     const target = playerPos.clone().add(new THREE.Vector3(0, 1.4, 0));
@@ -375,11 +534,36 @@ function firePoliceTracerAtPlayer(officer, playerPos) {
         });
     }
 
-    // Small impact spark/dust when police rounds hit near player
     if (typeof spawnExplosion === 'function') {
         const hitApprox = start.clone().addScaledVector(dir, Math.min(24, start.distanceTo(playerPos)));
         spawnExplosion(hitApprox);
     }
+}
+
+function ensureParamedicSpawnedForAmbulance(amb) {
+    if (!amb || !amb.mesh || amb.destroyed) return;
+    const existing = streetParamedics.find(m => m.ambulance === amb);
+    if (existing) return;
+
+    const pos = amb.mesh.position;
+    const mx = pos.x + 2.8;
+    const mz = pos.z;
+    const my = safeFloorY(mx, mz, pos.y);
+    const built = createStreetPedestrianMesh(0xf8fafc, 0x15803d, 0xf1c27d, 'medic');
+    built.grp.position.set(mx, my, mz);
+    scene.add(built.grp);
+
+    streetParamedics.push({
+        id: `medic-${amb.id || 1}`,
+        mesh: built.grp,
+        leftLeg: built.leftLeg,
+        rightLeg: built.rightLeg,
+        ambulance: amb,
+        targetPed: null,
+        treatmentTimer: 0,
+        speed: 6.2,
+        walkPhase: 0
+    });
 }
 
 function dispatchEmergencyServices(crimePos) {
@@ -403,7 +587,7 @@ function dispatchEmergencyServices(crimePos) {
             speed: 26,
             hp: 100,
             destroyed: false,
-            collisionRadius: 2.2
+            collisionRadius: 2.4
         });
     } else if (!streetPoliceCars[0].destroyed) {
         streetPoliceCars[0].arrived = false;
@@ -422,7 +606,7 @@ function dispatchEmergencyServices(crimePos) {
             speed: 22,
             hp: 80,
             destroyed: false,
-            collisionRadius: 2.2
+            collisionRadius: 2.4
         });
     } else if (!streetAmbulances[0].destroyed) {
         streetAmbulances[0].targetPos = crimePos.clone();
@@ -467,11 +651,14 @@ function applyStreetWanted(reasonText, crimePos = null) {
     }
 }
 
-function knockDownStreetPed(ped, vx = 0, vy = 5.5, vz = 0) {
-    if (!ped || !ped.mesh) return;
+function knockDownStreetPed(ped, vx = 0, vy = 5.5, vz = 0, damage = 30) {
+    if (!ped || !ped.mesh || ped.dead) return;
+    ped.hp = (ped.hp ?? 50) - damage;
     ped.downed = true;
+    ped.beingTreated = false;
+    ped.treatedDone = false;
     ped.isKnockedDown = true;
-    ped.knockdownTimer = 2.4;
+    ped.knockdownTimer = 1.2;
     ped.vx = vx;
     ped.vy = vy;
     ped.vz = vz;
@@ -479,11 +666,28 @@ function knockDownStreetPed(ped, vx = 0, vy = 5.5, vz = 0) {
     ped.mesh.rotation.x = Math.PI / 2;
     ped.mesh.position.y = Math.max(ped.mesh.position.y, safeFloorY(ped.mesh.position.x, ped.mesh.position.z, 0) + 0.35);
 
+    if (ped.hp <= 0) {
+        ped.dead = true;
+        ped.recycleTimer = 6.0;
+    }
+
     dispatchEmergencyServices(ped.mesh.position.clone());
 }
 
 function onPedestrianHitByVehicle(ped, vehicleObj, speed) {
     if (!ped || !ped.mesh) return;
+
+    // Handle running over police officers on foot
+    if (ped.isPoliceOfficer) {
+        ped.downed = true;
+        ped.dead = true;
+        ped.mesh.rotation.order = 'YXZ';
+        ped.mesh.rotation.x = Math.PI / 2;
+        ped.mesh.position.y = safeFloorY(ped.mesh.position.x, ped.mesh.position.z, 0) + 0.35;
+        applyStreetWanted('STRUCK POLICE OFFICER WITH VEHICLE', ped.mesh.position);
+        return;
+    }
+
     const hitPos = ped.mesh.position.clone();
     dispatchEmergencyServices(hitPos);
     if (speed >= 9) {
@@ -492,25 +696,52 @@ function onPedestrianHitByVehicle(ped, vehicleObj, speed) {
 }
 
 function checkStreetProjectileHits(boltPos) {
+    // 1. Check pedestrians (stays shootable while downed or walking until recycled after death)
     for (const ped of streetPeds) {
-        if (ped.downed) continue;
+        if (!ped || !ped.mesh || ped.mesh.visible === false || ped.dead) continue;
         const dx = boltPos.x - ped.mesh.position.x;
         const dz = boltPos.z - ped.mesh.position.z;
-        const dy = boltPos.y - (ped.mesh.position.y + 1.6);
-        if (dx * dx + dz * dz < 2.2 && Math.abs(dy) < 2.2) {
-            knockDownStreetPed(ped, 0, 3.5, 0);
+        const dy = boltPos.y - (ped.mesh.position.y + 1.4);
+        if (dx * dx + dz * dz < 2.6 && Math.abs(dy) < 2.6) {
+            knockDownStreetPed(ped, 0, 3.5, 0, 30);
             return true;
         }
     }
 
-    // Shooting cars deals damage and can detonate them
+    // 2. Check police officers on foot
+    for (let i = streetPoliceOfficers.length - 1; i >= 0; i--) {
+        const off = streetPoliceOfficers[i];
+        if (!off || !off.mesh || off.dead) continue;
+        const dx = boltPos.x - off.mesh.position.x;
+        const dz = boltPos.z - off.mesh.position.z;
+        const dy = boltPos.y - (off.mesh.position.y + 1.6);
+        if (dx * dx + dz * dz < 2.6 && Math.abs(dy) < 2.6) {
+            off.hp = (off.hp ?? 60) - 35;
+            if (off.hp <= 0) {
+                off.dead = true;
+                off.downed = true;
+                off.mesh.rotation.order = 'YXZ';
+                off.mesh.rotation.x = Math.PI / 2;
+                off.mesh.position.y = safeFloorY(off.mesh.position.x, off.mesh.position.z, 0) + 0.35;
+                if (typeof spawnExplosion === 'function') {
+                    spawnExplosion(off.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)));
+                }
+            }
+            if (streetWantedLevel === 0) {
+                applyStreetWanted('SHOT POLICE OFFICER', off.mesh.position);
+            }
+            return true;
+        }
+    }
+
+    // 3. Check street cars (NPC, police, ambulance)
     const allCars = [...streetNpcCars, ...streetPoliceCars, ...streetAmbulances];
     for (const car of allCars) {
         if (!car || !car.mesh || car.destroyed) continue;
         const dx = boltPos.x - car.mesh.position.x;
         const dz = boltPos.z - car.mesh.position.z;
         const dy = boltPos.y - (car.mesh.position.y + 1.6);
-        if (dx * dx + dz * dz < 9.5 && Math.abs(dy) < 3.0) {
+        if (dx * dx + dz * dz < 10.5 && Math.abs(dy) < 3.2) {
             car.hp = (car.hp ?? 70) - 25;
             if (car.hp <= 0) {
                 triggerMegaExplosion(car.mesh.position.clone(), 12, 110);
@@ -535,13 +766,13 @@ function getNearestNpcCarToBoard(pos) {
 
 function boardNpcCar(car) {
     if (!car || car.destroyed || typeof soldierGroup === 'undefined' || !soldierGroup) return;
+
+    // Keep playerGroup visible where you left it so your car never vanishes forever!
     activeBoardedNpcCar = car;
     car.stolen = true;
     soldierGroup.visible = false;
     controlMode = 'vehicle';
-    if (typeof playerGroup !== 'undefined' && playerGroup) {
-        playerGroup.visible = false;
-    }
+
     if (typeof attachCameraToRig === 'function') {
         attachCameraToRig(car.mesh, 0, 7.2, 13.0, -0.22);
     }
@@ -559,7 +790,7 @@ function boardNpcCar(car) {
 function exitNpcCarToSoldier() {
     if (!activeBoardedNpcCar || typeof soldierGroup === 'undefined' || !soldierGroup) return false;
     const carPos = activeBoardedNpcCar.mesh.position.clone();
-    const exitX = carPos.x - 3.2;
+    const exitX = carPos.x - 3.4;
     const exitZ = carPos.z;
     const exitY = safeFloorY(exitX, exitZ, carPos.y);
 
@@ -630,11 +861,12 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 1. Pedestrians walk or flee when a report/wanted alert is active
+    // 1. Pedestrians: knockdown physics, death recycling, or normal walk/flee (never auto-stand-up into unshootable state)
     for (const ped of streetPeds) {
-        if (ped.downed) continue;
+        if (!ped || !ped.mesh) continue;
+
         if (ped.isKnockedDown) {
-            ped.knockdownTimer = (ped.knockdownTimer ?? 1.5) - dt;
+            ped.knockdownTimer = Math.max(0, (ped.knockdownTimer ?? 1.2) - dt);
             ped.vy = (ped.vy ?? 0) - 24 * dt;
             ped.mesh.position.x += (ped.vx ?? 0) * dt;
             ped.mesh.position.y += (ped.vy ?? 0) * dt;
@@ -647,11 +879,27 @@ function updateStreetLife(dt) {
                 ped.mesh.position.y = gY + 0.35;
                 ped.vy = 0;
             }
-            if (ped.knockdownTimer <= 0) {
+            if (ped.knockdownTimer === 0 && ped.vy === 0) {
                 ped.isKnockedDown = false;
                 ped.vx = 0;
                 ped.vz = 0;
             }
+            continue;
+        }
+
+        if (ped.dead) {
+            ped.recycleTimer = (ped.recycleTimer ?? 5.0) - dt;
+            if (ped.recycleTimer <= 0) {
+                recyclePedestrian(ped);
+            }
+            continue;
+        }
+
+        if (ped.downed) {
+            // Stay horizontal on ground until treated by a paramedic or shot again
+            ped.mesh.rotation.order = 'YXZ';
+            ped.mesh.rotation.x = Math.PI / 2;
+            ped.mesh.position.y = safeFloorY(ped.mesh.position.x, ped.mesh.position.z, 0) + 0.35;
             continue;
         }
 
@@ -677,7 +925,7 @@ function updateStreetLife(dt) {
         ped.rightLeg.rotation.x = -Math.sin(ped.walkPhase) * 0.55;
     }
 
-    // 2. Unboarded NPC cars cruise smoothly along lanes (no self-oscillating box pushback)
+    // 2. Unboarded NPC cars cruise along lanes
     for (const car of streetNpcCars) {
         if (car === activeBoardedNpcCar || car.destroyed) continue;
         car.mesh.position.z += car.dir * car.speed * dt;
@@ -718,14 +966,14 @@ function updateStreetLife(dt) {
         candidate.z -= Math.cos(yaw) * signedMove;
 
         const resolved = typeof resolveHorizontalCollisions === 'function'
-            ? resolveHorizontalCollisions(prevPos, candidate, car.collisionRadius ?? 2.2)
+            ? resolveHorizontalCollisions(prevPos, candidate, car.collisionRadius ?? 2.4)
             : candidate;
 
         car.mesh.position.x = resolved.x;
         car.mesh.position.z = resolved.z;
 
         if (typeof clampPositionToEarthBounds === 'function') {
-            clampPositionToEarthBounds(car.mesh.position, car.collisionRadius ?? 2.2, null);
+            clampPositionToEarthBounds(car.mesh.position, car.collisionRadius ?? 2.4, null);
         }
 
         car.mesh.position.y = safeFloorY(car.mesh.position.x, car.mesh.position.z, prevPos.y);
@@ -733,39 +981,12 @@ function updateStreetLife(dt) {
         car.mesh.rotation.x = 0;
         car.mesh.rotation.z = 0;
         car.mesh.rotation.y = yaw;
-
-        // Running over pedestrians in stolen NPC car
-        const moveMag = Math.abs(car.speed);
-        if (moveMag >= 3.0) {
-            const pRad = 0.65;
-            const cRad = car.collisionRadius ?? 2.2;
-            for (const ped of streetPeds) {
-                if (!ped || !ped.mesh || ped.mesh.visible === false) continue;
-                ped.hitCooldown = Math.max(0, (ped.hitCooldown ?? 0) - dt);
-                const dx = ped.mesh.position.x - car.mesh.position.x;
-                const dz = ped.mesh.position.z - car.mesh.position.z;
-                const dist = Math.hypot(dx, dz);
-                const minDist = cRad + pRad;
-                if (dist < minDist) {
-                    const nx = dist > 0.0001 ? dx / dist : -Math.sin(yaw);
-                    const nz = dist > 0.0001 ? dz / dist : -Math.cos(yaw);
-                    ped.mesh.position.x += nx * (minDist - dist);
-                    ped.mesh.position.z += nz * (minDist - dist);
-
-                    if (ped.hitCooldown <= 0) {
-                        ped.hitCooldown = 0.45;
-                        const launch = Math.min(22, Math.max(7, moveMag * 0.4));
-                        knockDownStreetPed(ped, nx * launch, Math.min(10, 3.2 + moveMag * 0.1), nz * launch);
-                        if (moveMag >= 8) {
-                            applyStreetWanted('HIT PEDESTRIAN IN STOLEN CAR', car.mesh.position);
-                        }
-                    }
-                }
-            }
-        }
     }
 
-    // 4. Pre-wanted report countdown: leave before cops arrive to avoid wanted level
+    // Resolve car-vs-car separation cleanly so cars never ghost through each other
+    resolveVehicleToVehicleCollisions();
+
+    // 4. Pre-wanted report countdown
     if (streetWantedLevel === 0 && streetReportPos && streetReportTimer > 0) {
         const distFromReport = playerPos.distanceTo(streetReportPos);
         if (distFromReport > REPORT_ESCAPE_RADIUS) {
@@ -828,8 +1049,18 @@ function updateStreetLife(dt) {
     }
 
     // Update armed police officers who exited their vehicle
-    for (const off of streetPoliceOfficers) {
+    for (let i = streetPoliceOfficers.length - 1; i >= 0; i--) {
+        const off = streetPoliceOfficers[i];
         if (!off || !off.mesh) continue;
+        if (off.dead) {
+            off.deathTimer = (off.deathTimer ?? 6.0) - dt;
+            if (off.deathTimer <= 0) {
+                scene.remove(off.mesh);
+                streetPoliceOfficers.splice(i, 1);
+            }
+            continue;
+        }
+
         const oPos = off.mesh.position;
         oPos.y = safeFloorY(oPos.x, oPos.z, oPos.y);
 
@@ -837,12 +1068,10 @@ function updateStreetLife(dt) {
         const toPlayerZ = playerPos.z - oPos.z;
         const distToPlayer = Math.hypot(toPlayerX, toPlayerZ);
 
-        // Face the player
         if (distToPlayer > 0.01) {
             off.mesh.rotation.y = Math.atan2(-toPlayerX, -toPlayerZ);
         }
 
-        // Advance slowly if too far, hold stance & fire when stopped or firing at cops
         if (distToPlayer > 22) {
             oPos.x += (toPlayerX / distToPlayer) * 5.0 * dt;
             oPos.z += (toPlayerZ / distToPlayer) * 5.0 * dt;
@@ -866,13 +1095,18 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 6. Ambulance drives to downed pedestrian
+    // 6. Ambulance drives to downed pedestrian & spawns paramedic
     for (const amb of streetAmbulances) {
-        if (!amb || !amb.mesh || amb.destroyed || !amb.targetPos) continue;
-        const dx = amb.targetPos.x - amb.mesh.position.x;
-        const dz = amb.targetPos.z - amb.mesh.position.z;
+        if (!amb || !amb.mesh || amb.destroyed) continue;
+        const hurtPed = streetPeds.find(p => p && p.mesh && p.downed && !p.dead && !p.treatedDone && !p.isKnockedDown);
+        const goal = hurtPed ? hurtPed.mesh.position : amb.targetPos;
+        if (!goal) continue;
+
+        const dx = goal.x - amb.mesh.position.x;
+        const dz = goal.z - amb.mesh.position.z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 6.5) {
+
+        if (dist > 8.5) {
             amb.mesh.position.x += (dx / dist) * amb.speed * dt;
             amb.mesh.position.z += (dz / dist) * amb.speed * dt;
             amb.mesh.position.y = safeFloorY(amb.mesh.position.x, amb.mesh.position.z, amb.mesh.position.y);
@@ -880,12 +1114,108 @@ function updateStreetLife(dt) {
             amb.mesh.rotation.x = 0;
             amb.mesh.rotation.z = 0;
             amb.mesh.rotation.y = Math.atan2(dx, dz);
-        } else if (!amb.arrived) {
+        } else {
             amb.arrived = true;
+            if (hurtPed) {
+                ensureParamedicSpawnedForAmbulance(amb);
+            }
         }
     }
 
-    // 7. Animate shockwave spheres
+    // 7. Paramedics treat ONE hurt pedestrian at a time; some recover, some pass away & recycle
+    const busyTargets = new Set(
+        streetParamedics.filter(m => m.targetPed).map(m => m.targetPed)
+    );
+
+    for (const medic of streetParamedics) {
+        if (!medic || !medic.mesh) continue;
+        const mPos = medic.mesh.position;
+
+        // Validate current single target
+        if (medic.targetPed && (medic.targetPed.dead || !medic.targetPed.downed || medic.targetPed.isKnockedDown)) {
+            medic.targetPed.beingTreated = false;
+            medic.targetPed = null;
+            medic.treatmentTimer = 0;
+        }
+
+        // Pick one available hurt pedestrian at a time
+        if (!medic.targetPed) {
+            const nextHurt = streetPeds.find(
+                p => p && p.mesh && p.downed && !p.dead && !p.isKnockedDown && !p.treatedDone && !p.beingTreated && !busyTargets.has(p)
+            );
+            if (nextHurt) {
+                medic.targetPed = nextHurt;
+                nextHurt.beingTreated = true;
+                busyTargets.add(nextHurt);
+                medic.treatmentTimer = 2.6;
+            }
+        }
+
+        if (medic.targetPed) {
+            const tPos = medic.targetPed.mesh.position;
+            const dx = tPos.x - mPos.x;
+            const dz = tPos.z - mPos.z;
+            const dist = Math.hypot(dx, dz);
+
+            if (dist > 1.8) {
+                mPos.x += (dx / dist) * medic.speed * dt;
+                mPos.z += (dz / dist) * medic.speed * dt;
+                mPos.y = safeFloorY(mPos.x, mPos.z, mPos.y);
+                medic.mesh.rotation.y = Math.atan2(dx, dz);
+                medic.walkPhase += dt * 12;
+                medic.leftLeg.rotation.x = Math.sin(medic.walkPhase) * 0.5;
+                medic.rightLeg.rotation.x = -Math.sin(medic.walkPhase) * 0.5;
+            } else {
+                medic.leftLeg.rotation.x = 0;
+                medic.rightLeg.rotation.x = 0;
+                medic.treatmentTimer -= dt;
+
+                if (medic.treatmentTimer <= 0) {
+                    const patient = medic.targetPed;
+                    patient.beingTreated = false;
+                    patient.treatedDone = true;
+
+                    // ~55% stabilize and walk again; ~45% do not make it and recycle
+                    if (Math.random() < 0.55) {
+                        patient.downed = false;
+                        patient.hp = 50;
+                        patient.mesh.rotation.order = 'YXZ';
+                        patient.mesh.rotation.x = 0;
+                        patient.mesh.position.y = safeFloorY(patient.mesh.position.x, patient.mesh.position.z, 0);
+                    } else {
+                        patient.dead = true;
+                        patient.recycleTimer = 4.5;
+                    }
+
+                    medic.targetPed = null;
+                    medic.treatmentTimer = 0;
+                }
+            }
+        } else {
+            // Return near ambulance when no single hurt pedestrian needs care
+            const amb = medic.ambulance;
+            if (amb && amb.mesh) {
+                const ax = amb.mesh.position.x + 2.8;
+                const az = amb.mesh.position.z;
+                const dx = ax - mPos.x;
+                const dz = az - mPos.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist > 1.2) {
+                    mPos.x += (dx / dist) * medic.speed * dt;
+                    mPos.z += (dz / dist) * medic.speed * dt;
+                    mPos.y = safeFloorY(mPos.x, mPos.z, mPos.y);
+                    medic.walkPhase += dt * 10;
+                    medic.leftLeg.rotation.x = Math.sin(medic.walkPhase) * 0.45;
+                    medic.rightLeg.rotation.x = -Math.sin(medic.walkPhase) * 0.45;
+                } else {
+                    medic.leftLeg.rotation.x = 0;
+                    medic.rightLeg.rotation.x = 0;
+                }
+            }
+        }
+    }
+
+    // 8. Animate shockwave spheres
     for (let i = streetBlastEffects.length - 1; i >= 0; i--) {
         const b = streetBlastEffects[i];
         b.age += dt;
@@ -901,7 +1231,7 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 8. Wanted level lock: once >= 1 star, stay locked until staying outside escape radius for full duration
+    // 9. Wanted level lock
     if (streetWantedLevel > 0) {
         let nearestCopDist = Infinity;
         for (const cop of streetPoliceCars) {
