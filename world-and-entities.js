@@ -551,6 +551,11 @@ function buildSafeHouseHideaway() {
     shGroup.add(shSign);
 
     scene.add(shGroup);
+
+    // Register Safe House walls, door, and roof in venueColliders so shots hit, mark, and ricochet
+    [southWall, northWall, eastWall, southFrontSeg, northFrontSeg, doorHeader, safeHouseDoorMesh, roof].forEach(m => {
+        if (m) venueColliders.push(m);
+    });
 }
 
 function buildSpaceStation() {
