@@ -84,13 +84,16 @@ function updateVesselHudLabel() {
                     : 'ORBITAL_SPACE_STATION')))
         : 'QUANTUM_HIGH_STREET';
 
-    if (controlMode === 'hijacked_car') {
+    if (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar) {
+        labelEl.innerText = `Vessel: NPC_CAR #${activeBoardedNpcCar.id} [${sectorTag}]`;
+        ctrlEl.innerHTML = '[W/S] DRIVE | [A/D] TURN | [G] DETONATE | [CLICK / TAP] FIRE | [R] EXIT CAR<br><span id="threat-level">MODE: CARJACKED STREET VEHICLE — YOUR CAR IS PARKED</span>';
+    } else if (controlMode === 'hijacked_car') {
         const tag = activeHijackedVehicle ? activeHijackedVehicle.kind.toUpperCase() : 'HIJACKED_CAR';
         labelEl.innerText = `Vessel: ${tag} [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE | [R] EXIT VEHICLE<br><span id="threat-level">MODE: HIJACKED STREET VEHICLE — YOUR CAR IS PARKED</span>';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [G] DETONATE | [CLICK / TAP] FIRE | [R] EXIT VEHICLE<br><span id="threat-level">MODE: HIJACKED STREET VEHICLE — YOUR CAR IS PARKED</span>';
     } else if (controlMode === 'soldier') {
         labelEl.innerText = `Vessel: INFANTRY [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] HIJACK / BOARD / EXIT | [CLICK] FIRE / RICOCHET<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
+        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [G] DETONATE | [R] HIJACK / BOARD / EXIT | [CLICK] FIRE / RICOCHET<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
     } else if (controlMode === 'jet') {
         labelEl.innerText = `Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -111,7 +114,7 @@ function updateVesselHudLabel() {
         ctrlEl.innerHTML = `[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else {
         labelEl.innerText = `Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE / RICOCHET | [R] INTERACT / EXIT CAR<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [G] DETONATE | [CLICK / TAP] FIRE | [R] INTERACT / EXIT CAR<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
     }
     updateStatusHud();
 }
@@ -171,9 +174,11 @@ function isLandedInSpaceForExit(pos) {
 function switchControlMode(nextMode) {
     if (controlMode === nextMode) return;
     const prevMode = controlMode;
-    const prevRig = controlMode === 'hijacked_car' && activeHijackedVehicle
-        ? activeHijackedVehicle.mesh
-        : getActiveRigObject();
+    const prevRig = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar && activeBoardedNpcCar.mesh)
+        ? activeBoardedNpcCar.mesh
+        : (controlMode === 'hijacked_car' && activeHijackedVehicle
+            ? activeHijackedVehicle.mesh
+            : getActiveRigObject());
     const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
 
     if ((prevMode === 'jet' || prevMode === 'heli') && nextMode === 'soldier') {
@@ -208,6 +213,11 @@ function switchControlMode(nextMode) {
 
     if (playerGroup && !(typeof playerCarImpounded !== 'undefined' && playerCarImpounded)) {
         playerGroup.visible = true;
+    }
+
+    if (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar) {
+        activeBoardedNpcCar.stolen = false;
+        activeBoardedNpcCar = null;
     }
 
     if (prevMode === 'hijacked_car' && activeHijackedVehicle) {
@@ -323,6 +333,10 @@ function handleInteractAction() {
         return;
     }
 
+    if (typeof handleStreetLifeInteract === 'function' && handleStreetLifeInteract()) {
+        return;
+    }
+
     tryBoardNearbyAircraftOrToggleSoldier();
 }
 
@@ -331,9 +345,11 @@ function fireProjectile() {
     if (now - lastFireTime < 140) return;
     lastFireTime = now;
 
-    const rig = controlMode === 'hijacked_car' && activeHijackedVehicle
-        ? activeHijackedVehicle.mesh
-        : getActiveRigObject();
+    const rig = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar && activeBoardedNpcCar.mesh)
+        ? activeBoardedNpcCar.mesh
+        : (controlMode === 'hijacked_car' && activeHijackedVehicle
+            ? activeHijackedVehicle.mesh
+            : getActiveRigObject());
     if (!rig || !scene) return;
 
     const aimTarget = getAimPointFromPointer();
@@ -343,7 +359,7 @@ function fireProjectile() {
         : forward.clone().multiplyScalar(3.6).add(new THREE.Vector3(0, 2.6, 0));
 
     const origin = rig.position.clone().add(muzzleOffset);
-    const dir = aimTarget.sub(origin);
+    const dir = aimTarget.clone().sub(origin);
     if (dir.lengthSq() < 0.001) {
         dir.copy(forward);
     } else {
@@ -363,6 +379,10 @@ function fireProjectile() {
         life: 90,
         bouncesLeft: 3
     });
+
+    if (typeof notifyPlayerFiredWeapon === 'function') {
+        notifyPlayerFiredWeapon(aimTarget);
+    }
 
     if (controlMode === 'soldier') {
         rifleRecoilOffset = 0.25;
@@ -498,7 +518,6 @@ function getEarthCollisionBoxes() {
         }
     }
 
-    // Solid boxes for jet and helicopter across ALL modes (car, hijacked_car, soldier, and other aircraft)
     [
         { mesh: singleJet, isCurrent: controlMode === 'jet', pad: 1.2 },
         { mesh: singleHeli, isCurrent: controlMode === 'heli', pad: 1.2 }
@@ -992,9 +1011,11 @@ function updateProjectilesAndParticles(dt) {
     if (!scene) return;
     const minSurfaceY = getEffectiveFloorHeight(0, 0, 0);
     const hitRay = new THREE.Raycaster();
-    const firingRig = controlMode === 'hijacked_car' && activeHijackedVehicle
-        ? activeHijackedVehicle.mesh
-        : (typeof getActiveRigObject === 'function' ? getActiveRigObject() : null);
+    const firingRig = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar && activeBoardedNpcCar.mesh)
+        ? activeBoardedNpcCar.mesh
+        : (controlMode === 'hijacked_car' && activeHijackedVehicle
+            ? activeHijackedVehicle.mesh
+            : (typeof getActiveRigObject === 'function' ? getActiveRigObject() : null));
 
     const solidTargets = [];
     buildableMeshes.forEach(m => { if (m) solidTargets.push(m); });
@@ -1026,21 +1047,8 @@ function updateProjectilesAndParticles(dt) {
                 spawnImpactMark(hit.point, worldNormal);
                 spawnExplosion(hit.point);
 
-                if (Array.isArray(streetEntities)) {
-                    for (const ent of streetEntities) {
-                        if (!ent || !ent.mesh) continue;
-                        if (hit.object === ent.mesh || ent.mesh.children.includes(hit.object)) {
-                            if (ent.kind === 'pedestrian') {
-                                ent.knockedTimer = 3.5;
-                                ent.dir *= -1;
-                                if (typeof pedestriansHitCount !== 'undefined') pedestriansHitCount++;
-                                if (typeof triggerPoliceAlert === 'function') triggerPoliceAlert('SHOTS FIRED AT PEDESTRIAN');
-                            } else if (ent.kind === 'civilian_car' || ent.kind === 'cop' || ent.kind === 'ambulance') {
-                                if (typeof triggerPoliceAlert === 'function') triggerPoliceAlert('SHOTS FIRED AT VEHICLE');
-                            }
-                            break;
-                        }
-                    }
+                if (!b.fromPolice && typeof checkStreetProjectileHits === 'function') {
+                    checkStreetProjectileHits(hit.point);
                 }
 
                 if (
@@ -1071,6 +1079,15 @@ function updateProjectilesAndParticles(dt) {
         if (hitHandled) continue;
 
         b.mesh.position.add(stepVec);
+        if (!b.fromPolice && typeof checkStreetProjectileHits === 'function') {
+            if (checkStreetProjectileHits(b.mesh.position)) {
+                spawnExplosion(b.mesh.position);
+                scene.remove(b.mesh);
+                projectiles.splice(i, 1);
+                continue;
+            }
+        }
+
         b.life--;
 
         if (b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
@@ -1104,9 +1121,11 @@ function updateStationPrompts() {
         return;
     }
 
-    const pos = controlMode === 'hijacked_car' && activeHijackedVehicle
-        ? activeHijackedVehicle.mesh.position
-        : getActivePlayerPos();
+    const pos = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar && activeBoardedNpcCar.mesh)
+        ? activeBoardedNpcCar.mesh.position
+        : (controlMode === 'hijacked_car' && activeHijackedVehicle
+            ? activeHijackedVehicle.mesh.position
+            : getActivePlayerPos());
 
     if (cashOnFloorAvailable) {
         promptEl.innerText = `[R] COLLECT £${cashOnFloorAmount} CASH`;
@@ -1151,6 +1170,15 @@ function updateStationPrompts() {
         return;
     }
 
+    if (typeof getStreetLifeInteractLabel === 'function') {
+        const slLabel = getStreetLifeInteractLabel(pos);
+        if (slLabel) {
+            promptEl.innerText = slLabel;
+            promptEl.style.display = 'block';
+            return;
+        }
+    }
+
     if (controlMode === 'soldier' && typeof getNearestHijackableVehicle === 'function') {
         const nearCar = getNearestHijackableVehicle(pos);
         if (nearCar) {
@@ -1193,7 +1221,9 @@ function animate() {
     const dt = Math.min(clock.getDelta(), 0.05);
 
     try {
-        if (controlMode === 'hijacked_car') updateHijackedVehicleMovement(dt);
+        if (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar) {
+            // Driven by updateStreetLife(dt)
+        } else if (controlMode === 'hijacked_car') updateHijackedVehicleMovement(dt);
         else if (controlMode === 'soldier') updateSoldierMovement(dt);
         else if (controlMode === 'jet') updateFighterJet(dt);
         else if (controlMode === 'heli') updateHelicopter(dt);
@@ -1203,8 +1233,8 @@ function animate() {
         updateProjectilesAndParticles(dt);
         updateImpactMarks(dt);
 
-        if (typeof updateStreetEntities === 'function') {
-            updateStreetEntities(dt);
+        if (typeof updateStreetLife === 'function') {
+            updateStreetLife(dt);
         }
 
         if (typeof updateSpaceGame === 'function') {
@@ -1215,9 +1245,11 @@ function animate() {
             updateMothershipGame(dt);
         }
 
-        const activePos = controlMode === 'hijacked_car' && activeHijackedVehicle
-            ? activeHijackedVehicle.mesh.position
-            : getActivePlayerPos();
+        const activePos = (typeof activeBoardedNpcCar !== 'undefined' && activeBoardedNpcCar && activeBoardedNpcCar.mesh)
+            ? activeBoardedNpcCar.mesh.position
+            : (controlMode === 'hijacked_car' && activeHijackedVehicle
+                ? activeHijackedVehicle.mesh.position
+                : getActivePlayerPos());
         updatePenumbraProximity(activePos);
         updateStationPrompts();
 
@@ -1255,6 +1287,10 @@ function bindEvents() {
 
         if (e.code === 'KeyR') {
             handleInteractAction();
+        } else if (e.code === 'KeyG' && !isAnyOverlayOpen()) {
+            if (typeof triggerDetonationAtAimOrPlayer === 'function') {
+                triggerDetonationAtAimOrPlayer();
+            }
         } else if (e.code === 'Escape') {
             if (typeof safeHouseActive !== 'undefined' && safeHouseActive) toggleSafeHouse(false);
             else if (typeof nationalAppActive !== 'undefined' && nationalAppActive) toggleNationalApp(false);
