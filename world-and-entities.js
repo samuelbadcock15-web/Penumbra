@@ -199,11 +199,12 @@ function renderReceptionMonitor() {
         receptionMonitorTexture = new THREE.CanvasTexture(receptionMonitorCanvas);
     }
     const excludedFlag = Boolean(isSelfExcluded || hasSelfExcluded);
+    const bothFlagged = Boolean(crossAccountFlaggedToReception || flaggedAccountsList.length > 0);
     const ctx = receptionMonitorCanvas.getContext('2d');
     ctx.fillStyle = '#04120c';
     ctx.fillRect(0, 0, receptionMonitorCanvas.width, receptionMonitorCanvas.height);
 
-    ctx.strokeStyle = (showMemberDossierOnMonitor || excludedFlag) && excludedFlag ? '#ff3b30' : '#00ffff';
+    ctx.strokeStyle = (showMemberDossierOnMonitor || excludedFlag || bothFlagged) && (excludedFlag || bothFlagged) ? '#ff3b30' : '#00ffff';
     ctx.lineWidth = 4;
     ctx.strokeRect(8, 8, receptionMonitorCanvas.width - 16, receptionMonitorCanvas.height - 16);
 
@@ -211,7 +212,18 @@ function renderReceptionMonitor() {
     ctx.font = 'bold 20px Courier New';
     ctx.fillText('RECEPTION DESK // S.A.T.S.E. LINK', 24, 42);
 
-    if (showMemberDossierOnMonitor || excludedFlag) {
+    if (bothFlagged) {
+        ctx.fillStyle = '#ff4433';
+        ctx.font = 'bold 20px Courier New';
+        ctx.fillText('BOTH ACCOUNTS FLAGGED // NO ARCADE', 24, 82);
+        ctx.fillStyle = '#ffaa00';
+        ctx.font = 'bold 16px Courier New';
+        ctx.fillText(`1) MEMBER #${membershipNumber || '12345678'} (EXCLUDED)`, 24, 118);
+        ctx.fillText(`2) BURNER: ${activeBurnerPhoneLabel.slice(0, 28)}`, 24, 148);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '15px Courier New';
+        ctx.fillText('SPEAK WITH RECEPTION // COVERT LINK READY', 24, 182);
+    } else if (showMemberDossierOnMonitor || excludedFlag) {
         ctx.fillStyle = excludedFlag ? '#ff4433' : '#20c20e';
         ctx.font = 'bold 22px Courier New';
         ctx.fillText(`MEMBER #${membershipNumber || '12345678'}`, 24, 84);
@@ -307,31 +319,18 @@ function renderKioskTouchScreen() {
     } else if (kioskScreenState === 'cross_match_prompt') {
         ctx.fillStyle = '#ffaa00';
         ctx.font = 'bold 22px Courier New';
-        ctx.fillText('MATCHED TO ANOTHER ACCOUNT', kioskScreenCanvas.width / 2, 102);
+        ctx.fillText('MATCHED A DIFFERENT ACCOUNT', kioskScreenCanvas.width / 2, 102);
         ctx.fillStyle = '#ffffff';
         ctx.font = '17px Courier New';
-        ctx.fillText('DISGUISE / BURNER LINK DETECTED.', kioskScreenCanvas.width / 2, 142);
+        ctx.fillText('SPEAK WITH RECEPTION — BOTH ACCTS LINKED.', kioskScreenCanvas.width / 2, 142);
         ctx.fillStyle = '#00ffff';
         ctx.font = 'bold 19px Courier New';
         ctx.fillText('DO YOU WISH TO CONTINUE?', kioskScreenCanvas.width / 2, 178);
 
         drawBtn(76, 206, 165, 50, 'YES', '#20c20e', '#20c20e', () => {
-            crossAccountStage = 2;
-            crossAccountFlaggedToReception = true;
-            secretMissionActive = true;
-            if (secretMissionStage === 'none') secretMissionStage = 'launch_to_orbit';
+            confirmCrossAccountContinue();
             kioskScreenState = 'cross_match_final';
-            triggerKioskFiveSecondAlarm();
-            setReceptionMemberRecordVisible(true);
-            updateStatusHud();
-            if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
             renderKioskTouchScreen();
-            showEntryBanner(
-                'MATCHED A DIFFERENT ACCOUNT!',
-                'GO TO RECEPTION — SECRET SPACE MISSION UNLOCKED',
-                '#FF3B30',
-                'rgba(32, 4, 4, 0.96)'
-            );
         });
 
         drawBtn(271, 206, 165, 50, 'NO', '#ff5544', '#ff5544', () => {
@@ -343,10 +342,10 @@ function renderKioskTouchScreen() {
         ctx.fillText('MATCHED A DIFFERENT ACCOUNT', kioskScreenCanvas.width / 2, 106);
         ctx.fillStyle = '#ffaa00';
         ctx.font = 'bold 18px Courier New';
-        ctx.fillText('GO TO RECEPTION DESK!', kioskScreenCanvas.width / 2, 148);
+        ctx.fillText('BOTH ACCOUNTS FLAGGED — SPEAK WITH RECEPTION', kioskScreenCanvas.width / 2, 148);
         ctx.fillStyle = '#00ffff';
         ctx.font = '16px Courier New';
-        ctx.fillText('COVER CHANNEL & MISSION FLAGGED', kioskScreenCanvas.width / 2, 182);
+        ctx.fillText('NO ARCADE ACCESS // COVERT LINK ACTIVE', kioskScreenCanvas.width / 2, 182);
 
         drawBtn(126, 215, 260, 48, 'CLOSE SCREEN', '#ff3b30', '#ff3b30', () => {
             toggleKioskTouch(false);
@@ -360,6 +359,12 @@ function renderKioskTouchScreen() {
         ctx.fillText('NO EXCLUSION MATCH FOUND.', kioskScreenCanvas.width / 2, 155);
 
         drawBtn(96, 205, 320, 54, 'COMPLETE CHECK-IN', '#20c20e', '#000000', () => {
+            if (isSelfExcluded || hasSelfExcluded) {
+                hasCheckedIn = false;
+                updateStatusHud();
+                toggleKioskTouch(false);
+                return;
+            }
             hasCheckedIn = true;
             isMember = (kioskUserType === 'member');
             if (isMember && !membershipNumber) membershipNumber = '12345678';
@@ -373,7 +378,7 @@ function renderKioskTouchScreen() {
         ctx.fillText('SELF-EXCLUSION MATCH!', kioskScreenCanvas.width / 2, 115);
         ctx.fillStyle = '#ff9988';
         ctx.font = '18px Courier New';
-        ctx.fillText('ENTRY DENIED ON THIS TERMINAL.', kioskScreenCanvas.width / 2, 155);
+        ctx.fillText('SPEAK WITH RECEPTION // NO ARCADE ENTRY.', kioskScreenCanvas.width / 2, 155);
 
         drawBtn(126, 215, 260, 48, 'ACKNOWLEDGE', '#ff3b30', '#ff3b30', () => {
             toggleKioskTouch(false);
@@ -552,7 +557,6 @@ function buildSafeHouseHideaway() {
 
     scene.add(shGroup);
 
-    // Register Safe House walls, door, and roof in venueColliders so shots hit, mark, and ricochet
     [southWall, northWall, eastWall, southFrontSeg, northFrontSeg, doorHeader, safeHouseDoorMesh, roof].forEach(m => {
         if (m) venueColliders.push(m);
     });
@@ -777,653 +781,4 @@ function buildReceptionist() {
     receptionistGroup.add(leftLeg);
 
     const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.45), blazerMat);
-    rightLeg.position.set(0.28, 0.675, 0);
-    receptionistGroup.add(rightLeg);
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.55, 0.65), blazerMat);
-    torso.position.y = 2.1;
-    torso.castShadow = true;
-    receptionistGroup.add(torso);
-
-    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.08), shirtMat);
-    shirt.position.set(0, 2.2, 0.31);
-    receptionistGroup.add(shirt);
-
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.1), tieMat);
-    tie.position.set(0, 2.1, 0.34);
-    receptionistGroup.add(tie);
-
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 3.25, 0);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.72), skinMat);
-    head.castShadow = true;
-    headGroup.add(head);
-
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.28, 0.78), hairMat);
-    hair.position.set(0, 0.3, -0.02);
-    headGroup.add(hair);
-
-    const headset = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.12, 0.16), visorMat);
-    headset.position.set(0, 0.06, 0.32);
-    headGroup.add(headset);
-
-    receptionistGroup.add(headGroup);
-
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
-    leftArm.position.set(-0.74, 2.15, 0.28);
-    leftArm.rotation.x = -0.55;
-    leftArm.castShadow = true;
-    receptionistGroup.add(leftArm);
-
-    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
-    rightArm.position.set(0.74, 2.15, 0.28);
-    rightArm.rotation.x = -0.55;
-    rightArm.castShadow = true;
-    receptionistGroup.add(rightArm);
-
-    scene.add(receptionistGroup);
-    receptionistParts = { torso, headGroup, leftArm, rightArm };
-}
-
-function buildArenaEnvironment() {
-    const groundGeo = new THREE.PlaneGeometry(1600, 1600);
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x0b110e, roughness: 0.9, metalness: 0.1 });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    scene.add(ground);
-    buildableMeshes.push(ground);
-
-    const grid = new THREE.GridHelper(1600, 80, 0x163824, 0x0d1f15);
-    grid.position.y = 0.03;
-    scene.add(grid);
-
-    const plazaFloor = new THREE.Mesh(
-        new THREE.BoxGeometry(36, 0.25, 148),
-        new THREE.MeshStandardMaterial({ color: 0x13201b, roughness: 0.7 })
-    );
-    plazaFloor.position.set(51, 0.125, -106);
-    plazaFloor.receiveShadow = true;
-    scene.add(plazaFloor);
-    buildableMeshes.push(plazaFloor);
-
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x17242c, roughness: 0.65, metalness: 0.25 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x20c20e, emissive: 0x0a3806, roughness: 0.4 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x10181d, roughness: 0.75, metalness: 0.2 });
-
-    const leftWallX = MEGA_X - MEGA_WIDTH / 2;
-    const rightWallX = MEGA_X + MEGA_WIDTH / 2;
-    const minZ = MEGA_CENTER_Z - MEGA_DEPTH / 2;
-    const maxZ = MEGA_CENTER_Z + MEGA_DEPTH / 2;
-
-    const frontWallZ = minZ;
-    const openMinZ = DOOR_OPENING_Z - DOOR_HALF_WIDTH_Z;
-    const openMaxZ = DOOR_OPENING_Z + DOOR_HALF_WIDTH_Z;
-
-    const frontSouthLen = Math.max(4, openMinZ - frontWallZ);
-    const frontSouthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontSouthLen), wallMat);
-    frontSouthWall.position.set(leftWallX, MEGA_HEIGHT / 2, frontWallZ + frontSouthLen / 2);
-    frontSouthWall.castShadow = true;
-    frontSouthWall.receiveShadow = true;
-    scene.add(frontSouthWall);
-    venueColliders.push(frontSouthWall);
-    registerObstacleBox(
-        leftWallX - WALL_THICK / 2,
-        leftWallX + WALL_THICK / 2,
-        frontWallZ,
-        frontWallZ + frontSouthLen,
-        MEGA_HEIGHT
-    );
-
-    const frontNorthLen = Math.max(4, maxZ - openMaxZ);
-    const frontNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontNorthLen), wallMat);
-    frontNorthWall.position.set(leftWallX, MEGA_HEIGHT / 2, openMaxZ + frontNorthLen / 2);
-    frontNorthWall.castShadow = true;
-    frontNorthWall.receiveShadow = true;
-    scene.add(frontNorthWall);
-    venueColliders.push(frontNorthWall);
-    registerObstacleBox(
-        leftWallX - WALL_THICK / 2,
-        leftWallX + WALL_THICK / 2,
-        openMaxZ,
-        openMaxZ + frontNorthLen,
-        MEGA_HEIGHT
-    );
-
-    const archLintel = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, 6.5, DOOR_HALF_WIDTH_Z * 2), trimMat);
-    archLintel.position.set(leftWallX, MEGA_HEIGHT - 3.25, DOOR_OPENING_Z);
-    scene.add(archLintel);
-    venueColliders.push(archLintel);
-
-    const fireDoorHalfW = 3.2;
-    const backSouthLen = Math.max(4, (DOOR_OPENING_Z - fireDoorHalfW) - frontWallZ);
-    const backSouthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backSouthLen), wallMat);
-    backSouthWall.position.set(rightWallX, MEGA_HEIGHT / 2, frontWallZ + backSouthLen / 2);
-    backSouthWall.castShadow = true;
-    backSouthWall.receiveShadow = true;
-    scene.add(backSouthWall);
-    venueColliders.push(backSouthWall);
-    registerObstacleBox(
-        rightWallX - WALL_THICK / 2,
-        rightWallX + WALL_THICK / 2,
-        frontWallZ,
-        frontWallZ + backSouthLen,
-        MEGA_HEIGHT
-    );
-
-    const backNorthLen = Math.max(4, maxZ - (DOOR_OPENING_Z + fireDoorHalfW));
-    const backNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backNorthLen), wallMat);
-    backNorthWall.position.set(rightWallX, MEGA_HEIGHT / 2, (DOOR_OPENING_Z + fireDoorHalfW) + backNorthLen / 2);
-    backNorthWall.castShadow = true;
-    backNorthWall.receiveShadow = true;
-    scene.add(backNorthWall);
-    venueColliders.push(backNorthWall);
-    registerObstacleBox(
-        rightWallX - WALL_THICK / 2,
-        rightWallX + WALL_THICK / 2,
-        DOOR_OPENING_Z + fireDoorHalfW,
-        DOOR_OPENING_Z + fireDoorHalfW + backNorthLen,
-        MEGA_HEIGHT
-    );
-
-    const southSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
-    southSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, frontWallZ);
-    southSideWall.castShadow = true;
-    southSideWall.receiveShadow = true;
-    scene.add(southSideWall);
-    venueColliders.push(southSideWall);
-    registerObstacleBox(
-        leftWallX - WALL_THICK,
-        rightWallX + WALL_THICK,
-        frontWallZ - WALL_THICK / 2,
-        frontWallZ + WALL_THICK / 2,
-        MEGA_HEIGHT
-    );
-
-    const northSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
-    northSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, maxZ);
-    northSideWall.castShadow = true;
-    northSideWall.receiveShadow = true;
-    scene.add(northSideWall);
-    venueColliders.push(northSideWall);
-    registerObstacleBox(
-        leftWallX - WALL_THICK,
-        rightWallX + WALL_THICK,
-        maxZ - WALL_THICK / 2,
-        maxZ + WALL_THICK / 2,
-        MEGA_HEIGHT
-    );
-
-    // Full-coverage roof flush over the arcade building footprint
-    const mainRoof = new THREE.Mesh(
-        new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, MEGA_DEPTH),
-        roofMat
-    );
-    mainRoof.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, MEGA_CENTER_Z);
-    mainRoof.castShadow = true;
-    mainRoof.receiveShadow = true;
-    scene.add(mainRoof);
-    buildableMeshes.push(mainRoof);
-
-    buildSafeHouseHideaway();
-
-    fireExitPivot = new THREE.Group();
-    fireExitPivot.position.set(rightWallX, 0, DOOR_OPENING_Z - fireDoorHalfW);
-    scene.add(fireExitPivot);
-
-    fireExitDoorMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.6, 7.2, fireDoorHalfW * 2),
-        new THREE.MeshStandardMaterial({ color: 0xaa2211, roughness: 0.5, metalness: 0.4 })
-    );
-    fireExitDoorMesh.position.set(0, 3.6, fireDoorHalfW);
-    fireExitDoorMesh.castShadow = true;
-    fireExitPivot.add(fireExitDoorMesh);
-
-    fireExitLatchMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 0.35, fireDoorHalfW * 1.4),
-        new THREE.MeshStandardMaterial({ color: 0xffdd00, emissive: 0x443300, roughness: 0.3 })
-    );
-    fireExitLatchMesh.position.set(-0.45, 3.4, fireDoorHalfW);
-    fireExitPivot.add(fireExitLatchMesh);
-
-    const hatchHalfZ = 6.0;
-    const hatchHalfX = 3.0;
-    const hatchZ = roofHatchWorldPos.z;
-    const hatchX = roofHatchWorldPos.x;
-
-    roofHatchPivot = new THREE.Group();
-    roofHatchPivot.position.set(hatchX - hatchHalfX, ROOF_TOP_Y, hatchZ);
-    scene.add(roofHatchPivot);
-
-    roofHatchLidMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(hatchHalfX * 2, 0.45, hatchHalfZ * 2),
-        new THREE.MeshStandardMaterial({ color: 0xffaa00, roughness: 0.45, metalness: 0.5 })
-    );
-    roofHatchLidMesh.position.set(hatchHalfX, 0.225, 0);
-    roofHatchLidMesh.castShadow = true;
-    roofHatchPivot.add(roofHatchLidMesh);
-
-    rappelRopeGroup = new THREE.Group();
-    rappelRopeGroup.position.set(hatchX, 0, hatchZ);
-    rappelRopeGroup.visible = false;
-    const ropeHeight = ROOF_TOP_Y + 0.4;
-    const ropeMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.14, ropeHeight, 8),
-        new THREE.MeshStandardMaterial({
-            color: 0x00ffff,
-            emissive: 0x003344,
-            roughness: 0.6,
-            transparent: true,
-            opacity: 1.0
-        })
-    );
-    ropeMesh.position.y = ropeHeight / 2;
-    rappelRopeGroup.add(ropeMesh);
-    scene.add(rappelRopeGroup);
-
-    const makeCrowbar = (posVec) => {
-        const grp = new THREE.Group();
-        grp.position.copy(posVec);
-        const shaft = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.11, 0.11, 2.4, 8),
-            new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.7, roughness: 0.3 })
-        );
-        shaft.rotation.z = Math.PI / 2;
-        shaft.position.set(0, 0.2, 0);
-        grp.add(shaft);
-
-        const claw = new THREE.Mesh(
-            new THREE.BoxGeometry(0.45, 0.22, 0.25),
-            new THREE.MeshStandardMaterial({ color: 0xff4422, metalness: 0.7, roughness: 0.3 })
-        );
-        claw.position.set(1.25, 0.25, 0.1);
-        claw.rotation.y = 0.4;
-        grp.add(claw);
-
-        scene.add(grp);
-        return grp;
-    };
-
-    backCrowbarGroup = makeCrowbar(backCrowbarWorldPos);
-    roofCrowbarGroup = makeCrowbar(roofCrowbarWorldPos);
-
-    heldCrowbarMesh = new THREE.Group();
-    const hShaft = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.08, 1.8, 8),
-        new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.7, roughness: 0.3 })
-    );
-    hShaft.rotation.x = Math.PI / 2;
-    hShaft.position.set(0, 0, 0.7);
-    heldCrowbarMesh.add(hShaft);
-    heldCrowbarMesh.visible = false;
-}
-
-function buildCheckInStations() {
-    renderReceptionMonitor();
-    renderKioskTouchScreen();
-
-    const desk = new THREE.Mesh(
-        new THREE.BoxGeometry(4.2, 2.2, 7.5),
-        new THREE.MeshStandardMaterial({ color: 0x1c2f28, roughness: 0.5 })
-    );
-    desk.position.set(receptionZonePos.x + 2.5, 1.1, receptionZonePos.z);
-    desk.castShadow = true;
-    scene.add(desk);
-    venueColliders.push(desk);
-
-    const pcScreen = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 1.3),
-        new THREE.MeshBasicMaterial({ map: receptionMonitorTexture, side: THREE.DoubleSide })
-    );
-    pcScreen.position.set(receptionZonePos.x + 2.5, 2.9, receptionZonePos.z);
-    pcScreen.rotation.y = -Math.PI / 2;
-    scene.add(pcScreen);
-
-    const recSign = createStationSign('RECEPTION DESK', 'MEMBER / GUEST CHECK-IN', '#20c20e');
-    recSign.position.set(receptionZonePos.x + 2.5, 6.2, receptionZonePos.z);
-    recSign.rotation.y = -Math.PI / 2;
-    scene.add(recSign);
-
-    buildReceptionist();
-
-    const mobilePylon = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 4.2, 1.6),
-        new THREE.MeshStandardMaterial({ color: 0x142622, roughness: 0.4, metalness: 0.3 })
-    );
-    mobilePylon.position.set(mobileZonePos.x + 1.8, 2.1, mobileZonePos.z);
-    scene.add(mobilePylon);
-    venueColliders.push(mobilePylon);
-
-    const mobSign = createStationSign('MOBILE CHECK-IN', 'ID & MUGSHOT PYLON', '#00ffff');
-    mobSign.position.set(mobileZonePos.x + 1.8, 6.2, mobileZonePos.z);
-    mobSign.rotation.y = -Math.PI / 2;
-    scene.add(mobSign);
-
-    const kioskBody = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 4.8, 3.2),
-        new THREE.MeshStandardMaterial({ color: 0x101d24, roughness: 0.4, metalness: 0.4 })
-    );
-    kioskBody.position.set(kioskZonePos.x + 2.2, 2.4, kioskZonePos.z);
-    kioskBody.castShadow = true;
-    scene.add(kioskBody);
-    venueColliders.push(kioskBody);
-
-    kioskScreenMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.8, 2.1),
-        new THREE.MeshBasicMaterial({ map: kioskScreenTexture })
-    );
-    kioskScreenMesh.position.set(kioskZonePos.x + 1.05, 3.3, kioskZonePos.z);
-    kioskScreenMesh.rotation.y = -Math.PI / 2;
-    scene.add(kioskScreenMesh);
-
-    kioskCameraLens = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.18, 0.2, 12),
-        new THREE.MeshBasicMaterial({ color: 0x00ffff })
-    );
-    kioskCameraLens.rotation.z = Math.PI / 2;
-    kioskCameraLens.position.set(kioskZonePos.x + 1.05, 4.55, kioskZonePos.z);
-    scene.add(kioskCameraLens);
-
-    kioskCameraFlashLight = new THREE.PointLight(0xffffff, 0, 18);
-    kioskCameraFlashLight.position.set(kioskZonePos.x + 0.5, 4.7, kioskZonePos.z);
-    scene.add(kioskCameraFlashLight);
-
-    const kioskSign = createStationSign('EXCLUSION KIOSK', 'BIOMETRIC SCAN TERMINAL', '#00ffff');
-    kioskSign.position.set(kioskZonePos.x + 2.2, 6.8, kioskZonePos.z);
-    kioskSign.rotation.y = -Math.PI / 2;
-    scene.add(kioskSign);
-
-    const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x221100, roughness: 0.5 });
-    [-130, -81].forEach(zPos => {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.4, 0.6), barrierMat);
-        bar.position.set(52.5, 0.7, zPos);
-        scene.add(bar);
-        checkInBarriers.push(bar);
-        venueColliders.push(bar);
-    });
-}
-
-function buildPenumbraMachinesAndKiosk() {
-    renderSlotDisplay();
-    renderRedemptionDisplay();
-
-    const makeSlotCabinet = (x, y, z) => {
-        const grp = new THREE.Group();
-        grp.position.set(x, y, z);
-
-        const cab = new THREE.Mesh(
-            new THREE.BoxGeometry(4.2, 7.5, 3.8),
-            new THREE.MeshStandardMaterial({ color: 0x121820, roughness: 0.4, metalness: 0.5 })
-        );
-        cab.position.y = 3.75;
-        cab.castShadow = true;
-        grp.add(cab);
-
-        const scr = new THREE.Mesh(
-            new THREE.PlaneGeometry(3.4, 2.3),
-            new THREE.MeshBasicMaterial({ map: slotTexture })
-        );
-        scr.position.set(-2.12, 4.8, 0);
-        scr.rotation.y = -Math.PI / 2;
-        grp.add(scr);
-
-        scene.add(grp);
-        venueColliders.push(cab);
-        registerObstacleBox(x - 2.4, x + 2.4, z - 2.2, z + 2.2, 8.0);
-        return { grp, scr };
-    };
-
-    const s1 = makeSlotCabinet(98, 0, -55);
-    penumbraGroup = s1.grp;
-    arcadeScreen = s1.scr;
-
-    const slotSign1 = createStationSign('PENUMBRA SLOTS', 'SYNC & SPIN TERMINAL', '#20c20e');
-    slotSign1.position.set(98, 9.2, -55);
-    slotSign1.rotation.y = -Math.PI / 2;
-    scene.add(slotSign1);
-
-    const s2 = makeSlotCabinet(98, 0, -15);
-    penumbraGroup2 = s2.grp;
-    arcadeScreen2 = s2.scr;
-
-    const slotSign2 = createStationSign('PENUMBRA SLOTS', 'SYNC & SPIN TERMINAL', '#20c20e');
-    slotSign2.position.set(98, 9.2, -15);
-    slotSign2.rotation.y = -Math.PI / 2;
-    scene.add(slotSign2);
-
-    redemptionGroup = new THREE.Group();
-    redemptionGroup.position.set(98, 0, 35);
-
-    const rBody = new THREE.Mesh(
-        new THREE.BoxGeometry(4.4, 7.2, 4.0),
-        new THREE.MeshStandardMaterial({ color: 0x1c1606, roughness: 0.4, metalness: 0.5 })
-    );
-    rBody.position.y = 3.6;
-    rBody.castShadow = true;
-    redemptionGroup.add(rBody);
-
-    redemptionScreen = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.5, 2.2),
-        new THREE.MeshBasicMaterial({ map: redemptionTexture })
-    );
-    redemptionScreen.position.set(-2.22, 4.6, 0);
-    redemptionScreen.rotation.y = -Math.PI / 2;
-    redemptionGroup.add(redemptionScreen);
-
-    scene.add(redemptionGroup);
-    venueColliders.push(rBody);
-    registerObstacleBox(98 - 2.5, 98 + 2.5, 35 - 2.3, 35 + 2.3, 8.0);
-
-    const redempSign = createStationSign('REDEMPTION KIOSK', 'VOUCHER TO CASH', '#ffdd00');
-    redempSign.position.set(98, 9.2, 35);
-    redempSign.rotation.y = -Math.PI / 2;
-    scene.add(redempSign);
-}
-
-function buildWastelanderVehicle() {
-    playerGroup = new THREE.Group();
-    playerGroup.position.set(16, 0, -106);
-
-    vehicleChassisGroup = new THREE.Group();
-    playerGroup.add(vehicleChassisGroup);
-
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a3b2c, roughness: 0.6, metalness: 0.4 });
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x18221b, roughness: 0.7, metalness: 0.3 });
-
-    hull = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.5, 7.2), bodyMat);
-    hull.position.y = 1.45;
-    hull.castShadow = true;
-    vehicleChassisGroup.add(hull);
-
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.2, 3.2), armorMat);
-    cabin.position.set(0, 2.55, -0.4);
-    cabin.castShadow = true;
-    vehicleChassisGroup.add(cabin);
-
-    whipAntenna = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.03, 0.05, 4.5, 6),
-        new THREE.MeshBasicMaterial({ color: 0x20c20e })
-    );
-    whipAntenna.position.set(-1.5, 4.2, -2.8);
-    vehicleChassisGroup.add(whipAntenna);
-
-    vehicleWheels = [];
-    frontWheelSteerPivots = [];
-    const wheelGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.75, 14);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0d0f0e, roughness: 0.85 });
-
-    const wheelCoords = [
-        { x: -2.05, y: 0.95, z: 2.3, front: true },
-        { x: 2.05,  y: 0.95, z: 2.3, front: true },
-        { x: -2.05, y: 0.95, z: -2.3, front: false },
-        { x: 2.05,  y: 0.95, z: -2.3, front: false }
-    ];
-
-    wheelCoords.forEach(wc => {
-        const spinWheel = new THREE.Mesh(wheelGeo, wheelMat);
-        spinWheel.castShadow = true;
-        if (wc.front) {
-            const steerPivot = new THREE.Group();
-            steerPivot.position.set(wc.x, wc.y, wc.z);
-            steerPivot.add(spinWheel);
-            vehicleChassisGroup.add(steerPivot);
-            frontWheelSteerPivots.push(steerPivot);
-        } else {
-            spinWheel.position.set(wc.x, wc.y, wc.z);
-            vehicleChassisGroup.add(spinWheel);
-        }
-        vehicleWheels.push(spinWheel);
-    });
-
-    scene.add(playerGroup);
-}
-
-function buildSoldierRig() {
-    soldierGroup = new THREE.Group();
-    soldierGroup.position.copy(playerGroup.position);
-    soldierGroup.visible = false;
-
-    const suitMat = new THREE.MeshStandardMaterial({ color: 0x1f3629, roughness: 0.7 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
-    const gunMat = new THREE.MeshStandardMaterial({ color: 0x222629, metalness: 0.7, roughness: 0.35 });
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.65), suitMat);
-    torso.position.y = 2.05;
-    torso.castShadow = true;
-    soldierGroup.add(torso);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), skinMat);
-    head.position.y = 3.2;
-    head.castShadow = true;
-    soldierGroup.add(head);
-
-    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.45), suitMat);
-    leftLeg.position.set(-0.28, 0.65, 0);
-    soldierGroup.add(leftLeg);
-
-    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.45), suitMat);
-    rightLeg.position.set(0.28, 0.65, 0);
-    soldierGroup.add(rightLeg);
-
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), suitMat);
-    leftArm.position.set(-0.72, 2.15, 0.25);
-    leftArm.rotation.x = -0.5;
-    soldierGroup.add(leftArm);
-
-    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), suitMat);
-    rightArm.position.set(0.72, 2.15, 0.25);
-    rightArm.rotation.x = -0.5;
-    soldierGroup.add(rightArm);
-
-    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 1.7), gunMat);
-    rifle.position.set(0.35, 2.1, -0.55);
-    soldierGroup.add(rifle);
-
-    if (heldCrowbarMesh) {
-        heldCrowbarMesh.position.set(0.75, 2.0, -0.2);
-        soldierGroup.add(heldCrowbarMesh);
-    }
-
-    soldierParts = { torso, head, leftLeg, rightLeg, leftArm, rightArm, rifle };
-    scene.add(soldierGroup);
-}
-
-function buildFighterJet() {
-    singleJet = new THREE.Group();
-    singleJet.position.set(-14, 0, -106);
-
-    const jetMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, metalness: 0.65, roughness: 0.3 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
-
-    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9.5, 8), jetMat);
-    fuselage.rotation.x = -Math.PI / 2;
-    fuselage.position.y = 1.6;
-    fuselage.castShadow = true;
-    singleJet.add(fuselage);
-
-    const wings = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.25, 3.2), jetMat);
-    wings.position.set(0, 1.6, 0.8);
-    wings.castShadow = true;
-    singleJet.add(wings);
-
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.8, 1.4), accentMat);
-    tail.position.set(0, 2.3, 3.8);
-    singleJet.add(tail);
-
-    scene.add(singleJet);
-}
-
-function buildHelicopter() {
-    singleHeli = new THREE.Group();
-    singleHeli.position.set(-34, 0, -106);
-
-    const heliMat = new THREE.MeshStandardMaterial({ color: 0x233d2b, metalness: 0.45, roughness: 0.5 });
-    const rotorMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
-
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 5.4), heliMat);
-    pod.position.y = 1.8;
-    pod.castShadow = true;
-    singleHeli.add(pod);
-
-    const tailBoom = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 6.2), heliMat);
-    tailBoom.position.set(0, 2.2, 5.2);
-    singleHeli.add(tailBoom);
-
-    const mainRotor = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.14, 0.55), rotorMat);
-    mainRotor.position.set(0, 3.4, 0);
-    singleHeli.add(mainRotor);
-    heliRotors.push(mainRotor);
-
-    const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.4), rotorMat);
-    tailRotor.position.set(0.45, 2.4, 8.0);
-    singleHeli.add(tailRotor);
-    heliRotors.push(tailRotor);
-
-    scene.add(singleHeli);
-}
-
-function initScene() {
-    const container = document.getElementById('container');
-    if (!container || typeof THREE === 'undefined') return;
-
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(earthSkyColor);
-    scene.fog = new THREE.FogExp2(earthSkyColor, earthFogDensity);
-
-    camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 1800);
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-    container.appendChild(renderer.domElement);
-
-    clock = new THREE.Clock();
-
-    const ambientLight = new THREE.AmbientLight(0x88aa99, 0.9);
-    scene.add(ambientLight);
-
-    const dirLight = new THREE.DirectionalLight(0xdfffe8, 1.3);
-    dirLight.position.set(60, 120, -40);
-    dirLight.castShadow = true;
-    scene.add(dirLight);
-
-    spotLight = new THREE.SpotLight(0xeeffff, 3.2, 220, Math.PI / 5, 0.45, 1.2);
-    spotLight.position.set(16, 4, -106);
-    spotLight.target.position.set(86, 2, -106);
-    scene.add(spotLight);
-    scene.add(spotLight.target);
-
-    buildArenaEnvironment();
-    buildCheckInStations();
-    buildPenumbraMachinesAndKiosk();
-    buildWastelanderVehicle();
-    buildSoldierRig();
-    buildFighterJet();
-    buildHelicopter();
-
-    attachCameraToRig(playerGroup, 0, 7.5, 13.5, -0.22);
-    updateStatusHud();
-    updatePenumbraHud();
-}
+    rightLeg.position.set(0.28, 0.
