@@ -85,6 +85,20 @@ window.GTA7 = window.GTA7 || {};
     return bestY;
   };
 
+  GTA7.getAircraftSupportY = function (x, z, currentY = 0, allowRoof = true) {
+    let bestY = 0;
+    if (allowRoof) {
+      for (const r of GTA7.State.roofs) {
+        if (Math.abs(x - r.x) <= r.halfW + 2.0 && Math.abs(z - r.z) <= r.halfD + 2.0) {
+          if (currentY >= r.topY - 3.0 && r.topY > bestY) {
+            bestY = r.topY;
+          }
+        }
+      }
+    }
+    return bestY;
+  };
+
   GTA7.collidesWithVehicles = function (x, z, radius, excludeVeh) {
     for (const v of GTA7.State.vehicles) {
       if (v === excludeVeh || v.exploded) continue;
@@ -149,10 +163,12 @@ window.GTA7 = window.GTA7 || {};
     for (const v of S.vehicles) {
       if (v === S.player.inVehicle || v.exploded) continue;
       if ((v.type === 'helicopter' || v.type === 'jet' || v.type === 'plane') && v.y > 0) {
+        const allowRoof = v.type === 'jet' || v.type === 'helicopter';
+        const floorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, allowRoof);
         v.speed *= 0.985;
         v.x += Math.sin(v.yaw) * v.speed;
         v.z += Math.cos(v.yaw) * v.speed;
-        v.y = Math.max(0, v.y - 0.75);
+        v.y = Math.max(floorY, v.y - 0.75);
         v.roll = (v.roll || 0) * 0.85;
         v.mesh.position.set(v.x, v.y, v.z);
         v.mesh.rotation.z = v.roll;
@@ -324,6 +340,7 @@ window.GTA7 = window.GTA7 || {};
           p.mesh.visible = true;
         } else {
           const isAir = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
+          const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
           const accel = v.type === 'jet' ? 0.065 : v.type === 'plane' ? 0.036 : 0.045;
 
           if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + accel);
@@ -332,7 +349,8 @@ window.GTA7 = window.GTA7 || {};
 
           if (k[' '] && !isAir) v.speed *= 0.85;
 
-          const inAir = isAir && v.y > 0.2;
+          const baseFloorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, canLandOnRoof);
+          const inAir = isAir && v.y > baseFloorY + 0.2;
           let targetRoll = 0;
 
           if (v.type === 'helicopter' || Math.abs(v.speed) > 0.04) {
@@ -353,11 +371,15 @@ window.GTA7 = window.GTA7 || {};
 
           if (v.type === 'helicopter') {
             if (k['q']) v.y = Math.min(340, v.y + 0.85);
-            if (k['e'] && v.y > 0) v.y = Math.max(0, v.y - 0.85);
-          }
-
-          if (v.type === 'plane' || v.type === 'jet') {
-            const takeoffSpeed = v.type === 'jet' ? 1.1 : 1.3;
+            if (k['e']) v.y = Math.max(baseFloorY, v.y - 0.85);
+            else v.y = Math.max(baseFloorY, v.y);
+          } else if (v.type === 'jet') {
+            if (k['q'] && v.speed > 0.35) v.y = Math.min(380, v.y + 1.05);
+            if (k['e']) v.y = Math.max(baseFloorY, v.y - 0.95);
+            else if (v.speed < 0.85 && v.y > baseFloorY) v.y = Math.max(baseFloorY, v.y - 0.65);
+            else v.y = Math.max(baseFloorY, v.y);
+          } else if (v.type === 'plane') {
+            const takeoffSpeed = 1.3;
             if (v.speed > takeoffSpeed && k['q']) v.y = Math.min(380, v.y + 1.1);
             if (k['e'] && v.y > 0) v.y = Math.max(0, v.y - 0.95);
             if (v.speed < takeoffSpeed * 0.75 && v.y > 0) v.y = Math.max(0, v.y - 0.65);
@@ -365,6 +387,11 @@ window.GTA7 = window.GTA7 || {};
 
           const nx = v.x + Math.sin(v.yaw) * v.speed;
           const nz = v.z + Math.cos(v.yaw) * v.speed;
+
+          const nextFloorY = GTA7.getAircraftSupportY(nx, nz, v.y, canLandOnRoof);
+          if (canLandOnRoof && v.y >= nextFloorY - 1.5 && v.y <= nextFloorY + 2.5 && !k['q']) {
+            v.y = nextFloorY;
+          }
 
           const clearAboveRoof = GTA7.isAboveRoofHeight(nx, nz, v.y, 0.5);
           const hitWall = !inAir && !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, 3.2, true);
