@@ -5,126 +5,136 @@ GTA7.updateStreetLife = function () {
   const p = S.player;
   S.sirenTick++;
 
-  // Update Pedestrians
+  // 1. Update 3D Pedestrians
   for (const ped of S.pedestrians) {
-    if (ped.state === 'injured') continue;
+    if (ped.state === 'injured') {
+      ped.mesh.rotation.z = Math.PI / 2;
+      ped.mesh.position.y = 0.5;
+      continue;
+    }
+
+    ped.mesh.rotation.z = 0;
+    ped.mesh.position.y = 0;
 
     ped.turnTimer--;
     if (ped.turnTimer <= 0) {
-      ped.angle += (Math.random() - 0.5) * 2.2;
+      ped.yaw += (Math.random() - 0.5) * 2.4;
       ped.turnTimer = 80 + Math.floor(Math.random() * 140);
     }
 
-    const nx = ped.x + Math.cos(ped.angle) * ped.speed;
-    const ny = ped.y + Math.sin(ped.angle) * ped.speed;
+    const nx = ped.x + Math.sin(ped.yaw) * ped.speed;
+    const nz = ped.z + Math.cos(ped.yaw) * ped.speed;
 
-    if (!GTA7.collidesWithBuilding(nx, ny, 10)) {
+    if (!GTA7.collidesWithWorld(nx, nz, 1.5)) {
       ped.x = nx;
-      ped.y = ny;
+      ped.z = nz;
     } else {
-      ped.angle += Math.PI * 0.75;
+      ped.yaw += Math.PI * 0.7;
     }
 
-    // Check if struck by player's fast-moving vehicle
-    if (p.inVehicle && Math.abs(p.inVehicle.speed) > 3.2 && p.inVehicle.altitude < 10) {
-      const dist = Math.hypot(ped.x - p.inVehicle.x, ped.y - p.inVehicle.y);
-      if (dist < (p.inVehicle.length * 0.5) + 10) {
+    ped.mesh.position.set(ped.x, 0, ped.z);
+    ped.mesh.rotation.y = ped.yaw;
+
+    // Hit detection if player drives fast on the ground
+    if (p.inVehicle && Math.abs(p.inVehicle.speed) > 0.65 && p.inVehicle.y < 3) {
+      const dist = Math.hypot(ped.x - p.inVehicle.x, ped.z - p.inVehicle.z);
+      if (dist < 4.5) {
         ped.state = 'injured';
         p.wantedLevel = Math.min(5, p.wantedLevel + 1);
       }
     }
   }
 
-  // Update AI Vehicles (Tram, Police, Ambulance, Traffic)
+  // 2. Update All AI Vehicles & Flashing 3D Lightbars
   for (const v of S.vehicles) {
+    // Animate 3D Siren Lightbars
+    if (v.mesh.userData.sirenRed) {
+      const flash = Math.floor(S.sirenTick / 7) % 2 === 0;
+      v.mesh.userData.sirenRed.material.color.setHex(v.sirenOn && flash ? 0xff1111 : 0x450a0a);
+      v.mesh.userData.sirenBlue.material.color.setHex(v.sirenOn && !flash ? 0x2288ff : 0x172554);
+    }
+
     if (v === p.inVehicle) continue;
 
     if (v.type === 'tram') {
-      GTA7.updateTramAI(v);
+      GTA7.followRouteAI(v, S.tramTrack, 0.85);
+    } else if (v.type === 'bus') {
+      GTA7.followRouteAI(v, S.busRoute, 0.72);
     } else if (v.type === 'police') {
       GTA7.updatePoliceAI(v);
     } else if (v.type === 'ambulance') {
       GTA7.updateAmbulanceAI(v);
     } else if (v.type === 'sedan') {
-      GTA7.updateCivilianTrafficAI(v);
+      GTA7.updateTrafficAI(v);
     }
   }
 };
 
-GTA7.updateTramAI = function (tram) {
-  const S = GTA7.State;
-
-  if (tram.tramStopTimer > 0) {
-    tram.tramStopTimer--;
-    tram.speed = 0;
+GTA7.followRouteAI = function (veh, route, cruiseSpeed) {
+  if (veh.stopTimer > 0) {
+    veh.stopTimer--;
+    veh.speed = 0;
     return;
   }
 
-  const target = S.tramTrack[tram.tramWaypointIndex];
-  const dx = target.x - tram.x;
-  const dy = target.y - tram.y;
-  const dist = Math.hypot(dx, dy);
+  const target = route[veh.waypointIdx];
+  const dx = target.x - veh.x;
+  const dz = target.z - veh.z;
+  const dist = Math.hypot(dx, dz);
 
-  if (dist < 12) {
-    tram.x = target.x;
-    tram.y = target.y;
-    tram.tramWaypointIndex = (tram.tramWaypointIndex + 1) % S.tramTrack.length;
-    tram.tramStopTimer = 110; // Pause at corner/station transfer
+  if (dist < 3.5) {
+    veh.x = target.x;
+    veh.z = target.z;
+    veh.waypointIdx = (veh.waypointIdx + 1) % route.length;
+    veh.stopTimer = 110; // Pause at station/bus stop
     return;
   }
 
-  tram.angle = Math.atan2(dy, dx);
-  tram.speed = 3.6;
-  tram.x += Math.cos(tram.angle) * tram.speed;
-  tram.y += Math.sin(tram.angle) * tram.speed;
+  veh.yaw = Math.atan2(dx, dz);
+  veh.speed = cruiseSpeed;
+  veh.x += Math.sin(veh.yaw) * veh.speed;
+  veh.z += Math.cos(veh.yaw) * veh.speed;
 
-  // Slow/stop briefly at mid-avenue stations
-  for (const st of S.tramStations) {
-    const stDist = Math.hypot((st.x + st.w / 2) - tram.x, (st.y + st.h / 2) - tram.y);
-    if (stDist < 14 && Math.random() < 0.08) {
-      tram.tramStopTimer = 90;
-    }
-  }
+  veh.mesh.position.set(veh.x, veh.y, veh.z);
+  veh.mesh.rotation.y = veh.yaw;
 };
 
 GTA7.updatePoliceAI = function (cop) {
   const S = GTA7.State;
   const p = S.player;
-  const targetX = p.inVehicle ? p.inVehicle.x : p.x;
-  const targetY = p.inVehicle ? p.inVehicle.y : p.y;
+  const tx = p.inVehicle ? p.inVehicle.x : p.x;
+  const tz = p.inVehicle ? p.inVehicle.z : p.z;
 
-  if (p.wantedLevel > 0) {
+  if (p.wantedLevel > 0 && !p.insideHouse) {
     cop.sirenOn = true;
-    const dx = targetX - cop.x;
-    const dy = targetY - cop.y;
-    const dist = Math.hypot(dx, dy);
-    const desiredAngle = Math.atan2(dy, dx);
+    const dx = tx - cop.x;
+    const dz = tz - cop.z;
+    const dist = Math.hypot(dx, dz);
+    cop.yaw = Math.atan2(dx, dz);
 
-    cop.angle = desiredAngle;
-    if (dist > 55) {
-      cop.speed = 5.4 + p.wantedLevel * 0.35;
-      const nx = cop.x + Math.cos(cop.angle) * cop.speed;
-      const ny = cop.y + Math.sin(cop.angle) * cop.speed;
-      if (!GTA7.collidesWithBuilding(nx, ny, 20)) {
+    if (dist > 11) {
+      cop.speed = 1.15 + p.wantedLevel * 0.1;
+      const nx = cop.x + Math.sin(cop.yaw) * cop.speed;
+      const nz = cop.z + Math.cos(cop.yaw) * cop.speed;
+      if (!GTA7.collidesWithWorld(nx, nz, 3.2)) {
         cop.x = nx;
-        cop.y = ny;
+        cop.z = nz;
       }
-    } else {
-      // Arrest/Damage pressure when close
-      if (S.sirenTick % 45 === 0) {
-        p.health = Math.max(0, p.health - 4);
-      }
+    } else if (S.sirenTick % 45 === 0) {
+      p.health = Math.max(0, p.health - 5);
     }
+
+    cop.mesh.position.set(cop.x, 0, cop.z);
+    cop.mesh.rotation.y = cop.yaw;
   } else {
     cop.sirenOn = false;
-    GTA7.updateCivilianTrafficAI(cop);
+    GTA7.updateTrafficAI(cop);
   }
 };
 
 GTA7.updateAmbulanceAI = function (amb) {
   const S = GTA7.State;
 
-  // Find an injured pedestrian if we don't have one
   if (!amb.targetPed || amb.targetPed.state !== 'injured') {
     amb.targetPed = S.pedestrians.find((ped) => ped.state === 'injured') || null;
   }
@@ -132,39 +142,44 @@ GTA7.updateAmbulanceAI = function (amb) {
   if (amb.targetPed) {
     amb.sirenOn = true;
     const dx = amb.targetPed.x - amb.x;
-    const dy = amb.targetPed.y - amb.y;
-    const dist = Math.hypot(dx, dy);
-    amb.angle = Math.atan2(dy, dx);
+    const dz = amb.targetPed.z - amb.z;
+    const dist = Math.hypot(dx, dz);
+    amb.yaw = Math.atan2(dx, dz);
 
-    if (dist > 36) {
-      amb.speed = 5.5;
-      const nx = amb.x + Math.cos(amb.angle) * amb.speed;
-      const ny = amb.y + Math.sin(amb.angle) * amb.speed;
-      if (!GTA7.collidesWithBuilding(nx, ny, 22)) {
+    if (dist > 8) {
+      amb.speed = 1.25;
+      const nx = amb.x + Math.sin(amb.yaw) * amb.speed;
+      const nz = amb.z + Math.cos(amb.yaw) * amb.speed;
+      if (!GTA7.collidesWithWorld(nx, nz, 3.5)) {
         amb.x = nx;
-        amb.y = ny;
+        amb.z = nz;
       }
     } else {
-      // Revive pedestrian!
+      // Paramedics revive citizen
       amb.targetPed.state = 'walking';
       amb.targetPed = null;
       amb.sirenOn = false;
     }
+
+    amb.mesh.position.set(amb.x, 0, amb.z);
+    amb.mesh.rotation.y = amb.yaw;
   } else {
     amb.sirenOn = false;
-    amb.speed = 0;
   }
 };
 
-GTA7.updateCivilianTrafficAI = function (car) {
-  car.speed = 2.4;
-  const nx = car.x + Math.cos(car.angle) * car.speed;
-  const ny = car.y + Math.sin(car.angle) * car.speed;
+GTA7.updateTrafficAI = function (car) {
+  car.speed = 0.55;
+  const nx = car.x + Math.sin(car.yaw) * car.speed;
+  const nz = car.z + Math.cos(car.yaw) * car.speed;
 
-  if (GTA7.collidesWithBuilding(nx, ny, 22) || nx < 350 || nx > 2550 || ny < 350 || ny > 2550) {
-    car.angle += Math.PI / 2;
+  if (GTA7.collidesWithWorld(nx, nz, 3.5) || Math.abs(nx) > 320 || Math.abs(nz) > 320) {
+    car.yaw += Math.PI / 2;
   } else {
     car.x = nx;
-    car.y = ny;
+    car.z = nz;
   }
+
+  car.mesh.position.set(car.x, 0, car.z);
+  car.mesh.rotation.y = car.yaw;
 };
