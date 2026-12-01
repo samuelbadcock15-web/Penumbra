@@ -21,7 +21,6 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
   const S = GTA7.State;
   const p = S.player;
 
-  // Visual Blast Flash Sphere
   const blast = new THREE.Mesh(
     new THREE.SphereGeometry(radius * 0.5, 14, 14),
     new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 })
@@ -57,13 +56,11 @@ GTA7.updateStreetLife = function () {
 
   if (p.smokeConcealTimer > 0) p.smokeConcealTimer--;
 
-  // Entering the GTA 7 Military Airbase (X > 385) automatically triggers 5 Stars!
   if (p.x > 385 && p.wantedLevel < 5 && !p.activeModal) {
     p.wantedLevel = 5;
     S.pendingDispatch = null;
   }
 
-  // Pending 911 Witness Dispatch Countdown
   if (S.pendingDispatch) {
     S.pendingDispatch.timer--;
     const escapeDist = Math.hypot(p.x - S.pendingDispatch.x, p.z - S.pendingDispatch.z);
@@ -75,7 +72,6 @@ GTA7.updateStreetLife = function () {
     }
   }
 
-  // 1. Update Pedestrians
   for (const ped of S.pedestrians) {
     if (ped.state === 'faded') continue;
 
@@ -134,10 +130,8 @@ GTA7.updateStreetLife = function () {
     }
   }
 
-  // 2. Update Tactical LSPD Officers
   GTA7.updateTacticalCops();
 
-  // 3. Update Vehicles, Military Tanks, Doors, Lightbars & Rotors
   for (const v of S.vehicles) {
     if (v.mesh.userData.sirenRed) {
       const flash = Math.floor(S.sirenTick / 7) % 2 === 0;
@@ -174,12 +168,10 @@ GTA7.updateStreetLife = function () {
     }
   }
 
-  // 4. Update Grenades, Smoke Clouds & Bullets
   GTA7.updateGrenadesAndSmoke();
   GTA7.updateBullets();
 };
 
-// 5-Star Airbase Military Tank AI
 GTA7.updateMilitaryTankAI = function (tank) {
   const S = GTA7.State;
   const p = S.player;
@@ -245,7 +237,6 @@ GTA7.updateGrenadesAndSmoke = function () {
       if (g.type === 'frag') {
         GTA7.triggerExplosion(g.x, g.z, 24, 150);
       } else if (g.type === 'flash') {
-        // Flashbang blinds & stuns all cops and pedestrians within 32m!
         const flashSphere = new THREE.Mesh(
           new THREE.SphereGeometry(14, 14, 14),
           new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 })
@@ -261,7 +252,6 @@ GTA7.updateGrenadesAndSmoke = function () {
           if (Math.hypot(ped.x - g.x, ped.z - g.z) < 32) ped.stunTimer = 300;
         }
       } else if (g.type === 'smoke') {
-        // Smoke Grenade conceals player from police line-of-sight
         const cloud = new THREE.Mesh(
           new THREE.SphereGeometry(12, 16, 16),
           new THREE.MeshStandardMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.68, roughness: 0.9 })
