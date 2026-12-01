@@ -1,10 +1,9 @@
 // =========================================================================
-// INPUT HANDLING, MODE SWITCHING, MOVEMENT, COMBAT & ANIMATION LOOP
+// INPUT HANDLING, MODE SWITCHING, MOVEMENT, SLOT SPIN & ANIMATION LOOP
 // =========================================================================
 
 const MAX_EARTH_FLIGHT_ALTITUDE = 135;
 let lastCeilingWarningTime = 0;
-let earthVenueBoxes = null;
 
 function getEffectiveFloorHeight(x, z, fallbackY = 0) {
     if (currentMap === 'space') {
@@ -65,7 +64,7 @@ function toggleTouchPad() {
     const pad = document.getElementById('touch-crosshair');
     if (!pad) return;
     pad.classList.toggle('visible');
-    if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
+    updateMobileControlVisibility();
 }
 
 function updateVesselHudLabel() {
@@ -85,7 +84,7 @@ function updateVesselHudLabel() {
 
     if (controlMode === 'soldier') {
         labelEl.innerText = `Vessel: INFANTRY [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / EXIT | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
+        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / EXIT | [CLICK] FIRE / RICOCHET<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
     } else if (controlMode === 'jet') {
         labelEl.innerText = `Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -95,7 +94,7 @@ function updateVesselHudLabel() {
             : (hasSpaceFlightClearance()
                 ? `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`
                 : `MODE: FIGHTER JET — LIMIT REACHED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE}`);
-        ctrlEl.innerHTML = `[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
+        ctrlEl.innerHTML = `[W] REVERSE | [S] FORWARD | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else if (controlMode === 'heli') {
         labelEl.innerText = `Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -106,9 +105,9 @@ function updateVesselHudLabel() {
         ctrlEl.innerHTML = `[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else {
         labelEl.innerText = `Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE / RICOCHET | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
     }
-    if (typeof updateStatusHud === 'function') updateStatusHud();
+    updateStatusHud();
 }
 
 function parkAircraftOnGround(aircraft, fallbackX, fallbackZ) {
@@ -236,7 +235,7 @@ function switchControlMode(nextMode) {
     }
 
     updateVesselHudLabel();
-    if (typeof updateMobileControlVisibility === 'function') updateMobileControlVisibility();
+    updateMobileControlVisibility();
 }
 
 function tryBoardNearbyAircraftOrToggleSoldier() {
@@ -259,12 +258,12 @@ function tryBoardNearbyAircraftOrToggleSoldier() {
 }
 
 function handleInteractAction() {
-    if (typeof isAnyOverlayOpen === 'function' && isAnyOverlayOpen()) {
-        if (typeof dismissOverlayIfSafe === 'function') dismissOverlayIfSafe();
+    if (isAnyOverlayOpen()) {
+        dismissOverlayIfSafe();
         return;
     }
 
-    if (typeof handleCollectKeyR === 'function' && handleCollectKeyR()) return;
+    if (handleCollectKeyR()) return;
 
     if (currentMap === 'space' && typeof handleMothershipInteract === 'function') {
         if (handleMothershipInteract()) return;
@@ -275,53 +274,19 @@ function handleInteractAction() {
     }
 
     const pos = getActivePlayerPos();
-    const ctxItem = typeof getNearestContextualInteractable === 'function' ? getNearestContextualInteractable(pos) : null;
+    const ctxItem = getNearestContextualInteractable(pos);
     if (ctxItem) {
         ctxItem.action();
         return;
     }
 
-    const station = typeof getNearestStation === 'function' ? getNearestStation(pos) : null;
+    const station = getNearestStation(pos);
     if (station) {
         openStationInteraction(station.id);
         return;
     }
 
     tryBoardNearbyAircraftOrToggleSoldier();
-}
-
-// Clamp shot origin & direction so bullets never fire from behind a solid wall/barrier
-function getWallClampedAimAndOrigin(rig) {
-    const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.1 : 2.6, 0));
-    const aimTarget = typeof getAimPointFromPointer === 'function'
-        ? getAimPointFromPointer()
-        : origin.clone().add(new THREE.Vector3(0, 0, -50));
-
-    const dir = aimTarget.clone().sub(origin);
-    const dist = dir.length();
-    if (dist < 0.0001) {
-        dir.set(0, 0, -1);
-    } else {
-        dir.divideScalar(dist);
-    }
-
-    if (currentMap === 'earth' && typeof raycaster !== 'undefined') {
-        const wallTargets = [];
-        if (Array.isArray(venueColliders)) wallTargets.push(...venueColliders);
-        if (Array.isArray(checkInBarriers)) wallTargets.push(...checkInBarriers);
-
-        if (wallTargets.length > 0) {
-            const shotRay = new THREE.Raycaster(origin, dir, 0.1, Math.max(1, dist));
-            const hits = shotRay.intersectObjects(wallTargets, true);
-            if (hits.length > 0 && hits[0].distance < dist) {
-                const safeDist = Math.max(0.2, hits[0].distance - 0.35);
-                const hitClamped = origin.clone().addScaledVector(dir, safeDist);
-                return { origin, aimTarget: hitClamped };
-            }
-        }
-    }
-
-    return { origin, aimTarget };
 }
 
 function fireProjectile() {
@@ -332,7 +297,8 @@ function fireProjectile() {
     const rig = getActiveRigObject();
     if (!rig || !scene) return;
 
-    const { origin, aimTarget } = getWallClampedAimAndOrigin(rig);
+    const aimTarget = getAimPointFromPointer();
+    const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.1 : 2.6, 0));
     const dir = aimTarget.sub(origin).normalize();
 
     const bolt = new THREE.Mesh(
@@ -345,11 +311,36 @@ function fireProjectile() {
     projectiles.push({
         mesh: bolt,
         vel: dir.multiplyScalar(4.8),
-        life: 90
+        life: 90,
+        bouncesLeft: 3
     });
 
-    if (controlMode === 'soldier' && typeof rifleRecoilOffset !== 'undefined') {
+    if (controlMode === 'soldier') {
         rifleRecoilOffset = 0.25;
+    }
+}
+
+function spawnImpactMark(pt, normal) {
+    if (!scene) return;
+    const markGeo = new THREE.CircleGeometry(0.55, 12);
+    const markMat = new THREE.MeshBasicMaterial({
+        color: 0xffaa00,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9
+    });
+    const mark = new THREE.Mesh(markGeo, markMat);
+    const n = normal && normal.lengthSq() > 0.0001 ? normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
+    mark.position.copy(pt).addScaledVector(n, 0.04);
+    mark.lookAt(mark.position.clone().add(n));
+    scene.add(mark);
+
+    if (Array.isArray(impactMarks)) {
+        impactMarks.push(mark);
+        if (impactMarks.length > 140) {
+            const oldest = impactMarks.shift();
+            if (oldest) scene.remove(oldest);
+        }
     }
 }
 
@@ -374,26 +365,20 @@ function spawnExplosion(pt) {
     }
 }
 
-// Only solid physical obstacles; no invisible walls or closed-door blocks when open
 function getEarthCollisionBoxes() {
-    const boxes = Array.isArray(cachedObstacleBounds) ? cachedObstacleBounds.slice() : [];
+    const boxes = cachedObstacleBounds.slice();
 
-    if (!earthVenueBoxes && Array.isArray(venueColliders) && venueColliders.length > 0) {
-        earthVenueBoxes = [];
+    if (Array.isArray(venueColliders) && venueColliders.length > 0) {
         for (const obj of venueColliders) {
-            if (!obj || obj.visible === false) continue;
-            if (typeof fireExitDoorMesh !== 'undefined' && obj === fireExitDoorMesh) continue;
-            if (typeof fireExitLatchMesh !== 'undefined' && obj === fireExitLatchMesh) continue;
-            if (typeof roofHatchLidMesh !== 'undefined' && obj === roofHatchLidMesh) continue;
-
+            if (!obj) continue;
             obj.updateMatrixWorld(true);
             const box = new THREE.Box3().setFromObject(obj);
             if (!box.isEmpty()) {
-                earthVenueBoxes.push({
-                    minX: box.min.x,
-                    maxX: box.max.x,
-                    minZ: box.min.z,
-                    maxZ: box.max.z,
+                boxes.push({
+                    minX: box.min.x - 0.2,
+                    maxX: box.max.x + 0.2,
+                    minZ: box.min.z - 0.2,
+                    maxZ: box.max.z + 0.2,
                     minY: box.min.y - 1.5,
                     maxY: box.max.y + 1.0
                 });
@@ -401,11 +386,6 @@ function getEarthCollisionBoxes() {
         }
     }
 
-    if (earthVenueBoxes) {
-        for (const vb of earthVenueBoxes) boxes.push(vb);
-    }
-
-    // Fire exit physical barrier ONLY while closed
     if (
         typeof fireExitOpen !== 'undefined' &&
         !fireExitOpen &&
@@ -476,14 +456,14 @@ function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
         return resolveSpaceCollisions(prevPos, nextPos, radius);
     }
 
-    const effectiveRadius = (controlMode === 'soldier') ? Math.max(radius, 1.45) : radius;
+    const effectiveRadius = (controlMode === 'soldier') ? Math.max(radius, 1.6) : Math.max(radius, 2.4);
     const boxes = getEarthCollisionBoxes();
     const start = prevPos ? prevPos.clone() : nextPos.clone();
     const totalDx = nextPos.x - start.x;
     const totalDz = nextPos.z - start.z;
     const totalDist = Math.hypot(totalDx, totalDz);
 
-    const maxStep = 0.4;
+    const maxStep = 0.35;
     const steps = Math.max(1, Math.ceil(totalDist / maxStep));
     let curr = start.clone();
     curr.y = nextPos.y;
@@ -498,12 +478,8 @@ function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
     return curr;
 }
 
-// Only prevents poking up through the roof slab from underneath; never creates an invisible ceiling
 function clampAltitudeAgainstArcadeRoof(x, z, currY, nextY) {
     if (currentMap !== 'earth') return nextY;
-    if (typeof MEGA_X === 'undefined' || typeof MEGA_WIDTH === 'undefined' || typeof MEGA_HEIGHT === 'undefined') {
-        return nextY;
-    }
     const halfW = MEGA_WIDTH / 2;
     const minZ = MEGA_CENTER_Z - MEGA_DEPTH / 2;
     const maxZ = MEGA_CENTER_Z + MEGA_DEPTH / 2;
@@ -520,7 +496,7 @@ function clampAltitudeAgainstArcadeRoof(x, z, currY, nextY) {
 }
 
 function updateVehicleMovement(dt) {
-    if (!playerGroup || (typeof isAnyOverlayOpen === 'function' && isAnyOverlayOpen())) return;
+    if (!playerGroup || isAnyOverlayOpen()) return;
     const prevX = playerGroup.position.x;
     const prevPos = playerGroup.position.clone();
 
@@ -543,33 +519,29 @@ function updateVehicleMovement(dt) {
     candidate.x += moveX;
     candidate.z += moveZ;
 
-    const resolved = resolveHorizontalCollisions(prevPos, candidate, 2.2);
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 2.4);
     playerGroup.position.x = resolved.x;
     playerGroup.position.z = resolved.z;
     playerGroup.position.y = getEffectiveFloorHeight(resolved.x, resolved.z, playerGroup.position.y);
 
-    if (Array.isArray(vehicleWheels)) {
-        vehicleWheels.forEach(w => { w.rotation.x -= speed * 0.55; });
-    }
-    if (Array.isArray(frontWheelSteerPivots)) {
-        frontWheelSteerPivots.forEach(p => { p.rotation.y = turning * 0.35; });
-    }
+    vehicleWheels.forEach(w => { w.rotation.x -= speed * 0.55; });
+    frontWheelSteerPivots.forEach(p => { p.rotation.y = turning * 0.35; });
 
     if (currentMap === 'earth') {
-        if (typeof checkOneWaySneakCrossing === 'function' && checkOneWaySneakCrossing(prevX, playerGroup.position, leftSneakGapPos)) {
-            if (typeof triggerSneakThrough === 'function') triggerSneakThrough('SOUTH');
-        } else if (typeof checkOneWaySneakCrossing === 'function' && checkOneWaySneakCrossing(prevX, playerGroup.position, rightSneakGapPos)) {
-            if (typeof triggerSneakThrough === 'function') triggerSneakThrough('NORTH');
+        if (checkOneWaySneakCrossing(prevX, playerGroup.position, leftSneakGapPos)) {
+            triggerSneakThrough('SOUTH');
+        } else if (checkOneWaySneakCrossing(prevX, playerGroup.position, rightSneakGapPos)) {
+            triggerSneakThrough('NORTH');
         }
     }
 }
 
 function updateSoldierMovement(dt) {
-    if (!soldierGroup || (typeof isAnyOverlayOpen === 'function' && isAnyOverlayOpen())) return;
+    if (!soldierGroup || isAnyOverlayOpen()) return;
     const prevX = soldierGroup.position.x;
     const prevPos = soldierGroup.position.clone();
 
-    if (typeof isRappelling !== 'undefined' && isRappelling) {
+    if (isRappelling) {
         const climbSpeed = 12 * dt;
         if (soldierGroup.position.y > rappelTargetY + 0.15) {
             soldierGroup.position.y = Math.max(rappelTargetY, soldierGroup.position.y - climbSpeed);
@@ -577,11 +549,11 @@ function updateSoldierMovement(dt) {
             soldierGroup.position.y = Math.min(rappelTargetY, soldierGroup.position.y + climbSpeed);
         } else {
             isRappelling = false;
-            if (typeof ropeCutPending !== 'undefined' && ropeCutPending && rappelTargetY === 0) {
+            if (ropeCutPending && rappelTargetY === 0) {
                 roofHatchOpen = false;
                 roofHatchTargetAngle = 0;
-                if (typeof beginRopeCutAndDrop === 'function') beginRopeCutAndDrop();
-                if (typeof triggerBrokenIn === 'function') triggerBrokenIn('RAPPEL ENTRY INTO CASINO');
+                beginRopeCutAndDrop();
+                triggerBrokenIn('RAPPEL ENTRY INTO CASINO');
             }
         }
         return;
@@ -603,7 +575,7 @@ function updateSoldierMovement(dt) {
     candidate.x -= Math.sin(yaw) * walkSpeed;
     candidate.z -= Math.cos(yaw) * walkSpeed;
 
-    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.45);
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.6);
     soldierGroup.position.x = resolved.x;
     soldierGroup.position.z = resolved.z;
 
@@ -625,22 +597,22 @@ function updateSoldierMovement(dt) {
         soldierParts.rightArm.rotation.x = -0.5;
     }
 
-    if (typeof rifleRecoilOffset !== 'undefined' && rifleRecoilOffset > 0 && soldierParts) {
+    if (rifleRecoilOffset > 0 && soldierParts) {
         rifleRecoilOffset = Math.max(0, rifleRecoilOffset - dt * 1.8);
         soldierParts.rifle.position.z = -0.55 + rifleRecoilOffset;
     }
 
     if (currentMap === 'earth') {
-        if (typeof checkOneWaySneakCrossing === 'function' && checkOneWaySneakCrossing(prevX, soldierGroup.position, leftSneakGapPos)) {
-            if (typeof triggerSneakThrough === 'function') triggerSneakThrough('SOUTH');
-        } else if (typeof checkOneWaySneakCrossing === 'function' && checkOneWaySneakCrossing(prevX, soldierGroup.position, rightSneakGapPos)) {
-            if (typeof triggerSneakThrough === 'function') triggerSneakThrough('NORTH');
+        if (checkOneWaySneakCrossing(prevX, soldierGroup.position, leftSneakGapPos)) {
+            triggerSneakThrough('SOUTH');
+        } else if (checkOneWaySneakCrossing(prevX, soldierGroup.position, rightSneakGapPos)) {
+            triggerSneakThrough('NORTH');
         }
     }
 }
 
 function updateFighterJet(dt) {
-    if (!singleJet || (typeof isAnyOverlayOpen === 'function' && isAnyOverlayOpen())) return;
+    if (!singleJet || isAnyOverlayOpen()) return;
     const prevX = singleJet.position.x;
     const prevPos = singleJet.position.clone();
 
@@ -651,10 +623,11 @@ function updateFighterJet(dt) {
     yaw += turnInput * 0.032 * (dt * 60);
     jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
 
+    // 'W' / ArrowUp drives the jet into REVERSE (negative jetSpeed); 'S' / ArrowDown drives FORWARD
     if (keys['KeyW'] || keys['ArrowUp']) {
-        jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
+        jetSpeed = Math.max(-3.2, jetSpeed - 2.6 * dt);
     } else if (keys['KeyS'] || keys['ArrowDown']) {
-        jetSpeed = Math.max(0, jetSpeed - 2.8 * dt);
+        jetSpeed = Math.min(4.2, jetSpeed + 2.6 * dt);
     } else {
         jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 3.5);
         if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
@@ -688,7 +661,7 @@ function updateFighterJet(dt) {
     const resolved = resolveHorizontalCollisions(prevPos, candidate, 5.2);
     singleJet.position.copy(resolved);
 
-    if (singleJet.position.y <= floorY + 0.01 && climbInput <= 0 && !(keys['KeyW'] || keys['ArrowUp'])) {
+    if (singleJet.position.y <= floorY + 0.01 && climbInput <= 0 && !(keys['KeyW'] || keys['ArrowUp']) && !(keys['KeyS'] || keys['ArrowDown'])) {
         jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 6);
         if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
     }
@@ -699,9 +672,7 @@ function updateFighterJet(dt) {
     singleJet.rotation.z = jetRoll;
 
     if (currentMap === 'earth') {
-        if (typeof checkAircraftFlyThrough === 'function') {
-            checkAircraftFlyThrough(prevX, singleJet.position, 'VIPER-1 JET');
-        }
+        checkAircraftFlyThrough(prevX, singleJet.position, 'VIPER-1 JET');
         if (hasSpaceFlightClearance() && singleJet.position.y >= SPACE_WARP_ALTITUDE && typeof enterSpaceStationMap === 'function') {
             enterSpaceStationMap();
             return;
@@ -715,16 +686,14 @@ function updateFighterJet(dt) {
 }
 
 function updateHelicopter(dt) {
-    if (!singleHeli || (typeof isAnyOverlayOpen === 'function' && isAnyOverlayOpen())) return;
+    if (!singleHeli || isAnyOverlayOpen()) return;
     const prevX = singleHeli.position.x;
     const prevPos = singleHeli.position.clone();
 
-    if (Array.isArray(heliRotors)) {
-        heliRotors.forEach((r, idx) => {
-            if (idx === 0) r.rotation.y += 28 * dt;
-            else r.rotation.x += 34 * dt;
-        });
-    }
+    heliRotors.forEach((r, idx) => {
+        if (idx === 0) r.rotation.y += 28 * dt;
+        else r.rotation.x += 34 * dt;
+    });
 
     let turnInput = 0;
     if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
@@ -773,22 +742,20 @@ function updateHelicopter(dt) {
     singleHeli.rotation.x = heliPitch;
     singleHeli.rotation.z = heliRoll;
 
-    if (typeof checkAircraftFlyThrough === 'function') {
-        checkAircraftFlyThrough(prevX, singleHeli.position, 'CHOPPER-1');
-    }
+    checkAircraftFlyThrough(prevX, singleHeli.position, 'CHOPPER-1');
 }
 
 function updateDoorsAndHatch(dt) {
-    if (typeof pendingFireExitPryDelay !== 'undefined' && pendingFireExitPryDelay > 0) {
+    if (pendingFireExitPryDelay > 0) {
         pendingFireExitPryDelay = Math.max(0, pendingFireExitPryDelay - dt);
-        if (pendingFireExitPryDelay === 0 && typeof completeFireExitPry === 'function') completeFireExitPry();
+        if (pendingFireExitPryDelay === 0) completeFireExitPry();
     }
-    if (typeof pendingRoofHatchPryDelay !== 'undefined' && pendingRoofHatchPryDelay > 0) {
+    if (pendingRoofHatchPryDelay > 0) {
         pendingRoofHatchPryDelay = Math.max(0, pendingRoofHatchPryDelay - dt);
-        if (pendingRoofHatchPryDelay === 0 && typeof completeRoofHatchPry === 'function') completeRoofHatchPry();
+        if (pendingRoofHatchPryDelay === 0) completeRoofHatchPry();
     }
 
-    if (typeof crowbarSwingTimer !== 'undefined' && crowbarSwingTimer > 0 && typeof heldCrowbarMesh !== 'undefined' && heldCrowbarMesh) {
+    if (crowbarSwingTimer > 0 && heldCrowbarMesh) {
         crowbarSwingTimer = Math.max(0, crowbarSwingTimer - dt);
         heldCrowbarMesh.rotation.x = Math.sin((1 - crowbarSwingTimer / 0.65) * Math.PI) * 1.1;
         if (crowbarSwingTimer === 0) heldCrowbarMesh.rotation.x = 0;
@@ -796,7 +763,7 @@ function updateDoorsAndHatch(dt) {
 
     const playerPos = getActivePlayerPos();
 
-    if (typeof fireExitOpen !== 'undefined' && fireExitOpen && typeof fireExitAutoCloseArmed !== 'undefined' && fireExitAutoCloseArmed) {
+    if (fireExitOpen && fireExitAutoCloseArmed) {
         const distDoor = Math.hypot(playerPos.x - fireExitWorldPos.x, playerPos.z - fireExitWorldPos.z);
         if (distDoor > AUTO_CLOSE_CLEAR_RADIUS) {
             fireExitAutoCloseTimer = Math.max(0, fireExitAutoCloseTimer - dt);
@@ -810,14 +777,7 @@ function updateDoorsAndHatch(dt) {
         }
     }
 
-    if (
-        typeof roofHatchOpen !== 'undefined' &&
-        roofHatchOpen &&
-        typeof roofHatchAutoCloseArmed !== 'undefined' &&
-        roofHatchAutoCloseArmed &&
-        !(typeof isRappelling !== 'undefined' && isRappelling) &&
-        !(typeof ropeCutPending !== 'undefined' && ropeCutPending)
-    ) {
+    if (roofHatchOpen && roofHatchAutoCloseArmed && !isRappelling && !ropeCutPending) {
         const distHatch = Math.hypot(playerPos.x - roofHatchWorldPos.x, playerPos.z - roofHatchWorldPos.z);
         if (distHatch > AUTO_CLOSE_CLEAR_RADIUS) {
             roofHatchAutoCloseTimer = Math.max(0, roofHatchAutoCloseTimer - dt);
@@ -831,17 +791,17 @@ function updateDoorsAndHatch(dt) {
         }
     }
 
-    if (typeof fireExitPivot !== 'undefined' && fireExitPivot) {
+    if (fireExitPivot) {
         fireExitPivot.rotation.y = THREE.MathUtils.lerp(fireExitPivot.rotation.y, fireExitTargetAngle, dt * 5);
     }
-    if (typeof roofHatchPivot !== 'undefined' && roofHatchPivot) {
+    if (roofHatchPivot) {
         roofHatchPivot.rotation.z = THREE.MathUtils.lerp(roofHatchPivot.rotation.z, roofHatchTargetAngle, dt * 5);
     }
     if (typeof safeHouseDoorPivot !== 'undefined' && safeHouseDoorPivot && typeof safeHouseDoorTargetAngle !== 'undefined') {
         safeHouseDoorPivot.rotation.y = THREE.MathUtils.lerp(safeHouseDoorPivot.rotation.y, safeHouseDoorTargetAngle, dt * 5);
     }
 
-    if (typeof ropeSeveredAndFalling !== 'undefined' && ropeSeveredAndFalling && typeof rappelRopeGroup !== 'undefined' && rappelRopeGroup) {
+    if (ropeSeveredAndFalling && rappelRopeGroup) {
         ropeFallVelY -= 18 * dt;
         rappelRopeGroup.position.y += ropeFallVelY * dt;
         ropeFadeOpacity = Math.max(0, ropeFadeOpacity - dt * 0.75);
@@ -852,7 +812,7 @@ function updateDoorsAndHatch(dt) {
         });
         if (ropeFadeOpacity <= 0.02) {
             rappelRopeGroup.visible = false;
-            if (typeof resetRappelRopeMesh === 'function') resetRappelRopeMesh();
+            resetRappelRopeMesh();
         }
     }
 }
@@ -860,94 +820,84 @@ function updateDoorsAndHatch(dt) {
 function updateProjectilesAndParticles(dt) {
     if (!scene) return;
     const minSurfaceY = getEffectiveFloorHeight(0, 0, 0);
-    const wallTargets = [];
-    if (currentMap === 'earth') {
-        if (Array.isArray(venueColliders)) wallTargets.push(...venueColliders);
-        if (Array.isArray(checkInBarriers)) wallTargets.push(...checkInBarriers);
-    }
+    const hitRay = new THREE.Raycaster();
+    const solidTargets = [];
+    buildableMeshes.forEach(m => { if (m) solidTargets.push(m); });
+    venueColliders.forEach(m => { if (m) solidTargets.push(m); });
+    if (playerGroup) solidTargets.push(playerGroup);
+    if (soldierGroup && soldierGroup.visible) solidTargets.push(soldierGroup);
+    if (singleJet) solidTargets.push(singleJet);
+    if (singleHeli) solidTargets.push(singleHeli);
 
     for (let i = projectiles.length - 1; i >= 0; i--) {
         const b = projectiles[i];
-        const mesh = b && b.mesh ? b.mesh : b;
-        if (!mesh || !mesh.position) continue;
+        const startPt = b.mesh.position.clone();
+        const stepVec = b.vel.clone().multiplyScalar(dt * 60);
+        const stepLen = stepVec.length();
 
-        const vel = (b && b.vel) || (mesh.userData && mesh.userData.vel);
-        let life = (b && typeof b.life === 'number')
-            ? b.life
-            : (mesh.userData && typeof mesh.userData.life === 'number' ? mesh.userData.life : 60);
+        let hitHandled = false;
+        if (stepLen > 0.0001 && solidTargets.length > 0) {
+            const dir = stepVec.clone().normalize();
+            hitRay.set(startPt, dir);
+            hitRay.near = 0;
+            hitRay.far = stepLen + 0.35;
+            const hits = hitRay.intersectObjects(solidTargets, true);
+            if (hits.length > 0) {
+                const hit = hits[0];
+                const worldNormal = hit.face
+                    ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
+                    : dir.clone().negate();
 
-        const prevPos = mesh.position.clone();
-        if (vel) {
-            mesh.position.addScaledVector(vel, dt * 60);
-        }
-        life--;
-        if (b && typeof b.life === 'number') b.life = life;
-        else if (mesh.userData) mesh.userData.life = life;
+                spawnImpactMark(hit.point, worldNormal);
+                spawnExplosion(hit.point);
 
-        let hitWall = false;
-        if (wallTargets.length > 0 && vel) {
-            const stepVec = mesh.position.clone().sub(prevPos);
-            const stepLen = stepVec.length();
-            if (stepLen > 0.0001) {
-                const stepDir = stepVec.clone().divideScalar(stepLen);
-                const sweepRay = new THREE.Raycaster(prevPos, stepDir, 0, stepLen);
-                const wallHits = sweepRay.intersectObjects(wallTargets, true);
-                if (wallHits.length > 0) {
-                    hitWall = true;
-                    mesh.position.copy(wallHits[0].point);
-                    spawnExplosion(mesh.position);
-                }
-            }
-        }
-
-        let hitEastPanel = false;
-        if (
-            typeof eastWingDoorState !== 'undefined' &&
-            eastWingDoorState.touchScreenMesh &&
-            typeof spaceInteriorActive !== 'undefined' &&
-            spaceInteriorActive &&
-            typeof spaceStationState !== 'undefined' &&
-            spaceStationState.activeSubWorld === 'east_wing'
-        ) {
-            const panelPos = new THREE.Vector3();
-            eastWingDoorState.touchScreenMesh.getWorldPosition(panelPos);
-            if (mesh.position.distanceTo(panelPos) <= 3.6) {
-                hitEastPanel = true;
-                spawnExplosion(mesh.position);
-                if (typeof toggleEastWingBlastDoor === 'function') {
+                if (
+                    typeof eastWingDoorState !== 'undefined' &&
+                    eastWingDoorState.touchScreenMesh &&
+                    hit.object === eastWingDoorState.touchScreenMesh &&
+                    typeof toggleEastWingBlastDoor === 'function'
+                ) {
                     toggleEastWingBlastDoor();
                 }
+
+                if (typeof b.bouncesLeft === 'number' && b.bouncesLeft > 0) {
+                    b.bouncesLeft--;
+                    const speed = b.vel.length();
+                    const reflectedDir = dir.clone().sub(worldNormal.clone().multiplyScalar(2 * dir.dot(worldNormal))).normalize();
+                    b.vel.copy(reflectedDir.multiplyScalar(speed * 0.85));
+                    b.mesh.position.copy(hit.point).addScaledVector(worldNormal, 0.25);
+                    b.life = Math.max(10, b.life - 8);
+                    hitHandled = true;
+                } else {
+                    scene.remove(b.mesh);
+                    projectiles.splice(i, 1);
+                    hitHandled = true;
+                }
             }
         }
 
-        if (hitWall || hitEastPanel || life <= 0 || mesh.position.y <= minSurfaceY + 0.1) {
-            if (!hitWall && !hitEastPanel && mesh.position.y <= minSurfaceY + 0.25) {
-                spawnExplosion(mesh.position);
+        if (hitHandled) continue;
+
+        b.mesh.position.add(stepVec);
+        b.life--;
+
+        if (b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
+            if (b.mesh.position.y <= minSurfaceY + 0.25) {
+                spawnImpactMark(new THREE.Vector3(b.mesh.position.x, minSurfaceY, b.mesh.position.z), new THREE.Vector3(0, 1, 0));
+                spawnExplosion(b.mesh.position);
             }
-            scene.remove(mesh);
+            scene.remove(b.mesh);
             projectiles.splice(i, 1);
         }
     }
 
     for (let i = explosionParticles.length - 1; i >= 0; i--) {
         const p = explosionParticles[i];
-        const mesh = p && p.mesh ? p.mesh : p;
-        if (!mesh || !mesh.position) continue;
-        const vel = (p && p.vel) || (mesh.userData && mesh.userData.vel);
-        let life = (p && typeof p.life === 'number')
-            ? p.life
-            : (mesh.userData && typeof mesh.userData.life === 'number' ? mesh.userData.life : 20);
-
-        if (vel) {
-            vel.y -= 0.05 * (dt * 60);
-            mesh.position.addScaledVector(vel, dt * 60);
-        }
-        life--;
-        if (p && typeof p.life === 'number') p.life = life;
-        else if (mesh.userData) mesh.userData.life = life;
-
-        if (life <= 0) {
-            scene.remove(mesh);
+        p.vel.y -= 0.05 * (dt * 60);
+        p.mesh.position.addScaledVector(p.vel, dt * 60);
+        p.life--;
+        if (p.life <= 0) {
+            scene.remove(p.mesh);
             explosionParticles.splice(i, 1);
         }
     }
@@ -957,18 +907,18 @@ function updateStationPrompts() {
     const promptEl = document.getElementById('interact-prompt');
     if (!promptEl) return;
 
-    if (typeof isAnyOverlayOpen === 'function' && isAnyOverlayOpen()) {
+    if (isAnyOverlayOpen()) {
         promptEl.style.display = 'none';
         return;
     }
 
     const pos = getActivePlayerPos();
-    if (typeof cashOnFloorAvailable !== 'undefined' && cashOnFloorAvailable) {
+    if (cashOnFloorAvailable) {
         promptEl.innerText = `[R] COLLECT £${cashOnFloorAmount} CASH`;
         promptEl.style.display = 'block';
         return;
     }
-    if (typeof voucherAvailableToCollect !== 'undefined' && voucherAvailableToCollect) {
+    if (voucherAvailableToCollect) {
         promptEl.innerText = `[R] COLLECT £${guestVoucherValue} VOUCHER`;
         promptEl.style.display = 'block';
         return;
@@ -992,14 +942,14 @@ function updateStationPrompts() {
         }
     }
 
-    const ctxItem = typeof getNearestContextualInteractable === 'function' ? getNearestContextualInteractable(pos) : null;
+    const ctxItem = getNearestContextualInteractable(pos);
     if (ctxItem) {
         promptEl.innerText = ctxItem.label;
         promptEl.style.display = 'block';
         return;
     }
 
-    const st = typeof getNearestStation === 'function' ? getNearestStation(pos) : null;
+    const st = getNearestStation(pos);
     if (st) {
         promptEl.innerText = st.label;
         promptEl.style.display = 'block';
@@ -1026,49 +976,35 @@ function animate() {
     if (!clock || !renderer || !scene || !camera) return;
     const dt = Math.min(clock.getDelta(), 0.05);
 
-    try {
-        if (controlMode === 'soldier') updateSoldierMovement(dt);
-        else if (controlMode === 'jet') updateFighterJet(dt);
-        else if (controlMode === 'heli') updateHelicopter(dt);
-        else updateVehicleMovement(dt);
+    if (controlMode === 'soldier') updateSoldierMovement(dt);
+    else if (controlMode === 'jet') updateFighterJet(dt);
+    else if (controlMode === 'heli') updateHelicopter(dt);
+    else updateVehicleMovement(dt);
 
-        updateDoorsAndHatch(dt);
-        updateProjectilesAndParticles(dt);
+    updateDoorsAndHatch(dt);
+    updateProjectilesAndParticles(dt);
 
-        if (currentMap === 'earth' && typeof updateStreetLife === 'function') {
-            updateStreetLife(dt);
-        }
+    if (typeof updateSpaceGame === 'function') {
+        updateSpaceGame(dt);
+    }
 
-        if (typeof updateSpaceGame === 'function') {
-            updateSpaceGame(dt);
-        }
+    if (typeof updateMothershipGame === 'function') {
+        updateMothershipGame(dt);
+    }
 
-        if (typeof updateMothershipGame === 'function') {
-            updateMothershipGame(dt);
-        }
+    const activePos = getActivePlayerPos();
+    updatePenumbraProximity(activePos);
+    updateStationPrompts();
 
-        const activePos = getActivePlayerPos();
-        if (typeof updatePenumbraProximity === 'function') {
-            updatePenumbraProximity(activePos);
-        }
-        updateStationPrompts();
+    const defaultAim = getAimPointFromPointer();
+    updateTorchAim(defaultAim);
 
-        const defaultAim = typeof getAimPointFromPointer === 'function'
-            ? getAimPointFromPointer()
-            : activePos.clone().add(new THREE.Vector3(0, 0, -50));
-        if (typeof updateTorchAim === 'function') {
-            updateTorchAim(defaultAim);
-        }
-
-        if (typeof receptionistGroup !== 'undefined' && receptionistGroup && typeof receptionistParts !== 'undefined' && receptionistParts) {
-            const t = performance.now() * 0.0025;
-            receptionistParts.torso.position.y = 2.1 + Math.sin(t) * 0.03;
-            receptionistParts.headGroup.position.y = 3.25 + Math.sin(t) * 0.035;
-            receptionistParts.headGroup.rotation.y = Math.sin(t * 0.6) * 0.18;
-            receptionistParts.headGroup.rotation.x = (typeof dialogueActive !== 'undefined' && dialogueActive) ? Math.sin(t * 2.5) * 0.08 : 0;
-        }
-    } catch (err) {
-        console.error('[animate loop error]', err);
+    if (receptionistGroup && receptionistParts) {
+        const t = performance.now() * 0.0025;
+        receptionistParts.torso.position.y = 2.1 + Math.sin(t) * 0.03;
+        receptionistParts.headGroup.position.y = 3.25 + Math.sin(t) * 0.035;
+        receptionistParts.headGroup.rotation.y = Math.sin(t * 0.6) * 0.18;
+        receptionistParts.headGroup.rotation.x = dialogueActive ? Math.sin(t * 2.5) * 0.08 : 0;
     }
 
     renderer.render(scene, camera);
@@ -1094,11 +1030,11 @@ function bindEvents() {
         } else if (e.code === 'Escape') {
             if (typeof safeHouseActive !== 'undefined' && safeHouseActive) toggleSafeHouse(false);
             else if (typeof nationalAppActive !== 'undefined' && nationalAppActive) toggleNationalApp(false);
-            else if (typeof phoneActive !== 'undefined' && phoneActive) togglePhone(false);
-            else if (typeof mobileCheckinActive !== 'undefined' && mobileCheckinActive) toggleMobileCheckin(false);
-            else if (typeof kioskTouchActive !== 'undefined' && kioskTouchActive) toggleKioskTouch(false);
-            else if (typeof dialogueActive !== 'undefined' && dialogueActive) closeDialogue();
-        } else if (typeof dialogueActive !== 'undefined' && dialogueActive && Array.isArray(currentDialogueOptions) && currentDialogueOptions.length > 0) {
+            else if (phoneActive) togglePhone(false);
+            else if (mobileCheckinActive) toggleMobileCheckin(false);
+            else if (kioskTouchActive) toggleKioskTouch(false);
+            else if (dialogueActive) closeDialogue();
+        } else if (dialogueActive && currentDialogueOptions.length > 0) {
             const numIdx = parseInt(e.key, 10) - 1;
             if (numIdx >= 0 && numIdx < currentDialogueOptions.length) {
                 currentDialogueOptions[numIdx].action();
@@ -1112,19 +1048,15 @@ function bindEvents() {
 
     if (renderer && renderer.domElement) {
         renderer.domElement.addEventListener('pointermove', (e) => {
-            if (typeof updatePointerFromClientXY === 'function') {
-                updatePointerFromClientXY(e.clientX, e.clientY);
-            }
+            updatePointerFromClientXY(e.clientX, e.clientY);
         });
 
         renderer.domElement.addEventListener('pointerdown', (e) => {
-            if (typeof updatePointerFromClientXY === 'function') {
-                updatePointerFromClientXY(e.clientX, e.clientY);
-            }
-            if (typeof handleKioskScreenClick === 'function' && handleKioskScreenClick(e.clientX, e.clientY)) return;
+            updatePointerFromClientXY(e.clientX, e.clientY);
+            if (handleKioskScreenClick(e.clientX, e.clientY)) return;
             if (typeof handleEastWingTouchScreenClick === 'function' && handleEastWingTouchScreenClick(e.clientX, e.clientY)) return;
-            if (typeof handleSceneObjectClick === 'function' && handleSceneObjectClick(e.clientX, e.clientY)) return;
-            if (!(typeof isAnyOverlayOpen === 'function' && isAnyOverlayOpen())) {
+            if (handleSceneObjectClick(e.clientX, e.clientY)) return;
+            if (!isAnyOverlayOpen()) {
                 fireProjectile();
             }
         });
@@ -1168,22 +1100,14 @@ function bindEvents() {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-    if (typeof detectMobilePlayer === 'function') {
-        detectMobilePlayer();
-    }
-    if (typeof isMobileDevice !== 'undefined' && isMobileDevice) {
+    detectMobilePlayer();
+    if (isMobileDevice) {
         const pad = document.getElementById('touch-crosshair');
         if (pad) pad.classList.add('visible');
     }
-    if (typeof initScene === 'function') {
-        initScene();
-    }
+    initScene();
     bindEvents();
-    if (typeof updateMobileControlVisibility === 'function') {
-        updateMobileControlVisibility();
-    }
-    if (typeof syncNationalAppUI === 'function') {
-        syncNationalAppUI();
-    }
+    updateMobileControlVisibility();
+    if (typeof syncNationalAppUI === 'function') syncNationalAppUI();
     animate();
 });
