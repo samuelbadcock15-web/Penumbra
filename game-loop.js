@@ -4,7 +4,6 @@
 
 const MAX_EARTH_FLIGHT_ALTITUDE = 135;
 let lastCeilingWarningTime = 0;
-let lastBlockedBoxLogTime = 0;
 
 const EARTH_WORLD_BOUNDS = {
     minX: -420,
@@ -803,12 +802,6 @@ function pushOutOfBox(res, b, radius) {
     const distSq = dx * dx + dz * dz;
 
     if (distSq >= radius * radius) return;
-
-    const now = performance.now();
-    if (now - lastBlockedBoxLogTime > 1200) {
-        lastBlockedBoxLogTime = now;
-        console.log('BLOCKED BY BOX:', b);
-    }
 
     if (distSq > 0.000001) {
         const dist = Math.sqrt(distSq);
