@@ -6,7 +6,6 @@ let slotCanvas = null;
 let slotTexture = null;
 let redemptionCanvas = null;
 let redemptionTexture = null;
-let streetEntities = [];
 let pedestriansHitCount = 0;
 
 function getGroundHeightAt(x, z, currentY = 0) {
