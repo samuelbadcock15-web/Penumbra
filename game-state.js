@@ -1289,7 +1289,11 @@ function applySatseMobileExclusion(dur) {
 
     const nameVal = (document.getElementById("satse-name")?.value || "").trim() || "Mobile User";
     satseTrack.push({ name: nameVal, status: "Excluded", duration: cleanDur, expiry: expStr });
-    renderSatseTrack();
+    if (typeof renderSatseTrack === 'function') renderSatseTrack();
+
+    hasSelfExcluded = true;
+    isSelfExcluded = true;
+    selfExclusionSource = `MOBILE S.A.T.S.E. (${cleanDur})`;
 
     if (hasChangedAppearance || hasChangedPhone) {
         crossAccountStage = 1;
@@ -1297,9 +1301,28 @@ function applySatseMobileExclusion(dur) {
         duplicateAccountDetected = true;
     }
 
-    triggerGlobalSelfExclusion(`MOBILE S.A.T.S.E. (${cleanDur})`);
+    if (typeof triggerGlobalSelfExclusion === 'function') {
+        triggerGlobalSelfExclusion(selfExclusionSource);
+    }
+
+    isUnlocked = false;
+    readyToPlaySpin = false;
+    spinResultMsg = "SELF-EXCLUDED // LOCKED";
+
+    const spinBtn = document.getElementById("spin-touch-btn");
+    if (spinBtn) spinBtn.style.display = "none";
+
+    const lockdownEl = document.getElementById("phone-lockdown-overlay");
+    if (lockdownEl) lockdownEl.style.display = "flex";
+
+    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+    if (typeof renderReceptionMonitor === 'function') renderReceptionMonitor();
+    if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
+    if (typeof syncNationalAppUI === 'function') syncNationalAppUI();
+    if (typeof updateStatusHud === 'function') updateStatusHud();
+
     const msgEl = document.getElementById("satse-submit-msg");
-    if (msgEl) msgEl.innerText = "EXCLUSION ACTIVE — SYNCED WITH NATIONAL APP";
+    if (msgEl) msgEl.innerText = "EXCLUSION ACTIVE — SYNCED WITH NATIONAL APP & VENUES";
 }
 
 function submitSatseExclusion() {
@@ -1689,7 +1712,6 @@ function startKioskScanSequence() {
             clearInterval(kioskScanTimer);
             kioskScanTimer = null;
             if (isSelfExcluded || hasSelfExcluded) {
-                // Always offer RESCAN? Y / N on self-exclusion match (both normal and disguised/new phone)
                 kioskScreenState = 'rescan_prompt';
                 if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
             } else {
