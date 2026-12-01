@@ -800,14 +800,21 @@ function updateDoorsAndHatch(dt) {
 
 function updateProjectilesAndParticles(dt) {
     if (!scene) return;
-    const minSurfaceY = getEffectiveFloorHeight(0, 0, 0);
+
+    const stepRay = new THREE.Raycaster();
+    const solidTargets = [];
+    if (Array.isArray(buildableMeshes)) solidTargets.push(...buildableMeshes);
+    if (Array.isArray(venueColliders)) solidTargets.push(...venueColliders);
 
     for (let i = projectiles.length - 1; i >= 0; i--) {
         const b = projectiles[i];
-        b.mesh.position.addScaledVector(b.vel, dt * 60);
-        b.life--;
+        const prevPos = b.mesh.position.clone();
+        const stepVec = b.vel.clone().multiplyScalar(dt * 60);
+        const stepDist = stepVec.length();
 
+        let hitPoint = null;
         let hitEastPanel = false;
+
         if (
             typeof eastWingDoorState !== 'undefined' &&
             eastWingDoorState.touchScreenMesh &&
@@ -818,17 +825,37 @@ function updateProjectilesAndParticles(dt) {
         ) {
             const panelPos = new THREE.Vector3();
             eastWingDoorState.touchScreenMesh.getWorldPosition(panelPos);
-            if (b.mesh.position.distanceTo(panelPos) <= 3.6) {
+            if (prevPos.distanceTo(panelPos) <= 3.6) {
                 hitEastPanel = true;
-                spawnExplosion(b.mesh.position);
+                hitPoint = panelPos;
                 if (typeof toggleEastWingBlastDoor === 'function') {
                     toggleEastWingBlastDoor();
                 }
             }
         }
 
-        if (hitEastPanel || b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
-            if (!hitEastPanel && b.mesh.position.y <= minSurfaceY + 0.25) spawnExplosion(b.mesh.position);
+        if (!hitPoint && stepDist > 0.0001 && solidTargets.length > 0) {
+            stepRay.set(prevPos, stepVec.clone().normalize());
+            stepRay.far = stepDist + 0.35;
+            const hits = stepRay.intersectObjects(solidTargets, true);
+            if (hits.length > 0) {
+                hitPoint = hits[0].point;
+            }
+        }
+
+        b.mesh.position.add(stepVec);
+        b.life--;
+
+        const minSurfaceY = getEffectiveFloorHeight(b.mesh.position.x, b.mesh.position.z, 0);
+        if (!hitPoint && b.mesh.position.y <= minSurfaceY + 0.1) {
+            hitPoint = b.mesh.position.clone();
+            hitPoint.y = minSurfaceY + 0.1;
+        }
+
+        if (hitPoint || hitEastPanel || b.life <= 0) {
+            if (hitPoint && typeof spawnExplosion === 'function') {
+                spawnExplosion(hitPoint);
+            }
             scene.remove(b.mesh);
             projectiles.splice(i, 1);
         }
