@@ -203,12 +203,16 @@ function renderReceptionMonitor() {
         receptionMonitorTexture = new THREE.CanvasTexture(receptionMonitorCanvas);
     }
     const excludedFlag = Boolean(isSelfExcluded || hasSelfExcluded);
-    const flaggedBoth = Boolean(crossAccountFlaggedToReception || (excludedFlag && (hasChangedAppearance || hasChangedPhone)));
+    const flaggedTwoAccounts = Boolean(
+        duplicateAccountDetected ||
+        crossAccountFlaggedToReception ||
+        (excludedFlag && (hasChangedAppearance || hasChangedPhone))
+    );
     const ctx = receptionMonitorCanvas.getContext('2d');
     ctx.fillStyle = '#04120c';
     ctx.fillRect(0, 0, receptionMonitorCanvas.width, receptionMonitorCanvas.height);
 
-    ctx.strokeStyle = (showMemberDossierOnMonitor || excludedFlag || flaggedBoth) && (excludedFlag || flaggedBoth) ? '#ff3b30' : '#00ffff';
+    ctx.strokeStyle = (showMemberDossierOnMonitor || excludedFlag || flaggedTwoAccounts) && (excludedFlag || flaggedTwoAccounts) ? '#ff3b30' : '#00ffff';
     ctx.lineWidth = 4;
     ctx.strokeRect(8, 8, receptionMonitorCanvas.width - 16, receptionMonitorCanvas.height - 16);
 
@@ -216,17 +220,17 @@ function renderReceptionMonitor() {
     ctx.font = 'bold 20px Courier New';
     ctx.fillText('RECEPTION DESK // S.A.T.S.E. LINK', 24, 42);
 
-    if (flaggedBoth) {
+    if (flaggedTwoAccounts) {
         ctx.fillStyle = '#ff4433';
         ctx.font = 'bold 20px Courier New';
-        ctx.fillText('BOTH ACCOUNTS FLAGGED (DISGUISE)', 24, 82);
+        ctx.fillText('ALERT: 2 ACCOUNTS DETECTED (DUPLICATE)', 24, 80);
         ctx.fillStyle = '#ffaa00';
         ctx.font = 'bold 17px Courier New';
-        ctx.fillText(`PRIMARY: #${membershipNumber || '12345678'} (EXCLUDED)`, 24, 118);
-        ctx.fillText(`ALT/BURNER: ${activeBurnerPhoneLabel.slice(0, 26)}`, 24, 150);
+        ctx.fillText(`ACCT 1: #${membershipNumber || '12345678'} [SELF-EXCLUDED]`, 24, 116);
+        ctx.fillText(`ACCT 2: ${activeBurnerPhoneLabel.slice(0, 26)} [ALIAS]`, 24, 148);
         ctx.fillStyle = '#ffffff';
         ctx.font = '16px Courier New';
-        ctx.fillText('SECURITY ALERT: ENTRY DENIED', 24, 184);
+        ctx.fillText('STATUS: CAUGHT — ENTRY DENIED', 24, 184);
     } else if (showMemberDossierOnMonitor || excludedFlag) {
         ctx.fillStyle = excludedFlag ? '#ff4433' : '#20c20e';
         ctx.font = 'bold 22px Courier New';
@@ -265,9 +269,8 @@ function renderKioskTouchScreen() {
     ctx.fillStyle = '#061014';
     ctx.fillRect(0, 0, kioskScreenCanvas.width, kioskScreenCanvas.height);
 
-    ctx.strokeStyle = kioskScreenState === 'cross_match_prompt' || kioskScreenState === 'cross_match_final'
-        ? '#ffaa00'
-        : (kioskTouchActive ? '#00ffff' : '#20c20e');
+    const isAlertState = ['rescan_prompt', 'rescanning', 'duplicate_account_final', 'denied'].includes(kioskScreenState);
+    ctx.strokeStyle = isAlertState ? '#ff3b30' : (kioskTouchActive ? '#00ffff' : '#20c20e');
     ctx.lineWidth = 6;
     ctx.strokeRect(10, 10, kioskScreenCanvas.width - 20, kioskScreenCanvas.height - 20);
 
@@ -320,49 +323,42 @@ function renderKioskTouchScreen() {
         ctx.fillRect(96, 175, 320, 24);
         ctx.fillStyle = '#00ffff';
         ctx.fillRect(96, 175, Math.min(320, ((kioskScanStep + 1) / 5) * 320), 24);
-    } else if (kioskScreenState === 'cross_match_prompt') {
+    } else if (kioskScreenState === 'rescan_prompt') {
+        ctx.fillStyle = '#ff3b30';
+        ctx.font = 'bold 26px Courier New';
+        ctx.fillText('SELF-EXCLUDED', kioskScreenCanvas.width / 2, 102);
         ctx.fillStyle = '#ffaa00';
-        ctx.font = 'bold 22px Courier New';
-        ctx.fillText('MATCHED TO ANOTHER ACCOUNT', kioskScreenCanvas.width / 2, 102);
+        ctx.font = 'bold 20px Courier New';
+        ctx.fillText('RESCAN? Y OR N', kioskScreenCanvas.width / 2, 146);
         ctx.fillStyle = '#ffffff';
-        ctx.font = '17px Courier New';
-        ctx.fillText('DISGUISE / BURNER LINK DETECTED.', kioskScreenCanvas.width / 2, 142);
-        ctx.fillStyle = '#00ffff';
-        ctx.font = 'bold 19px Courier New';
-        ctx.fillText('DO YOU WISH TO CONTINUE?', kioskScreenCanvas.width / 2, 178);
+        ctx.font = '15px Courier New';
+        ctx.fillText('BIOMETRIC / ACCOUNT CROSS-CHECK REQUIRED', kioskScreenCanvas.width / 2, 178);
 
-        drawBtn(76, 206, 165, 50, 'YES', '#20c20e', '#20c20e', () => {
-            crossAccountStage = 2;
-            crossAccountFlaggedToReception = true;
-            secretMissionActive = true;
-            if (secretMissionStage === 'none') secretMissionStage = 'launch_to_orbit';
-            kioskScreenState = 'cross_match_final';
-            triggerKioskFiveSecondAlarm();
-            setReceptionMemberRecordVisible(true);
-            updateStatusHud();
-            if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-            renderKioskTouchScreen();
-            showEntryBanner(
-                'MATCHED A DIFFERENT ACCOUNT!',
-                'GO TO RECEPTION — BOTH ACCOUNTS FLAGGED',
-                '#FF3B30',
-                'rgba(32, 4, 4, 0.96)'
-            );
+        drawBtn(76, 206, 165, 52, 'YES (Y)', '#20c20e', '#20c20e', () => {
+            startKioskRescanSequence();
         });
 
-        drawBtn(271, 206, 165, 50, 'NO', '#ff5544', '#ff5544', () => {
+        drawBtn(271, 206, 165, 52, 'NO (N)', '#ff5544', '#ff5544', () => {
             toggleKioskTouch(false);
         });
-    } else if (kioskScreenState === 'cross_match_final') {
-        ctx.fillStyle = '#ff3b30';
-        ctx.font = 'bold 22px Courier New';
-        ctx.fillText('MATCHED A DIFFERENT ACCOUNT', kioskScreenCanvas.width / 2, 106);
+    } else if (kioskScreenState === 'rescanning') {
         ctx.fillStyle = '#ffaa00';
-        ctx.font = 'bold 18px Courier New';
-        ctx.fillText('SPEAK WITH RECEPTION!', kioskScreenCanvas.width / 2, 148);
+        ctx.font = 'bold 20px Courier New';
+        ctx.fillText(`DEEP RESCANNING... (${kioskScanStep + 1}/5)`, kioskScreenCanvas.width / 2, 130);
+        ctx.fillStyle = '#331111';
+        ctx.fillRect(96, 175, 320, 24);
+        ctx.fillStyle = '#ff3b30';
+        ctx.fillRect(96, 175, Math.min(320, ((kioskScanStep + 1) / 5) * 320), 24);
+    } else if (kioskScreenState === 'duplicate_account_final') {
+        ctx.fillStyle = '#ff3b30';
+        ctx.font = 'bold 24px Courier New';
+        ctx.fillText('DUPLICATE ACCOUNT', kioskScreenCanvas.width / 2, 106);
+        ctx.fillStyle = '#ffaa00';
+        ctx.font = 'bold 20px Courier New';
+        ctx.fillText('GO TO RECEPTION!', kioskScreenCanvas.width / 2, 148);
         ctx.fillStyle = '#00ffff';
-        ctx.font = '16px Courier New';
-        ctx.fillText('BOTH ACCOUNTS FLAGGED ON MONITOR', kioskScreenCanvas.width / 2, 182);
+        ctx.font = '15px Courier New';
+        ctx.fillText('2 ACCOUNTS FLAGGED ON RECEPTION MONITOR', kioskScreenCanvas.width / 2, 182);
 
         drawBtn(126, 215, 260, 48, 'CLOSE SCREEN', '#ff3b30', '#ff3b30', () => {
             toggleKioskTouch(false);
