@@ -7,6 +7,9 @@ let slotTexture = null;
 let redemptionCanvas = null;
 let redemptionTexture = null;
 let pedestriansHitCount = 0;
+let policeResponseTimer = 0;
+let policeChaseActive = false;
+let playerCarImpounded = false;
 
 function getGroundHeightAt(x, z, currentY = 0) {
     if (currentMap === 'space' && typeof getSpaceGroundHeightAt === 'function') {
@@ -572,27 +575,32 @@ function buildSafeHouseHideaway() {
 
 function buildStreetEntities() {
     streetEntities = [];
+    policeResponseTimer = 0;
+    policeChaseActive = false;
+    playerCarImpounded = false;
 
     const pedMat1 = new THREE.MeshStandardMaterial({ color: 0x3b6998, roughness: 0.7 });
     const pedMat2 = new THREE.MeshStandardMaterial({ color: 0x98523b, roughness: 0.7 });
+    const pedMat3 = new THREE.MeshStandardMaterial({ color: 0x4f7d58, roughness: 0.7 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
 
     const pedSpecs = [
-        { x: 34, z: -140, axis: 'z', min: -180, max: -40, speed: 3.2, mat: pedMat1 },
-        { x: 26, z: -70,  axis: 'z', min: -160, max: 20,  speed: 2.8, mat: pedMat2 },
-        { x: 42, z: 25,   axis: 'x', min: -10,  max: 46,  speed: 3.0, mat: pedMat1 }
+        { x: 34, z: -140, axis: 'z', min: -190, max: -20, speed: 3.4, mat: pedMat1 },
+        { x: 26, z: -70,  axis: 'z', min: -170, max: 40,  speed: 2.9, mat: pedMat2 },
+        { x: 42, z: 25,   axis: 'x', min: -15,  max: 46,  speed: 3.1, mat: pedMat3 },
+        { x: 18, z: -185, axis: 'z', min: -220, max: 10,  speed: 3.6, mat: pedMat2 }
     ];
 
     pedSpecs.forEach((spec, idx) => {
         const g = new THREE.Group();
         g.position.set(spec.x, 0, spec.z);
 
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.5, 0.55), spec.mat);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.5, 0.58), spec.mat);
         body.position.y = 1.45;
         body.castShadow = true;
         g.add(body);
 
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.58), skinMat);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), skinMat);
         head.position.y = 2.55;
         g.add(head);
 
@@ -605,6 +613,7 @@ function buildStreetEntities() {
         g.add(legR);
 
         scene.add(g);
+        venueColliders.push(body);
         streetEntities.push({
             mesh: g,
             legL,
@@ -620,42 +629,46 @@ function buildStreetEntities() {
         });
     });
 
-    const makeServiceVan = (x, z, bodyHex, stripeHex, sirenHex, kind, axis, min, max, speed) => {
+    const makeVehicleEntity = (x, z, bodyHex, stripeHex, sirenHex, kind, axis, min, max, speed, scaleX = 3.5, scaleY = 2.0, scaleZ = 7.2) => {
         const g = new THREE.Group();
         g.position.set(x, 0, z);
 
         const hullMesh = new THREE.Mesh(
-            new THREE.BoxGeometry(3.4, 2.2, 7.6),
+            new THREE.BoxGeometry(scaleX, scaleY, scaleZ),
             new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.45, metalness: 0.4 })
         );
-        hullMesh.position.y = 1.65;
+        hullMesh.position.y = scaleY * 0.5 + 0.65;
         hullMesh.castShadow = true;
         g.add(hullMesh);
 
         const stripe = new THREE.Mesh(
-            new THREE.BoxGeometry(3.48, 0.45, 7.65),
+            new THREE.BoxGeometry(scaleX + 0.08, 0.42, scaleZ + 0.05),
             new THREE.MeshBasicMaterial({ color: stripeHex })
         );
-        stripe.position.y = 1.65;
+        stripe.position.y = scaleY * 0.5 + 0.65;
         g.add(stripe);
 
-        const lightBar = new THREE.Mesh(
-            new THREE.BoxGeometry(2.2, 0.35, 0.8),
-            new THREE.MeshBasicMaterial({ color: sirenHex })
-        );
-        lightBar.position.set(0, 2.95, 1.2);
-        g.add(lightBar);
+        let lightBar = null;
+        if (sirenHex) {
+            lightBar = new THREE.Mesh(
+                new THREE.BoxGeometry(2.2, 0.35, 0.8),
+                new THREE.MeshBasicMaterial({ color: sirenHex })
+            );
+            lightBar.position.set(0, scaleY + 0.85, 1.0);
+            g.add(lightBar);
+        }
 
         const wheelGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.65, 12);
         wheelGeo.rotateZ(Math.PI / 2);
         const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
-        [[-1.75, 0.8, 2.4], [1.75, 0.8, 2.4], [-1.75, 0.8, -2.4], [1.75, 0.8, -2.4]].forEach(([wx, wy, wz]) => {
+        [[-scaleX * 0.51, 0.8, scaleZ * 0.32], [scaleX * 0.51, 0.8, scaleZ * 0.32], [-scaleX * 0.51, 0.8, -scaleZ * 0.32], [scaleX * 0.51, 0.8, -scaleZ * 0.32]].forEach(([wx, wy, wz]) => {
             const w = new THREE.Mesh(wheelGeo, wheelMat);
             w.position.set(wx, wy, wz);
             g.add(w);
         });
 
         scene.add(g);
+        venueColliders.push(hullMesh);
         streetEntities.push({
             mesh: g,
             lightBar,
@@ -669,8 +682,27 @@ function buildStreetEntities() {
         });
     };
 
-    makeServiceVan(4, -220, 0x162447, 0x00ffff, 0xff2222, 'cop', 'z', -260, 80, 14.0);
-    makeServiceVan(-8, 60, 0xe8f1f2, 0x20c20e, 0x00ff88, 'ambulance', 'z', -220, 140, 11.5);
+    makeVehicleEntity(-2, -140, 0x8e44ad, 0xecf0f1, null, 'civilian_car', 'z', -240, 120, 12.5, 3.3, 1.65, 6.4);
+    makeVehicleEntity(10, 20,   0xd35400, 0xf1c40f, null, 'civilian_car', 'z', -220, 140, 10.5, 3.4, 1.75, 6.8);
+    makeVehicleEntity(28, -195, 0x2980b9, 0xffffff, null, 'civilian_car', 'x', -40,  46,  11.0, 3.2, 1.6,  6.2);
+
+    makeVehicleEntity(4, -220, 0x162447, 0x00ffff, 0xff2222, 'cop', 'z', -260, 120, 15.5, 3.4, 2.0, 7.4);
+    makeVehicleEntity(-8, 60,  0xe8f1f2, 0x20c20e, 0x00ff88, 'ambulance', 'z', -220, 140, 12.0, 3.5, 2.2, 7.8);
+}
+
+function triggerPoliceAlert(reasonText) {
+    if (policeChaseActive || playerCarImpounded) return;
+    if (policeResponseTimer <= 0) {
+        policeResponseTimer = 6.0;
+        if (typeof showEntryBanner === 'function') {
+            showEntryBanner(
+                'COPS CALLED — LEAVE THE AREA!',
+                `${reasonText} // POLICE ARRIVING IN 6s`,
+                '#FF3B30',
+                'rgba(32, 4, 4, 0.96)'
+            );
+        }
+    }
 }
 
 function updateStreetEntities(dt) {
@@ -679,6 +711,26 @@ function updateStreetEntities(dt) {
     const activeRig = typeof getActiveRigObject === 'function' ? getActiveRigObject() : null;
     const playerPos = activeRig ? activeRig.position : null;
     const isVehicularOrFlying = (controlMode === 'vehicle' || controlMode === 'jet' || controlMode === 'heli');
+
+    if (currentMap === 'earth' && playerPos && policeResponseTimer > 0 && !policeChaseActive) {
+        const distFromScene = Math.hypot(playerPos.x - 16, playerPos.z - (-106));
+        if (distFromScene > 155) {
+            policeResponseTimer = 0;
+        } else {
+            policeResponseTimer = Math.max(0, policeResponseTimer - dt);
+            if (policeResponseTimer === 0) {
+                policeChaseActive = true;
+                if (typeof showEntryBanner === 'function') {
+                    showEntryBanner(
+                        'POLICE IN PURSUIT!',
+                        'YOU DID NOT LEAVE IN TIME — COPS COMING FOR YOUR CAR',
+                        '#FF3B30',
+                        'rgba(32, 4, 4, 0.96)'
+                    );
+                }
+            }
+        }
+    }
 
     for (const ent of streetEntities) {
         if (!ent || !ent.mesh) continue;
@@ -694,18 +746,49 @@ function updateStreetEntities(dt) {
             continue;
         }
 
-        const step = ent.speed * ent.dir * dt;
-
-        if (ent.axis === 'x') {
-            ent.mesh.position.x += step;
-            if (ent.mesh.position.x > ent.max) { ent.mesh.position.x = ent.max; ent.dir = -1; }
-            else if (ent.mesh.position.x < ent.min) { ent.mesh.position.x = ent.min; ent.dir = 1; }
-            ent.mesh.rotation.y = ent.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        if (ent.kind === 'cop' && policeChaseActive && currentMap === 'earth' && playerPos && !playerCarImpounded) {
+            const dx = playerPos.x - ent.mesh.position.x;
+            const dz = playerPos.z - ent.mesh.position.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 1.5) {
+                const chaseSpeed = 19.5;
+                ent.mesh.position.x += (dx / dist) * chaseSpeed * dt;
+                ent.mesh.position.z += (dz / dist) * chaseSpeed * dt;
+                ent.mesh.rotation.y = Math.atan2(dx, dz);
+            }
+            if (playerGroup && playerGroup.visible) {
+                const distToCar = Math.hypot(playerGroup.position.x - ent.mesh.position.x, playerGroup.position.z - ent.mesh.position.z);
+                if (distToCar < 6.8) {
+                    playerCarImpounded = true;
+                    policeChaseActive = false;
+                    playerGroup.visible = false;
+                    playerGroup.position.set(220, -50, -106);
+                    if (controlMode === 'vehicle' && typeof switchControlMode === 'function') {
+                        switchControlMode('soldier');
+                    }
+                    if (typeof showEntryBanner === 'function') {
+                        showEntryBanner(
+                            'COPS TOOK YOUR CAR!',
+                            'POLICE IMPOUNDED YOUR VEHICLE',
+                            '#FF3B30',
+                            'rgba(32, 4, 4, 0.96)'
+                        );
+                    }
+                }
+            }
         } else {
-            ent.mesh.position.z += step;
-            if (ent.mesh.position.z > ent.max) { ent.mesh.position.z = ent.max; ent.dir = -1; }
-            else if (ent.mesh.position.z < ent.min) { ent.mesh.position.z = ent.min; ent.dir = 1; }
-            ent.mesh.rotation.y = ent.dir > 0 ? 0 : Math.PI;
+            const step = ent.speed * ent.dir * dt;
+            if (ent.axis === 'x') {
+                ent.mesh.position.x += step;
+                if (ent.mesh.position.x > ent.max) { ent.mesh.position.x = ent.max; ent.dir = -1; }
+                else if (ent.mesh.position.x < ent.min) { ent.mesh.position.x = ent.min; ent.dir = 1; }
+                ent.mesh.rotation.y = ent.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+            } else {
+                ent.mesh.position.z += step;
+                if (ent.mesh.position.z > ent.max) { ent.mesh.position.z = ent.max; ent.dir = -1; }
+                else if (ent.mesh.position.z < ent.min) { ent.mesh.position.z = ent.min; ent.dir = 1; }
+                ent.mesh.rotation.y = ent.dir > 0 ? 0 : Math.PI;
+            }
         }
 
         if (ent.kind === 'pedestrian') {
@@ -720,10 +803,11 @@ function updateStreetEntities(dt) {
                     ent.knockedTimer = 3.2;
                     ent.dir *= -1;
                     pedestriansHitCount++;
+                    triggerPoliceAlert('PEDESTRIAN HIT');
                     if (typeof showEntryBanner === 'function') {
                         showEntryBanner(
                             'PEDESTRIAN KNOCKED DOWN!',
-                            `HIT #${pedestriansHitCount} // SIRENS RESPONDING`,
+                            `HIT #${pedestriansHitCount} // LEAVE BEFORE COPS ARRIVE`,
                             '#FFAA00',
                             'rgba(28, 14, 0, 0.94)'
                         );
@@ -1138,7 +1222,6 @@ function buildArenaEnvironment() {
         MEGA_HEIGHT
     );
 
-    // Full-coverage roof flush over the arcade building footprint
     const mainRoof = new THREE.Mesh(
         new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, MEGA_DEPTH),
         roofMat
