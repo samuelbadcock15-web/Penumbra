@@ -43,7 +43,7 @@ const ROOF_TOP_Y = MEGA_HEIGHT + ROOF_THICK;
 const DOOR_OPENING_Z = -106;
 const DOOR_HALF_WIDTH_Z = 64;
 
-// Safe House / Changing Room positioned OUTSIDE the arcade building on the street/plaza side (x = 24, z = 428)
+// Safe House / Changing Room positioned OUTSIDE the arcade building on the street/plaza side
 const SAFEHOUSE_CENTER = new THREE.Vector3(24, 0, 428);
 const SAFEHOUSE_FRONT_DOOR_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x - 16, 0, SAFEHOUSE_CENTER.z);
 const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x + 8, 0, SAFEHOUSE_CENTER.z + 4);
@@ -91,7 +91,7 @@ let crowbarSwingTimer = 0;
 let pendingRoofHatchPryDelay = 0;
 const backCrowbarWorldPos = new THREE.Vector3(MEGA_X + MEGA_WIDTH / 2 + 2.4, 0, DOOR_OPENING_Z + 5.2);
 
-// Roof Hatch & Roof Crowbar on the solid south roof deck
+// Roof Hatch & Roof Crowbar on the solid roof deck
 const roofHatchWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, -240);
 const roofCrowbarWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, -228);
 
@@ -294,7 +294,7 @@ function getActivePlayerPos() {
     if (controlMode === 'soldier' && soldierGroup) return soldierGroup.position;
     if (controlMode === 'jet' && singleJet) return singleJet.position;
     if (controlMode === 'heli' && singleHeli) return singleHeli.position;
-    return playerGroup.position;
+    return playerGroup ? playerGroup.position : new THREE.Vector3(16, 0, -106);
 }
 
 function getNearestPenumbraMachinePos(pos) {
@@ -326,7 +326,8 @@ function endGuestSessionOnLeave() {
     const limInp = document.getElementById("gm-custom-limit");
     if (limInp) limInp.value = "";
     setGuestLimitControlsDisabled(false);
-    document.getElementById("guest-machine-panel").style.display = "none";
+    const gmPanel = document.getElementById("guest-machine-panel");
+    if (gmPanel) gmPanel.style.display = "none";
     if (balance <= 0) {
         isUnlocked = false;
         spinResultMsg = "APPROACH TO SYNC";
@@ -474,21 +475,11 @@ function setSafeHouseAppearance(presetKey, label, suitHex, skinHex) {
     crossAccountStage = 0;
 
     if (soldierParts) {
-        if (soldierParts.torso && soldierParts.torso.material) {
-            soldierParts.torso.material.color.setHex(suitHex);
-        }
-        if (soldierParts.leftLeg && soldierParts.leftLeg.material) {
-            soldierParts.leftLeg.material.color.setHex(suitHex);
-        }
-        if (soldierParts.rightLeg && soldierParts.rightLeg.material) {
-            soldierParts.rightLeg.material.color.setHex(suitHex);
-        }
-        if (soldierParts.leftArm && soldierParts.leftArm.material) {
-            soldierParts.leftArm.material.color.setHex(suitHex);
-        }
-        if (soldierParts.rightArm && soldierParts.rightArm.material) {
-            soldierParts.rightArm.material.color.setHex(suitHex);
-        }
+        ['torso', 'leftLeg', 'rightLeg', 'leftArm', 'rightArm'].forEach(partName => {
+            if (soldierParts[partName] && soldierParts[partName].material) {
+                soldierParts[partName].material.color.setHex(suitHex);
+            }
+        });
         if (soldierParts.head && soldierParts.head.material) {
             soldierParts.head.material.color.setHex(skinHex);
         }
@@ -929,12 +920,13 @@ function cashOutGuestVoucher() {
 function saveUserData() {
     const emailKey = currentUserEmail || "member@penumbra.io";
     try {
+        const profNameEl = document.getElementById("prof-name");
         const data = {
             balance,
             history,
             limit: sessionLimit,
             limitLocked: isLimitLocked,
-            name: document.getElementById("prof-name").innerText.replace("NAME: ", "")
+            name: profNameEl ? profNameEl.innerText.replace("NAME: ", "") : "Member"
         };
         localStorage.setItem("penumbra_v7_" + emailKey, JSON.stringify(data));
     } catch (_) {}
@@ -982,6 +974,7 @@ function enterMachinePlayMode() {
 function togglePhone(forceState = null) {
     phoneActive = forceState !== null ? forceState : !phoneActive;
     const ui = document.getElementById("ui-container");
+    if (!ui) return;
     ui.classList.toggle("active-phone", phoneActive);
     if (phoneActive) {
         closeDialogue();
@@ -1493,7 +1486,8 @@ function updatePenumbraProximity(pos) {
             }
         } else if (distKiosk > KIOSK_EXIT_DIST && inRedemptionRange) {
             inRedemptionRange = false;
-            document.getElementById("redemption-panel").style.display = "none";
+            const rPanel = document.getElementById("redemption-panel");
+            if (rPanel) rPanel.style.display = "none";
             updatePenumbraHud();
         }
     }
@@ -1688,7 +1682,8 @@ function toggleKioskTouch(forceState = null) {
         if (safeHouseActive) toggleSafeHouse(false);
         isAimFiring = false;
         kioskScreenState = 'start';
-        document.getElementById('interact-prompt').style.display = 'none';
+        const promptEl = document.getElementById('interact-prompt');
+        if (promptEl) promptEl.style.display = 'none';
     } else if (kioskScanTimer) {
         clearInterval(kioskScanTimer);
         kioskScanTimer = null;
@@ -1771,6 +1766,7 @@ function resetMobileCheckinScreens() {
 function toggleMobileCheckin(forceState = null) {
     mobileCheckinActive = forceState !== null ? forceState : !mobileCheckinActive;
     const container = document.getElementById('mobile-checkin-container');
+    if (!container) return;
     const lockdown = document.getElementById('checkin-lockdown-overlay');
     if (mobileCheckinActive) {
         closeDialogue();
@@ -1786,7 +1782,8 @@ function toggleMobileCheckin(forceState = null) {
 
         container.style.borderColor = disguisedAttempt ? '#ffaa00' : (excluded ? '#ff3b30' : 'var(--alien-green)');
         container.style.display = 'flex';
-        document.getElementById('interact-prompt').style.display = 'none';
+        const promptEl = document.getElementById('interact-prompt');
+        if (promptEl) promptEl.style.display = 'none';
 
         if (disguisedAttempt) {
             if (lockdown) lockdown.style.display = 'none';
@@ -1849,8 +1846,10 @@ function finishRegistration() {
 
 function takePhoto() {
     const flashEl = document.getElementById('flash');
-    flashEl.style.opacity = '1';
-    setTimeout(() => { flashEl.style.opacity = '0'; }, 100);
+    if (flashEl) {
+        flashEl.style.opacity = '1';
+        setTimeout(() => { flashEl.style.opacity = '0'; }, 100);
+    }
     showMobileScreen('sc-scanning');
     processScan();
 }
@@ -1913,13 +1912,15 @@ function setDialogueNode(speaker, speech, options) {
     choicesEl.appendChild(leaveBtn);
 
     document.getElementById('dialogue-hud').style.display = 'block';
-    document.getElementById('interact-prompt').style.display = 'none';
+    const promptEl = document.getElementById('interact-prompt');
+    if (promptEl) promptEl.style.display = 'none';
 }
 
 function closeDialogue() {
     dialogueActive = false;
     currentDialogueOptions = [];
-    document.getElementById('dialogue-hud').style.display = 'none';
+    const hud = document.getElementById('dialogue-hud');
+    if (hud) hud.style.display = 'none';
 }
 
 function acceptSecretSpaceMission() {
@@ -2423,7 +2424,7 @@ function getNearestStation(pos) {
 }
 
 function handleSceneObjectClick(clientX, clientY) {
-    if (currentMap !== 'earth' || !renderer) return false;
+    if (currentMap !== 'earth' || !renderer || !camera) return false;
     const rect = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(
         ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -2483,10 +2484,11 @@ function updatePointerFromClientXY(clientX, clientY) {
 }
 
 function getAimPointFromPointer() {
+    const targetPt = new THREE.Vector3();
+    if (!camera) return targetPt.set(86, 2, -106);
     raycaster.setFromCamera(pointerNDC, camera);
     const targets = buildableMeshes.concat(venueColliders);
     const hits = raycaster.intersectObjects(targets, true);
-    const targetPt = new THREE.Vector3();
     if (hits.length > 0) {
         targetPt.copy(hits[0].point);
     } else {
@@ -2496,6 +2498,7 @@ function getAimPointFromPointer() {
 }
 
 function attachCameraToRig(parentGroup, posX, posY, posZ, pitchX = -0.12) {
+    if (!parentGroup || !camera) return;
     parentGroup.add(camera);
     camera.position.set(posX, posY, posZ);
     camera.rotation.order = 'YXZ';
