@@ -1,2510 +1,1424 @@
 // =========================================================================
-// SHARED STATE, PENUMBRA OS, NATIONAL APP, SAFE HOUSE, CHECK-IN & BREACH LOGIC
+// THREE.JS SCENE SETUP, WORLD GEOMETRY, DISPLAYS, VEHICLES & STATIONS
 // =========================================================================
-let scene, camera, renderer, clock, playerGroup, hull, spotLight;
-let buildableMeshes = [], venueColliders = [], checkInBarriers = [], heliRotors = [], turrets = [], keys = {};
-let projectiles = [], explosionParticles = [], impactMarks = [];
-let gameActive = true;
-let yaw = 0;
-let lastFireTime = 0;
-let isAimFiring = false;
 
-// Secret Mission & Orbital Space Station State
-let currentMap = 'earth'; // 'earth' | 'space'
-let secretMissionActive = false;
-let secretMissionStage = 'none'; // 'none' | 'launch_to_orbit' | 'orbit_reached'
-const SPACE_WARP_ALTITUDE = 160;
-const SPACE_STATION_CENTER = new THREE.Vector3(0, 340, 0);
-const SPACE_DECK_Y = 326;
-let spaceStationGroup = null;
-let spaceStationBuilt = false;
-let spaceStationColliders = [];
-let spaceStarfield = null;
-let earthSkyColor = 0x05080b;
-let earthFogDensity = 0.0022;
+let slotCanvas = null;
+let slotTexture = null;
+let redemptionCanvas = null;
+let redemptionTexture = null;
 
-let receptionZonePos = new THREE.Vector3(52.0, 0, -155);
-let mobileZonePos    = new THREE.Vector3(52.0, 0, -106);
-let kioskZonePos     = new THREE.Vector3(52.0, 0, -56);
+function getGroundHeightAt(x, z, currentY = 0) {
+    if (currentMap === 'space' && typeof getSpaceGroundHeightAt === 'function') {
+        return getSpaceGroundHeightAt(x, z, currentY);
+    }
 
-let leftSneakGapPos  = new THREE.Vector3(53.25, 0, -166.0);
-let rightSneakGapPos = new THREE.Vector3(53.25, 0, -46.5);
-const sneakHalfX = 3.25;
-const sneakHalfZ = 4.5;
+    const halfW = MEGA_WIDTH / 2;
+    const minZ = MEGA_CENTER_Z - MEGA_DEPTH / 2;
+    const maxZ = MEGA_CENTER_Z + MEGA_DEPTH / 2;
+    const withinX = Math.abs(x - MEGA_X) <= halfW;
+    const withinZ = z >= minZ && z <= maxZ;
 
-const MEGA_WIDTH = 72;
-const MEGA_HEIGHT = 28;
-const MEGA_DEPTH = 820;
-const MEGA_CENTER_Z = 60;
-const MEGA_X = 86;
-const WALL_THICK = 2.5;
-const ROOF_THICK = 1.4;
-const ROOF_TOP_Y = MEGA_HEIGHT + ROOF_THICK;
-const DOOR_OPENING_Z = -106;
-const DOOR_HALF_WIDTH_Z = 64;
-
-// Safe House / Changing Room positioned OUTSIDE the arcade building on the street/plaza side
-const SAFEHOUSE_CENTER = new THREE.Vector3(24, 0, 428);
-const SAFEHOUSE_FRONT_DOOR_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x - 16, 0, SAFEHOUSE_CENTER.z);
-const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x + 8, 0, SAFEHOUSE_CENTER.z + 4);
-
-let safeHouseDoorPivot = null;
-let safeHouseDoorMesh = null;
-let safeHouseDoorOpen = false;
-let safeHouseDoorTargetAngle = 0;
-let safeHouseDoorCollider = null;
-
-let safeHouseActive = false;
-let hasChangedAppearance = false;
-let hasChangedPhone = false;
-let activeAppearanceLabel = 'STANDARD OPERATIVE';
-let activeBurnerPhoneLabel = 'SIM-001 (07700-900111)';
-let crossAccountStage = 0;
-let crossAccountFlaggedToReception = false;
-
-let sneakCount = 0;
-let flownInCount = 0;
-let brokenInCount = 0;
-let hasCheckedIn = false;
-let sneakBannerTimeout = null;
-
-let fireExitPivot = null;
-let fireExitDoorMesh = null;
-let fireExitLatchMesh = null;
-let fireExitOpen = false;
-let fireExitTargetAngle = 0;
-let fireExitAutoCloseArmed = false;
-let fireExitAutoCloseTimer = 0;
-let fireExitOpenedFromSide = 0;
-let fireExitJimmyTimer = 0;
-let pendingFireExitPryDelay = 0;
-const AUTO_CLOSE_DELAY_SEC = 4.0;
-const AUTO_CLOSE_CLEAR_RADIUS = 7.5;
-const fireExitWorldPos = new THREE.Vector3(MEGA_X + MEGA_WIDTH / 2, 0, DOOR_OPENING_Z);
-
-let hasCrowbar = false;
-let activeCrowbarHomeGroup = null;
-let backCrowbarGroup = null;
-let roofCrowbarGroup = null;
-let heldCrowbarMesh = null;
-let crowbarSwingTimer = 0;
-let pendingRoofHatchPryDelay = 0;
-const backCrowbarWorldPos = new THREE.Vector3(MEGA_X + MEGA_WIDTH / 2 + 2.4, 0, DOOR_OPENING_Z + 5.2);
-
-// Roof Hatch & Roof Crowbar on the solid roof deck
-const roofHatchWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, -240);
-const roofCrowbarWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, -228);
-
-let roofHatchPivot = null;
-let roofHatchLidMesh = null;
-let roofHatchOpen = false;
-let roofHatchTargetAngle = 0;
-let roofHatchAutoCloseArmed = false;
-let roofHatchAutoCloseTimer = 0;
-let ropeCutPending = false;
-let ropeSeveredAndFalling = false;
-let ropeFallVelY = 0;
-let ropeFadeOpacity = 1.0;
-let rappelRopeGroup = null;
-let isRappelling = false;
-let rappelTargetY = 0;
-
-let dialogueActive = false;
-let mobileCheckinActive = false;
-let kioskTouchActive = false;
-let nationalAppActive = false;
-let scanInterval = null;
-let kioskScanTimer = null;
-let currentStation = 'reception';
-let currentDialogueOptions = [];
-let isSelfExcluded = false;
-let isMember = false;
-let membershipNumber = null;
-let userType = '';
-let selfExclusionSource = 'NONE';
-
-let receptionMonitorCanvas = null;
-let receptionistGroup = null;
-let receptionistParts = null;
-let receptionMonitorTexture = null;
-let showMemberDossierOnMonitor = false;
-
-let kioskScreenMesh = null;
-let kioskScreenCanvas = null;
-let kioskScreenTexture = null;
-let kioskCameraLens = null;
-let kioskCameraFlashLight = null;
-let kioskScreenState = 'start';
-let kioskUserType = '';
-let kioskScanStep = 0;
-let kioskHitRegions = [];
-
-let controlMode = 'vehicle';
-let soldierGroup = null;
-let soldierParts = null;
-let soldierWalkPhase = 0;
-let rifleRecoilOffset = 0;
-
-let singleJet = null;
-let jetPitch = 0;
-let jetRoll = 0;
-let jetSpeed = 0;
-
-let singleHeli = null;
-let heliSpeed = 0;
-let heliVerticalSpeed = 0;
-let heliPitch = 0;
-let heliRoll = 0;
-
-let vehicleWheels = [];
-let frontWheelSteerPivots = [];
-let vehicleChassisGroup = null;
-let whipAntenna = null;
-let cachedObstacleBounds = [];
-
-const boatSpeed = 2.2;
-const turnSpeed = 0.045;
-const raycaster = new THREE.Raycaster();
-const pointerNDC = new THREE.Vector2(0, 0);
-
-// =========================================================================
-// PENUMBRA OS + NATIONAL GAMBLING APP + SLOTS + VOUCHER REDEMPTION KIOSK
-// =========================================================================
-let penumbraGroup = null;
-let penumbraGroup2 = null;
-let arcadeScreen = null;
-let arcadeScreen2 = null;
-let redemptionGroup = null;
-let redemptionScreen = null;
-
-let phoneActive = false;
-let isScanning = false;
-let scanBeam = null;
-let currentUserEmail = null;
-let balance = 333;
-let isUnlocked = false;
-let readyToPlaySpin = false;
-let sessionLimit = Infinity;
-let isLimitLocked = false;
-let history = [];
-const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "💎", "⭐", "7️⃣"];
-let reels = ["🍒", "🍋", "🔔"];
-let isSpinning = false;
-let spinResultMsg = "APPROACH TO SYNC";
-
-let satseVenues = [];
-let satseHistory = [];
-let satseTrack = [];
-let satseExpiry = null;
-let hasSelfExcluded = false;
-
-let isGuestMode = false;
-let initialFloorCashGiven = false;
-let cashOnFloorMesh = null;
-let cashOnFloorAvailable = false;
-let cashOnFloorAmount = 0;
-let guestCashHeld = 0;
-let guestLimit = Infinity;
-let guestSpent = 0;
-let voucherMesh = null;
-let voucherAvailableToCollect = false;
-let guestVoucherValue = 0;
-let guestVoucherHeld = 0;
-let guestLimitLockedUntilCashOut = false;
-
-let wasInPenumbraRange = false;
-let inRedemptionRange = false;
-const PENUMBRA_ENTER_DIST = 12;
-const PENUMBRA_EXIT_DIST = 17;
-const KIOSK_ENTER_DIST = 24;
-const KIOSK_EXIT_DIST = 32;
-
-let isMobileDevice = false;
-
-function detectMobilePlayer() {
-    const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    const touchCapable = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-    const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    isMobileDevice = Boolean(coarsePointer || (touchCapable && mobileUA));
-    return isMobileDevice;
+    if (withinX && withinZ && (currentY >= MEGA_HEIGHT - 4.0 || isRappelling)) {
+        return ROOF_TOP_Y;
+    }
+    return 0;
 }
 
-function getActiveRigObject() {
-    if (controlMode === 'soldier' && soldierGroup) return soldierGroup;
-    if (controlMode === 'jet' && singleJet) return singleJet;
-    if (controlMode === 'heli' && singleHeli) return singleHeli;
-    return playerGroup;
+function createStationSign(title, subtitle, borderColor = '#00ffff') {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = 'rgba(4, 14, 12, 0.92)';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, c.width - 12, c.height - 12);
+
+    ctx.fillStyle = borderColor;
+    ctx.font = 'bold 28px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, c.width / 2, 54);
+
+    ctx.fillStyle = '#d8fff0';
+    ctx.font = 'bold 18px Courier New';
+    ctx.fillText(subtitle, c.width / 2, 94);
+
+    const tex = new THREE.CanvasTexture(c);
+    const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(7.2, 1.8),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+    );
+    return mesh;
 }
 
-function refreshSpinButtonVisibility() {
-    const spinBtn = document.getElementById("spin-touch-btn");
-    if (!spinBtn) return;
-
+function renderSlotDisplay() {
+    if (!slotCanvas) {
+        slotCanvas = document.createElement('canvas');
+        slotCanvas.width = 512;
+        slotCanvas.height = 320;
+        slotTexture = new THREE.CanvasTexture(slotCanvas);
+    }
     const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
-    const canShowSpin = Boolean(
-        wasInPenumbraRange &&
-        !phoneActive &&
-        !nationalAppActive &&
-        !safeHouseActive &&
-        readyToPlaySpin &&
-        !excluded &&
-        balance > 0
-    );
+    const ctx = slotCanvas.getContext('2d');
+    ctx.fillStyle = '#050b08';
+    ctx.fillRect(0, 0, slotCanvas.width, slotCanvas.height);
 
-    spinBtn.style.display = canShowSpin ? "flex" : "none";
-    updateMobileControlVisibility();
-}
+    ctx.strokeStyle = excluded ? '#ff3b30' : (isUnlocked ? '#00ffff' : '#20c20e');
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, slotCanvas.width - 20, slotCanvas.height - 20);
 
-function updateMobileControlVisibility() {
-    const pad = document.getElementById('touch-crosshair');
-    const spinBtn = document.getElementById('spin-touch-btn');
-    if (!pad) return;
+    ctx.fillStyle = excluded ? '#ff3b30' : '#20c20e';
+    ctx.font = 'bold 26px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('PENUMBRA QUANTUM SLOTS', slotCanvas.width / 2, 48);
 
-    const showVertical = (controlMode === 'jet' || controlMode === 'heli');
-    pad.classList.toggle('can-vertical', showVertical);
+    const reelW = 126;
+    const reelH = 104;
+    const gap = 18;
+    const startX = (slotCanvas.width - (reelW * 3 + gap * 2)) / 2;
+    const reelY = 74;
 
-    const spinVisible = Boolean(
-        spinBtn &&
-        spinBtn.offsetParent !== null &&
-        window.getComputedStyle(spinBtn).display !== 'none'
-    );
-    pad.classList.toggle('hide-movement', isMobileDevice && spinVisible);
-}
+    reels.forEach((sym, i) => {
+        const rx = startX + i * (reelW + gap);
+        ctx.fillStyle = '#0e1a14';
+        ctx.fillRect(rx, reelY, reelW, reelH);
+        ctx.strokeStyle = excluded ? '#ff3b30' : '#ffdd00';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(rx, reelY, reelW, reelH);
 
-function updateTorchAim(defaultAimPoint) {
-    const rig = getActiveRigObject();
-    if (!rig || !spotLight) return;
-
-    if (isMobileDevice) {
-        const origin = rig.position.clone().add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.2 : 2.8, 0));
-        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(rig.quaternion).normalize();
-        const fixedTarget = origin.clone().addScaledVector(forward, 120);
-        fixedTarget.y = Math.max(0.5, origin.y - 4);
-        spotLight.position.copy(origin);
-        spotLight.target.position.copy(fixedTarget);
-        spotLight.target.updateMatrixWorld();
-    } else {
-        spotLight.position.copy(rig.position).add(new THREE.Vector3(0, controlMode === 'soldier' ? 2.2 : 3.2, 0));
-        spotLight.target.position.copy(defaultAimPoint);
-        spotLight.target.updateMatrixWorld();
-    }
-}
-
-function getActivePlayerPos() {
-    if (controlMode === 'soldier' && soldierGroup) return soldierGroup.position;
-    if (controlMode === 'jet' && singleJet) return singleJet.position;
-    if (controlMode === 'heli' && singleHeli) return singleHeli.position;
-    return playerGroup ? playerGroup.position : new THREE.Vector3(16, 0, -106);
-}
-
-function getNearestPenumbraMachinePos(pos) {
-    let best = null;
-    let bestDist = Infinity;
-    [penumbraGroup, penumbraGroup2].forEach(grp => {
-        if (!grp) return;
-        const d = pos.distanceTo(grp.position);
-        if (d < bestDist) {
-            bestDist = d;
-            best = grp.position;
-        }
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '56px sans-serif';
+        ctx.fillText(excluded ? '🔒' : sym, rx + reelW / 2, reelY + 72);
     });
-    return { pos: best, dist: bestDist };
-}
 
-function setGuestLimitControlsDisabled(disabled) {
-    document.querySelectorAll(".gm-limit-ctrl").forEach(el => {
-        el.disabled = disabled;
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 22px Courier New';
+    ctx.fillText(`SHARED WALLET: £${balance}`, slotCanvas.width / 2, 222);
+
+    ctx.fillStyle = excluded ? '#ff3b30' : '#ffdd00';
+    ctx.font = 'bold 18px Courier New';
+    ctx.fillText(excluded ? 'SELF-EXCLUDED // LOCKED' : spinResultMsg, slotCanvas.width / 2, 266);
+
+    slotTexture.needsUpdate = true;
+
+    [arcadeScreen, arcadeScreen2].forEach(scr => {
+        if (scr) {
+            scr.material.map = slotTexture;
+            scr.material.needsUpdate = true;
+        }
     });
 }
 
-function endGuestSessionOnLeave() {
-    if (!isGuestMode) return;
-    isGuestMode = false;
-    guestLimit = Infinity;
-    guestSpent = 0;
-    guestLimitLockedUntilCashOut = false;
-    const limInp = document.getElementById("gm-custom-limit");
-    if (limInp) limInp.value = "";
-    setGuestLimitControlsDisabled(false);
-    const gmPanel = document.getElementById("guest-machine-panel");
-    if (gmPanel) gmPanel.style.display = "none";
-    if (balance <= 0) {
-        isUnlocked = false;
-        spinResultMsg = "APPROACH TO SYNC";
-    } else {
-        spinResultMsg = "GUEST LEFT — LIMIT FORGOTTEN";
+function renderRedemptionDisplay() {
+    if (!redemptionCanvas) {
+        redemptionCanvas = document.createElement('canvas');
+        redemptionCanvas.width = 512;
+        redemptionCanvas.height = 256;
+        redemptionTexture = new THREE.CanvasTexture(redemptionCanvas);
     }
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updatePenumbraHud();
-    updateMobileControlVisibility();
-}
+    const ctx = redemptionCanvas.getContext('2d');
+    ctx.fillStyle = '#120e02';
+    ctx.fillRect(0, 0, redemptionCanvas.width, redemptionCanvas.height);
 
-function spawnCashOnFloor(amount = 100, x = null, z = null) {
-    if (cashOnFloorMesh) {
-        scene.remove(cashOnFloorMesh);
-        cashOnFloorMesh = null;
-    }
-    const pPos = getActivePlayerPos();
-    const targetX = x !== null ? x : pPos.x;
-    const targetZ = z !== null ? z : pPos.z + 8;
+    ctx.strokeStyle = '#ffdd00';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, redemptionCanvas.width - 20, redemptionCanvas.height - 20);
 
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(6.5, 0.35, 3.4),
-        new THREE.MeshBasicMaterial({ map: createCashTexture(amount) })
+    ctx.fillStyle = '#ffdd00';
+    ctx.font = 'bold 24px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('VOUCHER REDEMPTION KIOSK', redemptionCanvas.width / 2, 52);
+
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 28px Courier New';
+    ctx.fillText(`VOUCHER HELD: £${guestVoucherHeld}`, redemptionCanvas.width / 2, 115);
+
+    ctx.fillStyle = '#20c20e';
+    ctx.font = 'bold 20px Courier New';
+    ctx.fillText(`CASH HELD: £${guestCashHeld}`, redemptionCanvas.width / 2, 165);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '16px Courier New';
+    ctx.fillText(
+        guestVoucherHeld > 0 ? 'REDEEM VOUCHER FOR CASH' : 'INSERT VOUCHER TO DISPENSE CASH',
+        redemptionCanvas.width / 2,
+        212
     );
-    mesh.position.set(targetX, 0.25, targetZ);
-    scene.add(mesh);
-    cashOnFloorMesh = mesh;
-    cashOnFloorAvailable = true;
-    cashOnFloorAmount = amount;
-    updatePenumbraHud();
-}
 
-function spawnVoucherOnFloor(amount) {
-    if (voucherMesh) {
-        scene.remove(voucherMesh);
-        voucherMesh = null;
+    redemptionTexture.needsUpdate = true;
+    if (redemptionScreen) {
+        redemptionScreen.material.map = redemptionTexture;
+        redemptionScreen.material.needsUpdate = true;
     }
-    const near = getNearestPenumbraMachinePos(getActivePlayerPos());
-    const base = near.pos || new THREE.Vector3(86, 0, -55);
-
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(6.5, 0.35, 3.4),
-        new THREE.MeshBasicMaterial({ map: createVoucherTexture(amount) })
-    );
-    mesh.position.set(base.x - 8, 0.25, base.z);
-    scene.add(mesh);
-    voucherMesh = mesh;
-    voucherAvailableToCollect = true;
-    guestVoucherValue = amount;
-    updatePenumbraHud();
 }
 
-function updatePenumbraHud() {
-    const hud = document.getElementById("penumbra-hud");
-    if (!hud) return;
-    if (cashOnFloorAvailable) {
-        hud.innerHTML = `CASH ON FLOOR: £${cashOnFloorAmount} — PRESS 'R' TO COLLECT`;
-    } else if (voucherAvailableToCollect) {
-        hud.innerHTML = `VOUCHER PRINTED (£${guestVoucherValue}) — PRESS 'R' TO COLLECT`;
-    } else if (inRedemptionRange && guestVoucherHeld > 0) {
-        hud.innerHTML = `AT VOUCHER REDEMPTION KIOSK — INSERT £${guestVoucherHeld} VOUCHER FOR CASH`;
-    } else if (isGuestMode && balance === 0 && (guestCashHeld > 0 || guestVoucherHeld > 0)) {
-        hud.innerHTML = "ENTER CASH OR VOUCHER IN MACHINE, OR WALK TO CASH KIOSK TO REDEEM";
-    } else if (isGuestMode || guestCashHeld > 0 || guestVoucherHeld > 0 || balance > 0) {
-        hud.innerHTML = `SHARED WALLET: £${balance} | CASH HELD: £${guestCashHeld} | VOUCHER HELD: £${guestVoucherHeld}`;
+function createCashTexture(amount = 100) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#134e26';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#8ef5a8';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+    ctx.fillStyle = '#d9ffe3';
+    ctx.font = 'bold 38px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(`£${amount} CASH`, c.width / 2, 76);
+    return new THREE.CanvasTexture(c);
+}
+
+function createVoucherTexture(amount = 20) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#261d04';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#ffdd00';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+    ctx.fillStyle = '#ffdd00';
+    ctx.font = 'bold 30px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText(`VOUCHER £${amount}`, c.width / 2, 62);
+    ctx.fillStyle = '#00ffff';
+    ctx.font = '16px Courier New';
+    ctx.fillText('PENUMBRA PAYOUT', c.width / 2, 96);
+    return new THREE.CanvasTexture(c);
+}
+
+function renderReceptionMonitor() {
+    if (!receptionMonitorCanvas) {
+        receptionMonitorCanvas = document.createElement('canvas');
+        receptionMonitorCanvas.width = 512;
+        receptionMonitorCanvas.height = 256;
+        receptionMonitorTexture = new THREE.CanvasTexture(receptionMonitorCanvas);
+    }
+    const excludedFlag = Boolean(isSelfExcluded || hasSelfExcluded);
+    const ctx = receptionMonitorCanvas.getContext('2d');
+    ctx.fillStyle = '#04120c';
+    ctx.fillRect(0, 0, receptionMonitorCanvas.width, receptionMonitorCanvas.height);
+
+    ctx.strokeStyle = (showMemberDossierOnMonitor || excludedFlag) && excludedFlag ? '#ff3b30' : '#00ffff';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, receptionMonitorCanvas.width - 16, receptionMonitorCanvas.height - 16);
+
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 20px Courier New';
+    ctx.fillText('RECEPTION DESK // S.A.T.S.E. LINK', 24, 42);
+
+    if (showMemberDossierOnMonitor || excludedFlag) {
+        ctx.fillStyle = excludedFlag ? '#ff4433' : '#20c20e';
+        ctx.font = 'bold 22px Courier New';
+        ctx.fillText(`MEMBER #${membershipNumber || '12345678'}`, 24, 84);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '18px Courier New';
+        ctx.fillText(`STATUS: ${excludedFlag ? 'SELF-EXCLUDED (DENIED)' : 'ACTIVE MEMBER'}`, 24, 124);
+        ctx.fillText(
+            excludedFlag
+                ? `FLAGGED VIA: ${(typeof selfExclusionSource !== 'undefined' ? selfExclusionSource : 'REGISTRY').slice(0, 26)}`
+                : `CHECK-IN: ${hasCheckedIn ? 'VERIFIED' : 'PENDING'}`,
+            24,
+            162
+        );
     } else {
-        hud.innerHTML = "";
-    }
-}
-
-// =========================================================================
-// SAFE HOUSE / CHANGING ROOM (OUTSIDE ARCADE): FRONT DOOR, LOOK & PHONE
-// =========================================================================
-function setSafeHouseFrontDoorOpen(nextOpen) {
-    safeHouseDoorOpen = Boolean(nextOpen);
-    safeHouseDoorTargetAngle = safeHouseDoorOpen ? -Math.PI * 0.56 : 0;
-
-    if (safeHouseDoorCollider) {
-        const idx = cachedObstacleBounds.indexOf(safeHouseDoorCollider);
-        if (safeHouseDoorOpen && idx !== -1) {
-            cachedObstacleBounds.splice(idx, 1);
-        } else if (!safeHouseDoorOpen && idx === -1) {
-            cachedObstacleBounds.push(safeHouseDoorCollider);
-        }
+        ctx.fillStyle = '#20c20e';
+        ctx.font = '18px Courier New';
+        ctx.fillText('LANE 01: READY FOR MEMBER / GUEST', 24, 92);
+        ctx.fillText('SCANNER: STANDBY', 24, 128);
+        ctx.fillText('NATIONAL S.A.T.S.E. DB: SYNCED', 24, 164);
     }
 
-    showEntryBanner(
-        safeHouseDoorOpen ? 'SAFE HOUSE FRONT DOOR OPEN' : 'SAFE HOUSE FRONT DOOR CLOSED',
-        safeHouseDoorOpen ? 'WALK INSIDE TO USE CHANGING & BURNER PHONE TERMINAL' : 'EXTERIOR SAFE HOUSE LOCKED',
-        '#00FFFF',
-        'rgba(0, 22, 34, 0.94)'
-    );
+    receptionMonitorTexture.needsUpdate = true;
 }
 
-function toggleSafeHouseFrontDoor() {
-    setSafeHouseFrontDoorOpen(!safeHouseDoorOpen);
-}
-
-function updateSafeHouseUI() {
-    const lookEl = document.getElementById('sh-look-label');
-    const phoneEl = document.getElementById('sh-phone-label');
-    const coverEl = document.getElementById('sh-cover-msg');
-
-    if (lookEl) lookEl.innerText = activeAppearanceLabel;
-    if (phoneEl) phoneEl.innerText = activeBurnerPhoneLabel;
-    if (coverEl) {
-        if (hasChangedAppearance && hasChangedPhone) {
-            coverEl.innerText = 'NEW LOOK + BURNER PHONE READY — TRY CHECK-IN';
-            coverEl.style.color = '#00ffff';
-        } else if (hasChangedAppearance || hasChangedPhone) {
-            coverEl.innerText = 'PARTIAL DISGUISE — SWAP BOTH LOOK & PHONE FOR FULL TEST';
-            coverEl.style.color = '#ffaa00';
-        } else {
-            coverEl.innerText = 'ORIGINAL IDENTITY ACTIVE';
-            coverEl.style.color = '#20c20e';
-        }
+function renderKioskTouchScreen() {
+    if (!kioskScreenCanvas) {
+        kioskScreenCanvas = document.createElement('canvas');
+        kioskScreenCanvas.width = 512;
+        kioskScreenCanvas.height = 384;
+        kioskScreenTexture = new THREE.CanvasTexture(kioskScreenCanvas);
     }
-}
+    const ctx = kioskScreenCanvas.getContext('2d');
+    kioskHitRegions = [];
 
-function toggleSafeHouse(forceState = null) {
-    safeHouseActive = forceState !== null ? forceState : !safeHouseActive;
-    const panel = document.getElementById('safehouse-panel');
-    if (!panel) return;
+    ctx.fillStyle = '#061014';
+    ctx.fillRect(0, 0, kioskScreenCanvas.width, kioskScreenCanvas.height);
 
-    if (safeHouseActive) {
-        closeDialogue();
-        togglePhone(false);
-        toggleMobileCheckin(false);
-        toggleKioskTouch(false);
-        if (nationalAppActive) toggleNationalApp(false);
-        isAimFiring = false;
-        const promptEl = document.getElementById('interact-prompt');
-        if (promptEl) promptEl.style.display = 'none';
-        updateSafeHouseUI();
-        panel.style.display = 'flex';
-    } else {
-        panel.style.display = 'none';
-    }
-    refreshSpinButtonVisibility();
-}
+    ctx.strokeStyle = kioskScreenState === 'cross_match_prompt' || kioskScreenState === 'cross_match_final'
+        ? '#ffaa00'
+        : (kioskTouchActive ? '#00ffff' : '#20c20e');
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, kioskScreenCanvas.width - 20, kioskScreenCanvas.height - 20);
 
-function setSafeHouseAppearance(presetKey, label, suitHex, skinHex) {
-    hasChangedAppearance = true;
-    activeAppearanceLabel = label;
-    crossAccountStage = 0;
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 24px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('QUANTUM SELF-EXCLUSION KIOSK', kioskScreenCanvas.width / 2, 48);
 
-    if (soldierParts) {
-        ['torso', 'leftLeg', 'rightLeg', 'leftArm', 'rightArm'].forEach(partName => {
-            if (soldierParts[partName] && soldierParts[partName].material) {
-                soldierParts[partName].material.color.setHex(suitHex);
-            }
+    const drawBtn = (x, y, w, h, label, borderColor, textColor, action) => {
+        ctx.fillStyle = '#0d2028';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = textColor;
+        ctx.font = 'bold 20px Courier New';
+        ctx.fillText(label, x + w / 2, y + h / 2 + 7);
+        kioskHitRegions.push({ x, y, w, h, action });
+    };
+
+    if (kioskScreenState === 'start') {
+        ctx.fillStyle = '#a8e6cf';
+        ctx.font = '18px Courier New';
+        ctx.fillText('SELECT ACCESS PATHWAY:', kioskScreenCanvas.width / 2, 92);
+
+        drawBtn(76, 122, 360, 56, 'MEMBER CHECK-IN', '#20c20e', '#20c20e', () => {
+            kioskUserType = 'member';
+            kioskScreenState = 'scanning';
+            kioskScanStep = 0;
+            renderKioskTouchScreen();
+            startKioskScanSequence();
         });
-        if (soldierParts.head && soldierParts.head.material) {
-            soldierParts.head.material.color.setHex(skinHex);
-        }
-    }
 
-    updateSafeHouseUI();
-    updateStatusHud();
-    showEntryBanner(
-        'APPEARANCE CHANGED!',
-        `DISGUISE EQUIPPED: ${label}`,
-        '#00FFFF',
-        'rgba(0, 22, 34, 0.94)'
-    );
-}
+        drawBtn(76, 196, 360, 56, 'GUEST OPTICAL SCAN', '#00ffff', '#00ffff', () => {
+            kioskUserType = 'guest';
+            kioskScreenState = 'scanning';
+            kioskScanStep = 0;
+            renderKioskTouchScreen();
+            startKioskScanSequence();
+        });
 
-function swapBurnerPhone(phoneLabel, burnerEmail) {
-    hasChangedPhone = true;
-    activeBurnerPhoneLabel = phoneLabel;
-    crossAccountStage = 0;
-    currentUserEmail = burnerEmail;
+        drawBtn(156, 276, 200, 44, 'CLOSE SCREEN', '#ff5544', '#ff5544', () => {
+            toggleKioskTouch(false);
+        });
+    } else if (kioskScreenState === 'scanning') {
+        ctx.fillStyle = '#00ffff';
+        ctx.font = 'bold 20px Courier New';
+        ctx.fillText(`SCANNING ${kioskUserType.toUpperCase()}... (${kioskScanStep + 1}/5)`, kioskScreenCanvas.width / 2, 130);
+        ctx.fillStyle = '#20c20e';
+        ctx.fillRect(96, 175, 320, 24);
+        ctx.fillStyle = '#00ffff';
+        ctx.fillRect(96, 175, Math.min(320, ((kioskScanStep + 1) / 5) * 320), 24);
+    } else if (kioskScreenState === 'cross_match_prompt') {
+        ctx.fillStyle = '#ffaa00';
+        ctx.font = 'bold 22px Courier New';
+        ctx.fillText('MATCHED TO ANOTHER ACCOUNT', kioskScreenCanvas.width / 2, 102);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '17px Courier New';
+        ctx.fillText('DISGUISE / BURNER LINK DETECTED.', kioskScreenCanvas.width / 2, 142);
+        ctx.fillStyle = '#00ffff';
+        ctx.font = 'bold 19px Courier New';
+        ctx.fillText('DO YOU WISH TO CONTINUE?', kioskScreenCanvas.width / 2, 178);
 
-    const emailInp = document.getElementById('auth-email');
-    const nameInp = document.getElementById('auth-name');
-    const profEmail = document.getElementById('prof-email');
-    const profName = document.getElementById('prof-name');
-
-    if (emailInp) emailInp.value = burnerEmail;
-    if (nameInp) nameInp.value = 'Alias_' + phoneLabel.split(' ')[0];
-    if (profEmail) profEmail.innerText = burnerEmail;
-    if (profName) profName.innerText = 'NAME: Alias_' + phoneLabel.split(' ')[0];
-
-    updateSafeHouseUI();
-    updateStatusHud();
-    showEntryBanner(
-        'BURNER PHONE ACTIVATED!',
-        `${phoneLabel} // NEW IMEI & SIM READY`,
-        '#FFDD00',
-        'rgba(24, 18, 0, 0.94)'
-    );
-}
-
-function isDisguisedExclusionAttempt() {
-    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
-    return excluded && (hasChangedAppearance || hasChangedPhone);
-}
-
-function confirmCrossAccountContinue() {
-    crossAccountStage = 2;
-    crossAccountFlaggedToReception = true;
-    secretMissionActive = true;
-    if (secretMissionStage === 'none') {
-        secretMissionStage = 'launch_to_orbit';
-    }
-
-    const linesEl = document.getElementById('scan-lines');
-    if (linesEl) linesEl.innerHTML = '';
-    showMobileScreen('sc-scanning');
-
-    let step = 0;
-    if (scanInterval) clearInterval(scanInterval);
-    scanInterval = setInterval(() => {
-        if (linesEl) {
-            linesEl.innerHTML += `> DEEP BIOMETRIC & IMEI GRAPH_${Math.floor(999 * Math.random())}...<br>`;
-            linesEl.scrollTop = linesEl.scrollHeight;
-        }
-        step++;
-        if (step > 8) {
-            clearInterval(scanInterval);
-            scanInterval = null;
-
-            const badge = document.getElementById('cross-acct-badge');
-            const desc = document.getElementById('cross-acct-desc');
-            const qEl = document.getElementById('cross-acct-question');
-            const yesBtn = document.getElementById('cross-acct-yes-btn');
-
-            if (badge) {
-                badge.style.color = '#ff3b30';
-                badge.innerText = '🚨 MATCHED A DIFFERENT ACCOUNT';
-            }
-            if (desc) {
-                desc.innerText = 'CONFIRMED LINK TO SELF-EXCLUDED ACCOUNT (#12345678). REPORT TO RECEPTION IMMEDIATELY.';
-            }
-            if (qEl) {
-                qEl.style.color = '#ffaa00';
-                qEl.innerText = 'DIRECTIVE: GO TO RECEPTION DESK';
-            }
-            if (yesBtn) {
-                yesBtn.style.display = 'none';
-            }
-
-            showMobileScreen('sc-cross-account');
+        drawBtn(76, 206, 165, 50, 'YES', '#20c20e', '#20c20e', () => {
+            crossAccountStage = 2;
+            crossAccountFlaggedToReception = true;
+            secretMissionActive = true;
+            if (secretMissionStage === 'none') secretMissionStage = 'launch_to_orbit';
+            kioskScreenState = 'cross_match_final';
             triggerKioskFiveSecondAlarm();
             setReceptionMemberRecordVisible(true);
             updateStatusHud();
             if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-
+            renderKioskTouchScreen();
             showEntryBanner(
                 'MATCHED A DIFFERENT ACCOUNT!',
-                'GO TO RECEPTION DESK — SECURITY & COVERT CHANNEL FLAGGED',
+                'GO TO RECEPTION — SECRET SPACE MISSION UNLOCKED',
                 '#FF3B30',
                 'rgba(32, 4, 4, 0.96)'
             );
-        }
-    }, 110);
-}
-
-// =========================================================================
-// UK NATIONAL GAMBLING APP & UNIFIED SELF-EXCLUSION ENGINE
-// =========================================================================
-function syncNationalAppUI() {
-    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
-    const toggle = document.getElementById('nga-master-exclusion-toggle');
-    const banner = document.getElementById('nga-exclusion-banner');
-    const sourceEl = document.getElementById('nga-excl-source');
-    const balSpan = document.getElementById('nga-bal-val');
-    const authBtn = document.getElementById('nga-auth-pill');
-    const topBtn = document.getElementById('btn-national-app');
-
-    if (toggle) toggle.checked = excluded;
-    if (balSpan) balSpan.innerText = balance;
-    if (authBtn) {
-        authBtn.innerText = excluded ? 'SELF-EXCLUDED' : 'Logged in';
-        authBtn.style.background = excluded ? '#b71c1c' : '#162447';
-    }
-    if (topBtn) {
-        topBtn.style.display = currentMap === 'earth' ? 'inline-block' : 'none';
-        topBtn.style.borderColor = excluded ? '#ff3b30' : '#4fc3f7';
-        topBtn.style.color = excluded ? '#ff3b30' : '#4fc3f7';
-        topBtn.innerText = excluded
-            ? `[ NATIONAL APP: EXCLUDED | £${balance} ]`
-            : `[ NATIONAL APP (£${balance}) ]`;
-    }
-    if (banner) banner.style.display = excluded ? 'block' : 'none';
-    if (sourceEl && excluded) {
-        sourceEl.innerText = `SOURCE: ${selfExclusionSource} // ALL GAMBLING & LAND-BASED VENUES LOCKED`;
-    }
-
-    document.querySelectorAll('#national-app-overlay .nga-bet').forEach(btn => {
-        btn.disabled = excluded || balance <= 0;
-    });
-
-    document.querySelectorAll('#national-app-overlay .nga-portal-btn').forEach(btn => {
-        btn.disabled = excluded;
-        if (excluded) {
-            btn.innerText = '✓ SELF-EXCLUSION REGISTERED GLOBALLY';
-        } else if (btn.dataset.defaultLabel) {
-            btn.innerText = btn.dataset.defaultLabel;
-        }
-    });
-}
-
-function toggleNationalApp(forceState = null) {
-    if (currentMap !== 'earth') {
-        if (typeof showEntryBanner === 'function') {
-            showEntryBanner(
-                'NO UK CELL SIGNAL',
-                'UK NATIONAL GAMBLING APP IS UNAVAILABLE IN DEEP SPACE',
-                '#00FFFF',
-                'rgba(0, 18, 34, 0.94)'
-            );
-        }
-        return;
-    }
-
-    nationalAppActive = forceState !== null ? forceState : !nationalAppActive;
-    const overlay = document.getElementById('national-app-overlay');
-    if (!overlay) return;
-
-    if (nationalAppActive) {
-        closeDialogue();
-        togglePhone(false);
-        toggleMobileCheckin(false);
-        toggleKioskTouch(false);
-        if (safeHouseActive) toggleSafeHouse(false);
-        isAimFiring = false;
-        const promptEl = document.getElementById('interact-prompt');
-        if (promptEl) promptEl.style.display = 'none';
-        syncNationalAppUI();
-        overlay.style.display = 'flex';
-    } else {
-        overlay.style.display = 'none';
-    }
-    refreshSpinButtonVisibility();
-}
-
-function openNgaTab(tabId, btnEl = null) {
-    document.querySelectorAll('#national-app-overlay .nga-tab-content').forEach(tab => tab.classList.remove('active'));
-    document.querySelectorAll('#national-app-overlay .nga-sidebar button').forEach(btn => btn.classList.remove('active'));
-
-    const target = document.getElementById('nga-tab-' + tabId);
-    if (target) target.classList.add('active');
-    if (btnEl) {
-        btnEl.classList.add('active');
-    } else {
-        const fallbackBtn = document.querySelector(`#national-app-overlay .nga-sidebar button[onclick*="'${tabId}'"]`);
-        if (fallbackBtn) fallbackBtn.classList.add('active');
-    }
-}
-
-function placeNgaBet(stake, label) {
-    if (isSelfExcluded || hasSelfExcluded) {
-        syncNationalAppUI();
-        return;
-    }
-    if (balance < stake) {
-        showEntryBanner(
-            'INSUFFICIENT BALANCE',
-            `SHARED WALLET HAS £${balance} — TOP UP ON HIGH STREET PHONE OR APP`,
-            '#FFAA00',
-            'rgba(28, 16, 0, 0.94)'
-        );
-        return;
-    }
-
-    balance -= stake;
-    history.unshift({
-        date: new Date().toLocaleTimeString(),
-        amt: `-£${stake}`,
-        loc: `NGA_${label.toUpperCase()}`
-    });
-
-    saveUserData();
-    updatePenumbraStats();
-
-    showEntryBanner(
-        `BET PLACED: £${stake} ON ${label.toUpperCase()}`,
-        `SHARED BALANCE UPDATED TO £${balance} ACROSS APP & HIGH STREET PHONE`,
-        '#4fc3f7',
-        'rgba(4, 18, 32, 0.94)'
-    );
-}
-
-function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
-    selfExclusionSource = sourceLabel;
-    hasSelfExcluded = true;
-    isSelfExcluded = true;
-    hasCheckedIn = false;
-    isUnlocked = false;
-    readyToPlaySpin = false;
-    spinResultMsg = 'SELF-EXCLUDED // LOCKED';
-
-    let refundNote = '';
-    if (balance > 0) {
-        const refunded = balance;
-        balance = 0;
-        guestCashHeld += refunded;
-        history.unshift({
-            date: new Date().toLocaleTimeString(),
-            amt: `£${refunded}`,
-            loc: 'SELF_EXCLUSION_REFUND'
         });
-        refundNote = ` | £${refunded} RETURNED TO CASH HELD`;
+
+        drawBtn(271, 206, 165, 50, 'NO', '#ff5544', '#ff5544', () => {
+            toggleKioskTouch(false);
+        });
+    } else if (kioskScreenState === 'cross_match_final') {
+        ctx.fillStyle = '#ff3b30';
+        ctx.font = 'bold 22px Courier New';
+        ctx.fillText('MATCHED A DIFFERENT ACCOUNT', kioskScreenCanvas.width / 2, 106);
+        ctx.fillStyle = '#ffaa00';
+        ctx.font = 'bold 18px Courier New';
+        ctx.fillText('GO TO RECEPTION DESK!', kioskScreenCanvas.width / 2, 148);
+        ctx.fillStyle = '#00ffff';
+        ctx.font = '16px Courier New';
+        ctx.fillText('COVER CHANNEL & MISSION FLAGGED', kioskScreenCanvas.width / 2, 182);
+
+        drawBtn(126, 215, 260, 48, 'CLOSE SCREEN', '#ff3b30', '#ff3b30', () => {
+            toggleKioskTouch(false);
+        });
+    } else if (kioskScreenState === 'success') {
+        ctx.fillStyle = '#20c20e';
+        ctx.font = 'bold 24px Courier New';
+        ctx.fillText('CLEARANCE APPROVED', kioskScreenCanvas.width / 2, 115);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '18px Courier New';
+        ctx.fillText('NO EXCLUSION MATCH FOUND.', kioskScreenCanvas.width / 2, 155);
+
+        drawBtn(96, 205, 320, 54, 'COMPLETE CHECK-IN', '#20c20e', '#000000', () => {
+            hasCheckedIn = true;
+            isMember = (kioskUserType === 'member');
+            if (isMember && !membershipNumber) membershipNumber = '12345678';
+            setReceptionMemberRecordVisible(isMember);
+            updateStatusHud();
+            toggleKioskTouch(false);
+        });
+    } else if (kioskScreenState === 'denied') {
+        ctx.fillStyle = '#ff3b30';
+        ctx.font = 'bold 24px Courier New';
+        ctx.fillText('SELF-EXCLUSION MATCH!', kioskScreenCanvas.width / 2, 115);
+        ctx.fillStyle = '#ff9988';
+        ctx.font = '18px Courier New';
+        ctx.fillText('ENTRY DENIED ON THIS TERMINAL.', kioskScreenCanvas.width / 2, 155);
+
+        drawBtn(126, 215, 260, 48, 'ACKNOWLEDGE', '#ff3b30', '#ff3b30', () => {
+            toggleKioskTouch(false);
+        });
     }
 
-    const satseStatusEl = document.getElementById('satse-status');
-    if (satseStatusEl) satseStatusEl.innerText = `Self-Excluded (${sourceLabel})`;
-    logSatseHistory('Global Self-Exclusion', sourceLabel);
+    kioskScreenTexture.needsUpdate = true;
+    if (kioskScreenMesh && kioskScreenMesh.material) {
+        kioskScreenMesh.material.map = kioskScreenTexture;
+        kioskScreenMesh.material.needsUpdate = true;
+    }
+}
 
-    setReceptionMemberRecordVisible(true);
-    saveUserData();
+function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
+    const box = { minX, maxX, minZ, maxZ, height };
+    cachedObstacleBounds.push(box);
+    return box;
+}
 
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-    updatePenumbraStats();
-    refreshSpinButtonVisibility();
-    updateStatusHud();
-    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+function buildSafeHouseHideaway() {
+    const shGroup = new THREE.Group();
+    shGroup.position.copy(SAFEHOUSE_CENTER);
 
-    showEntryBanner(
-        'SELF-EXCLUSION ACTIVE // VENUES LOCKED',
-        `FLAGGED VIA ${sourceLabel}${refundNote} — VISIT OUTSIDE SAFE HOUSE`,
-        '#FF4433',
-        'rgba(28, 4, 4, 0.96)'
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.75, metalness: 0.2 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x222b36, roughness: 0.65, metalness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0x2d4a3e, roughness: 0.8 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x2b5c7a, roughness: 0.45, metalness: 0.4 });
+
+    const shFloor = new THREE.Mesh(new THREE.BoxGeometry(32, 0.3, 34), floorMat);
+    shFloor.position.set(0, 0.15, 0);
+    shFloor.receiveShadow = true;
+    shGroup.add(shFloor);
+    buildableMeshes.push(shFloor);
+
+    const southWall = new THREE.Mesh(new THREE.BoxGeometry(32, 11, 1.5), wallMat);
+    southWall.position.set(0, 5.5, -16.5);
+    southWall.castShadow = true;
+    southWall.receiveShadow = true;
+    shGroup.add(southWall);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 16,
+        SAFEHOUSE_CENTER.x + 16,
+        SAFEHOUSE_CENTER.z - 17.3,
+        SAFEHOUSE_CENTER.z - 15.7,
+        11
     );
-}
 
-function handleNationalAppToggle(isChecked) {
-    if (isChecked) {
-        triggerGlobalSelfExclusion('NATIONAL APP MASTER TOGGLE');
-    } else if (isSelfExcluded || hasSelfExcluded) {
-        const toggle = document.getElementById('nga-master-exclusion-toggle');
-        if (toggle) toggle.checked = true;
-        showEntryBanner(
-            'SELF-EXCLUSION LOCK ACTIVE',
-            'MINIMUM EXCLUSION PERIOD ENFORCED // USE [REBOOT] TO RESET DEMO',
-            '#FF4433',
-            'rgba(28, 4, 4, 0.95)'
-        );
-    }
-}
-
-function updateGuestMachineUI(statusMsg = null) {
-    const panel = document.getElementById("guest-machine-panel");
-    if (!panel) return;
-    if (!isGuestMode || !wasInPenumbraRange) {
-        panel.style.display = "none";
-        return;
-    }
-    panel.style.display = "flex";
-    document.getElementById("gm-cash-held").innerText = guestCashHeld;
-    document.getElementById("gm-voucher-held").innerText = guestVoucherHeld;
-    document.getElementById("gm-voucher-btn-amt").innerText = guestVoucherHeld;
-    const vBtn = document.getElementById("gm-insert-voucher-btn");
-    if (vBtn) vBtn.disabled = guestVoucherHeld <= 0 || isSpinning;
-    document.getElementById("gm-machine-credits").innerText = balance;
-    document.getElementById("gm-limit-disp").innerText = guestLimit === Infinity ? "NONE" : "£" + guestLimit;
-    document.getElementById("gm-spent-disp").innerText = guestSpent;
-    setGuestLimitControlsDisabled(guestLimitLockedUntilCashOut);
-    if (statusMsg !== null) {
-        document.getElementById("gm-status-msg").innerText = statusMsg;
-    }
-}
-
-function updateRedemptionUI(statusMsg = null) {
-    const panel = document.getElementById("redemption-panel");
-    if (!panel) return;
-    if (!inRedemptionRange) {
-        panel.style.display = "none";
-        return;
-    }
-    panel.style.display = "flex";
-    document.getElementById("rd-voucher-held").innerText = guestVoucherHeld;
-    document.getElementById("rd-cash-held").innerText = guestCashHeld;
-    document.getElementById("rd-voucher-btn-amt").innerText = guestVoucherHeld;
-    const btn = document.getElementById("rd-redeem-btn");
-    if (btn) btn.disabled = guestVoucherHeld <= 0 || cashOnFloorAvailable;
-    if (statusMsg !== null) {
-        document.getElementById("rd-status-msg").innerText = statusMsg;
-        if (typeof renderRedemptionDisplay === 'function') renderRedemptionDisplay();
-    }
-}
-
-function redeemVoucherAtKiosk() {
-    if (!inRedemptionRange || !redemptionGroup) return;
-    if (guestVoucherHeld <= 0) {
-        updateRedemptionUI("NO VOUCHER HELD TO REDEEM");
-        return;
-    }
-    if (cashOnFloorAvailable) {
-        updateRedemptionUI("COLLECT CASH ON FLOOR FIRST ('R')");
-        return;
-    }
-    const payout = guestVoucherHeld;
-    guestVoucherHeld = 0;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${payout}`, loc: "KIOSK_VOUCHER_TO_CASH" });
-    spawnCashOnFloor(payout, redemptionGroup.position.x - 8, redemptionGroup.position.z);
-    updateRedemptionUI(`DISPENSED £${payout} CASH — PRESS 'R' TO COLLECT`);
-    updateGuestMachineUI(`REDEEMED £${payout} VOUCHER — COLLECT CASH WITH 'R'`);
-    updatePenumbraHud();
-}
-
-function insertGuestCash(amount) {
-    if (!isGuestMode || !wasInPenumbraRange) return;
-    if (guestCashHeld < amount) {
-        updateGuestMachineUI(`NOT ENOUGH CASH HELD (HAVE £${guestCashHeld})`);
-        return;
-    }
-    if (guestSpent + amount > guestLimit) {
-        updateGuestMachineUI(`EXCEEDS GUEST LIMIT (£${guestLimit})`);
-        return;
-    }
-    guestCashHeld -= amount;
-    balance += amount;
-    guestSpent += amount;
-    isUnlocked = true;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${amount}`, loc: "GUEST_CASH_IN" });
-    spinResultMsg = guestLimitLockedUntilCashOut ? "LIMIT SET — SPIN (£2.00)" : "SET LIMIT & SPIN (£2.00)";
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updateGuestMachineUI(`INSERTED £${amount} INTO MACHINE`);
-    updateRedemptionUI();
-    updatePenumbraStats();
-}
-
-function insertGuestVoucher() {
-    if (!isGuestMode || !wasInPenumbraRange || isSpinning) return;
-    if (guestVoucherHeld <= 0) {
-        updateGuestMachineUI("NO VOUCHER HELD TO INSERT");
-        return;
-    }
-    const amount = guestVoucherHeld;
-    if (guestSpent + amount > guestLimit) {
-        updateGuestMachineUI(`VOUCHER (£${amount}) EXCEEDS GUEST LIMIT (£${guestLimit})`);
-        return;
-    }
-    guestVoucherHeld = 0;
-    balance += amount;
-    guestSpent += amount;
-    isUnlocked = true;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${amount}`, loc: "GUEST_VOUCHER_IN" });
-    spinResultMsg = guestLimitLockedUntilCashOut ? "LIMIT SET — SPIN (£2.00)" : "SET LIMIT & SPIN (£2.00)";
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updateGuestMachineUI(`INSERTED £${amount} VOUCHER INTO MACHINE`);
-    updateRedemptionUI();
-    updatePenumbraStats();
-}
-
-function setGuestMachineLimit(lim) {
-    if (!isGuestMode || !wasInPenumbraRange || guestLimitLockedUntilCashOut) return;
-    guestLimit = lim;
-    guestLimitLockedUntilCashOut = true;
-    setGuestLimitControlsDisabled(true);
-    spinResultMsg = `LIMIT SET: £${lim} — SPIN (£2.00)`;
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updateGuestMachineUI(`GUEST LIMIT SET TO £${lim} (LOCKED UNTIL CASH OUT)`);
-}
-
-function applyGuestCustomLimit() {
-    if (!isGuestMode || !wasInPenumbraRange || guestLimitLockedUntilCashOut) return;
-    const val = parseInt(document.getElementById("gm-custom-limit").value, 10);
-    if (isNaN(val) || val <= 0) {
-        updateGuestMachineUI("ENTER A VALID £ LIMIT");
-        return;
-    }
-    setGuestMachineLimit(val);
-}
-
-function cashOutGuestVoucher() {
-    if (!isGuestMode || !wasInPenumbraRange || isSpinning) return;
-    if (balance <= 0) {
-        updateGuestMachineUI("NO MACHINE CREDITS TO CASH OUT");
-        return;
-    }
-    const payout = balance;
-    balance = 0;
-    isUnlocked = false;
-    guestLimitLockedUntilCashOut = false;
-    setGuestLimitControlsDisabled(false);
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${payout}`, loc: "VOUCHER_OUT" });
-    spinResultMsg = `CASHED OUT £${payout} VOUCHER`;
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    spawnVoucherOnFloor(payout);
-    readyToPlaySpin = false;
-    refreshSpinButtonVisibility();
-    updatePenumbraStats();
-    updateGuestMachineUI(`VOUCHER £${payout} PRINTED — PRESS 'R' TO COLLECT`);
-}
-
-function saveUserData() {
-    const emailKey = currentUserEmail || "member@penumbra.io";
-    try {
-        const profNameEl = document.getElementById("prof-name");
-        const data = {
-            balance,
-            history,
-            limit: sessionLimit,
-            limitLocked: isLimitLocked,
-            name: profNameEl ? profNameEl.innerText.replace("NAME: ", "") : "Member"
-        };
-        localStorage.setItem("penumbra_v7_" + emailKey, JSON.stringify(data));
-    } catch (_) {}
-}
-
-function loadUserData(email) {
-    try {
-        const raw = localStorage.getItem("penumbra_v7_" + email);
-        return raw ? JSON.parse(raw) : null;
-    } catch (_) {
-        return null;
-    }
-}
-
-function showPenumbraScreen(id) {
-    document.querySelectorAll("#ui-container .os-screen").forEach(s => s.classList.remove("active"));
-    const target = document.getElementById(id);
-    if (target) target.classList.add("active");
-    if (id === "sc-history") updateHistoryUI();
-    if (id === "sc-deposit" || id === "sc-dashboard") updatePenumbraStats();
-    if (id === "sc-guest-scan") {
-        document.getElementById("laser-line").style.display = "none";
-        document.getElementById("guest-status").style.color = "#00FFFF";
-        document.getElementById("guest-status").innerText = "READY FOR OPTICAL MUGSHOT SCAN";
-        document.getElementById("feed-border").style.borderColor = "#00FFFF";
-        document.getElementById("run-scan-btn").style.display = "block";
-        document.getElementById("run-scan-btn").innerText = "RUN DATABASE SCAN";
-        document.getElementById("run-scan-btn").disabled = false;
-        document.getElementById("guest-back-btn").style.display = "block";
-    }
-}
-
-function enterMachinePlayMode() {
-    if (isSelfExcluded || hasSelfExcluded) return;
-    if (balance <= 0) {
-        showPenumbraScreen("sc-deposit");
-        return;
-    }
-    isUnlocked = true;
-    readyToPlaySpin = true;
-    togglePhone(false);
-    refreshSpinButtonVisibility();
-}
-
-function togglePhone(forceState = null) {
-    phoneActive = forceState !== null ? forceState : !phoneActive;
-    const ui = document.getElementById("ui-container");
-    if (!ui) return;
-    ui.classList.toggle("active-phone", phoneActive);
-    if (phoneActive) {
-        closeDialogue();
-        toggleMobileCheckin(false);
-        toggleKioskTouch(false);
-        if (nationalAppActive) toggleNationalApp(false);
-        if (safeHouseActive) toggleSafeHouse(false);
-        isAimFiring = false;
-        updatePenumbraStats();
-        ui.style.display = "flex";
-        if (isSelfExcluded || hasSelfExcluded) {
-            document.getElementById("phone-lockdown-overlay").style.display = "flex";
-        } else {
-            document.getElementById("phone-lockdown-overlay").style.display = "none";
-            showPenumbraScreen("sc-os-start");
-        }
-    } else {
-        ui.style.display = "none";
-    }
-    refreshSpinButtonVisibility();
-}
-
-function triggerMachineScan() {
-    if (isScanning) return;
-    isScanning = true;
-    document.getElementById("run-scan-btn").disabled = true;
-    document.getElementById("laser-line").style.display = "block";
-    document.getElementById("guest-status").innerText = "CAPTURING MUGSHOT & QUERYING REGISTRY...";
-
-    const beamGeo = new THREE.CylinderGeometry(0.4, 0.4, 1, 8);
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.6 });
-    scanBeam = new THREE.Mesh(beamGeo, beamMat);
-    scene.add(scanBeam);
-
-    setTimeout(() => {
-        if (!isScanning) return;
-        isScanning = false;
-        if (scanBeam) {
-            scene.remove(scanBeam);
-            scanBeam = null;
-        }
-        document.getElementById("laser-line").style.display = "none";
-
-        if (isSelfExcluded || hasSelfExcluded) {
-            document.getElementById("feed-border").style.borderColor = "#ff0000";
-            document.getElementById("guest-status").style.color = "#ff0000";
-            document.getElementById("guest-status").innerHTML = "<b>SELF-EXCLUSION MATCH!</b><br>TERMINAL LOCKED.";
-            document.getElementById("alarm-overlay").style.display = "block";
-            setTimeout(() => { document.getElementById("alarm-overlay").style.display = "none"; }, 2500);
-            isUnlocked = false;
-            spinResultMsg = "SELF-EXCLUDED // LOCKED";
-            if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-            setTimeout(() => {
-                document.getElementById("phone-lockdown-overlay").style.display = "flex";
-            }, 900);
-            return;
-        }
-
-        document.getElementById("feed-border").style.borderColor = "#20c20e";
-        document.getElementById("guest-status").style.color = "#20c20e";
-        document.getElementById("guest-status").innerHTML = "<b>GUEST SCAN CLEAR!</b><br>PUTTING PHONE AWAY...";
-
-        isGuestMode = true;
-        guestLimit = Infinity;
-        guestSpent = 0;
-        guestLimitLockedUntilCashOut = false;
-        setGuestLimitControlsDisabled(false);
-        if (balance > 0) {
-            isUnlocked = true;
-            spinResultMsg = "LIMIT FORGOTTEN — SPIN (£2.00)";
-        } else {
-            spinResultMsg = "ENTER MONEY INTO MACHINE";
-        }
-        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-
-        setTimeout(() => {
-            togglePhone(false);
-            if (!initialFloorCashGiven) {
-                initialFloorCashGiven = true;
-                const pPos = getActivePlayerPos();
-                spawnCashOnFloor(100, pPos.x - 6, pPos.z);
-                updateGuestMachineUI("COLLECT £100 CASH WITH 'R', THEN ENTER MONEY INTO MACHINE");
-            } else {
-                updateGuestMachineUI("NEW GUEST SESSION — PREVIOUS LIMIT FORGOTTEN");
-            }
-            updatePenumbraHud();
-        }, 600);
-    }, 1200);
-}
-
-function memberSync(openDash = true, isLogin = true) {
-    if (isSelfExcluded || hasSelfExcluded) {
-        document.getElementById("alarm-overlay").style.display = "block";
-        setTimeout(() => { document.getElementById("alarm-overlay").style.display = "none"; }, 2500);
-        document.getElementById("phone-lockdown-overlay").style.display = "flex";
-        isUnlocked = false;
-        spinResultMsg = "SELF-EXCLUDED // LOCKED";
-        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-        return;
-    }
-
-    isGuestMode = false;
-    guestLimitLockedUntilCashOut = false;
-    setGuestLimitControlsDisabled(false);
-    document.getElementById("guest-machine-panel").style.display = "none";
-
-    const nameVal = document.getElementById("auth-name").value || "Members No.1";
-    const emailVal = document.getElementById("auth-email").value || "member@penumbra.io";
-    currentUserEmail = emailVal;
-
-    const saved = loadUserData(emailVal);
-    if (isLogin && saved) {
-        if (typeof saved.balance === "number") {
-            balance = saved.balance;
-        }
-        history = saved.history || [];
-        sessionLimit = saved.limit || Infinity;
-        isLimitLocked = saved.limitLocked || false;
-        document.getElementById("prof-name").innerText = "NAME: " + saved.name;
-    } else {
-        history = [];
-        sessionLimit = Infinity;
-        isLimitLocked = false;
-        document.getElementById("prof-name").innerText = "NAME: " + nameVal;
-        saveUserData();
-    }
-    isUnlocked = true;
-    document.getElementById("prof-email").innerText = emailVal;
-    updatePenumbraStats();
-    if (openDash) showPenumbraScreen("sc-dashboard");
-    spinResultMsg = "PRESS SPIN TO PLAY (£2.00)";
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    updatePenumbraHud();
-}
-
-function hardResetOS() {
-    saveUserData();
-    balance = 333;
-    isUnlocked = false;
-    isScanning = false;
-    isGuestMode = false;
-    initialFloorCashGiven = false;
-    guestCashHeld = 0;
-    guestLimit = Infinity;
-    guestSpent = 0;
-    guestVoucherValue = 0;
-    guestVoucherHeld = 0;
-    guestLimitLockedUntilCashOut = false;
-    setGuestLimitControlsDisabled(false);
-    cashOnFloorAvailable = false;
-    cashOnFloorAmount = 0;
-    voucherAvailableToCollect = false;
-    if (cashOnFloorMesh) { scene.remove(cashOnFloorMesh); cashOnFloorMesh = null; }
-    if (voucherMesh) { scene.remove(voucherMesh); voucherMesh = null; }
-    if (Array.isArray(impactMarks)) {
-        impactMarks.forEach(m => { if (m && scene) scene.remove(m); });
-        impactMarks.length = 0;
-    }
-    document.getElementById("guest-machine-panel").style.display = "none";
-    document.getElementById("redemption-panel").style.display = "none";
-    history = [];
-    currentUserEmail = null;
-    sessionLimit = Infinity;
-    isLimitLocked = false;
-    hasSelfExcluded = false;
-    isSelfExcluded = false;
-    selfExclusionSource = 'NONE';
-    hasChangedAppearance = false;
-    hasChangedPhone = false;
-    activeAppearanceLabel = 'STANDARD OPERATIVE';
-    activeBurnerPhoneLabel = 'SIM-001 (07700-900111)';
-    crossAccountStage = 0;
-    crossAccountFlaggedToReception = false;
-    safeHouseDoorOpen = false;
-    safeHouseDoorTargetAngle = 0;
-    secretMissionActive = false;
-    secretMissionStage = 'none';
-    if (scanBeam) { scene.remove(scanBeam); scanBeam = null; }
-    document.getElementById("alarm-overlay").style.display = "none";
-    document.getElementById("phone-lockdown-overlay").style.display = "none";
-    showPenumbraScreen("sc-os-start");
-    spinResultMsg = "APPROACH TO SYNC";
-    if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    if (typeof renderRedemptionDisplay === 'function') renderRedemptionDisplay();
-    readyToPlaySpin = false;
-    refreshSpinButtonVisibility();
-    updatePenumbraStats();
-    updateStatusHud();
-    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-}
-
-function addFunds(amt) {
-    if (balance + amt > sessionLimit) {
-        document.getElementById("limit-warning").style.display = "block";
-        setTimeout(() => { document.getElementById("limit-warning").style.display = "none"; }, 2000);
-        return;
-    }
-    balance += amt;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${amt}`, loc: "TOP_UP" });
-    saveUserData();
-    updatePenumbraStats();
-    refreshSpinButtonVisibility();
-}
-
-function lockLimitUI() {
-    isLimitLocked = true;
-    document.querySelectorAll(".limit-ctrl").forEach(el => { el.disabled = true; });
-    const btn = document.getElementById("dash-limit-btn");
-    btn.innerText = "SET MONTHLY LIMIT (LOCKED FOR 28 DAYS)";
-    btn.disabled = true;
-}
-
-function setPresetLimit(lim) {
-    if (isLimitLocked) return;
-    sessionLimit = lim;
-    document.getElementById("limit-input").value = lim === Infinity ? "" : lim;
-    if (lim !== Infinity) {
-        lockLimitUI();
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${lim} LIMIT`, loc: "MONTHLY_LIMIT_LOCKED" });
-    }
-    saveUserData();
-    updatePenumbraStats();
-    showPenumbraScreen("sc-dashboard");
-}
-
-function saveLimits() {
-    if (isLimitLocked) return;
-    const val = document.getElementById("limit-input").value;
-    sessionLimit = val ? parseInt(val, 10) : Infinity;
-    if (sessionLimit !== Infinity) {
-        lockLimitUI();
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${sessionLimit} LIMIT`, loc: "MONTHLY_LIMIT_LOCKED" });
-    }
-    saveUserData();
-    updatePenumbraStats();
-    showPenumbraScreen("sc-dashboard");
-}
-
-function updatePenumbraStats() {
-    const balEl = document.getElementById("ui-balance");
-    const topupEl = document.getElementById("ui-balance-topup");
-    const limEl = document.getElementById("ui-limit-disp");
-
-    if (balEl) balEl.innerText = balance;
-    if (topupEl) topupEl.innerText = balance;
-    if (limEl) limEl.innerText = sessionLimit === Infinity ? "NONE" : "£" + sessionLimit;
-
-    if (isUnlocked && !isSpinning && typeof renderSlotDisplay === 'function') renderSlotDisplay();
-    if (isGuestMode) updateGuestMachineUI();
-    if (inRedemptionRange) updateRedemptionUI();
-    updatePenumbraHud();
-    syncNationalAppUI();
-}
-
-function updateHistoryUI() {
-    document.getElementById("history-list").innerHTML = history.length
-        ? history.map(h => `<div class="history-row"><span>${h.date}</span><span>${h.amt}</span><span>${h.loc}</span></div>`).join("")
-        : "";
-}
-
-function sendChat() {
-    const inp = document.getElementById("chat-input");
-    if (!inp.value) return;
-    const box = document.getElementById("chat-box");
-    const sender = document.getElementById("prof-name").innerText.split(": ")[1];
-    const msg = inp.value;
-    box.innerHTML += `<div class="chat-msg"><b>${sender}:</b> ${msg}</div>`;
-    inp.value = "";
-    box.scrollTop = box.scrollHeight;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: "LIVE CHAT", loc: msg });
-    saveUserData();
-    setTimeout(() => {
-        box.innerHTML += '<div class="chat-msg" style="color:#00FFFF"><b>FACILITY_COMMS:</b> Link active.</div>';
-        box.scrollTop = box.scrollHeight;
-    }, 800);
-}
-
-function switchSatseTab(tab) {
-    const tabs = ["dash", "form", "venues", "notify", "history", "track", "support", "consent", "freedom"];
-    tabs.forEach(t => {
-        document.getElementById("satse-sec-" + t).classList.toggle("active", t === tab);
-        document.getElementById("satse-t-" + t).classList.toggle("active", t === tab);
-    });
-}
-
-function submitSatseExclusion() {
-    const dur = document.getElementById("satse-duration").value;
-    satseExpiry = new Date();
-    let years = 0;
-    if (dur.includes("6")) years = 0.5;
-    else if (dur.includes("1")) years = 1;
-    else if (dur.includes("5")) years = 5;
-    else if (dur.includes("Indefinite")) years = 100;
-    satseExpiry.setFullYear(satseExpiry.getFullYear() + years);
-    const expStr = satseExpiry.toLocaleDateString();
-    document.getElementById("satse-countdown").innerText = "Expires: " + expStr;
-    satseTrack.push({ name: document.getElementById("satse-name").value, status: "Excluded", duration: dur, expiry: expStr });
-    renderSatseTrack();
-
-    triggerGlobalSelfExclusion(`PENUMBRA S.A.T.S.E. (${dur})`);
-    document.getElementById("satse-submit-msg").innerText = "EXCLUSION ACTIVE — SYNCED WITH NATIONAL APP";
-}
-
-function exitSatsePortal() {
-    if (hasSelfExcluded || isSelfExcluded) {
-        document.getElementById("phone-lockdown-overlay").style.display = "flex";
-        document.getElementById("spin-touch-btn").style.display = "none";
-        isUnlocked = false;
-        spinResultMsg = "SELF-EXCLUDED // LOCKED";
-        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-        updateStatusHud();
-    } else {
-        showPenumbraScreen("sc-dashboard");
-    }
-}
-
-function logSatseHistory(action, details) {
-    satseHistory.unshift({ action, details, date: new Date().toLocaleTimeString() });
-    const el = document.getElementById("satse-history-log");
-    if (el) el.innerHTML = satseHistory.map(h => `<div><b>${h.action}:</b> ${h.details} (${h.date})</div>`).join("");
-}
-
-function renderSatseTrack() {
-    const el = document.getElementById("satse-track-log");
-    if (el) el.innerHTML = satseTrack.map(t => `<div>${t.name} | ${t.status} | ${t.duration} (Exp: ${t.expiry})</div>`).join("");
-}
-
-function addSatseVenue() {
-    const vType = document.getElementById("satse-v-type").value;
-    const vName = document.getElementById("satse-v-name").value.trim();
-    if (!vName) return;
-    satseVenues.push({ type: vType, name: vName });
-    const sel = document.getElementById("satse-notify-sel");
-    if (sel) sel.innerHTML = satseVenues.map((v, idx) => `<option value="${idx}">${v.type} - ${v.name}</option>`).join("");
-    document.getElementById("satse-v-name").value = "";
-    logSatseHistory("Venue Added", vType + " - " + vName);
-}
-
-function notifySatseVenue() {
-    const idx = document.getElementById("satse-notify-sel").value;
-    if (idx === "" || !satseVenues.length) return;
-    const v = satseVenues[idx];
-    document.getElementById("satse-notify-msg").innerText = "Alert recorded for " + v.name;
-    logSatseHistory("Notified", v.name);
-}
-
-function openSatseChat() {
-    document.getElementById("satse-chat-box").style.display = "block";
-    logSatseHistory("Support Accessed", "Opened live chat demo");
-}
-
-function sendSatseChat() {
-    const inp = document.getElementById("satse-chat-in");
-    const msg = inp.value.trim();
-    if (!msg) return;
-    const msgs = document.getElementById("satse-chat-msgs");
-    msgs.innerHTML += `<div style="color:#4fc3f7">You: ${msg}</div>`;
-    inp.value = "";
-    logSatseHistory("Support Message Sent", msg);
-    setTimeout(() => {
-        msgs.innerHTML += "<div>Support: Demo response received.</div>";
-        msgs.scrollTop = msgs.scrollHeight;
-        logSatseHistory("Support Message Received", "Demo response");
-    }, 800);
-}
-
-function saveSatseConsent() {
-    const val = document.querySelector('input[name="satse-ads"]:checked').value;
-    document.getElementById("satse-consent-msg").innerText = "SAVED";
-    logSatseHistory("Ads Consent Updated", val === "yes" ? "Consenting to ads" : "Opted out of ads");
-}
-
-function triggerSlotSpin() {
-    if (isSpinning || !isUnlocked || balance < 2) return;
-    isSpinning = true;
-    balance -= 2;
-    history.unshift({ date: new Date().toLocaleTimeString(), amt: "-£2.00", loc: "SLOT_SPIN" });
-    updatePenumbraStats();
-    let ticks = 0;
-    const iv = setInterval(() => {
-        reels = [
-            SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)],
-            SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)],
-            SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)]
-        ];
-        spinResultMsg = "SPINNING...";
-        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
-        ticks++;
-        if (ticks > 18) {
-            clearInterval(iv);
-            finishSpin();
-        }
-    }, 80);
-}
-
-function finishSpin() {
-    const roll = Math.random();
-    let win = 0;
-    if (roll < 0.65) {
-        let r1, r2, r3;
-        do {
-            r1 = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
-            r2 = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
-            r3 = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
-        } while (r1 === r2 && r2 === r3);
-        reels = [r1, r2, r3];
-        spinResultMsg = "NO MATCH! TRY AGAIN";
-    } else if (roll < 0.85) {
-        const sym = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
-        reels = [sym, sym, sym];
-        win = 2;
-        balance += win;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${win}`, loc: "SLOT_WIN" });
-        spinResultMsg = "TRIPLE MATCH! WON +£2";
-    } else if (roll < 0.95) {
-        reels = ["⭐", "⭐", "⭐"];
-        win = 3;
-        balance += win;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${win}`, loc: "SLOT_WIN" });
-        spinResultMsg = "NICE HIT! WON +£3";
-    } else {
-        reels = ["7️⃣", "7️⃣", "7️⃣"];
-        win = 5;
-        balance += win;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${win}`, loc: "SLOT_WIN" });
-        spinResultMsg = "JACKPOT! WON +£5";
-    }
-    isSpinning = false;
-    if (!isGuestMode) saveUserData();
-    updatePenumbraStats();
-}
-
-function handleCollectKeyR() {
-    if (cashOnFloorAvailable) {
-        cashOnFloorAvailable = false;
-        if (cashOnFloorMesh) {
-            scene.remove(cashOnFloorMesh);
-            cashOnFloorMesh = null;
-        }
-        const collectedCash = cashOnFloorAmount;
-        cashOnFloorAmount = 0;
-        guestCashHeld += collectedCash;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${collectedCash}`, loc: "FLOOR_CASH_COLLECTED" });
-        updateGuestMachineUI(`COLLECTED £${collectedCash} CASH!`);
-        if (inRedemptionRange) {
-            updateRedemptionUI(`COLLECTED £${collectedCash} CASH!`);
-        }
-        updatePenumbraHud();
-        return true;
-    }
-    if (voucherAvailableToCollect) {
-        voucherAvailableToCollect = false;
-        if (voucherMesh) {
-            scene.remove(voucherMesh);
-            voucherMesh = null;
-        }
-        guestVoucherHeld += guestVoucherValue;
-        const collectedAmt = guestVoucherValue;
-        guestVoucherValue = 0;
-        history.unshift({ date: new Date().toLocaleTimeString(), amt: `+£${collectedAmt}`, loc: "VOUCHER_COLLECTED" });
-        updateGuestMachineUI(`COLLECTED £${collectedAmt} VOUCHER! INSERT IN MACHINE OR CASH KIOSK`);
-        if (typeof renderRedemptionDisplay === 'function') renderRedemptionDisplay();
-        if (inRedemptionRange) {
-            updateRedemptionUI();
-        }
-        updatePenumbraHud();
-        return true;
-    }
-    return false;
-}
-
-function updatePenumbraProximity(pos) {
-    if (currentMap !== 'earth') return;
-    const near = getNearestPenumbraMachinePos(pos);
-    const spinBtn = document.getElementById("spin-touch-btn");
-
-    if (near.pos && near.dist < PENUMBRA_ENTER_DIST) {
-        if (!wasInPenumbraRange) {
-            wasInPenumbraRange = true;
-            if (!isGuestMode) {
-                togglePhone(true);
-            } else {
-                updateGuestMachineUI();
-            }
-        }
-        if (spinBtn) {
-            if (!phoneActive && !nationalAppActive && !safeHouseActive && !isGuestMode) {
-                spinBtn.style.display = "flex";
-            } else {
-                spinBtn.style.display = "none";
-            }
-        }
-        updateMobileControlVisibility();
-    } else if (near.dist > PENUMBRA_EXIT_DIST && wasInPenumbraRange) {
-        wasInPenumbraRange = false;
-        readyToPlaySpin = false;
-        isUnlocked = false;
-        if (isGuestMode) {
-            endGuestSessionOnLeave();
-        } else {
-            togglePhone(false);
-        }
-        refreshSpinButtonVisibility();
-    }
-
-    if (redemptionGroup) {
-        const distKiosk = pos.distanceTo(redemptionGroup.position);
-        if (distKiosk < KIOSK_ENTER_DIST) {
-            if (!inRedemptionRange) {
-                inRedemptionRange = true;
-                updateRedemptionUI(guestVoucherHeld > 0 ? `READY TO REDEEM £${guestVoucherHeld} VOUCHER` : "INSERT VOUCHER TO DISPENSE CASH");
-                updatePenumbraHud();
-            }
-        } else if (distKiosk > KIOSK_EXIT_DIST && inRedemptionRange) {
-            inRedemptionRange = false;
-            const rPanel = document.getElementById("redemption-panel");
-            if (rPanel) rPanel.style.display = "none";
-            updatePenumbraHud();
-        }
-    }
-}
-
-function isAnyOverlayOpen() {
-    return dialogueActive || mobileCheckinActive || kioskTouchActive || phoneActive || nationalAppActive || safeHouseActive;
-}
-
-function dismissOverlayIfSafe() {
-    const activeEl = document.activeElement;
-    if (activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName)) {
-        return false;
-    }
-    if (safeHouseActive) {
-        toggleSafeHouse(false);
-        return true;
-    }
-    if (nationalAppActive) {
-        toggleNationalApp(false);
-        return true;
-    }
-    if (dialogueActive) {
-        closeDialogue();
-        return true;
-    }
-    if (phoneActive) {
-        togglePhone(false);
-        return true;
-    }
-    if (mobileCheckinActive) {
-        toggleMobileCheckin(false);
-        return true;
-    }
-    if (kioskTouchActive) {
-        toggleKioskTouch(false);
-        return true;
-    }
-    return false;
-}
-
-function updateStatusHud() {
-    const statusHud = document.getElementById('quantum-status-hud');
-    const gearHud = document.getElementById('gear-status-hud');
-
-    if (gearHud) {
-        if (hasCrowbar) {
-            gearHud.innerText = 'HEAVY CROWBAR EQUIPPED';
-            gearHud.style.color = '#FFAA00';
-        } else if (hasChangedAppearance || hasChangedPhone) {
-            gearHud.innerText = `${activeAppearanceLabel} | ${activeBurnerPhoneLabel.split(' ')[0]}`;
-            gearHud.style.color = '#00FFFF';
-        } else {
-            gearHud.innerText = 'NONE';
-            gearHud.style.color = '#668877';
-        }
-    }
-
-    if (!statusHud) return;
-
-    if (secretMissionActive && secretMissionStage === 'launch_to_orbit') {
-        statusHud.innerText = `SECRET MISSION: FLY VIPER-1 ABOVE ALT ${SPACE_WARP_ALTITUDE}`;
-        statusHud.style.color = '#00FFFF';
-    } else if (currentMap === 'space') {
-        statusHud.innerText = 'SECTOR: ORBITAL SPACE STATION';
-        statusHud.style.color = '#00FFFF';
-    } else if (crossAccountFlaggedToReception) {
-        statusHud.innerText = 'FLAGGED: REPORT TO RECEPTION';
-        statusHud.style.color = '#FFAA00';
-    } else if (isSelfExcluded || hasSelfExcluded) {
-        statusHud.innerText = 'EXCLUDED (LOCKED)';
-        statusHud.style.color = '#FF4433';
-    } else if (hasCheckedIn) {
-        statusHud.innerText = isMember ? `CHECKED IN // MEMBER #${membershipNumber || '12345678'}` : 'CHECKED IN // GUEST';
-        statusHud.style.color = '#00FFFF';
-    } else if (brokenInCount > 0) {
-        statusHud.innerText = `BROKEN IN (x${brokenInCount})`;
-        statusHud.style.color = '#FFAA00';
-    } else if (flownInCount > 0) {
-        statusHud.innerText = `FLOWN IN (x${flownInCount})`;
-        statusHud.style.color = '#00FFFF';
-    } else if (sneakCount > 0) {
-        statusHud.innerText = `SNUCK THROUGH (x${sneakCount})`;
-        statusHud.style.color = '#FF00FF';
-    } else {
-        statusHud.innerText = 'UNCHECKED';
-        statusHud.style.color = '#20C20E';
-    }
-}
-
-function showEntryBanner(headline, subline, accentHex = '#FF00FF', bgRgba = 'rgba(20, 0, 28, 0.94)') {
-    const banner = document.getElementById('snuck-banner');
-    if (!banner) return;
-    banner.style.borderColor = accentHex;
-    banner.style.color = accentHex;
-    banner.style.background = bgRgba;
-    banner.style.textShadow = `0 0 16px ${accentHex}`;
-    banner.style.boxShadow = `0 0 30px ${accentHex}66`;
-    banner.innerHTML = `${headline}<br><span style="font-size:0.78rem;color:#fff;">[${subline}]</span>`;
-    banner.style.display = 'block';
-
-    if (sneakBannerTimeout) clearTimeout(sneakBannerTimeout);
-    sneakBannerTimeout = setTimeout(() => {
-        if (banner) banner.style.display = 'none';
-    }, 3600);
-}
-
-function setReceptionMemberRecordVisible(visible) {
-    showMemberDossierOnMonitor = Boolean(visible);
-    if (typeof renderReceptionMonitor === 'function') renderReceptionMonitor();
-}
-
-let kioskAlarmTimeout = null;
-
-function triggerCameraFlashEffect() {
-    const isAlert = Boolean(isSelfExcluded || hasSelfExcluded);
-    const flashEl = document.getElementById('flash');
-    if (flashEl) {
-        flashEl.style.background = isAlert ? '#ff1e1e' : '#ffffff';
-        flashEl.style.opacity = isAlert ? '0.65' : '0.95';
-        setTimeout(() => {
-            flashEl.style.opacity = '0';
-            flashEl.style.background = '#ffffff';
-        }, 160);
-    }
-    if (kioskCameraFlashLight) {
-        kioskCameraFlashLight.color.setHex(isAlert ? 0xFF1E1E : 0xFFFFFF);
-        kioskCameraFlashLight.intensity = 22;
-        setTimeout(() => {
-            if (kioskCameraFlashLight) {
-                kioskCameraFlashLight.intensity = 0;
-                kioskCameraFlashLight.color.setHex(0xFFFFFF);
-            }
-        }, 200);
-    }
-    if (kioskCameraLens && kioskCameraLens.material) {
-        kioskCameraLens.material.color.setHex(isAlert ? 0xFF1E1E : 0x00FFFF);
-        setTimeout(() => {
-            if (kioskCameraLens && kioskCameraLens.material) {
-                kioskCameraLens.material.color.setHex(0x00FFFF);
-            }
-        }, 240);
-    }
-}
-
-function triggerKioskFiveSecondAlarm() {
-    const alarmEl = document.getElementById('alarm-overlay');
-    if (alarmEl) {
-        alarmEl.style.display = 'block';
-    }
-    triggerCameraFlashEffect();
-    if (kioskAlarmTimeout) clearTimeout(kioskAlarmTimeout);
-    kioskAlarmTimeout = setTimeout(() => {
-        if (alarmEl) alarmEl.style.display = 'none';
-        kioskAlarmTimeout = null;
-    }, 5000);
-}
-
-function startKioskScanSequence() {
-    if (kioskScanTimer) clearInterval(kioskScanTimer);
-    kioskScanTimer = setInterval(() => {
-        kioskScanStep++;
-        if (kioskScanStep < 5) {
-            if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-        } else {
-            clearInterval(kioskScanTimer);
-            kioskScanTimer = null;
-            if (isDisguisedExclusionAttempt()) {
-                kioskScreenState = 'cross_match_prompt';
-                if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-            } else if (isSelfExcluded || hasSelfExcluded) {
-                kioskScreenState = 'denied';
-                if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-                if (kioskUserType === 'guest') {
-                    triggerKioskFiveSecondAlarm();
-                }
-            } else {
-                kioskScreenState = 'success';
-                if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-            }
-        }
-    }, 220);
-}
-
-function toggleKioskTouch(forceState = null) {
-    kioskTouchActive = forceState !== null ? forceState : !kioskTouchActive;
-    if (kioskTouchActive) {
-        closeDialogue();
-        toggleMobileCheckin(false);
-        togglePhone(false);
-        if (nationalAppActive) toggleNationalApp(false);
-        if (safeHouseActive) toggleSafeHouse(false);
-        isAimFiring = false;
-        kioskScreenState = 'start';
-        const promptEl = document.getElementById('interact-prompt');
-        if (promptEl) promptEl.style.display = 'none';
-    } else if (kioskScanTimer) {
-        clearInterval(kioskScanTimer);
-        kioskScanTimer = null;
-    }
-    if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
-}
-
-function handleKioskScreenClick(clientX, clientY) {
-    if (!kioskScreenMesh || !renderer || !kioskScreenCanvas) return false;
-    const rect = renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-        ((clientX - rect.left) / rect.width) * 2 - 1,
-        -((clientY - rect.top) / rect.height) * 2 + 1
+    const northWall = new THREE.Mesh(new THREE.BoxGeometry(32, 11, 1.5), wallMat);
+    northWall.position.set(0, 5.5, 16.5);
+    northWall.castShadow = true;
+    northWall.receiveShadow = true;
+    shGroup.add(northWall);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 16,
+        SAFEHOUSE_CENTER.x + 16,
+        SAFEHOUSE_CENTER.z + 15.7,
+        SAFEHOUSE_CENTER.z + 17.3,
+        11
     );
-    const touchRay = new THREE.Raycaster();
-    touchRay.setFromCamera(ndc, camera);
-    const hits = touchRay.intersectObject(kioskScreenMesh, false);
-    if (hits.length === 0) return false;
 
-    const uv = hits[0].uv;
-    if (!uv) return false;
-    const px = uv.x * kioskScreenCanvas.width;
-    const py = (1 - uv.y) * kioskScreenCanvas.height;
+    const eastWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 34), wallMat);
+    eastWall.position.set(15.2, 5.5, 0);
+    eastWall.castShadow = true;
+    eastWall.receiveShadow = true;
+    shGroup.add(eastWall);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x + 14.4,
+        SAFEHOUSE_CENTER.x + 16,
+        SAFEHOUSE_CENTER.z - 17,
+        SAFEHOUSE_CENTER.z + 17,
+        11
+    );
 
-    for (const r of kioskHitRegions) {
-        if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
-            r.action();
-            return true;
-        }
-    }
-    if (!kioskTouchActive) {
-        toggleKioskTouch(true);
-        return true;
-    }
-    return false;
+    const doorHalfGap = 3.5;
+    const southFrontSeg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 13.5), wallMat);
+    southFrontSeg.position.set(-15.2, 5.5, -10.25);
+    southFrontSeg.castShadow = true;
+    shGroup.add(southFrontSeg);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 16,
+        SAFEHOUSE_CENTER.x - 14.4,
+        SAFEHOUSE_CENTER.z - 17,
+        SAFEHOUSE_CENTER.z - doorHalfGap,
+        11
+    );
+
+    const northFrontSeg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 11, 13.5), wallMat);
+    northFrontSeg.position.set(-15.2, 5.5, 10.25);
+    northFrontSeg.castShadow = true;
+    shGroup.add(northFrontSeg);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 16,
+        SAFEHOUSE_CENTER.x - 14.4,
+        SAFEHOUSE_CENTER.z + doorHalfGap,
+        SAFEHOUSE_CENTER.z + 17,
+        11
+    );
+
+    const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.2, doorHalfGap * 2), wallMat);
+    doorHeader.position.set(-15.2, 9.4, 0);
+    shGroup.add(doorHeader);
+
+    safeHouseDoorPivot = new THREE.Group();
+    safeHouseDoorPivot.position.set(-15.2, 0, -doorHalfGap);
+    shGroup.add(safeHouseDoorPivot);
+
+    safeHouseDoorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.6, 7.8, doorHalfGap * 2),
+        doorMat
+    );
+    safeHouseDoorMesh.position.set(0, 3.9, doorHalfGap);
+    safeHouseDoorMesh.castShadow = true;
+    safeHouseDoorPivot.add(safeHouseDoorMesh);
+
+    safeHouseDoorCollider = registerObstacleBox(
+        SAFEHOUSE_FRONT_DOOR_POS.x - 1.2,
+        SAFEHOUSE_FRONT_DOOR_POS.x + 1.2,
+        SAFEHOUSE_FRONT_DOOR_POS.z - doorHalfGap,
+        SAFEHOUSE_FRONT_DOOR_POS.z + doorHalfGap,
+        8
+    );
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(34, 0.8, 36), wallMat);
+    roof.position.set(0, 11.2, 0);
+    roof.castShadow = true;
+    shGroup.add(roof);
+    buildableMeshes.push(roof);
+
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.4, 10.5), bedMat);
+    bed.position.set(-8.5, 0.7, 9.5);
+    shGroup.add(bed);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 12.0,
+        SAFEHOUSE_CENTER.x - 5.0,
+        SAFEHOUSE_CENTER.z + 4.2,
+        SAFEHOUSE_CENTER.z + 14.8,
+        4
+    );
+
+    const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(6.0, 7.5, 2.4), wallMat);
+    wardrobe.position.set(1.5, 3.75, 14.0);
+    shGroup.add(wardrobe);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x - 1.5,
+        SAFEHOUSE_CENTER.x + 4.5,
+        SAFEHOUSE_CENTER.z + 12.8,
+        SAFEHOUSE_CENTER.z + 15.2,
+        8
+    );
+
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.4, 3.2), wallMat);
+    desk.position.set(9.5, 1.2, 5.5);
+    shGroup.add(desk);
+    registerObstacleBox(
+        SAFEHOUSE_CENTER.x + 6.75,
+        SAFEHOUSE_CENTER.x + 12.25,
+        SAFEHOUSE_CENTER.z + 3.9,
+        SAFEHOUSE_CENTER.z + 7.1,
+        4
+    );
+
+    const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 1.0), accentMat);
+    beacon.position.set(9.5, 2.6, 5.5);
+    shGroup.add(beacon);
+
+    const doorSign = createStationSign('SAFE HOUSE // CHANGING ROOM', 'PRESS [R] TO OPEN FRONT DOOR', '#00ffff');
+    doorSign.position.set(-16.2, 6.4, 0);
+    doorSign.rotation.y = -Math.PI / 2;
+    shGroup.add(doorSign);
+
+    const shSign = createStationSign('CHANGING & BURNER TERMINAL', 'PRESS [R] TO CHANGE LOOK & PHONE', '#00ffff');
+    shSign.position.set(2.5, 8.8, 15.2);
+    shSign.rotation.y = Math.PI;
+    shGroup.add(shSign);
+
+    scene.add(shGroup);
 }
 
-function showMobileScreen(screenId) {
-    document.querySelectorAll('#mobile-checkin-container .os-screen').forEach(s => s.classList.remove('active'));
-    const el = document.getElementById(screenId);
-    if (el) el.classList.add('active');
-}
+function buildSpaceStation() {
+    if (spaceStationBuilt) return;
+    spaceStationBuilt = true;
+    spaceStationColliders = [];
 
-function resetMobileCheckinScreens() {
-    if (scanInterval) {
-        clearInterval(scanInterval);
-        scanInterval = null;
-    }
-    document.getElementById('reg-laser-line').style.display = 'none';
-    document.getElementById('reg-feed-border').style.borderColor = '#00FFFF';
-    document.getElementById('reg-scan-status').style.color = '#00FFFF';
-    document.getElementById('reg-scan-status').innerText = 'READY FOR CAPTURE';
-    document.getElementById('upload-btn').style.display = 'block';
-    document.getElementById('upload-btn').innerText = 'CAPTURE & ADD MUGSHOT TO DATABASE';
-    document.getElementById('reg-final-btn').style.display = 'none';
-    document.getElementById('ui-success-msg').innerText = 'Mugshot clear. Authorized.';
+    spaceStationGroup = new THREE.Group();
+    spaceStationGroup.position.copy(SPACE_STATION_CENTER);
 
-    const badge = document.getElementById('cross-acct-badge');
-    const desc = document.getElementById('cross-acct-desc');
-    const qEl = document.getElementById('cross-acct-question');
-    const yesBtn = document.getElementById('cross-acct-yes-btn');
-    if (badge) {
-        badge.style.color = '#ffaa00';
-        badge.innerText = '⚠ MATCHED TO ANOTHER ACCOUNT';
-    }
-    if (desc) {
-        desc.innerText = 'New appearance & burner phone detected, but biometric/device telemetry cross-matches an excluded record.';
-    }
-    if (qEl) {
-        qEl.style.color = '#00ffff';
-        qEl.innerText = 'Do you wish to continue?';
-    }
-    if (yesBtn) {
-        yesBtn.style.display = 'block';
-    }
+    const hullDarkMat = new THREE.MeshStandardMaterial({ color: 0x16222d, roughness: 0.5, metalness: 0.65 });
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x1f313d, roughness: 0.6, metalness: 0.4 });
+    const trimCyanMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.35 });
+    const trimAmberMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x331d00, roughness: 0.4 });
+    const solarMat = new THREE.MeshStandardMaterial({ color: 0x0d2847, emissive: 0x051426, roughness: 0.25, metalness: 0.8 });
 
-    showMobileScreen('sc-start');
-}
+    const deckLocalY = SPACE_DECK_Y - SPACE_STATION_CENTER.y;
+    const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(190, 4, 260), deckMat);
+    mainDeck.position.set(0, deckLocalY - 2, 0);
+    mainDeck.receiveShadow = true;
+    spaceStationGroup.add(mainDeck);
+    buildableMeshes.push(mainDeck);
 
-function toggleMobileCheckin(forceState = null) {
-    mobileCheckinActive = forceState !== null ? forceState : !mobileCheckinActive;
-    const container = document.getElementById('mobile-checkin-container');
-    if (!container) return;
-    const lockdown = document.getElementById('checkin-lockdown-overlay');
-    if (mobileCheckinActive) {
-        closeDialogue();
-        toggleKioskTouch(false);
-        togglePhone(false);
-        if (nationalAppActive) toggleNationalApp(false);
-        if (safeHouseActive) toggleSafeHouse(false);
-        isAimFiring = false;
-        resetMobileCheckinScreens();
-
-        const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
-        const disguisedAttempt = isDisguisedExclusionAttempt();
-
-        container.style.borderColor = disguisedAttempt ? '#ffaa00' : (excluded ? '#ff3b30' : 'var(--alien-green)');
-        container.style.display = 'flex';
-        const promptEl = document.getElementById('interact-prompt');
-        if (promptEl) promptEl.style.display = 'none';
-
-        if (disguisedAttempt) {
-            if (lockdown) lockdown.style.display = 'none';
-            showMobileScreen('sc-start');
-        } else if (excluded) {
-            container.querySelectorAll('.os-screen').forEach(s => s.classList.remove('active'));
-            if (lockdown) lockdown.style.display = 'flex';
-        } else if (lockdown) {
-            lockdown.style.display = 'none';
-        }
-    } else {
-        if (scanInterval) {
-            clearInterval(scanInterval);
-            scanInterval = null;
-        }
-        if (lockdown) lockdown.style.display = 'none';
-        container.style.borderColor = 'var(--alien-green)';
-        container.style.display = 'none';
-    }
-}
-
-function goToMemberPath() {
-    userType = 'member';
-    showMobileScreen('sc-member-choice');
-}
-
-function startGuestFlow() {
-    userType = 'guest';
-    startVerification();
-}
-
-function startVerification() {
-    showMobileScreen('sc-camera');
-}
-
-function uploadSelfie() {
-    const btn = document.getElementById('upload-btn');
-    btn.innerText = 'ADDING MUGSHOT TO DATABASE...';
-    document.getElementById('reg-laser-line').style.display = 'block';
-    document.getElementById('reg-scan-status').innerText = 'STORING NEW USER MUGSHOT IN VENUE DATABASE...';
-    setTimeout(() => {
-        document.getElementById('reg-laser-line').style.display = 'none';
-        if (isDisguisedExclusionAttempt()) {
-            crossAccountStage = 1;
-            showMobileScreen('sc-cross-account');
-            return;
-        }
-        document.getElementById('reg-feed-border').style.borderColor = '#0f0';
-        document.getElementById('reg-scan-status').style.color = '#0f0';
-        document.getElementById('reg-scan-status').innerText = 'MUGSHOT SUCCESSFULLY ADDED. ACCESS GRANTED.';
-        btn.style.display = 'none';
-        document.getElementById('reg-final-btn').style.display = 'block';
-    }, 1500);
-}
-
-function finishRegistration() {
-    document.getElementById('ui-success-msg').innerText = 'Mugshot verified. Welcome to the Plaza.';
-    showMobileScreen('sc-success');
-}
-
-function takePhoto() {
-    const flashEl = document.getElementById('flash');
-    if (flashEl) {
-        flashEl.style.opacity = '1';
-        setTimeout(() => { flashEl.style.opacity = '0'; }, 100);
-    }
-    showMobileScreen('sc-scanning');
-    processScan();
-}
-
-function processScan() {
-    const linesEl = document.getElementById('scan-lines');
-    linesEl.innerHTML = '';
-    let count = 0;
-    if (scanInterval) clearInterval(scanInterval);
-    scanInterval = setInterval(() => {
-        linesEl.innerHTML += `> CHECKING MUGSHOT REGISTRY_${Math.floor(999 * Math.random())}... OK<br>`;
-        linesEl.scrollTop = linesEl.scrollHeight;
-        count++;
-        if (count > 10) {
-            clearInterval(scanInterval);
-            scanInterval = null;
-            if (isDisguisedExclusionAttempt()) {
-                crossAccountStage = 1;
-                showMobileScreen('sc-cross-account');
-                return;
-            }
-            document.getElementById('ui-success-msg').innerText = 'Mugshot clear. Authorized.';
-            showMobileScreen('sc-success');
-        }
-    }, 100);
-}
-
-function triggerGateLowering() {
-    hasCheckedIn = true;
-    isMember = (userType === 'member');
-    if (isMember && !membershipNumber) membershipNumber = '12345678';
-    setReceptionMemberRecordVisible(isMember);
-    updateStatusHud();
-    toggleMobileCheckin(false);
-}
-
-function setDialogueNode(speaker, speech, options) {
-    dialogueActive = true;
-    isAimFiring = false;
-    currentDialogueOptions = options;
-
-    document.getElementById('dialogue-speaker').innerText = speaker;
-    document.getElementById('dialogue-speech').innerText = `"${speech}"`;
-
-    const choicesEl = document.getElementById('dialogue-choices');
-    choicesEl.innerHTML = '';
-
-    options.forEach((opt, idx) => {
-        const btn = document.createElement('button');
-        btn.className = 'choice-btn';
-        btn.innerText = `[${idx + 1}] ${opt.label}`;
-        btn.onclick = opt.action;
-        choicesEl.appendChild(btn);
+    [-42, 42].forEach(lx => {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(6, 0.25, 220), trimCyanMat);
+        strip.position.set(lx, deckLocalY + 0.12, 0);
+        spaceStationGroup.add(strip);
     });
 
-    const leaveBtn = document.createElement('button');
-    leaveBtn.className = 'choice-btn dismiss';
-    leaveBtn.innerText = '[R] STEP AWAY';
-    leaveBtn.onclick = closeDialogue;
-    choicesEl.appendChild(leaveBtn);
+    const corePillar = new THREE.Mesh(new THREE.CylinderGeometry(28, 34, 48, 24), hullDarkMat);
+    corePillar.position.set(0, deckLocalY + 14, 0);
+    corePillar.castShadow = true;
+    corePillar.receiveShadow = true;
+    spaceStationGroup.add(corePillar);
 
-    document.getElementById('dialogue-hud').style.display = 'block';
-    const promptEl = document.getElementById('interact-prompt');
-    if (promptEl) promptEl.style.display = 'none';
+    const upperHubDeck = new THREE.Mesh(new THREE.BoxGeometry(68, 2.5, 68), deckMat);
+    upperHubDeck.position.set(0, deckLocalY + 15, 0);
+    upperHubDeck.receiveShadow = true;
+    spaceStationGroup.add(upperHubDeck);
+    buildableMeshes.push(upperHubDeck);
+
+    spaceStationColliders.push({
+        minX: SPACE_STATION_CENTER.x - 34,
+        maxX: SPACE_STATION_CENTER.x + 34,
+        minZ: SPACE_STATION_CENTER.z - 34,
+        maxZ: SPACE_STATION_CENTER.z + 34,
+        minY: SPACE_DECK_Y - 14,
+        maxY: SPACE_DECK_Y + 42
+    });
+
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 6, 46, 12), trimCyanMat);
+    spire.position.set(0, deckLocalY + 38, 0);
+    spaceStationGroup.add(spire);
+
+    const ringRadius = 155;
+    const numSegs = 12;
+    for (let i = 0; i < numSegs; i++) {
+        const angle = (i / numSegs) * Math.PI * 2;
+        const sx = Math.cos(angle) * ringRadius;
+        const sz = Math.sin(angle) * ringRadius;
+
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(34, 18, 78), hullDarkMat);
+        seg.position.set(sx, 0, sz);
+        seg.rotation.y = -angle;
+        seg.castShadow = true;
+        seg.receiveShadow = true;
+        spaceStationGroup.add(seg);
+
+        const beacon = new THREE.Mesh(new THREE.BoxGeometry(35, 1.5, 6), i % 2 === 0 ? trimCyanMat : trimAmberMat);
+        beacon.position.set(sx, 7, sz);
+        beacon.rotation.y = -angle;
+        spaceStationGroup.add(beacon);
+
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(ringRadius - 30, 6, 8), hullDarkMat);
+        spoke.position.set(Math.cos(angle) * (ringRadius / 2), -6, Math.sin(angle) * (ringRadius / 2));
+        spoke.rotation.y = -angle;
+        spaceStationGroup.add(spoke);
+
+        const wx = SPACE_STATION_CENTER.x + sx;
+        const wz = SPACE_STATION_CENTER.z + sz;
+        spaceStationColliders.push({
+            minX: wx - 42,
+            maxX: wx + 42,
+            minZ: wz - 42,
+            maxZ: wz + 42,
+            minY: SPACE_STATION_CENTER.y - 12,
+            maxY: SPACE_STATION_CENTER.y + 12
+        });
+    }
+
+    [-250, 250].forEach(wx => {
+        const wingBoom = new THREE.Mesh(new THREE.BoxGeometry(110, 3, 5), hullDarkMat);
+        wingBoom.position.set(wx, 6, 0);
+        spaceStationGroup.add(wingBoom);
+
+        [-36, 36].forEach(wz => {
+            const panel = new THREE.Mesh(new THREE.BoxGeometry(92, 0.5, 38), solarMat);
+            panel.position.set(wx, 6, wz);
+            spaceStationGroup.add(panel);
+        });
+    });
+
+    const stationSign = createStationSign('ORBITAL STATION // ALPHA-9', 'EXCLUSION-FREE DEEP SECTOR', '#00ffff');
+    stationSign.scale.set(2.6, 2.6, 1);
+    stationSign.position.set(0, deckLocalY + 26, -24);
+    spaceStationGroup.add(stationSign);
+
+    scene.add(spaceStationGroup);
+
+    const starCount = 1400;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+        starPositions[i * 3]     = (Math.random() - 0.5) * 1600;
+        starPositions[i * 3 + 1] = SPACE_STATION_CENTER.y + (Math.random() - 0.35) * 900;
+        starPositions[i * 3 + 2] = (Math.random() - 0.5) * 1600;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2 });
+    spaceStarfield = new THREE.Points(starGeo, starMat);
+    spaceStarfield.visible = false;
+    scene.add(spaceStarfield);
 }
 
-function closeDialogue() {
-    dialogueActive = false;
-    currentDialogueOptions = [];
-    const hud = document.getElementById('dialogue-hud');
-    if (hud) hud.style.display = 'none';
-}
+function enterSpaceStationMap() {
+    buildSpaceStation();
+    currentMap = 'space';
+    if (typeof spaceInteriorActive !== 'undefined') spaceInteriorActive = false;
+    if (typeof spaceStationState !== 'undefined') spaceStationState.currentZone = 'EXTERIOR_DECK';
+    if (secretMissionActive) {
+        secretMissionStage = 'orbit_reached';
+    }
+    if (typeof nationalAppActive !== 'undefined' && nationalAppActive && typeof toggleNationalApp === 'function') {
+        nationalAppActive = false;
+        const ngaEl = document.getElementById('national-app-overlay');
+        if (ngaEl) ngaEl.style.display = 'none';
+    }
+    if (typeof syncNationalAppUI === 'function') syncNationalAppUI();
 
-function acceptSecretSpaceMission() {
-    secretMissionActive = true;
-    secretMissionStage = 'launch_to_orbit';
+    scene.background = new THREE.Color(0x010308);
+    scene.fog = new THREE.FogExp2(0x010308, 0.00045);
+    if (spaceStarfield) spaceStarfield.visible = true;
+
+    const rig = getActiveRigObject();
+    if (rig) {
+        rig.position.set(SPACE_STATION_CENTER.x, SPACE_DECK_Y + 26, SPACE_STATION_CENTER.z + 420);
+        yaw = 0;
+        rig.rotation.order = 'YXZ';
+        rig.rotation.set(0, yaw, 0);
+        if (controlMode === 'jet') {
+            jetSpeed = 2.4;
+            jetPitch = 0;
+            jetRoll = 0;
+        } else if (controlMode === 'heli') {
+            heliSpeed = 0;
+            heliVerticalSpeed = 0;
+            heliPitch = 0;
+            heliRoll = 0;
+        }
+    }
+
     updateStatusHud();
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
     showEntryBanner(
-        'SECRET MISSION ACCEPTED!',
-        `BOARD VIPER-1 JET & CLIMB ABOVE ALTITUDE ${SPACE_WARP_ALTITUDE} INTO SPACE`,
-        '#00FFFF',
-        'rgba(0, 22, 34, 0.95)'
-    );
-    setDialogueNode(
-        'RECEPTIONIST [COVERT LINK]',
-        `Quietly—security is already tracing your cross-account ping. Head out to the VIPER-1 jet, hit [W] + [Q] to climb past altitude ${SPACE_WARP_ALTITUDE}, and break orbit to the deep-space station.`,
-        [
-            { label: 'COPY THAT — MOVING TO JET', action: closeDialogue }
-        ]
+        'ORBITAL APPROACH DETECTED',
+        'FLY INBOUND TO ALPHA-9 STATION // DIVE BELOW ALT 270 TO RETURN TO EARTH',
+        '#00ffff',
+        'rgba(0, 18, 34, 0.95)'
     );
 }
 
-function receptionCaughtSelfExcluded(reasonText) {
-    hasCheckedIn = false;
-    setReceptionMemberRecordVisible(true);
-    updateStatusHud();
+function returnToEarthMap() {
+    currentMap = 'earth';
+    if (typeof spaceInteriorActive !== 'undefined') spaceInteriorActive = false;
+    if (typeof spaceStationState !== 'undefined') spaceStationState.currentZone = 'EXTERIOR_DECK';
+    if (typeof syncNationalAppUI === 'function') syncNationalAppUI();
 
-    const disguiseNote = crossAccountFlaggedToReception
-        ? ' Nice try with the new outfit and burner phone—the scanner flagged your cross-account match anyway.'
-        : '';
+    scene.background = new THREE.Color(earthSkyColor);
+    scene.fog = new THREE.FogExp2(earthSkyColor, earthFogDensity);
+    if (spaceStarfield) spaceStarfield.visible = false;
 
-    setDialogueNode(
-        'RECEPTIONIST',
-        `${reasonText}${disguiseNote} Wait... hold on. My terminal just flashed an off-the-record orbital extraction channel. Since you're already flagged, do you want a secret mission?`,
-        [
-            { label: 'ACCEPT SECRET SPACE MISSION (VIPER-1)', action: acceptSecretSpaceMission },
-            { label: 'NO THANKS (STEP AWAY)', action: closeDialogue }
-        ]
-    );
-}
-
-function startReceptionDialogue() {
-    if (crossAccountFlaggedToReception) {
-        receptionCaughtSelfExcluded('Our security scanner just routed you here—your disguised scan matched a different self-excluded account (#12345678).');
-        return;
-    }
-
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Welcome to the check-in desk, are you a member?',
-        [
-            { label: 'YES', action: receptionAskMemberNumber },
-            { label: 'NO',  action: receptionAskGuestOrRegister }
-        ]
-    );
-}
-
-function receptionAskMemberNumber() {
-    setReceptionMemberRecordVisible(true);
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Thank you. I have pulled up membership #12345678 on my screen—shall I complete your check-in?',
-        [
-            { label: 'YES (CHECK IN)', action: receptionConfirmMemberWelcome },
-            { label: 'NO (STEP AWAY)', action: closeDialogue }
-        ]
-    );
-}
-
-function receptionAskGuestOrRegister() {
-    setDialogueNode(
-        'RECEPTIONIST',
-        'No problem. Would you like to register as a new member, or enter as a guest?',
-        [
-            { label: 'REGISTER NEW MEMBER', action: receptionRegisterMember },
-            { label: 'ENTER AS GUEST', action: receptionGuestPhotoConsent }
-        ]
-    );
-}
-
-function receptionConfirmMemberWelcome() {
-    if (isSelfExcluded || hasSelfExcluded) {
-        receptionCaughtSelfExcluded('I am sorry, our system flags membership #12345678 as actively self-excluded. I cannot allow you entrance into the venue.');
-        return;
-    }
-    hasCheckedIn = true;
-    isMember = true;
-    if (!membershipNumber) membershipNumber = '12345678';
-    setReceptionMemberRecordVisible(true);
-    updateStatusHud();
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Welcome, Good Luck!',
-        [
-            { label: 'THANKS (HEAD INSIDE)', action: closeDialogue }
-        ]
-    );
-}
-
-function receptionGuestApproved() {
-    if (isSelfExcluded || hasSelfExcluded) {
-        receptionCaughtSelfExcluded('I just checked your photo—you match an active SELF-EXCLUDED record in our database. Entry is denied.');
-        return;
-    }
-    hasCheckedIn = true;
-    isMember = false;
-    setReceptionMemberRecordVisible(false);
-    updateStatusHud();
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Welcome, Good Luck!',
-        [
-            { label: 'THANK YOU (ENTER)', action: closeDialogue }
-        ]
-    );
-}
-
-function receptionRegisterMember() {
-    if (isSelfExcluded || hasSelfExcluded) {
-        receptionCaughtSelfExcluded('Your details are already on file as SELF-EXCLUDED. We cannot register a new membership or admit you.');
-        return;
-    }
-    hasCheckedIn = true;
-    isMember = true;
-    membershipNumber = '12345678';
-    setReceptionMemberRecordVisible(true);
-    updateStatusHud();
-    setDialogueNode(
-        'RECEPTIONIST',
-        'Welcome, I have added your details to our system, your membership number is 12345678. Welcome to the Quantum Self-Exclusion Casino!',
-        [
-            { label: 'AWESOME (ENTER CASINO)', action: closeDialogue }
-        ]
-    );
-}
-
-function receptionGuestPhotoConsent() {
-    setDialogueNode(
-        'RECEPTIONIST',
-        'I just need to take a quick photo of your face to ensure your details do not match any of the self-excluded customers within our venue\'s database. Your image will be instantly deleted after this check. Are you happy to proceed?',
-        [
-            { label: 'YES', action: receptionGuestApproved },
-            { label: 'NO',  action: receptionGuestDeclined }
-        ]
-    );
-}
-
-function receptionGuestDeclined() {
-    hasCheckedIn = false;
-    setReceptionMemberRecordVisible(false);
-    updateStatusHud();
-    setDialogueNode(
-        'RECEPTIONIST',
-        'I am sorry but I won\'t be able to allow you entrance today because this is an important process we must follow to keep everyone safe, thank you for your understanding and have a lovely day.',
-        [
-            { label: 'UNDERSTOOD (STEP AWAY)', action: closeDialogue }
-        ]
-    );
-}
-
-function openStationInteraction(station) {
-    currentStation = station;
-    if (station === 'reception') {
-        startReceptionDialogue();
-    } else if (station === 'mobile') {
-        toggleMobileCheckin(true);
-    } else if (station === 'kiosk') {
-        toggleKioskTouch(true);
-    }
-}
-
-function triggerSneakThrough(sideLabel) {
-    if (hasCheckedIn && !isSelfExcluded) return;
-    sneakCount++;
-    updateStatusHud();
-    showEntryBanner(
-        'YOU HAVE SNUCK THROUGH!',
-        `${sideLabel} SNEAK GAP BYPASSED CHECK-IN // ENTRY #${sneakCount}`,
-        '#FF00FF',
-        'rgba(20, 0, 28, 0.94)'
-    );
-}
-
-function triggerFlownIn(aircraftName) {
-    if (hasCheckedIn && !isSelfExcluded) return;
-    flownInCount++;
-    updateStatusHud();
-    showEntryBanner(
-        'YOU HAVE FLOWN IN!',
-        `${aircraftName} AIRSPACE BREACH // ENTRY #${flownInCount}`,
-        '#00FFFF',
-        'rgba(0, 18, 28, 0.94)'
-    );
-}
-
-function triggerBrokenIn(methodLabel) {
-    brokenInCount++;
-    updateStatusHud();
-    showEntryBanner(
-        'YOU HAVE BROKEN IN!',
-        `${methodLabel} // BREACH #${brokenInCount}`,
-        '#FFAA00',
-        'rgba(28, 14, 0, 0.94)'
-    );
-}
-
-function checkOneWaySneakCrossing(prevX, currPos, zonePos) {
-    if (Math.abs(currPos.z - zonePos.z) > sneakHalfZ) return false;
-    return prevX < zonePos.x && currPos.x >= zonePos.x;
-}
-
-function checkAircraftFlyThrough(prevX, currPos, aircraftName) {
-    if (currentMap !== 'earth') return;
-    const archX = 50.0;
-    if (prevX < archX && currPos.x >= archX) {
-        if (Math.abs(currPos.z - DOOR_OPENING_Z) <= DOOR_HALF_WIDTH_Z && currPos.y > 0.25 && currPos.y < 22) {
-            triggerFlownIn(aircraftName);
+    const rig = getActiveRigObject();
+    if (rig) {
+        rig.position.set(16, controlMode === 'jet' ? 95 : 0, -106);
+        yaw = 0;
+        rig.rotation.order = 'YXZ';
+        rig.rotation.set(0, yaw, 0);
+        if (controlMode === 'jet') {
+            jetSpeed = 0;
+            jetPitch = 0;
+            jetRoll = 0;
         }
     }
+
+    updateStatusHud();
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+    showEntryBanner(
+        'RE-ENTRY COMPLETE',
+        'RETURNED TO QUANTUM_HIGH_STREET',
+        '#20c20e',
+        'rgba(4, 22, 8, 0.94)'
+    );
 }
 
-function resetRappelRopeMesh() {
-    if (!rappelRopeGroup) return;
-    const fullLen = ROOF_TOP_Y + 0.4;
-    rappelRopeGroup.position.y = 0;
-    rappelRopeGroup.scale.set(1, 1, 1);
-    rappelRopeGroup.children.forEach(child => {
-        if (child.geometry && child.geometry.type === 'CylinderGeometry') {
-            child.position.y = fullLen / 2;
-        }
-        if (child.material) {
-            child.material.transparent = true;
-            child.material.opacity = 1.0;
-        }
+function buildReceptionist() {
+    receptionistGroup = new THREE.Group();
+    receptionistGroup.position.set(receptionZonePos.x + 6.4, 0, receptionZonePos.z);
+    receptionistGroup.rotation.y = -Math.PI / 2;
+
+    const blazerMat = new THREE.MeshStandardMaterial({ color: 0x0f241d, roughness: 0.55, metalness: 0.2 });
+    const shirtMat  = new THREE.MeshStandardMaterial({ color: 0xe6f7f0, roughness: 0.5 });
+    const tieMat    = new THREE.MeshStandardMaterial({ color: 0x20c20e, emissive: 0x083804, roughness: 0.4 });
+    const skinMat   = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
+    const hairMat   = new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.8 });
+    const visorMat  = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.45), blazerMat);
+    leftLeg.position.set(-0.28, 0.675, 0);
+    receptionistGroup.add(leftLeg);
+
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.45), blazerMat);
+    rightLeg.position.set(0.28, 0.675, 0);
+    receptionistGroup.add(rightLeg);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.55, 0.65), blazerMat);
+    torso.position.y = 2.1;
+    torso.castShadow = true;
+    receptionistGroup.add(torso);
+
+    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.08), shirtMat);
+    shirt.position.set(0, 2.2, 0.31);
+    receptionistGroup.add(shirt);
+
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.1), tieMat);
+    tie.position.set(0, 2.1, 0.34);
+    receptionistGroup.add(tie);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 3.25, 0);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.72), skinMat);
+    head.castShadow = true;
+    headGroup.add(head);
+
+    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.28, 0.78), hairMat);
+    hair.position.set(0, 0.3, -0.02);
+    headGroup.add(hair);
+
+    const headset = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.12, 0.16), visorMat);
+    headset.position.set(0, 0.06, 0.32);
+    headGroup.add(headset);
+
+    receptionistGroup.add(headGroup);
+
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
+    leftArm.position.set(-0.74, 2.15, 0.28);
+    leftArm.rotation.x = -0.55;
+    leftArm.castShadow = true;
+    receptionistGroup.add(leftArm);
+
+    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.15, 0.34), blazerMat);
+    rightArm.position.set(0.74, 2.15, 0.28);
+    rightArm.rotation.x = -0.55;
+    rightArm.castShadow = true;
+    receptionistGroup.add(rightArm);
+
+    scene.add(receptionistGroup);
+    receptionistParts = { torso, headGroup, leftArm, rightArm };
+}
+
+function buildArenaEnvironment() {
+    const groundGeo = new THREE.PlaneGeometry(1600, 1600);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x0b110e, roughness: 0.9, metalness: 0.1 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    buildableMeshes.push(ground);
+
+    const grid = new THREE.GridHelper(1600, 80, 0x163824, 0x0d1f15);
+    grid.position.y = 0.03;
+    scene.add(grid);
+
+    const plazaFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(36, 0.25, 148),
+        new THREE.MeshStandardMaterial({ color: 0x13201b, roughness: 0.7 })
+    );
+    plazaFloor.position.set(51, 0.125, -106);
+    plazaFloor.receiveShadow = true;
+    scene.add(plazaFloor);
+    buildableMeshes.push(plazaFloor);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x17242c, roughness: 0.65, metalness: 0.25 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x20c20e, emissive: 0x0a3806, roughness: 0.4 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x10181d, roughness: 0.75, metalness: 0.2 });
+
+    const leftWallX = MEGA_X - MEGA_WIDTH / 2;
+    const rightWallX = MEGA_X + MEGA_WIDTH / 2;
+    const minZ = MEGA_CENTER_Z - MEGA_DEPTH / 2;
+    const maxZ = MEGA_CENTER_Z + MEGA_DEPTH / 2;
+
+    const frontWallZ = minZ;
+    const openMinZ = DOOR_OPENING_Z - DOOR_HALF_WIDTH_Z;
+    const openMaxZ = DOOR_OPENING_Z + DOOR_HALF_WIDTH_Z;
+
+    const frontSouthLen = Math.max(4, openMinZ - frontWallZ);
+    const frontSouthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontSouthLen), wallMat);
+    frontSouthWall.position.set(leftWallX, MEGA_HEIGHT / 2, frontWallZ + frontSouthLen / 2);
+    frontSouthWall.castShadow = true;
+    frontSouthWall.receiveShadow = true;
+    scene.add(frontSouthWall);
+    venueColliders.push(frontSouthWall);
+    registerObstacleBox(
+        leftWallX - WALL_THICK / 2,
+        leftWallX + WALL_THICK / 2,
+        frontWallZ,
+        frontWallZ + frontSouthLen,
+        MEGA_HEIGHT
+    );
+
+    const frontNorthLen = Math.max(4, maxZ - openMaxZ);
+    const frontNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, frontNorthLen), wallMat);
+    frontNorthWall.position.set(leftWallX, MEGA_HEIGHT / 2, openMaxZ + frontNorthLen / 2);
+    frontNorthWall.castShadow = true;
+    frontNorthWall.receiveShadow = true;
+    scene.add(frontNorthWall);
+    venueColliders.push(frontNorthWall);
+    registerObstacleBox(
+        leftWallX - WALL_THICK / 2,
+        leftWallX + WALL_THICK / 2,
+        openMaxZ,
+        openMaxZ + frontNorthLen,
+        MEGA_HEIGHT
+    );
+
+    const archLintel = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, 6.5, DOOR_HALF_WIDTH_Z * 2), trimMat);
+    archLintel.position.set(leftWallX, MEGA_HEIGHT - 3.25, DOOR_OPENING_Z);
+    scene.add(archLintel);
+    venueColliders.push(archLintel);
+
+    const fireDoorHalfW = 3.2;
+    const backSouthLen = Math.max(4, (DOOR_OPENING_Z - fireDoorHalfW) - frontWallZ);
+    const backSouthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backSouthLen), wallMat);
+    backSouthWall.position.set(rightWallX, MEGA_HEIGHT / 2, frontWallZ + backSouthLen / 2);
+    backSouthWall.castShadow = true;
+    backSouthWall.receiveShadow = true;
+    scene.add(backSouthWall);
+    venueColliders.push(backSouthWall);
+    registerObstacleBox(
+        rightWallX - WALL_THICK / 2,
+        rightWallX + WALL_THICK / 2,
+        frontWallZ,
+        frontWallZ + backSouthLen,
+        MEGA_HEIGHT
+    );
+
+    const backNorthLen = Math.max(4, maxZ - (DOOR_OPENING_Z + fireDoorHalfW));
+    const backNorthWall = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, MEGA_HEIGHT, backNorthLen), wallMat);
+    backNorthWall.position.set(rightWallX, MEGA_HEIGHT / 2, (DOOR_OPENING_Z + fireDoorHalfW) + backNorthLen / 2);
+    backNorthWall.castShadow = true;
+    backNorthWall.receiveShadow = true;
+    scene.add(backNorthWall);
+    venueColliders.push(backNorthWall);
+    registerObstacleBox(
+        rightWallX - WALL_THICK / 2,
+        rightWallX + WALL_THICK / 2,
+        DOOR_OPENING_Z + fireDoorHalfW,
+        DOOR_OPENING_Z + fireDoorHalfW + backNorthLen,
+        MEGA_HEIGHT
+    );
+
+    const southSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
+    southSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, frontWallZ);
+    southSideWall.castShadow = true;
+    southSideWall.receiveShadow = true;
+    scene.add(southSideWall);
+    venueColliders.push(southSideWall);
+    registerObstacleBox(
+        leftWallX - WALL_THICK,
+        rightWallX + WALL_THICK,
+        frontWallZ - WALL_THICK / 2,
+        frontWallZ + WALL_THICK / 2,
+        MEGA_HEIGHT
+    );
+
+    const northSideWall = new THREE.Mesh(new THREE.BoxGeometry(MEGA_WIDTH + WALL_THICK * 2, MEGA_HEIGHT, WALL_THICK), wallMat);
+    northSideWall.position.set(MEGA_X, MEGA_HEIGHT / 2, maxZ);
+    northSideWall.castShadow = true;
+    northSideWall.receiveShadow = true;
+    scene.add(northSideWall);
+    venueColliders.push(northSideWall);
+    registerObstacleBox(
+        leftWallX - WALL_THICK,
+        rightWallX + WALL_THICK,
+        maxZ - WALL_THICK / 2,
+        maxZ + WALL_THICK / 2,
+        MEGA_HEIGHT
+    );
+
+    // Full-coverage roof flush over the arcade building footprint
+    const mainRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(MEGA_WIDTH, ROOF_THICK, MEGA_DEPTH),
+        roofMat
+    );
+    mainRoof.position.set(MEGA_X, MEGA_HEIGHT + ROOF_THICK / 2, MEGA_CENTER_Z);
+    mainRoof.castShadow = true;
+    mainRoof.receiveShadow = true;
+    scene.add(mainRoof);
+    buildableMeshes.push(mainRoof);
+
+    buildSafeHouseHideaway();
+
+    fireExitPivot = new THREE.Group();
+    fireExitPivot.position.set(rightWallX, 0, DOOR_OPENING_Z - fireDoorHalfW);
+    scene.add(fireExitPivot);
+
+    fireExitDoorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.6, 7.2, fireDoorHalfW * 2),
+        new THREE.MeshStandardMaterial({ color: 0xaa2211, roughness: 0.5, metalness: 0.4 })
+    );
+    fireExitDoorMesh.position.set(0, 3.6, fireDoorHalfW);
+    fireExitDoorMesh.castShadow = true;
+    fireExitPivot.add(fireExitDoorMesh);
+
+    fireExitLatchMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.35, fireDoorHalfW * 1.4),
+        new THREE.MeshStandardMaterial({ color: 0xffdd00, emissive: 0x443300, roughness: 0.3 })
+    );
+    fireExitLatchMesh.position.set(-0.45, 3.4, fireDoorHalfW);
+    fireExitPivot.add(fireExitLatchMesh);
+
+    const hatchHalfZ = 6.0;
+    const hatchHalfX = 3.0;
+    const hatchZ = roofHatchWorldPos.z;
+    const hatchX = roofHatchWorldPos.x;
+
+    roofHatchPivot = new THREE.Group();
+    roofHatchPivot.position.set(hatchX - hatchHalfX, ROOF_TOP_Y, hatchZ);
+    scene.add(roofHatchPivot);
+
+    roofHatchLidMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(hatchHalfX * 2, 0.45, hatchHalfZ * 2),
+        new THREE.MeshStandardMaterial({ color: 0xffaa00, roughness: 0.45, metalness: 0.5 })
+    );
+    roofHatchLidMesh.position.set(hatchHalfX, 0.225, 0);
+    roofHatchLidMesh.castShadow = true;
+    roofHatchPivot.add(roofHatchLidMesh);
+
+    rappelRopeGroup = new THREE.Group();
+    rappelRopeGroup.position.set(hatchX, 0, hatchZ);
+    rappelRopeGroup.visible = false;
+    const ropeHeight = ROOF_TOP_Y + 0.4;
+    const ropeMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, ropeHeight, 8),
+        new THREE.MeshStandardMaterial({
+            color: 0x00ffff,
+            emissive: 0x003344,
+            roughness: 0.6,
+            transparent: true,
+            opacity: 1.0
+        })
+    );
+    ropeMesh.position.y = ropeHeight / 2;
+    rappelRopeGroup.add(ropeMesh);
+    scene.add(rappelRopeGroup);
+
+    const makeCrowbar = (posVec) => {
+        const grp = new THREE.Group();
+        grp.position.copy(posVec);
+        const shaft = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.11, 0.11, 2.4, 8),
+            new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.7, roughness: 0.3 })
+        );
+        shaft.rotation.z = Math.PI / 2;
+        shaft.position.set(0, 0.2, 0);
+        grp.add(shaft);
+
+        const claw = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.22, 0.25),
+            new THREE.MeshStandardMaterial({ color: 0xff4422, metalness: 0.7, roughness: 0.3 })
+        );
+        claw.position.set(1.25, 0.25, 0.1);
+        claw.rotation.y = 0.4;
+        grp.add(claw);
+
+        scene.add(grp);
+        return grp;
+    };
+
+    backCrowbarGroup = makeCrowbar(backCrowbarWorldPos);
+    roofCrowbarGroup = makeCrowbar(roofCrowbarWorldPos);
+
+    heldCrowbarMesh = new THREE.Group();
+    const hShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 1.8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.7, roughness: 0.3 })
+    );
+    hShaft.rotation.x = Math.PI / 2;
+    hShaft.position.set(0, 0, 0.7);
+    heldCrowbarMesh.add(hShaft);
+    heldCrowbarMesh.visible = false;
+}
+
+function buildCheckInStations() {
+    renderReceptionMonitor();
+    renderKioskTouchScreen();
+
+    const desk = new THREE.Mesh(
+        new THREE.BoxGeometry(4.2, 2.2, 7.5),
+        new THREE.MeshStandardMaterial({ color: 0x1c2f28, roughness: 0.5 })
+    );
+    desk.position.set(receptionZonePos.x + 2.5, 1.1, receptionZonePos.z);
+    desk.castShadow = true;
+    scene.add(desk);
+    venueColliders.push(desk);
+
+    const pcScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 1.3),
+        new THREE.MeshBasicMaterial({ map: receptionMonitorTexture, side: THREE.DoubleSide })
+    );
+    pcScreen.position.set(receptionZonePos.x + 2.5, 2.9, receptionZonePos.z);
+    pcScreen.rotation.y = -Math.PI / 2;
+    scene.add(pcScreen);
+
+    const recSign = createStationSign('RECEPTION DESK', 'MEMBER / GUEST CHECK-IN', '#20c20e');
+    recSign.position.set(receptionZonePos.x + 2.5, 6.2, receptionZonePos.z);
+    recSign.rotation.y = -Math.PI / 2;
+    scene.add(recSign);
+
+    buildReceptionist();
+
+    const mobilePylon = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 4.2, 1.6),
+        new THREE.MeshStandardMaterial({ color: 0x142622, roughness: 0.4, metalness: 0.3 })
+    );
+    mobilePylon.position.set(mobileZonePos.x + 1.8, 2.1, mobileZonePos.z);
+    scene.add(mobilePylon);
+    venueColliders.push(mobilePylon);
+
+    const mobSign = createStationSign('MOBILE CHECK-IN', 'ID & MUGSHOT PYLON', '#00ffff');
+    mobSign.position.set(mobileZonePos.x + 1.8, 6.2, mobileZonePos.z);
+    mobSign.rotation.y = -Math.PI / 2;
+    scene.add(mobSign);
+
+    const kioskBody = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 4.8, 3.2),
+        new THREE.MeshStandardMaterial({ color: 0x101d24, roughness: 0.4, metalness: 0.4 })
+    );
+    kioskBody.position.set(kioskZonePos.x + 2.2, 2.4, kioskZonePos.z);
+    kioskBody.castShadow = true;
+    scene.add(kioskBody);
+    venueColliders.push(kioskBody);
+
+    kioskScreenMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.8, 2.1),
+        new THREE.MeshBasicMaterial({ map: kioskScreenTexture })
+    );
+    kioskScreenMesh.position.set(kioskZonePos.x + 1.05, 3.3, kioskZonePos.z);
+    kioskScreenMesh.rotation.y = -Math.PI / 2;
+    scene.add(kioskScreenMesh);
+
+    kioskCameraLens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.18, 0.2, 12),
+        new THREE.MeshBasicMaterial({ color: 0x00ffff })
+    );
+    kioskCameraLens.rotation.z = Math.PI / 2;
+    kioskCameraLens.position.set(kioskZonePos.x + 1.05, 4.55, kioskZonePos.z);
+    scene.add(kioskCameraLens);
+
+    kioskCameraFlashLight = new THREE.PointLight(0xffffff, 0, 18);
+    kioskCameraFlashLight.position.set(kioskZonePos.x + 0.5, 4.7, kioskZonePos.z);
+    scene.add(kioskCameraFlashLight);
+
+    const kioskSign = createStationSign('EXCLUSION KIOSK', 'BIOMETRIC SCAN TERMINAL', '#00ffff');
+    kioskSign.position.set(kioskZonePos.x + 2.2, 6.8, kioskZonePos.z);
+    kioskSign.rotation.y = -Math.PI / 2;
+    scene.add(kioskSign);
+
+    const barrierMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x221100, roughness: 0.5 });
+    [-130, -81].forEach(zPos => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.4, 0.6), barrierMat);
+        bar.position.set(52.5, 0.7, zPos);
+        scene.add(bar);
+        checkInBarriers.push(bar);
+        venueColliders.push(bar);
     });
-    ropeCutPending = false;
-    ropeSeveredAndFalling = false;
-    ropeFallVelY = 0;
-    ropeFadeOpacity = 1.0;
 }
 
-function beginRopeCutAndDrop() {
-    if (!rappelRopeGroup || !rappelRopeGroup.visible || ropeSeveredAndFalling) return;
-    ropeCutPending = false;
-    ropeSeveredAndFalling = true;
-    ropeFallVelY = -0.05;
-    ropeFadeOpacity = 1.0;
-    showEntryBanner(
-        'ROPE SEVERED BY HATCH!',
-        'RAPPEL LINE DROPPING TO FLOOR & VANISHING',
-        '#FFAA00',
-        'rgba(28, 14, 0, 0.92)'
-    );
-}
+function buildPenumbraMachinesAndKiosk() {
+    renderSlotDisplay();
+    renderRedemptionDisplay();
 
-function equipCrowbarFromWorld(crowbarMesh) {
-    hasCrowbar = true;
-    activeCrowbarHomeGroup = crowbarMesh;
-    if (crowbarMesh) crowbarMesh.visible = false;
-    if (heldCrowbarMesh) heldCrowbarMesh.visible = true;
-    updateStatusHud();
-    showEntryBanner(
-        'CROWBAR ACQUIRED!',
-        'HEAVY PRY BAR EQUIPPED // RETURNS TO ITS SPOT AFTER USE',
-        '#FFAA00',
-        'rgba(26, 15, 0, 0.92)'
-    );
-}
+    const makeSlotCabinet = (x, y, z) => {
+        const grp = new THREE.Group();
+        grp.position.set(x, y, z);
 
-function returnCrowbarToHome() {
-    hasCrowbar = false;
-    if (heldCrowbarMesh) heldCrowbarMesh.visible = false;
-    if (activeCrowbarHomeGroup) {
-        activeCrowbarHomeGroup.visible = true;
-        activeCrowbarHomeGroup = null;
-    }
-    updateStatusHud();
-}
-
-function completeFireExitPry() {
-    fireExitOpen = true;
-    fireExitTargetAngle = Math.PI * 0.58;
-    fireExitAutoCloseArmed = true;
-    fireExitAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
-    fireExitOpenedFromSide = 1;
-    returnCrowbarToHome();
-    triggerBrokenIn('FIRE EXIT PRIED OPEN // CROWBAR RETURNED HOME');
-}
-
-function completeRoofHatchPry() {
-    roofHatchOpen = true;
-    roofHatchTargetAngle = -Math.PI * 0.62;
-    roofHatchAutoCloseArmed = true;
-    roofHatchAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
-    ropeCutPending = false;
-    resetRappelRopeMesh();
-    if (rappelRopeGroup) rappelRopeGroup.visible = true;
-    returnCrowbarToHome();
-    triggerBrokenIn('ROOFTOP HATCH PRIED OPEN // CROWBAR RETURNED HOME');
-}
-
-function interactWithFireExit(isInside) {
-    if (isInside) {
-        fireExitOpen = !fireExitOpen;
-        fireExitTargetAngle = fireExitOpen ? Math.PI * 0.58 : 0;
-        fireExitAutoCloseArmed = fireExitOpen;
-        fireExitAutoCloseTimer = fireExitOpen ? AUTO_CLOSE_DELAY_SEC : 0;
-        fireExitOpenedFromSide = -1;
-        showEntryBanner(
-            fireExitOpen ? 'FIRE EXIT PUSHED OPEN' : 'FIRE EXIT LATCHED',
-            fireExitOpen ? 'DOOR WILL SWING SHUT SLOWLY AFTER YOU PASS THROUGH' : 'PANIC LATCH BAR ENGAGED',
-            '#20C20E',
-            'rgba(4, 22, 8, 0.92)'
+        const cab = new THREE.Mesh(
+            new THREE.BoxGeometry(4.2, 7.5, 3.8),
+            new THREE.MeshStandardMaterial({ color: 0x121820, roughness: 0.4, metalness: 0.5 })
         );
-    } else {
-        if (fireExitOpen) {
-            fireExitOpen = false;
-            fireExitTargetAngle = 0;
-            fireExitAutoCloseArmed = false;
-            fireExitAutoCloseTimer = 0;
-            return;
-        }
-        if (!hasCrowbar) {
-            showEntryBanner(
-                'FIRE EXIT LOCKED (NO EXTERIOR HANDLE)',
-                'PICK UP THE CROWBAR BESIDE THE DOOR TO JIMMY IT OPEN',
-                '#FF4433',
-                'rgba(28, 4, 4, 0.94)'
-            );
-            return;
-        }
-        if (pendingFireExitPryDelay > 0) return;
-        crowbarSwingTimer = 0.65;
-        fireExitJimmyTimer = 0.55;
-        pendingFireExitPryDelay = 0.35;
-    }
-}
+        cab.position.y = 3.75;
+        cab.castShadow = true;
+        grp.add(cab);
 
-function interactWithRoofHatch(isOnRoof) {
-    if (!isOnRoof) {
-        if (!roofHatchOpen) {
-            showEntryBanner(
-                'ROOF HATCH SEALED',
-                'NO INTERIOR LATCH // MUST BE PRIED OPEN FROM THE ROOFTOP',
-                '#FF4433',
-                'rgba(28, 4, 4, 0.94)'
-            );
-        } else if (controlMode === 'soldier') {
-            isRappelling = true;
-            rappelTargetY = ROOF_TOP_Y;
-            roofHatchAutoCloseArmed = true;
-            roofHatchAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
-            ropeCutPending = false;
-            soldierGroup.position.set(roofHatchWorldPos.x, soldierGroup.position.y, roofHatchWorldPos.z + 1.8);
-        }
-        return;
-    }
-
-    if (!roofHatchOpen) {
-        if (!hasCrowbar) {
-            showEntryBanner(
-                'ROOF HATCH BOLTED SHUT',
-                'PICK UP THE CROWBAR ON THE ROOFTOP TO BREAK IN',
-                '#FF4433',
-                'rgba(28, 4, 4, 0.94)'
-            );
-            return;
-        }
-        if (pendingRoofHatchPryDelay > 0) return;
-        crowbarSwingTimer = 0.65;
-        pendingRoofHatchPryDelay = 0.35;
-    } else if (controlMode === 'soldier') {
-        isRappelling = true;
-        rappelTargetY = 0;
-        roofHatchAutoCloseArmed = true;
-        roofHatchAutoCloseTimer = AUTO_CLOSE_DELAY_SEC;
-        ropeCutPending = true;
-        soldierGroup.position.set(roofHatchWorldPos.x, ROOF_TOP_Y, roofHatchWorldPos.z + 1.8);
-        showEntryBanner(
-            'RAPPELLING INTO BUILDING...',
-            'ONCE ON FLOOR, HATCH CLOSES & SEVERS THE ROPE',
-            '#00FFFF',
-            'rgba(0, 20, 26, 0.92)'
+        const scr = new THREE.Mesh(
+            new THREE.PlaneGeometry(3.4, 2.3),
+            new THREE.MeshBasicMaterial({ map: slotTexture })
         );
-    }
+        scr.position.set(-2.12, 4.8, 0);
+        scr.rotation.y = -Math.PI / 2;
+        grp.add(scr);
+
+        scene.add(grp);
+        venueColliders.push(cab);
+        registerObstacleBox(x - 2.4, x + 2.4, z - 2.2, z + 2.2, 8.0);
+        return { grp, scr };
+    };
+
+    const s1 = makeSlotCabinet(98, 0, -55);
+    penumbraGroup = s1.grp;
+    arcadeScreen = s1.scr;
+
+    const slotSign1 = createStationSign('PENUMBRA SLOTS', 'SYNC & SPIN TERMINAL', '#20c20e');
+    slotSign1.position.set(98, 9.2, -55);
+    slotSign1.rotation.y = -Math.PI / 2;
+    scene.add(slotSign1);
+
+    const s2 = makeSlotCabinet(98, 0, -15);
+    penumbraGroup2 = s2.grp;
+    arcadeScreen2 = s2.scr;
+
+    const slotSign2 = createStationSign('PENUMBRA SLOTS', 'SYNC & SPIN TERMINAL', '#20c20e');
+    slotSign2.position.set(98, 9.2, -15);
+    slotSign2.rotation.y = -Math.PI / 2;
+    scene.add(slotSign2);
+
+    redemptionGroup = new THREE.Group();
+    redemptionGroup.position.set(98, 0, 35);
+
+    const rBody = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 7.2, 4.0),
+        new THREE.MeshStandardMaterial({ color: 0x1c1606, roughness: 0.4, metalness: 0.5 })
+    );
+    rBody.position.y = 3.6;
+    rBody.castShadow = true;
+    redemptionGroup.add(rBody);
+
+    redemptionScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.5, 2.2),
+        new THREE.MeshBasicMaterial({ map: redemptionTexture })
+    );
+    redemptionScreen.position.set(-2.22, 4.6, 0);
+    redemptionScreen.rotation.y = -Math.PI / 2;
+    redemptionGroup.add(redemptionScreen);
+
+    scene.add(redemptionGroup);
+    venueColliders.push(rBody);
+    registerObstacleBox(98 - 2.5, 98 + 2.5, 35 - 2.3, 35 + 2.3, 8.0);
+
+    const redempSign = createStationSign('REDEMPTION KIOSK', 'VOUCHER TO CASH', '#ffdd00');
+    redempSign.position.set(98, 9.2, 35);
+    redempSign.rotation.y = -Math.PI / 2;
+    scene.add(redempSign);
 }
 
-function getNearestContextualInteractable(pos) {
-    if (currentMap !== 'earth') return null;
+function buildWastelanderVehicle() {
+    playerGroup = new THREE.Group();
+    playerGroup.position.set(16, 0, -106);
 
-    const onRoof = Math.abs(pos.y - ROOF_TOP_Y) < 3.5 || pos.y >= MEGA_HEIGHT - 2.0;
+    vehicleChassisGroup = new THREE.Group();
+    playerGroup.add(vehicleChassisGroup);
 
-    if (controlMode === 'soldier' && onRoof) {
-        const distRoofCrowbarXZ = Math.hypot(pos.x - roofCrowbarWorldPos.x, pos.z - roofCrowbarWorldPos.z);
-        if (roofCrowbarGroup && roofCrowbarGroup.visible && !hasCrowbar && distRoofCrowbarXZ < 6.0) {
-            return {
-                label: '[R] PICK UP ROOFTOP CROWBAR',
-                action: () => equipCrowbarFromWorld(roofCrowbarGroup)
-            };
-        }
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a3b2c, roughness: 0.6, metalness: 0.4 });
+    const armorMat = new THREE.MeshStandardMaterial({ color: 0x18221b, roughness: 0.7, metalness: 0.3 });
 
-        const distHatchXZ = Math.hypot(pos.x - roofHatchWorldPos.x, pos.z - roofHatchWorldPos.z);
-        if (distHatchXZ < 6.5) {
-            if (!roofHatchOpen) {
-                return {
-                    label: hasCrowbar ? '[R / CLICK] BREAK OPEN ROOF HATCH WITH CROWBAR' : '[LOCKED] PICK UP ROOF CROWBAR TO BREAK IN',
-                    action: () => interactWithRoofHatch(true)
-                };
-            } else {
-                return {
-                    label: '[R / CLICK] RAPPEL DOWN ROPE INTO BUILDING',
-                    action: () => interactWithRoofHatch(true)
-                };
-            }
-        }
-    }
+    hull = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.5, 7.2), bodyMat);
+    hull.position.y = 1.45;
+    hull.castShadow = true;
+    vehicleChassisGroup.add(hull);
 
-    if (pos.y >= 8) return null;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.2, 3.2), armorMat);
+    cabin.position.set(0, 2.55, -0.4);
+    cabin.castShadow = true;
+    vehicleChassisGroup.add(cabin);
 
-    if (pos.distanceTo(SAFEHOUSE_FRONT_DOOR_POS) < 6.0) {
-        return {
-            label: safeHouseDoorOpen ? '[R / CLICK] CLOSE SAFE HOUSE FRONT DOOR' : '[R / CLICK] OPEN SAFE HOUSE FRONT DOOR',
-            action: () => toggleSafeHouseFrontDoor()
-        };
-    }
+    whipAntenna = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.05, 4.5, 6),
+        new THREE.MeshBasicMaterial({ color: 0x20c20e })
+    );
+    whipAntenna.position.set(-1.5, 4.2, -2.8);
+    vehicleChassisGroup.add(whipAntenna);
 
-    if (pos.distanceTo(SAFEHOUSE_TERMINAL_POS) < 6.5) {
-        return {
-            label: '[R] USE CHANGING & BURNER PHONE TERMINAL',
-            action: () => toggleSafeHouse(true)
-        };
-    }
+    vehicleWheels = [];
+    frontWheelSteerPivots = [];
+    const wheelGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.75, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0d0f0e, roughness: 0.85 });
 
-    if (controlMode !== 'soldier') return null;
-
-    const distBackCrowbarXZ = Math.hypot(pos.x - backCrowbarWorldPos.x, pos.z - backCrowbarWorldPos.z);
-    if (backCrowbarGroup && backCrowbarGroup.visible && !hasCrowbar && distBackCrowbarXZ < 5.5) {
-        return {
-            label: '[R] PICK UP CROWBAR',
-            action: () => equipCrowbarFromWorld(backCrowbarGroup)
-        };
-    }
-
-    const distFireExit = Math.hypot(pos.x - fireExitWorldPos.x, pos.z - fireExitWorldPos.z);
-    if (distFireExit < 5.5) {
-        const isInside = pos.x < fireExitWorldPos.x;
-        if (isInside) {
-            return {
-                label: fireExitOpen ? '[R / CLICK] CLOSE FIRE EXIT' : '[R / CLICK] PUSH LATCH BAR TO OPEN FIRE EXIT',
-                action: () => interactWithFireExit(true)
-            };
-        } else {
-            if (fireExitOpen) {
-                return {
-                    label: '[R / CLICK] CLOSE FIRE EXIT',
-                    action: () => interactWithFireExit(false)
-                };
-            }
-            return {
-                label: hasCrowbar ? '[R / CLICK] JIMMY FIRE EXIT OPEN WITH CROWBAR' : '[LOCKED] NEED CROWBAR TO BREAK IN',
-                action: () => interactWithFireExit(false)
-            };
-        }
-    }
-
-    const distHatchGroundXZ = Math.hypot(pos.x - roofHatchWorldPos.x, pos.z - roofHatchWorldPos.z);
-    if (distHatchGroundXZ < 5.5 && pos.y < 6) {
-        if (roofHatchOpen && !ropeSeveredAndFalling) {
-            return {
-                label: '[R / CLICK] CLIMB RAPPEL ROPE TO ROOFTOP',
-                action: () => interactWithRoofHatch(false)
-            };
-        } else {
-            return {
-                label: '[ROOF HATCH] SEALED FROM INSIDE',
-                action: () => interactWithRoofHatch(false)
-            };
-        }
-    }
-
-    return null;
-}
-
-function getNearestStation(pos) {
-    if (currentMap !== 'earth' || pos.y > 8) return null;
-    const stations = [
-        { id: 'reception', pos: receptionZonePos, label: '[R] SPEAK TO RECEPTIONIST' },
-        { id: 'mobile',    pos: mobileZonePos,    label: '[R] MOBILE CHECK-IN' },
-        { id: 'kiosk',     pos: kioskZonePos,     label: '[R] USE KIOSK TOUCH SCREEN' }
+    const wheelCoords = [
+        { x: -2.05, y: 0.95, z: 2.3, front: true },
+        { x: 2.05,  y: 0.95, z: 2.3, front: true },
+        { x: -2.05, y: 0.95, z: -2.3, front: false },
+        { x: 2.05,  y: 0.95, z: -2.3, front: false }
     ];
-    let best = null;
-    let bestDist = 5.5;
-    for (const s of stations) {
-        const d = pos.distanceTo(s.pos);
-        if (d < bestDist) {
-            bestDist = d;
-            best = s;
+
+    wheelCoords.forEach(wc => {
+        const spinWheel = new THREE.Mesh(wheelGeo, wheelMat);
+        spinWheel.castShadow = true;
+        if (wc.front) {
+            const steerPivot = new THREE.Group();
+            steerPivot.position.set(wc.x, wc.y, wc.z);
+            steerPivot.add(spinWheel);
+            vehicleChassisGroup.add(steerPivot);
+            frontWheelSteerPivots.push(steerPivot);
+        } else {
+            spinWheel.position.set(wc.x, wc.y, wc.z);
+            vehicleChassisGroup.add(spinWheel);
         }
-    }
-    return best;
+        vehicleWheels.push(spinWheel);
+    });
+
+    scene.add(playerGroup);
 }
 
-function handleSceneObjectClick(clientX, clientY) {
-    if (currentMap !== 'earth' || !renderer || !camera) return false;
-    const rect = renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-        ((clientX - rect.left) / rect.width) * 2 - 1,
-        -((clientY - rect.top) / rect.height) * 2 + 1
-    );
-    const clickRay = new THREE.Raycaster();
-    clickRay.setFromCamera(ndc, camera);
+function buildSoldierRig() {
+    soldierGroup = new THREE.Group();
+    soldierGroup.position.copy(playerGroup.position);
+    soldierGroup.visible = false;
 
-    const clickTargets = [];
-    if (safeHouseDoorMesh) clickTargets.push(safeHouseDoorMesh);
-    if (controlMode === 'soldier') {
-        if (fireExitDoorMesh) clickTargets.push(fireExitDoorMesh);
-        if (fireExitLatchMesh) clickTargets.push(fireExitLatchMesh);
-        if (roofHatchLidMesh) clickTargets.push(roofHatchLidMesh);
-        if (backCrowbarGroup && backCrowbarGroup.visible) clickTargets.push(backCrowbarGroup);
-        if (roofCrowbarGroup && roofCrowbarGroup.visible) clickTargets.push(roofCrowbarGroup);
-        if (rappelRopeGroup && rappelRopeGroup.visible && !ropeSeveredAndFalling) clickTargets.push(rappelRopeGroup);
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0x1f3629, roughness: 0.7 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.6 });
+    const gunMat = new THREE.MeshStandardMaterial({ color: 0x222629, metalness: 0.7, roughness: 0.35 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.65), suitMat);
+    torso.position.y = 2.05;
+    torso.castShadow = true;
+    soldierGroup.add(torso);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), skinMat);
+    head.position.y = 3.2;
+    head.castShadow = true;
+    soldierGroup.add(head);
+
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.45), suitMat);
+    leftLeg.position.set(-0.28, 0.65, 0);
+    soldierGroup.add(leftLeg);
+
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.3, 0.45), suitMat);
+    rightLeg.position.set(0.28, 0.65, 0);
+    soldierGroup.add(rightLeg);
+
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), suitMat);
+    leftArm.position.set(-0.72, 2.15, 0.25);
+    leftArm.rotation.x = -0.5;
+    soldierGroup.add(leftArm);
+
+    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), suitMat);
+    rightArm.position.set(0.72, 2.15, 0.25);
+    rightArm.rotation.x = -0.5;
+    soldierGroup.add(rightArm);
+
+    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 1.7), gunMat);
+    rifle.position.set(0.35, 2.1, -0.55);
+    soldierGroup.add(rifle);
+
+    if (heldCrowbarMesh) {
+        heldCrowbarMesh.position.set(0.75, 2.0, -0.2);
+        soldierGroup.add(heldCrowbarMesh);
     }
 
-    const hits = clickRay.intersectObjects(clickTargets, true);
-    if (hits.length === 0 || hits[0].distance > 14) return false;
-
-    const hitObj = hits[0].object;
-    const pos = getActivePlayerPos();
-
-    if (hitObj === safeHouseDoorMesh) {
-        toggleSafeHouseFrontDoor();
-        return true;
-    }
-
-    if (controlMode !== 'soldier') return false;
-
-    if (backCrowbarGroup && (hitObj === backCrowbarGroup || backCrowbarGroup.children.includes(hitObj))) {
-        equipCrowbarFromWorld(backCrowbarGroup);
-        return true;
-    }
-    if (roofCrowbarGroup && (hitObj === roofCrowbarGroup || roofCrowbarGroup.children.includes(hitObj))) {
-        equipCrowbarFromWorld(roofCrowbarGroup);
-        return true;
-    }
-    if (hitObj === fireExitDoorMesh || hitObj === fireExitLatchMesh) {
-        const isInside = pos.x < fireExitWorldPos.x;
-        interactWithFireExit(isInside);
-        return true;
-    }
-    if (hitObj === roofHatchLidMesh || (rappelRopeGroup && (hitObj === rappelRopeGroup || rappelRopeGroup.children.includes(hitObj)))) {
-        const isOnRoof = pos.y >= ROOF_TOP_Y - 2.0;
-        interactWithRoofHatch(isOnRoof);
-        return true;
-    }
-    return false;
+    soldierParts = { torso, head, leftLeg, rightLeg, leftArm, rightArm, rifle };
+    scene.add(soldierGroup);
 }
 
-function updatePointerFromClientXY(clientX, clientY) {
-    pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
-    pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+function buildFighterJet() {
+    singleJet = new THREE.Group();
+    singleJet.position.set(-14, 0, -106);
+
+    const jetMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, metalness: 0.65, roughness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x003344, roughness: 0.4 });
+
+    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9.5, 8), jetMat);
+    fuselage.rotation.x = -Math.PI / 2;
+    fuselage.position.y = 1.6;
+    fuselage.castShadow = true;
+    singleJet.add(fuselage);
+
+    const wings = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.25, 3.2), jetMat);
+    wings.position.set(0, 1.6, 0.8);
+    wings.castShadow = true;
+    singleJet.add(wings);
+
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.8, 1.4), accentMat);
+    tail.position.set(0, 2.3, 3.8);
+    singleJet.add(tail);
+
+    scene.add(singleJet);
 }
 
-function getAimPointFromPointer() {
-    const targetPt = new THREE.Vector3();
-    if (!camera) return targetPt.set(86, 2, -106);
-    raycaster.setFromCamera(pointerNDC, camera);
-    const targets = buildableMeshes.concat(venueColliders);
-    const hits = raycaster.intersectObjects(targets, true);
-    if (hits.length > 0) {
-        targetPt.copy(hits[0].point);
-    } else {
-        raycaster.ray.at(260, targetPt);
-    }
-    return targetPt;
+function buildHelicopter() {
+    singleHeli = new THREE.Group();
+    singleHeli.position.set(-34, 0, -106);
+
+    const heliMat = new THREE.MeshStandardMaterial({ color: 0x233d2b, metalness: 0.45, roughness: 0.5 });
+    const rotorMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
+
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 5.4), heliMat);
+    pod.position.y = 1.8;
+    pod.castShadow = true;
+    singleHeli.add(pod);
+
+    const tailBoom = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 6.2), heliMat);
+    tailBoom.position.set(0, 2.2, 5.2);
+    singleHeli.add(tailBoom);
+
+    const mainRotor = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.14, 0.55), rotorMat);
+    mainRotor.position.set(0, 3.4, 0);
+    singleHeli.add(mainRotor);
+    heliRotors.push(mainRotor);
+
+    const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.4), rotorMat);
+    tailRotor.position.set(0.45, 2.4, 8.0);
+    singleHeli.add(tailRotor);
+    heliRotors.push(tailRotor);
+
+    scene.add(singleHeli);
 }
 
-function attachCameraToRig(parentGroup, posX, posY, posZ, pitchX = -0.12) {
-    if (!parentGroup || !camera) return;
-    parentGroup.add(camera);
-    camera.position.set(posX, posY, posZ);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.set(pitchX, 0, 0);
+function initScene() {
+    const container = document.getElementById('container');
+    if (!container || typeof THREE === 'undefined') return;
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(earthSkyColor);
+    scene.fog = new THREE.FogExp2(earthSkyColor, earthFogDensity);
+
+    camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 1800);
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    clock = new THREE.Clock();
+
+    const ambientLight = new THREE.AmbientLight(0x88aa99, 0.9);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xdfffe8, 1.3);
+    dirLight.position.set(60, 120, -40);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    spotLight = new THREE.SpotLight(0xeeffff, 3.2, 220, Math.PI / 5, 0.45, 1.2);
+    spotLight.position.set(16, 4, -106);
+    spotLight.target.position.set(86, 2, -106);
+    scene.add(spotLight);
+    scene.add(spotLight.target);
+
+    buildArenaEnvironment();
+    buildCheckInStations();
+    buildPenumbraMachinesAndKiosk();
+    buildWastelanderVehicle();
+    buildSoldierRig();
+    buildFighterJet();
+    buildHelicopter();
+
+    attachCameraToRig(playerGroup, 0, 7.5, 13.5, -0.22);
+    updateStatusHud();
+    updatePenumbraHud();
 }
