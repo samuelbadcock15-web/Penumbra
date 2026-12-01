@@ -251,6 +251,15 @@ GTA7.initWorld = function (scene) {
     scene.add(mesh);
     S.aimTargets.push(mesh);
 
+    const maxHp =
+      type === 'tank'
+        ? 450
+        : type === 'plane' || type === 'jet'
+        ? 260
+        : type === 'helicopter' || type === 'bus' || type === 'tram'
+        ? 220
+        : 130;
+
     const veh = {
       type,
       name,
@@ -260,6 +269,12 @@ GTA7.initWorld = function (scene) {
       yaw,
       speed: 0,
       maxSpeed,
+      hp: maxHp,
+      maxHp,
+      onFire: false,
+      burnTimer: 260,
+      exploded: false,
+      fireMesh: null,
       mesh,
       sirenOn: false,
       aiState: type === 'tram' ? 'tram_route' : type === 'bus' ? 'bus_route' : 'patrol',
@@ -467,6 +482,12 @@ GTA7.bindShopUIEvents = function () {
       } else if (mod === 'repair' && p.money >= 250) {
         p.money -= 250;
         p.health = p.maxHealth;
+        v.hp = v.maxHp;
+        v.onFire = false;
+        if (v.fireMesh) {
+          S.scene.remove(v.fireMesh);
+          v.fireMesh = null;
+        }
         document.getElementById('customs-status').textContent = 'Chassis & Engine Restored to 100%!';
       }
     });
@@ -778,6 +799,7 @@ GTA7.handleInteract = function () {
   let closest = null;
   let minDist = 13;
   for (const v of S.vehicles) {
+    if (v.exploded) continue;
     const dist = Math.hypot(v.x - p.x, v.z - p.z);
     if (dist < minDist) {
       minDist = dist;
