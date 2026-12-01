@@ -366,7 +366,6 @@ function getEarthCollisionBoxes() {
         for (const vb of earthVenueBoxes) boxes.push(vb);
     }
 
-    // Block closed Fire Exit doorway so players cannot walk through it while latched
     if (
         typeof fireExitOpen !== 'undefined' &&
         !fireExitOpen &&
@@ -457,6 +456,23 @@ function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
     }
 
     return curr;
+}
+
+function clampAltitudeAgainstArcadeRoof(x, z, currY, nextY) {
+    if (currentMap !== 'earth') return nextY;
+    const halfW = MEGA_WIDTH / 2;
+    const minZ = MEGA_CENTER_Z - MEGA_DEPTH / 2;
+    const maxZ = MEGA_CENTER_Z + MEGA_DEPTH / 2;
+    const insideBuildingXZ =
+        Math.abs(x - MEGA_X) <= halfW &&
+        z >= minZ &&
+        z <= maxZ &&
+        Math.abs(z - DOOR_OPENING_Z) > DOOR_HALF_WIDTH_Z;
+
+    if (insideBuildingXZ && currY < MEGA_HEIGHT && nextY > MEGA_HEIGHT - 1.5) {
+        return MEGA_HEIGHT - 1.5;
+    }
+    return nextY;
 }
 
 function updateVehicleMovement(dt) {
@@ -614,6 +630,7 @@ function updateFighterJet(dt) {
 
     const floorY = getEffectiveFloorHeight(candidate.x, candidate.z, singleJet.position.y);
     let nextY = Math.max(floorY, singleJet.position.y + climbInput * 16 * dt);
+    nextY = clampAltitudeAgainstArcadeRoof(candidate.x, candidate.z, singleJet.position.y, nextY);
     if (!unlockedHighFlight && nextY > MAX_EARTH_FLIGHT_ALTITUDE) {
         nextY = Math.max(floorY, MAX_EARTH_FLIGHT_ALTITUDE);
         warnFlightCeilingIfNeeded();
@@ -689,6 +706,7 @@ function updateHelicopter(dt) {
 
     const floorY = getEffectiveFloorHeight(candidate.x, candidate.z, singleHeli.position.y);
     let nextY = Math.max(floorY, singleHeli.position.y + heliVerticalSpeed * dt);
+    nextY = clampAltitudeAgainstArcadeRoof(candidate.x, candidate.z, singleHeli.position.y, nextY);
     if (!unlockedHighFlight && nextY > MAX_EARTH_FLIGHT_ALTITUDE) {
         nextY = Math.max(floorY, MAX_EARTH_FLIGHT_ALTITUDE);
         warnFlightCeilingIfNeeded();
