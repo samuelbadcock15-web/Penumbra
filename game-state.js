@@ -2487,13 +2487,7 @@ function getAimPointFromPointer() {
     const targetPt = new THREE.Vector3();
     if (!camera) return targetPt.set(86, 2, -106);
     raycaster.setFromCamera(pointerNDC, camera);
-    const targets = buildableMeshes.concat(venueColliders);
-    const hits = raycaster.intersectObjects(targets, true);
-    if (hits.length > 0) {
-        targetPt.copy(hits[0].point);
-    } else {
-        raycaster.ray.at(260, targetPt);
-    }
+    raycaster.ray.at(400, targetPt);
     return targetPt;
 }
 
