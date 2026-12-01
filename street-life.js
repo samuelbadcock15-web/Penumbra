@@ -175,6 +175,10 @@ function createStreetCarMesh(bodyHex, roofHex, role = 'civilian') {
 }
 
 function safeFloorY(x, z, fallback = 0) {
+    if (typeof getFloorHeightAt === 'function') {
+        const y = getFloorHeightAt(x, z, fallback);
+        if (typeof y === 'number' && Number.isFinite(y) && y >= -10) return y;
+    }
     if (typeof getEffectiveFloorHeight === 'function') {
         const y = getEffectiveFloorHeight(x, z, fallback);
         if (typeof y === 'number' && Number.isFinite(y)) return y;
@@ -821,7 +825,6 @@ function escalateWantedStar(reasonText, crimePos = null) {
     }
 }
 
-// First offence gives a warning to leave the area; if already reported/wanted or attacking backup, escalates stars
 function reportIncidentOrEscalate(reasonText, incidentPos, isAttackOnEmergency = false) {
     const pos = incidentPos ? incidentPos.clone() : new THREE.Vector3(16, 0, -106);
 
@@ -829,10 +832,8 @@ function reportIncidentOrEscalate(reasonText, incidentPos, isAttackOnEmergency =
         if (!streetReportPos) {
             dispatchEmergencyServices(pos, `${reasonText} // WARNING!`);
         } else if (isAttackOnEmergency) {
-            // Attacked arriving police/paramedics while already under warning -> immediate 1 star
             escalateWantedStar(reasonText, pos);
         } else {
-            // Refresh scene location and dispatch ambulance for newly downed victim
             streetReportPos = pos.clone();
             const activeAmbs = streetAmbulances.filter(a => a && !a.destroyed);
             if (activeAmbs.length === 0) {
@@ -878,7 +879,6 @@ function onPedestrianHitByVehicle(ped, vehicleObj, speed) {
 }
 
 function checkStreetProjectileHits(boltPos) {
-    // 1. Civilians (remain shootable while downed until dead/recycled)
     for (const ped of streetPeds) {
         if (!ped || !ped.mesh || ped.mesh.visible === false || ped.dead) continue;
         const dx = boltPos.x - ped.mesh.position.x;
@@ -890,7 +890,6 @@ function checkStreetProjectileHits(boltPos) {
         }
     }
 
-    // 2. Police officers on foot
     for (const off of streetPoliceOfficers) {
         if (!off || !off.mesh || off.dead) continue;
         const dx = boltPos.x - off.mesh.position.x;
@@ -903,7 +902,6 @@ function checkStreetProjectileHits(boltPos) {
         }
     }
 
-    // 3. Paramedics (can be shot; surviving partner tries to save them)
     for (const medic of streetParamedics) {
         if (!medic || !medic.mesh || medic.dead) continue;
         const dx = boltPos.x - medic.mesh.position.x;
@@ -916,7 +914,6 @@ function checkStreetProjectileHits(boltPos) {
         }
     }
 
-    // 4. Army soldiers (5 stars)
     for (const soldier of streetArmySoldiers) {
         if (!soldier || !soldier.mesh || soldier.dead) continue;
         const dx = boltPos.x - soldier.mesh.position.x;
@@ -929,7 +926,6 @@ function checkStreetProjectileHits(boltPos) {
         }
     }
 
-    // 5. All vehicles
     const allCars = [...streetNpcCars, ...streetPoliceCars, ...streetAmbulances, ...streetArmyVehicles];
     for (const car of allCars) {
         if (!car || !car.mesh || car.destroyed) continue;
@@ -988,12 +984,9 @@ function exitNpcCarToSoldier() {
     const exitZ = carPos.z;
     const exitY = safeFloorY(exitX, exitZ, carPos.y);
 
-    let safePos = new THREE.Vector3(exitX, exitY, exitZ);
-    if (typeof resolveHorizontalCollisions === 'function') {
-        safePos = resolveHorizontalCollisions(carPos, safePos, 1.45);
-    }
-    if (typeof clampPositionToEarthBounds === 'function') {
-        clampPositionToEarthBounds(safePos, 1.45, null);
+    const safePos = new THREE.Vector3(exitX, exitY, exitZ);
+    if (typeof resolveHorizontalCollision === 'function') {
+        resolveHorizontalCollision(safePos, 1.45, exitY, exitY + 4.5);
     }
 
     soldierGroup.position.set(safePos.x, exitY, safePos.z);
@@ -1080,7 +1073,6 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 1. Civilians
     for (const ped of streetPeds) {
         if (!ped || !ped.mesh) continue;
 
@@ -1126,7 +1118,6 @@ function updateStreetLife(dt) {
         ped.rightLeg.rotation.x = -Math.sin(ped.walkPhase) * 0.55;
     }
 
-    // 2. Unboarded NPC cars
     for (const car of streetNpcCars) {
         if (car === activeBoardedNpcCar || car.destroyed) continue;
         car.mesh.position.z += car.dir * car.speed * dt;
@@ -1144,7 +1135,6 @@ function updateStreetLife(dt) {
         car.mesh.position.y = safeFloorY(car.mesh.position.x, car.mesh.position.z, 0);
     }
 
-    // 3. Player driving stolen NPC car
     if (activeBoardedNpcCar && activeBoardedNpcCar.mesh && !activeBoardedNpcCar.destroyed && typeof isAnyOverlayOpen === 'function' && !isAnyOverlayOpen()) {
         const car = activeBoardedNpcCar;
         const prevPos = car.mesh.position.clone();
@@ -1162,19 +1152,11 @@ function updateStreetLife(dt) {
         const signedMove = fwd * baseSpd;
         car.speed = signedMove / Math.max(dt, 0.001);
 
-        const candidate = prevPos.clone();
-        candidate.x -= Math.sin(yaw) * signedMove;
-        candidate.z -= Math.cos(yaw) * signedMove;
+        car.mesh.position.x = prevPos.x - Math.sin(yaw) * signedMove;
+        car.mesh.position.z = prevPos.z - Math.cos(yaw) * signedMove;
 
-        const resolved = typeof resolveHorizontalCollisions === 'function'
-            ? resolveHorizontalCollisions(prevPos, candidate, car.collisionRadius ?? 2.4)
-            : candidate;
-
-        car.mesh.position.x = resolved.x;
-        car.mesh.position.z = resolved.z;
-
-        if (typeof clampPositionToEarthBounds === 'function') {
-            clampPositionToEarthBounds(car.mesh.position, car.collisionRadius ?? 2.4, null);
+        if (typeof resolveHorizontalCollision === 'function') {
+            resolveHorizontalCollision(car.mesh.position, car.collisionRadius ?? 2.4, 0, 5.5);
         }
 
         car.mesh.position.y = safeFloorY(car.mesh.position.x, car.mesh.position.z, prevPos.y);
@@ -1186,7 +1168,6 @@ function updateStreetLife(dt) {
 
     resolveVehicleToVehicleCollisions();
 
-    // 4. Pre-wanted warning timer (must get >= 180m away AND stay clear for 15s)
     if (streetWantedLevel === 0 && streetReportPos && streetReportTimer > 0) {
         const distFromReport = playerPos.distanceTo(streetReportPos);
         if (distFromReport >= REPORT_ESCAPE_RADIUS) {
@@ -1214,13 +1195,11 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 5. Reinforcements based on wanted stars & downed crews
     if (streetWantedLevel > 0) {
         const desiredPoliceCars = Math.min(4, streetWantedLevel);
         const activePoliceCars = streetPoliceCars.filter(c => c && !c.destroyed);
         const activeOfficers = streetPoliceOfficers.filter(o => o && !o.dead && !o.downed);
 
-        // Spawn more police cars as stars increase, or replace wiped-out police units
         if (policeReinforceCooldown <= 0 && (
             activePoliceCars.length < desiredPoliceCars ||
             (activeOfficers.length === 0 && activePoliceCars.every(c => c.officersExited))
@@ -1229,7 +1208,6 @@ function updateStreetLife(dt) {
             policeReinforceCooldown = 4.0;
         }
 
-        // At 5 stars: deploy Army Humvees & soldiers
         if (streetWantedLevel >= 5) {
             const desiredArmyVehicles = 2;
             const activeArmyVehicles = streetArmyVehicles.filter(a => a && !a.destroyed);
@@ -1245,7 +1223,6 @@ function updateStreetLife(dt) {
         }
     }
 
-    // If all paramedics are down/dead and there are still downed people needing help, dispatch a fresh ambulance
     const anyDownedPatients = [...streetPoliceOfficers, ...streetParamedics, ...streetPeds].some(
         p => p && p.mesh && p.downed && !p.dead && !p.treatedDone
     );
@@ -1263,7 +1240,6 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 6. Police cruisers drive & deploy officers
     const playerFiringNow = playerFiringAtPoliceTimer > 0;
     for (const cop of streetPoliceCars) {
         if (!cop || !cop.mesh || cop.destroyed) continue;
@@ -1302,7 +1278,6 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 7. Police officers on foot
     for (let i = streetPoliceOfficers.length - 1; i >= 0; i--) {
         const off = streetPoliceOfficers[i];
         if (!off || !off.mesh) continue;
@@ -1362,7 +1337,6 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 8. Army Humvees & Troops (5 Stars)
     for (const humvee of streetArmyVehicles) {
         if (!humvee || !humvee.mesh || humvee.destroyed) continue;
         humvee.mesh.position.y = safeFloorY(humvee.mesh.position.x, humvee.mesh.position.z, humvee.mesh.position.y);
@@ -1436,7 +1410,6 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 9. Ambulance drives to highest-priority downed person & deploys 2 paramedics
     for (const amb of streetAmbulances) {
         if (!amb || !amb.mesh || amb.destroyed) continue;
         const priorityPatient =
@@ -1467,9 +1440,6 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 10. Paramedic crew AI:
-    // Priority: (1) Downed Police Officers -> (2) Downed Fellow Paramedics -> (3) Downed Civilians
-    // Each medic treats 1 person at a time.
     const busyTargets = new Set(
         streetParamedics.filter(m => m && !m.dead && !m.downed && m.targetPatient).map(m => m.targetPatient)
     );
@@ -1556,7 +1526,6 @@ function updateStreetLife(dt) {
                     patient.beingTreated = false;
                     patient.treatedDone = true;
 
-                    // Police & paramedics have higher resuscitation rate (75%), civilians ~55%
                     const reviveChance = (patient.isPoliceOfficer || patient.isParamedic) ? 0.75 : 0.55;
                     if (Math.random() < reviveChance) {
                         patient.downed = false;
@@ -1597,7 +1566,6 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 11. Shockwave rings
     for (let i = streetBlastEffects.length - 1; i >= 0; i--) {
         const b = streetBlastEffects[i];
         b.age += dt;
@@ -1613,7 +1581,6 @@ function updateStreetLife(dt) {
         }
     }
 
-    // 12. Wanted level lock: must stay >= 180m clear from all police & army units for 15s
     if (streetWantedLevel > 0) {
         let nearestSecurityDist = Infinity;
         const securityPositions = [
