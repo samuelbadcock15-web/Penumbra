@@ -5,6 +5,7 @@
 const MAX_EARTH_FLIGHT_ALTITUDE = 135;
 const IMPACT_MARK_LIFETIME_SEC = 6.0;
 let lastCeilingWarningTime = 0;
+let activeHijackedVehicle = null;
 
 function getEffectiveFloorHeight(x, z, fallbackY = 0) {
     if (currentMap === 'space') {
@@ -83,9 +84,13 @@ function updateVesselHudLabel() {
                     : 'ORBITAL_SPACE_STATION')))
         : 'QUANTUM_HIGH_STREET';
 
-    if (controlMode === 'soldier') {
+    if (controlMode === 'hijacked_car') {
+        const tag = activeHijackedVehicle ? activeHijackedVehicle.kind.toUpperCase() : 'HIJACKED_CAR';
+        labelEl.innerText = `Vessel: ${tag} [${sectorTag}]`;
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE | [R] EXIT VEHICLE<br><span id="threat-level">MODE: HIJACKED STREET VEHICLE — YOUR CAR IS PARKED</span>';
+    } else if (controlMode === 'soldier') {
         labelEl.innerText = `Vessel: INFANTRY [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / EXIT | [CLICK] FIRE / RICOCHET<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
+        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] HIJACK / BOARD / EXIT | [CLICK] FIRE / RICOCHET<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
     } else if (controlMode === 'jet') {
         labelEl.innerText = `Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -166,7 +171,9 @@ function isLandedInSpaceForExit(pos) {
 function switchControlMode(nextMode) {
     if (controlMode === nextMode) return;
     const prevMode = controlMode;
-    const prevRig = getActiveRigObject();
+    const prevRig = controlMode === 'hijacked_car' && activeHijackedVehicle
+        ? activeHijackedVehicle.mesh
+        : getActiveRigObject();
     const prevPos = prevRig ? prevRig.position.clone() : new THREE.Vector3(16, 0, -106);
 
     if ((prevMode === 'jet' || prevMode === 'heli') && nextMode === 'soldier') {
@@ -199,19 +206,22 @@ function switchControlMode(nextMode) {
         parkAircraftOnGround(prevRig, prevPos.x, prevPos.z);
     }
 
-    // Keep the Wastelander car visible and parked in place whenever you step out on foot
     if (playerGroup && !(typeof playerCarImpounded !== 'undefined' && playerCarImpounded)) {
         playerGroup.visible = true;
+    }
+
+    if (prevMode === 'hijacked_car' && activeHijackedVehicle) {
+        activeHijackedVehicle.hijacked = false;
+        activeHijackedVehicle = null;
     }
 
     if (nextMode === 'soldier') {
         if (!soldierGroup) return;
         let spawnX = prevPos.x;
         let spawnZ = prevPos.z;
-        if (prevMode === 'vehicle' && playerGroup) {
-            // Step out beside the driver's door so the soldier doesn't clip inside the parked car
-            spawnX = playerGroup.position.x - Math.cos(yaw) * 3.6;
-            spawnZ = playerGroup.position.z + Math.sin(yaw) * 3.6;
+        if ((prevMode === 'vehicle' || prevMode === 'hijacked_car') && prevRig) {
+            spawnX = prevRig.position.x - Math.cos(yaw) * 3.8;
+            spawnZ = prevRig.position.z + Math.sin(yaw) * 3.8;
         }
         const landY = getEffectiveFloorHeight(spawnX, spawnZ, prevPos.y);
         soldierGroup.position.set(spawnX, landY, spawnZ);
@@ -255,6 +265,10 @@ function switchControlMode(nextMode) {
 
 function tryBoardNearbyAircraftOrToggleSoldier() {
     const pos = getActivePlayerPos();
+    if (controlMode === 'hijacked_car') {
+        switchControlMode('soldier');
+        return;
+    }
     if (controlMode !== 'jet' && singleJet && pos.distanceTo(singleJet.position) < 16) {
         switchControlMode('jet');
         return;
@@ -264,6 +278,13 @@ function tryBoardNearbyAircraftOrToggleSoldier() {
         return;
     }
     if (controlMode === 'soldier') {
+        if (typeof getNearestHijackableVehicle === 'function') {
+            const targetCar = getNearestHijackableVehicle(pos);
+            if (targetCar && typeof hijackStreetVehicle === 'function') {
+                hijackStreetVehicle(targetCar);
+                return;
+            }
+        }
         const carAvailable = playerGroup && playerGroup.visible && !(typeof playerCarImpounded !== 'undefined' && playerCarImpounded);
         if (carAvailable && pos.distanceTo(playerGroup.position) < 12) {
             switchControlMode('vehicle');
@@ -310,7 +331,9 @@ function fireProjectile() {
     if (now - lastFireTime < 140) return;
     lastFireTime = now;
 
-    const rig = getActiveRigObject();
+    const rig = controlMode === 'hijacked_car' && activeHijackedVehicle
+        ? activeHijackedVehicle.mesh
+        : getActiveRigObject();
     if (!rig || !scene) return;
 
     const aimTarget = getAimPointFromPointer();
@@ -439,6 +462,12 @@ function getEarthCollisionBoxes() {
     if (Array.isArray(venueColliders) && venueColliders.length > 0) {
         for (const obj of venueColliders) {
             if (!obj) continue;
+            if (Array.isArray(streetEntities) && streetEntities.some(e => e && e.kind === 'pedestrian' && (e.mesh === obj || e.mesh.children.includes(obj)))) {
+                continue;
+            }
+            if (activeHijackedVehicle && activeHijackedVehicle.mesh && (activeHijackedVehicle.mesh === obj || activeHijackedVehicle.mesh.children.includes(obj))) {
+                continue;
+            }
             obj.updateMatrixWorld(true);
             const box = new THREE.Box3().setFromObject(obj);
             if (!box.isEmpty()) {
@@ -454,7 +483,6 @@ function getEarthCollisionBoxes() {
         }
     }
 
-    // Add parked car collision box when player is on foot so you don't walk through it
     if (controlMode !== 'vehicle' && playerGroup && playerGroup.visible && !(typeof playerCarImpounded !== 'undefined' && playerCarImpounded)) {
         playerGroup.updateMatrixWorld(true);
         const carBox = new THREE.Box3().setFromObject(playerGroup);
@@ -577,6 +605,42 @@ function clampAltitudeAgainstArcadeRoof(x, z, currY, nextY) {
         return MEGA_HEIGHT - 1.5;
     }
     return nextY;
+}
+
+function updateHijackedVehicleMovement(dt) {
+    if (!activeHijackedVehicle || !activeHijackedVehicle.mesh || isAnyOverlayOpen()) return;
+    const carMesh = activeHijackedVehicle.mesh;
+    const prevX = carMesh.position.x;
+    const prevPos = carMesh.position.clone();
+
+    let turning = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) turning += 1;
+    if (keys['KeyD'] || keys['ArrowRight']) turning -= 1;
+
+    yaw += turning * (turnSpeed * 1.05) * (dt * 60);
+    carMesh.rotation.y = yaw;
+
+    let forwardInput = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) forwardInput += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) forwardInput -= 0.75;
+
+    const speed = forwardInput * (boatSpeed * 1.15) * (dt * 60);
+    const candidate = carMesh.position.clone();
+    candidate.x -= Math.sin(yaw) * speed;
+    candidate.z -= Math.cos(yaw) * speed;
+
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 2.5);
+    carMesh.position.x = resolved.x;
+    carMesh.position.z = resolved.z;
+    carMesh.position.y = getEffectiveFloorHeight(resolved.x, resolved.z, carMesh.position.y);
+
+    if (currentMap === 'earth') {
+        if (checkOneWaySneakCrossing(prevX, carMesh.position, leftSneakGapPos)) {
+            triggerSneakThrough('SOUTH');
+        } else if (checkOneWaySneakCrossing(prevX, carMesh.position, rightSneakGapPos)) {
+            triggerSneakThrough('NORTH');
+        }
+    }
 }
 
 function updateVehicleMovement(dt) {
@@ -905,7 +969,9 @@ function updateProjectilesAndParticles(dt) {
     if (!scene) return;
     const minSurfaceY = getEffectiveFloorHeight(0, 0, 0);
     const hitRay = new THREE.Raycaster();
-    const firingRig = typeof getActiveRigObject === 'function' ? getActiveRigObject() : null;
+    const firingRig = controlMode === 'hijacked_car' && activeHijackedVehicle
+        ? activeHijackedVehicle.mesh
+        : (typeof getActiveRigObject === 'function' ? getActiveRigObject() : null);
 
     const solidTargets = [];
     buildableMeshes.forEach(m => { if (m) solidTargets.push(m); });
@@ -937,7 +1003,6 @@ function updateProjectilesAndParticles(dt) {
                 spawnImpactMark(hit.point, worldNormal);
                 spawnExplosion(hit.point);
 
-                // Check if the shot hit a street pedestrian or vehicle
                 if (Array.isArray(streetEntities)) {
                     for (const ent of streetEntities) {
                         if (!ent || !ent.mesh) continue;
@@ -1016,7 +1081,10 @@ function updateStationPrompts() {
         return;
     }
 
-    const pos = getActivePlayerPos();
+    const pos = controlMode === 'hijacked_car' && activeHijackedVehicle
+        ? activeHijackedVehicle.mesh.position
+        : getActivePlayerPos();
+
     if (cashOnFloorAvailable) {
         promptEl.innerText = `[R] COLLECT £${cashOnFloorAmount} CASH`;
         promptEl.style.display = 'block';
@@ -1060,6 +1128,15 @@ function updateStationPrompts() {
         return;
     }
 
+    if (controlMode === 'soldier' && typeof getNearestHijackableVehicle === 'function') {
+        const nearCar = getNearestHijackableVehicle(pos);
+        if (nearCar) {
+            promptEl.innerText = '[R] HIJACK VEHICLE & PULL DRIVER OUT';
+            promptEl.style.display = 'block';
+            return;
+        }
+    }
+
     if (
         controlMode === 'soldier' &&
         playerGroup &&
@@ -1093,7 +1170,8 @@ function animate() {
     const dt = Math.min(clock.getDelta(), 0.05);
 
     try {
-        if (controlMode === 'soldier') updateSoldierMovement(dt);
+        if (controlMode === 'hijacked_car') updateHijackedVehicleMovement(dt);
+        else if (controlMode === 'soldier') updateSoldierMovement(dt);
         else if (controlMode === 'jet') updateFighterJet(dt);
         else if (controlMode === 'heli') updateHelicopter(dt);
         else updateVehicleMovement(dt);
@@ -1114,7 +1192,9 @@ function animate() {
             updateMothershipGame(dt);
         }
 
-        const activePos = getActivePlayerPos();
+        const activePos = controlMode === 'hijacked_car' && activeHijackedVehicle
+            ? activeHijackedVehicle.mesh.position
+            : getActivePlayerPos();
         updatePenumbraProximity(activePos);
         updateStationPrompts();
 
