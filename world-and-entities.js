@@ -6,7 +6,6 @@ let slotCanvas = null;
 let slotTexture = null;
 let redemptionCanvas = null;
 let redemptionTexture = null;
-let safeHouseGroup = null;
 
 function getGroundHeightAt(x, z, currentY = 0) {
     if (currentMap === 'space' && typeof getSpaceGroundHeightAt === 'function') {
@@ -397,7 +396,6 @@ function registerObstacleBox(minX, maxX, minZ, maxZ, height = 28) {
 function buildSafeHouseHideaway() {
     const shGroup = new THREE.Group();
     shGroup.position.copy(SAFEHOUSE_CENTER);
-    safeHouseGroup = shGroup;
 
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.75, metalness: 0.2 });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x222b36, roughness: 0.65, metalness: 0.3 });
@@ -416,7 +414,6 @@ function buildSafeHouseHideaway() {
     southWall.castShadow = true;
     southWall.receiveShadow = true;
     shGroup.add(southWall);
-    venueColliders.push(southWall);
     registerObstacleBox(
         SAFEHOUSE_CENTER.x - 16,
         SAFEHOUSE_CENTER.x + 16,
@@ -430,7 +427,6 @@ function buildSafeHouseHideaway() {
     northWall.castShadow = true;
     northWall.receiveShadow = true;
     shGroup.add(northWall);
-    venueColliders.push(northWall);
     registerObstacleBox(
         SAFEHOUSE_CENTER.x - 16,
         SAFEHOUSE_CENTER.x + 16,
@@ -444,7 +440,6 @@ function buildSafeHouseHideaway() {
     eastWall.castShadow = true;
     eastWall.receiveShadow = true;
     shGroup.add(eastWall);
-    venueColliders.push(eastWall);
     registerObstacleBox(
         SAFEHOUSE_CENTER.x + 14.4,
         SAFEHOUSE_CENTER.x + 16,
@@ -458,7 +453,6 @@ function buildSafeHouseHideaway() {
     southFrontSeg.position.set(-15.2, 5.5, -10.25);
     southFrontSeg.castShadow = true;
     shGroup.add(southFrontSeg);
-    venueColliders.push(southFrontSeg);
     registerObstacleBox(
         SAFEHOUSE_CENTER.x - 16,
         SAFEHOUSE_CENTER.x - 14.4,
@@ -471,7 +465,6 @@ function buildSafeHouseHideaway() {
     northFrontSeg.position.set(-15.2, 5.5, 10.25);
     northFrontSeg.castShadow = true;
     shGroup.add(northFrontSeg);
-    venueColliders.push(northFrontSeg);
     registerObstacleBox(
         SAFEHOUSE_CENTER.x - 16,
         SAFEHOUSE_CENTER.x - 14.4,
@@ -483,7 +476,6 @@ function buildSafeHouseHideaway() {
     const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.2, doorHalfGap * 2), wallMat);
     doorHeader.position.set(-15.2, 9.4, 0);
     shGroup.add(doorHeader);
-    venueColliders.push(doorHeader);
 
     safeHouseDoorPivot = new THREE.Group();
     safeHouseDoorPivot.position.set(-15.2, 0, -doorHalfGap);
@@ -514,7 +506,6 @@ function buildSafeHouseHideaway() {
     const bed = new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.4, 10.5), bedMat);
     bed.position.set(-8.5, 0.7, 9.5);
     shGroup.add(bed);
-    venueColliders.push(bed);
     registerObstacleBox(
         SAFEHOUSE_CENTER.x - 12.0,
         SAFEHOUSE_CENTER.x - 5.0,
@@ -526,7 +517,6 @@ function buildSafeHouseHideaway() {
     const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(6.0, 7.5, 2.4), wallMat);
     wardrobe.position.set(1.5, 3.75, 14.0);
     shGroup.add(wardrobe);
-    venueColliders.push(wardrobe);
     registerObstacleBox(
         SAFEHOUSE_CENTER.x - 1.5,
         SAFEHOUSE_CENTER.x + 4.5,
@@ -538,7 +528,6 @@ function buildSafeHouseHideaway() {
     const desk = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.4, 3.2), wallMat);
     desk.position.set(9.5, 1.2, 5.5);
     shGroup.add(desk);
-    venueColliders.push(desk);
     registerObstacleBox(
         SAFEHOUSE_CENTER.x + 6.75,
         SAFEHOUSE_CENTER.x + 12.25,
@@ -550,7 +539,6 @@ function buildSafeHouseHideaway() {
     const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 1.0), accentMat);
     beacon.position.set(9.5, 2.6, 5.5);
     shGroup.add(beacon);
-    venueColliders.push(beacon);
 
     const doorSign = createStationSign('SAFE HOUSE // CHANGING ROOM', 'PRESS [R] TO OPEN FRONT DOOR', '#00ffff');
     doorSign.position.set(-16.2, 6.4, 0);
@@ -1177,6 +1165,7 @@ function buildPenumbraMachinesAndKiosk() {
 
         scene.add(grp);
         venueColliders.push(cab);
+        registerObstacleBox(x - 2.4, x + 2.4, z - 2.2, z + 2.2, 8.0);
         return { grp, scr };
     };
 
@@ -1219,6 +1208,7 @@ function buildPenumbraMachinesAndKiosk() {
 
     scene.add(redemptionGroup);
     venueColliders.push(rBody);
+    registerObstacleBox(98 - 2.5, 98 + 2.5, 35 - 2.3, 35 + 2.3, 8.0);
 
     const redempSign = createStationSign('REDEMPTION KIOSK', 'VOUCHER TO CASH', '#ffdd00');
     redempSign.position.set(98, 9.2, 35);
