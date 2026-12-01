@@ -16,6 +16,8 @@ window.GTA7 = window.GTA7 || {};
   scene.fog = new THREE.FogExp2(0x1b1438, 0.0014);
 
   const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
+  GTA7.State.camera = camera;
+
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -55,10 +57,50 @@ window.GTA7 = window.GTA7 || {};
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  GTA7.collidesWithWorld = function (x, z, radius) {
+  GTA7.collidesWithWorld = function (x, z, radius, ignoreRoof = false) {
     for (const c of GTA7.State.colliders) {
       if (Math.abs(x - c.x) < c.halfW + radius && Math.abs(z - c.z) < c.halfD + radius) {
         return true;
+      }
+    }
+    if (!ignoreRoof) {
+      for (const r of GTA7.State.roofs) {
+        if (Math.abs(x - r.x) < r.halfW + radius * 0.4 && Math.abs(z - r.z) < r.halfD + radius * 0.4) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  GTA7.getSurfaceHeightAt = function (x, z, currentY = 0) {
+    let bestY = 0;
+    for (const r of GTA7.State.roofs) {
+      if (Math.abs(x - r.x) <= r.halfW && Math.abs(z - r.z) <= r.halfD) {
+        if (currentY >= r.topY - 3.5 && r.topY > bestY) {
+          bestY = r.topY;
+        }
+      }
+    }
+    return bestY;
+  };
+
+  GTA7.collidesWithVehicles = function (x, z, radius, excludeVeh) {
+    for (const v of GTA7.State.vehicles) {
+      if (v === excludeVeh) continue;
+      if (Math.abs(v.y - (excludeVeh ? excludeVeh.y : 0)) > 4) continue;
+      const vRad = v.type === 'tram' ? 5.5 : v.type === 'bus' || v.type === 'tank' ? 4.5 : 3.4;
+      if (Math.hypot(x - v.x, z - v.z) < radius + vRad) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  GTA7.isAboveRoofHeight = function (x, z, y, clearance = 2) {
+    for (const r of GTA7.State.roofs) {
+      if (Math.abs(x - r.x) <= r.halfW && Math.abs(z - r.z) <= r.halfD) {
+        if (y > r.topY + clearance) return true;
       }
     }
     return false;
@@ -160,10 +202,12 @@ window.GTA7 = window.GTA7 || {};
           p.mesh.rotation.x = 1.15;
         }
 
+        const prevY = p.y;
         p.y += p.vy;
+        const floorY = GTA7.getSurfaceHeightAt(p.x, p.z, prevY);
 
-        if (p.y <= 0) {
-          p.y = 0;
+        if (p.y <= floorY) {
+          p.y = floorY;
           if (!p.parachuteOpen && Math.abs(p.vy) > 1.1) {
             p.health = Math.max(0, p.health - 75);
           }
@@ -189,13 +233,22 @@ window.GTA7 = window.GTA7 || {};
           const nx = p.x + Math.sin(p.yaw) * p.speed * moveDir;
           const nz = p.z + Math.cos(p.yaw) * p.speed * moveDir;
 
-          if (!GTA7.collidesWithWorld(nx, nz, 1.3)) {
+          if (!GTA7.collidesWithWorld(nx, nz, 1.3, true) && !GTA7.collidesWithVehicles(nx, nz, 1.1, null)) {
             p.x = nx;
             p.z = nz;
           }
           p.walkCycle += 0.24;
         } else {
           p.walkCycle = 0;
+        }
+
+        const supportY = GTA7.getSurfaceHeightAt(p.x, p.z, p.y + 1);
+        if (p.y > supportY + 0.25) {
+          p.isFreefalling = true;
+          p.parachuteOpen = false;
+          p.vy = -0.15;
+        } else {
+          p.y = supportY;
         }
 
         const rig = p.mesh.userData.rig;
@@ -267,7 +320,11 @@ window.GTA7 = window.GTA7 || {};
         const nx = v.x + Math.sin(v.yaw) * v.speed;
         const nz = v.z + Math.cos(v.yaw) * v.speed;
 
-        if (v.y > 22 || !GTA7.collidesWithWorld(nx, nz, 3.5)) {
+        const clearAboveRoof = GTA7.isAboveRoofHeight(nx, nz, v.y, 1.5);
+        const hitWall = !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, 3.8, false);
+        const hitVeh = GTA7.collidesWithVehicles(nx, nz, 3.4, v);
+
+        if (!hitWall && !hitVeh) {
           v.x = nx;
           v.z = nz;
         } else {
@@ -471,10 +528,13 @@ window.GTA7 = window.GTA7 || {};
   function animate() {
     try {
       requestAnimationFrame(animate);
+      GTA7.State.camera = camera;
       updateAtmosphere();
       updateUnmannedAircraft();
       updatePlayerAndCamera();
-      GTA7.updateStreetLife();
+      if (typeof GTA7.updateStreetLife === 'function') {
+        GTA7.updateStreetLife();
+      }
       updateHUD();
       drawRadar();
       renderer.render(scene, camera);
