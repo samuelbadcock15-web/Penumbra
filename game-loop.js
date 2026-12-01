@@ -12,9 +12,6 @@ const EARTH_WORLD_BOUNDS = {
     maxZ: 420
 };
 
-// Wanted level lock & escape timer state:
-// Once wanted >= 1, stars stay active until the player stays outside escapeRadius
-// continuously for requiredEscapeTime seconds.
 const wantedSystem = {
     stars: 0,
     escapeTimer: 0,
@@ -170,7 +167,7 @@ function getAllDrivableOrPilotedVehicles() {
         list.push({
             obj: activeBoardedNpcCar,
             mesh: activeBoardedNpcCar.mesh,
-            radius: activeBoardedNpcCar.collisionRadius ?? activeBoardedNpcCar.radius ?? 2.2,
+            radius: activeBoardedNpcCar.collisionRadius ?? activeBoardedNpcCar.radius ?? 2.4,
             height: activeBoardedNpcCar.height ?? 2.4,
             getSpeed: () => Math.abs(activeBoardedNpcCar.speed ?? 0),
             applyImpactDrag: (factor) => {
@@ -185,7 +182,7 @@ function getAllDrivableOrPilotedVehicles() {
         list.push({
             obj: playerGroup,
             mesh: playerGroup,
-            radius: 2.3,
+            radius: 2.4,
             height: 2.6,
             getSpeed: () => {
                 let fwd = 0;
@@ -238,16 +235,27 @@ function getAllDrivableOrPilotedVehicles() {
 }
 
 function handleVehiclePedestrianCollisions(dt) {
-    if (typeof streetPeds === 'undefined' || !Array.isArray(streetPeds) || streetPeds.length === 0) return;
+    const targets = [];
+    if (typeof streetPeds !== 'undefined' && Array.isArray(streetPeds)) {
+        for (const p of streetPeds) {
+            if (p && p.mesh && p.mesh.visible !== false && !p.dead) targets.push(p);
+        }
+    }
+    if (typeof streetPoliceOfficers !== 'undefined' && Array.isArray(streetPoliceOfficers)) {
+        for (const off of streetPoliceOfficers) {
+            if (off && off.mesh && off.mesh.visible !== false && !off.dead) {
+                targets.push({ ...off, isPoliceOfficer: true });
+            }
+        }
+    }
+    if (targets.length === 0) return;
 
     const vehicles = getAllDrivableOrPilotedVehicles();
     if (vehicles.length === 0) return;
 
-    const minHitSpeed = 3.5;
+    const minHitSpeed = 3.0;
 
-    for (const ped of streetPeds) {
-        if (!ped || !ped.mesh || ped.mesh.visible === false) continue;
-
+    for (const ped of targets) {
         ped.hitCooldown = Math.max(0, (ped.hitCooldown ?? 0) - dt);
         const pedPos = ped.mesh.position;
         const pedRadius = ped.radius ?? ped.collisionRadius ?? 0.65;
@@ -280,7 +288,7 @@ function handleVehiclePedestrianCollisions(dt) {
                     ped.hitCooldown = 0.45;
                     ped.downed = true;
                     ped.isKnockedDown = true;
-                    ped.knockdownTimer = 2.2;
+                    ped.knockdownTimer = 1.2;
 
                     const yawAngle = v.mesh.rotation.y || 0;
                     const fwdX = -Math.sin(yawAngle);
