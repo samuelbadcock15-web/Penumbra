@@ -4,6 +4,7 @@
 let scene, camera, renderer, clock, playerGroup, hull, spotLight;
 let buildableMeshes = [], venueColliders = [], checkInBarriers = [], heliRotors = [], turrets = [], keys = {};
 let projectiles = [], explosionParticles = [], impactMarks = [];
+let pedestrians = [], policeCars = [], ambulances = [];
 let gameActive = true;
 let yaw = 0;
 let lastFireTime = 0;
@@ -61,6 +62,7 @@ let activeAppearanceLabel = 'STANDARD OPERATIVE';
 let activeBurnerPhoneLabel = 'SIM-001 (07700-900111)';
 let crossAccountStage = 0;
 let crossAccountFlaggedToReception = false;
+let flaggedAccountsList = [];
 
 let sneakCount = 0;
 let flownInCount = 0;
@@ -472,7 +474,7 @@ function toggleSafeHouse(forceState = null) {
 function setSafeHouseAppearance(presetKey, label, suitHex, skinHex) {
     hasChangedAppearance = true;
     activeAppearanceLabel = label;
-    crossAccountStage = 0;
+    crossAccountStage = (isSelfExcluded || hasSelfExcluded) ? 1 : 0;
 
     if (soldierParts) {
         ['torso', 'leftLeg', 'rightLeg', 'leftArm', 'rightArm'].forEach(partName => {
@@ -498,7 +500,7 @@ function setSafeHouseAppearance(presetKey, label, suitHex, skinHex) {
 function swapBurnerPhone(phoneLabel, burnerEmail) {
     hasChangedPhone = true;
     activeBurnerPhoneLabel = phoneLabel;
-    crossAccountStage = 0;
+    crossAccountStage = (isSelfExcluded || hasSelfExcluded) ? 1 : 0;
     currentUserEmail = burnerEmail;
 
     const emailInp = document.getElementById('auth-email');
@@ -526,9 +528,26 @@ function isDisguisedExclusionAttempt() {
     return excluded && (hasChangedAppearance || hasChangedPhone);
 }
 
+function flagBothAccountsOnScreen(primaryAcct = 'MEMBER #12345678', secondaryAcct = null) {
+    const aliasAcct = secondaryAcct || `${activeBurnerPhoneLabel.split(' ')[0]} (${activeBurnerPhoneLabel})`;
+    flaggedAccountsList = [primaryAcct, aliasAcct];
+    hasCheckedIn = false;
+    setReceptionMemberRecordVisible(true);
+    updateStatusHud();
+    if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
+
+    showEntryBanner(
+        'BOTH ACCOUNTS FLAGGED // SPEAK WITH RECEPTION',
+        `LINKED & EXCLUDED: ${primaryAcct} + ${aliasAcct} — ARCADE ACCESS DENIED`,
+        '#FF3B30',
+        'rgba(32, 4, 4, 0.96)'
+    );
+}
+
 function confirmCrossAccountContinue() {
     crossAccountStage = 2;
     crossAccountFlaggedToReception = true;
+    hasCheckedIn = false;
     secretMissionActive = true;
     if (secretMissionStage === 'none') {
         secretMissionStage = 'launch_to_orbit';
@@ -560,11 +579,11 @@ function confirmCrossAccountContinue() {
                 badge.innerText = '🚨 MATCHED A DIFFERENT ACCOUNT';
             }
             if (desc) {
-                desc.innerText = 'CONFIRMED LINK TO SELF-EXCLUDED ACCOUNT (#12345678). REPORT TO RECEPTION IMMEDIATELY.';
+                desc.innerText = 'MATCHED A DIFFERENT ACCOUNT — SPEAK WITH RECEPTION. BOTH ACCOUNTS FLAGGED FOR ARCADE LOCKOUT.';
             }
             if (qEl) {
                 qEl.style.color = '#ffaa00';
-                qEl.innerText = 'DIRECTIVE: GO TO RECEPTION DESK';
+                qEl.innerText = 'SPEAK WITH RECEPTION NOW';
             }
             if (yesBtn) {
                 yesBtn.style.display = 'none';
@@ -572,16 +591,7 @@ function confirmCrossAccountContinue() {
 
             showMobileScreen('sc-cross-account');
             triggerKioskFiveSecondAlarm();
-            setReceptionMemberRecordVisible(true);
-            updateStatusHud();
-            if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
-
-            showEntryBanner(
-                'MATCHED A DIFFERENT ACCOUNT!',
-                'GO TO RECEPTION DESK — SECURITY & COVERT CHANNEL FLAGGED',
-                '#FF3B30',
-                'rgba(32, 4, 4, 0.96)'
-            );
+            flagBothAccountsOnScreen(`MEMBER #${membershipNumber || '12345678'}`);
         }
     }, 110);
 }
@@ -749,8 +759,8 @@ function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
     if (typeof updateVesselHudLabel === 'function') updateVesselHudLabel();
 
     showEntryBanner(
-        'SELF-EXCLUSION ACTIVE // VENUES LOCKED',
-        `FLAGGED VIA ${sourceLabel}${refundNote} — VISIT OUTSIDE SAFE HOUSE`,
+        'SELF-EXCLUSION ACTIVE // ARCADE LOCKED',
+        `FLAGGED VIA ${sourceLabel}${refundNote} — CANNOT ACCESS ARCADE`,
         '#FF4433',
         'rgba(28, 4, 4, 0.96)'
     );
@@ -1025,6 +1035,7 @@ function triggerMachineScan() {
             document.getElementById("alarm-overlay").style.display = "block";
             setTimeout(() => { document.getElementById("alarm-overlay").style.display = "none"; }, 2500);
             isUnlocked = false;
+            hasCheckedIn = false;
             spinResultMsg = "SELF-EXCLUDED // LOCKED";
             if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
             setTimeout(() => {
@@ -1071,6 +1082,7 @@ function memberSync(openDash = true, isLogin = true) {
         setTimeout(() => { document.getElementById("alarm-overlay").style.display = "none"; }, 2500);
         document.getElementById("phone-lockdown-overlay").style.display = "flex";
         isUnlocked = false;
+        hasCheckedIn = false;
         spinResultMsg = "SELF-EXCLUDED // LOCKED";
         if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
         return;
@@ -1137,6 +1149,7 @@ function hardResetOS() {
     isLimitLocked = false;
     hasSelfExcluded = false;
     isSelfExcluded = false;
+    hasCheckedIn = false;
     selfExclusionSource = 'NONE';
     hasChangedAppearance = false;
     hasChangedPhone = false;
@@ -1144,6 +1157,7 @@ function hardResetOS() {
     activeBurnerPhoneLabel = 'SIM-001 (07700-900111)';
     crossAccountStage = 0;
     crossAccountFlaggedToReception = false;
+    flaggedAccountsList = [];
     safeHouseDoorOpen = false;
     safeHouseDoorTargetAngle = 0;
     secretMissionActive = false;
@@ -1155,6 +1169,7 @@ function hardResetOS() {
     spinResultMsg = "APPROACH TO SYNC";
     if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
     if (typeof renderRedemptionDisplay === 'function') renderRedemptionDisplay();
+    if (typeof renderReceptionMonitor === 'function') renderReceptionMonitor();
     readyToPlaySpin = false;
     refreshSpinButtonVisibility();
     updatePenumbraStats();
@@ -1279,6 +1294,7 @@ function exitSatsePortal() {
         document.getElementById("phone-lockdown-overlay").style.display = "flex";
         document.getElementById("spin-touch-btn").style.display = "none";
         isUnlocked = false;
+        hasCheckedIn = false;
         spinResultMsg = "SELF-EXCLUDED // LOCKED";
         if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
         updateStatusHud();
@@ -1344,7 +1360,7 @@ function saveSatseConsent() {
 }
 
 function triggerSlotSpin() {
-    if (isSpinning || !isUnlocked || balance < 2) return;
+    if (isSpinning || !isUnlocked || balance < 2 || isSelfExcluded || hasSelfExcluded) return;
     isSpinning = true;
     balance -= 2;
     history.unshift({ date: new Date().toLocaleTimeString(), amt: "-£2.00", loc: "SLOT_SPIN" });
@@ -1457,7 +1473,7 @@ function updatePenumbraProximity(pos) {
             }
         }
         if (spinBtn) {
-            if (!phoneActive && !nationalAppActive && !safeHouseActive && !isGuestMode) {
+            if (!phoneActive && !nationalAppActive && !safeHouseActive && !isGuestMode && !isSelfExcluded && !hasSelfExcluded) {
                 spinBtn.style.display = "flex";
             } else {
                 spinBtn.style.display = "none";
@@ -1554,11 +1570,11 @@ function updateStatusHud() {
     } else if (currentMap === 'space') {
         statusHud.innerText = 'SECTOR: ORBITAL SPACE STATION';
         statusHud.style.color = '#00FFFF';
-    } else if (crossAccountFlaggedToReception) {
-        statusHud.innerText = 'FLAGGED: REPORT TO RECEPTION';
-        statusHud.style.color = '#FFAA00';
+    } else if (crossAccountFlaggedToReception || flaggedAccountsList.length > 0) {
+        statusHud.innerText = 'BOTH ACCOUNTS FLAGGED // SPEAK WITH RECEPTION';
+        statusHud.style.color = '#FF3B30';
     } else if (isSelfExcluded || hasSelfExcluded) {
-        statusHud.innerText = 'EXCLUDED (LOCKED)';
+        statusHud.innerText = 'EXCLUDED (LOCKED // NO ARCADE)';
         statusHud.style.color = '#FF4433';
     } else if (hasCheckedIn) {
         statusHud.innerText = isMember ? `CHECKED IN // MEMBER #${membershipNumber || '12345678'}` : 'CHECKED IN // GUEST';
@@ -1656,9 +1672,11 @@ function startKioskScanSequence() {
             clearInterval(kioskScanTimer);
             kioskScanTimer = null;
             if (isDisguisedExclusionAttempt()) {
+                crossAccountStage = 1;
                 kioskScreenState = 'cross_match_prompt';
                 if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
             } else if (isSelfExcluded || hasSelfExcluded) {
+                hasCheckedIn = false;
                 kioskScreenState = 'denied';
                 if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
                 if (kioskUserType === 'guest') {
@@ -1750,7 +1768,7 @@ function resetMobileCheckinScreens() {
         badge.innerText = '⚠ MATCHED TO ANOTHER ACCOUNT';
     }
     if (desc) {
-        desc.innerText = 'New appearance & burner phone detected, but biometric/device telemetry cross-matches an excluded record.';
+        desc.innerText = 'Matched a different account — speak with Reception. Changing appearance or phone cannot bypass your self-exclusion.';
     }
     if (qEl) {
         qEl.style.color = '#00ffff';
@@ -1789,6 +1807,7 @@ function toggleMobileCheckin(forceState = null) {
             if (lockdown) lockdown.style.display = 'none';
             showMobileScreen('sc-start');
         } else if (excluded) {
+            hasCheckedIn = false;
             container.querySelectorAll('.os-screen').forEach(s => s.classList.remove('active'));
             if (lockdown) lockdown.style.display = 'flex';
         } else if (lockdown) {
@@ -1831,6 +1850,15 @@ function uploadSelfie() {
             showMobileScreen('sc-cross-account');
             return;
         }
+        if (isSelfExcluded || hasSelfExcluded) {
+            hasCheckedIn = false;
+            document.getElementById('reg-feed-border').style.borderColor = '#ff3b30';
+            document.getElementById('reg-scan-status').style.color = '#ff3b30';
+            document.getElementById('reg-scan-status').innerText = 'SELF-EXCLUDED // ARCADE ACCESS DENIED';
+            btn.disabled = false;
+            btn.innerText = 'CAPTURE & ADD MUGSHOT TO DATABASE';
+            return;
+        }
         document.getElementById('reg-feed-border').style.borderColor = '#0f0';
         document.getElementById('reg-scan-status').style.color = '#0f0';
         document.getElementById('reg-scan-status').innerText = 'MUGSHOT SUCCESSFULLY ADDED. ACCESS GRANTED.';
@@ -1840,6 +1868,11 @@ function uploadSelfie() {
 }
 
 function finishRegistration() {
+    if (isSelfExcluded || hasSelfExcluded) {
+        hasCheckedIn = false;
+        showEntryBanner('ARCADE ACCESS DENIED', 'SELF-EXCLUDED ACCOUNT CANNOT ENTER', '#FF3B30', 'rgba(32, 4, 4, 0.96)');
+        return;
+    }
     document.getElementById('ui-success-msg').innerText = 'Mugshot verified. Welcome to the Plaza.';
     showMobileScreen('sc-success');
 }
@@ -1871,6 +1904,12 @@ function processScan() {
                 showMobileScreen('sc-cross-account');
                 return;
             }
+            if (isSelfExcluded || hasSelfExcluded) {
+                hasCheckedIn = false;
+                toggleMobileCheckin(false);
+                showEntryBanner('SELF-EXCLUSION MATCH', 'SPEAK WITH RECEPTION // ARCADE ACCESS DENIED', '#FF3B30', 'rgba(32, 4, 4, 0.96)');
+                return;
+            }
             document.getElementById('ui-success-msg').innerText = 'Mugshot clear. Authorized.';
             showMobileScreen('sc-success');
         }
@@ -1878,6 +1917,12 @@ function processScan() {
 }
 
 function triggerGateLowering() {
+    if (isSelfExcluded || hasSelfExcluded) {
+        hasCheckedIn = false;
+        updateStatusHud();
+        showEntryBanner('ARCADE ACCESS DENIED', 'SELF-EXCLUDED — SPEAK WITH RECEPTION', '#FF3B30', 'rgba(32, 4, 4, 0.96)');
+        return;
+    }
     hasCheckedIn = true;
     isMember = (userType === 'member');
     if (isMember && !membershipNumber) membershipNumber = '12345678';
@@ -1945,16 +1990,16 @@ function acceptSecretSpaceMission() {
 
 function receptionCaughtSelfExcluded(reasonText) {
     hasCheckedIn = false;
-    setReceptionMemberRecordVisible(true);
-    updateStatusHud();
+    crossAccountFlaggedToReception = true;
+    flagBothAccountsOnScreen(`MEMBER #${membershipNumber || '12345678'}`);
 
-    const disguiseNote = crossAccountFlaggedToReception
-        ? ' Nice try with the new outfit and burner phone—the scanner flagged your cross-account match anyway.'
-        : '';
+    const disguiseNote = (hasChangedAppearance || hasChangedPhone || crossAccountStage > 0)
+        ? ` Both accounts are now flagged on my terminal (${activeAppearanceLabel} / ${activeBurnerPhoneLabel})—you still cannot enter the arcade.`
+        : ' Your account is flagged on my terminal—you cannot enter the arcade.';
 
     setDialogueNode(
         'RECEPTIONIST',
-        `${reasonText}${disguiseNote} Wait... hold on. My terminal just flashed an off-the-record orbital extraction channel. Since you're already flagged, do you want a secret mission?`,
+        `${reasonText}${disguiseNote} Wait... hold on. My terminal just flashed an off-the-record orbital extraction channel. Since both accounts are flagged, do you want a secret mission?`,
         [
             { label: 'ACCEPT SECRET SPACE MISSION (VIPER-1)', action: acceptSecretSpaceMission },
             { label: 'NO THANKS (STEP AWAY)', action: closeDialogue }
@@ -1963,8 +2008,8 @@ function receptionCaughtSelfExcluded(reasonText) {
 }
 
 function startReceptionDialogue() {
-    if (crossAccountFlaggedToReception) {
-        receptionCaughtSelfExcluded('Our security scanner just routed you here—your disguised scan matched a different self-excluded account (#12345678).');
+    if (crossAccountFlaggedToReception || isDisguisedExclusionAttempt()) {
+        receptionCaughtSelfExcluded('Our security scanner matched a different account linked to your self-excluded record (#12345678).');
         return;
     }
 
