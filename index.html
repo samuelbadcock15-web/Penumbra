@@ -3,15 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GTA 7 — Open World</title>
+  <title>GTA 7 — 3D Next-Gen Open World</title>
   <link rel="stylesheet" href="styles.css" />
+  <!-- Three.js r128 CDN (No eval, CSP-friendly) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
   <div id="hud">
     <div class="hud-top-left">
-      <div id="district-name">DOWNTOWN</div>
+      <div id="district-name">VICE-NEO DOWNTOWN</div>
+      <div id="time-display">18:30 • SUNSET</div>
       <div id="wanted-stars">☆☆☆☆☆</div>
-      <div id="money-display">$5,000</div>
+      <div id="money-display">$25,000</div>
     </div>
 
     <div class="hud-top-right">
@@ -20,20 +23,37 @@
         <div class="bar-bg"><div id="health-bar" style="width: 100%"></div></div>
       </div>
       <div id="vehicle-info">ON FOOT</div>
+      <div id="prompt-banner" class="hidden">Press [E] to Interact</div>
+    </div>
+
+    <!-- Interior Overlay when inside a House -->
+    <div id="house-modal" class="hidden">
+      <div class="modal-card">
+        <h2 id="house-title">SAFEHOUSE #101</h2>
+        <p id="house-status">Safe & Secure • Health Restored</p>
+        <div class="modal-actions">
+          <button id="btn-sleep">Sleep (+6 Hrs / Heal)</button>
+          <button id="btn-exit-house">Exit to Street [E]</button>
+        </div>
+      </div>
     </div>
 
     <div id="controls-hint">
-      <b>WASD / Arrows:</b> Move / Drive &nbsp;|&nbsp;
-      <b>E:</b> Enter / Exit Vehicle &nbsp;|&nbsp;
-      <b>Space:</b> Brake / Action &nbsp;|&nbsp;
+      <b>WASD:</b> Move / Drive / Fly &nbsp;|&nbsp;
+      <b>Mouse:</b> Orbit Camera &nbsp;|&nbsp;
+      <b>E:</b> Enter/Exit Vehicle or House &nbsp;|&nbsp;
+      <b>Space:</b> Brake / Pitch Up (Jet) &nbsp;|&nbsp;
+      <b>Shift:</b> Pitch Down (Jet) &nbsp;|&nbsp;
+      <b>T:</b> Cycle Time &nbsp;|&nbsp;
       <b>C:</b> Clear Wanted
     </div>
   </div>
 
-  <canvas id="gameCanvas"></canvas>
+  <div id="canvas-container"></div>
 
-  <!-- Load in strict dependency order -->
+  <!-- Strict Dependency Order -->
   <script src="game-state.js"></script>
+  <script src="city-models.js"></script>
   <script src="world-and-entities.js"></script>
   <script src="street-life.js"></script>
   <script src="game-loop.js"></script>
