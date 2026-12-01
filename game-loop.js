@@ -84,7 +84,7 @@ function updateVesselHudLabel() {
 
     if (controlMode === 'soldier') {
         labelEl.innerText = `Vessel: INFANTRY [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / EXIT | [CLICK] FIRE / RICOCHET<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
+        ctrlEl.innerHTML = '[W/S] MOVE | [A/D] TURN | [R] INTERACT / BOARD / EXIT | [CLICK] FIRE / USE ITEM<br><span id="threat-level">MODE: ON FOOT — SNEAK GAPS, CROWBAR BREACH & RAPPEL READY</span>';
     } else if (controlMode === 'jet') {
         labelEl.innerText = `Vessel: 𝙑𝙄𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -94,7 +94,7 @@ function updateVesselHudLabel() {
             : (hasSpaceFlightClearance()
                 ? `MODE: FIGHTER JET — CLIMB ABOVE ALT ${SPACE_WARP_ALTITUDE} FOR SPACE STATION`
                 : `MODE: FIGHTER JET — LIMIT REACHED AT ALT ${MAX_EARTH_FLIGHT_ALTITUDE}`);
-        ctrlEl.innerHTML = `[W] REVERSE | [S] FORWARD | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
+        ctrlEl.innerHTML = `[W/S] THRUST | [A/D] BANK/TURN | [Q/E] CLIMB/DIVE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else if (controlMode === 'heli') {
         labelEl.innerText = `Vessel: 𝘾𝙃𝙊𝙋𝙋𝙀𝙍-1 [${sectorTag}]`;
         const hint = currentMap === 'space'
@@ -105,7 +105,7 @@ function updateVesselHudLabel() {
         ctrlEl.innerHTML = `[W/S] PITCH/MOVE | [A/D] YAW TURN | [Q/E] ALTITUDE | [R] EXIT AIRCRAFT<br><span id="threat-level">${hint}</span>`;
     } else {
         labelEl.innerText = `Vessel: 𝙋𝙀𝙉𝙐𝙈𝘽𝙍𝘼 [${sectorTag}]`;
-        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE / RICOCHET | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
+        ctrlEl.innerHTML = '[W] FORWARD | [S] REVERSE | [A/D] TURN | [CLICK / TAP] FIRE AT POINT | [R] INTERACT / BOARD NEARBY<br><span id="threat-level">MODE: CHECK-IN LANES, FIRE EXIT & ROOF HATCH READY</span>';
     }
     updateStatusHud();
 }
@@ -311,36 +311,11 @@ function fireProjectile() {
     projectiles.push({
         mesh: bolt,
         vel: dir.multiplyScalar(4.8),
-        life: 90,
-        bouncesLeft: 3
+        life: 90
     });
 
     if (controlMode === 'soldier') {
         rifleRecoilOffset = 0.25;
-    }
-}
-
-function spawnImpactMark(pt, normal) {
-    if (!scene) return;
-    const markGeo = new THREE.CircleGeometry(0.55, 12);
-    const markMat = new THREE.MeshBasicMaterial({
-        color: 0xffaa00,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.9
-    });
-    const mark = new THREE.Mesh(markGeo, markMat);
-    const n = normal && normal.lengthSq() > 0.0001 ? normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
-    mark.position.copy(pt).addScaledVector(n, 0.04);
-    mark.lookAt(mark.position.clone().add(n));
-    scene.add(mark);
-
-    if (Array.isArray(impactMarks)) {
-        impactMarks.push(mark);
-        if (impactMarks.length > 140) {
-            const oldest = impactMarks.shift();
-            if (oldest) scene.remove(oldest);
-        }
     }
 }
 
@@ -365,25 +340,32 @@ function spawnExplosion(pt) {
     }
 }
 
+let earthVenueBoxes = null;
+
 function getEarthCollisionBoxes() {
     const boxes = cachedObstacleBounds.slice();
 
-    if (Array.isArray(venueColliders) && venueColliders.length > 0) {
+    if (!earthVenueBoxes && Array.isArray(venueColliders) && venueColliders.length > 0) {
+        earthVenueBoxes = [];
         for (const obj of venueColliders) {
             if (!obj) continue;
             obj.updateMatrixWorld(true);
             const box = new THREE.Box3().setFromObject(obj);
             if (!box.isEmpty()) {
-                boxes.push({
-                    minX: box.min.x - 0.2,
-                    maxX: box.max.x + 0.2,
-                    minZ: box.min.z - 0.2,
-                    maxZ: box.max.z + 0.2,
+                earthVenueBoxes.push({
+                    minX: box.min.x,
+                    maxX: box.max.x,
+                    minZ: box.min.z,
+                    maxZ: box.max.z,
                     minY: box.min.y - 1.5,
                     maxY: box.max.y + 1.0
                 });
             }
         }
+    }
+
+    if (earthVenueBoxes) {
+        for (const vb of earthVenueBoxes) boxes.push(vb);
     }
 
     if (
@@ -456,14 +438,14 @@ function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
         return resolveSpaceCollisions(prevPos, nextPos, radius);
     }
 
-    const effectiveRadius = (controlMode === 'soldier') ? Math.max(radius, 1.6) : Math.max(radius, 2.4);
+    const effectiveRadius = (controlMode === 'soldier') ? Math.max(radius, 1.45) : radius;
     const boxes = getEarthCollisionBoxes();
     const start = prevPos ? prevPos.clone() : nextPos.clone();
     const totalDx = nextPos.x - start.x;
     const totalDz = nextPos.z - start.z;
     const totalDist = Math.hypot(totalDx, totalDz);
 
-    const maxStep = 0.35;
+    const maxStep = 0.4;
     const steps = Math.max(1, Math.ceil(totalDist / maxStep));
     let curr = start.clone();
     curr.y = nextPos.y;
@@ -519,7 +501,7 @@ function updateVehicleMovement(dt) {
     candidate.x += moveX;
     candidate.z += moveZ;
 
-    const resolved = resolveHorizontalCollisions(prevPos, candidate, 2.4);
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 2.2);
     playerGroup.position.x = resolved.x;
     playerGroup.position.z = resolved.z;
     playerGroup.position.y = getEffectiveFloorHeight(resolved.x, resolved.z, playerGroup.position.y);
@@ -575,7 +557,7 @@ function updateSoldierMovement(dt) {
     candidate.x -= Math.sin(yaw) * walkSpeed;
     candidate.z -= Math.cos(yaw) * walkSpeed;
 
-    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.6);
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.45);
     soldierGroup.position.x = resolved.x;
     soldierGroup.position.z = resolved.z;
 
@@ -623,11 +605,10 @@ function updateFighterJet(dt) {
     yaw += turnInput * 0.032 * (dt * 60);
     jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
 
-    // 'W' / ArrowUp drives the jet into REVERSE (negative jetSpeed); 'S' / ArrowDown drives FORWARD
     if (keys['KeyW'] || keys['ArrowUp']) {
-        jetSpeed = Math.max(-3.2, jetSpeed - 2.6 * dt);
+        jetSpeed = Math.min(4.2, jetSpeed + 2.5 * dt);
     } else if (keys['KeyS'] || keys['ArrowDown']) {
-        jetSpeed = Math.min(4.2, jetSpeed + 2.6 * dt);
+        jetSpeed = Math.max(0, jetSpeed - 2.8 * dt);
     } else {
         jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 3.5);
         if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
@@ -661,7 +642,7 @@ function updateFighterJet(dt) {
     const resolved = resolveHorizontalCollisions(prevPos, candidate, 5.2);
     singleJet.position.copy(resolved);
 
-    if (singleJet.position.y <= floorY + 0.01 && climbInput <= 0 && !(keys['KeyW'] || keys['ArrowUp']) && !(keys['KeyS'] || keys['ArrowDown'])) {
+    if (singleJet.position.y <= floorY + 0.01 && climbInput <= 0 && !(keys['KeyW'] || keys['ArrowUp'])) {
         jetSpeed = THREE.MathUtils.lerp(jetSpeed, 0, dt * 6);
         if (Math.abs(jetSpeed) < 0.01) jetSpeed = 0;
     }
@@ -820,72 +801,34 @@ function updateDoorsAndHatch(dt) {
 function updateProjectilesAndParticles(dt) {
     if (!scene) return;
     const minSurfaceY = getEffectiveFloorHeight(0, 0, 0);
-    const hitRay = new THREE.Raycaster();
-    const solidTargets = [];
-    buildableMeshes.forEach(m => { if (m) solidTargets.push(m); });
-    venueColliders.forEach(m => { if (m) solidTargets.push(m); });
-    if (playerGroup) solidTargets.push(playerGroup);
-    if (soldierGroup && soldierGroup.visible) solidTargets.push(soldierGroup);
-    if (singleJet) solidTargets.push(singleJet);
-    if (singleHeli) solidTargets.push(singleHeli);
 
     for (let i = projectiles.length - 1; i >= 0; i--) {
         const b = projectiles[i];
-        const startPt = b.mesh.position.clone();
-        const stepVec = b.vel.clone().multiplyScalar(dt * 60);
-        const stepLen = stepVec.length();
+        b.mesh.position.addScaledVector(b.vel, dt * 60);
+        b.life--;
 
-        let hitHandled = false;
-        if (stepLen > 0.0001 && solidTargets.length > 0) {
-            const dir = stepVec.clone().normalize();
-            hitRay.set(startPt, dir);
-            hitRay.near = 0;
-            hitRay.far = stepLen + 0.35;
-            const hits = hitRay.intersectObjects(solidTargets, true);
-            if (hits.length > 0) {
-                const hit = hits[0];
-                const worldNormal = hit.face
-                    ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
-                    : dir.clone().negate();
-
-                spawnImpactMark(hit.point, worldNormal);
-                spawnExplosion(hit.point);
-
-                if (
-                    typeof eastWingDoorState !== 'undefined' &&
-                    eastWingDoorState.touchScreenMesh &&
-                    hit.object === eastWingDoorState.touchScreenMesh &&
-                    typeof toggleEastWingBlastDoor === 'function'
-                ) {
+        let hitEastPanel = false;
+        if (
+            typeof eastWingDoorState !== 'undefined' &&
+            eastWingDoorState.touchScreenMesh &&
+            typeof spaceInteriorActive !== 'undefined' &&
+            spaceInteriorActive &&
+            typeof spaceStationState !== 'undefined' &&
+            spaceStationState.activeSubWorld === 'east_wing'
+        ) {
+            const panelPos = new THREE.Vector3();
+            eastWingDoorState.touchScreenMesh.getWorldPosition(panelPos);
+            if (b.mesh.position.distanceTo(panelPos) <= 3.6) {
+                hitEastPanel = true;
+                spawnExplosion(b.mesh.position);
+                if (typeof toggleEastWingBlastDoor === 'function') {
                     toggleEastWingBlastDoor();
-                }
-
-                if (typeof b.bouncesLeft === 'number' && b.bouncesLeft > 0) {
-                    b.bouncesLeft--;
-                    const speed = b.vel.length();
-                    const reflectedDir = dir.clone().sub(worldNormal.clone().multiplyScalar(2 * dir.dot(worldNormal))).normalize();
-                    b.vel.copy(reflectedDir.multiplyScalar(speed * 0.85));
-                    b.mesh.position.copy(hit.point).addScaledVector(worldNormal, 0.25);
-                    b.life = Math.max(10, b.life - 8);
-                    hitHandled = true;
-                } else {
-                    scene.remove(b.mesh);
-                    projectiles.splice(i, 1);
-                    hitHandled = true;
                 }
             }
         }
 
-        if (hitHandled) continue;
-
-        b.mesh.position.add(stepVec);
-        b.life--;
-
-        if (b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
-            if (b.mesh.position.y <= minSurfaceY + 0.25) {
-                spawnImpactMark(new THREE.Vector3(b.mesh.position.x, minSurfaceY, b.mesh.position.z), new THREE.Vector3(0, 1, 0));
-                spawnExplosion(b.mesh.position);
-            }
+        if (hitEastPanel || b.life <= 0 || b.mesh.position.y <= minSurfaceY + 0.1) {
+            if (!hitEastPanel && b.mesh.position.y <= minSurfaceY + 0.25) spawnExplosion(b.mesh.position);
             scene.remove(b.mesh);
             projectiles.splice(i, 1);
         }
