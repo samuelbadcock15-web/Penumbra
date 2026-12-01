@@ -666,7 +666,6 @@ function updateFighterJet(dt) {
     yaw += turnInput * 0.032 * (dt * 60);
     jetRoll = THREE.MathUtils.lerp(jetRoll, turnInput * 0.55, dt * 6);
 
-    // 'W' / ArrowUp drives the jet FORWARD (+jetSpeed); 'S' / ArrowDown drives BACK / REVERSE (-jetSpeed)
     if (keys['KeyW'] || keys['ArrowUp']) {
         jetSpeed = Math.min(4.2, jetSpeed + 2.6 * dt);
     } else if (keys['KeyS'] || keys['ArrowDown']) {
@@ -1019,40 +1018,44 @@ function animate() {
     if (!clock || !renderer || !scene || !camera) return;
     const dt = Math.min(clock.getDelta(), 0.05);
 
-    if (controlMode === 'soldier') updateSoldierMovement(dt);
-    else if (controlMode === 'jet') updateFighterJet(dt);
-    else if (controlMode === 'heli') updateHelicopter(dt);
-    else updateVehicleMovement(dt);
+    try {
+        if (controlMode === 'soldier') updateSoldierMovement(dt);
+        else if (controlMode === 'jet') updateFighterJet(dt);
+        else if (controlMode === 'heli') updateHelicopter(dt);
+        else updateVehicleMovement(dt);
 
-    updateDoorsAndHatch(dt);
-    updateProjectilesAndParticles(dt);
-    updateImpactMarks(dt);
+        updateDoorsAndHatch(dt);
+        updateProjectilesAndParticles(dt);
+        updateImpactMarks(dt);
 
-    if (typeof updateStreetEntities === 'function') {
-        updateStreetEntities(dt);
-    }
+        if (typeof updateStreetEntities === 'function') {
+            updateStreetEntities(dt);
+        }
 
-    if (typeof updateSpaceGame === 'function') {
-        updateSpaceGame(dt);
-    }
+        if (typeof updateSpaceGame === 'function') {
+            updateSpaceGame(dt);
+        }
 
-    if (typeof updateMothershipGame === 'function') {
-        updateMothershipGame(dt);
-    }
+        if (typeof updateMothershipGame === 'function') {
+            updateMothershipGame(dt);
+        }
 
-    const activePos = getActivePlayerPos();
-    updatePenumbraProximity(activePos);
-    updateStationPrompts();
+        const activePos = getActivePlayerPos();
+        updatePenumbraProximity(activePos);
+        updateStationPrompts();
 
-    const defaultAim = getAimPointFromPointer();
-    updateTorchAim(defaultAim);
+        const defaultAim = getAimPointFromPointer();
+        updateTorchAim(defaultAim);
 
-    if (receptionistGroup && receptionistParts) {
-        const t = performance.now() * 0.0025;
-        receptionistParts.torso.position.y = 2.1 + Math.sin(t) * 0.03;
-        receptionistParts.headGroup.position.y = 3.25 + Math.sin(t) * 0.035;
-        receptionistParts.headGroup.rotation.y = Math.sin(t * 0.6) * 0.18;
-        receptionistParts.headGroup.rotation.x = dialogueActive ? Math.sin(t * 2.5) * 0.08 : 0;
+        if (receptionistGroup && receptionistParts) {
+            const t = performance.now() * 0.0025;
+            receptionistParts.torso.position.y = 2.1 + Math.sin(t) * 0.03;
+            receptionistParts.headGroup.position.y = 3.25 + Math.sin(t) * 0.035;
+            receptionistParts.headGroup.rotation.y = Math.sin(t * 0.6) * 0.18;
+            receptionistParts.headGroup.rotation.x = dialogueActive ? Math.sin(t * 2.5) * 0.08 : 0;
+        }
+    } catch (err) {
+        console.error('Frame update error:', err);
     }
 
     renderer.render(scene, camera);
