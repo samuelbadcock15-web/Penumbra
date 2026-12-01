@@ -1,130 +1,262 @@
 window.GTA7 = window.GTA7 || {};
 
-GTA7.initWorld = function () {
+GTA7.initWorld = function (scene) {
   const S = GTA7.State;
 
-  // 1. Road Grid (Horizontal & Vertical avenues)
-  const roadCoords = [400, 1100, 1800, 2500];
+  // 1. Ground & Ocean Surround
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(2400, 2400),
+    new THREE.MeshStandardMaterial({ color: 0x1e2923, roughness: 0.9 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // 2. Road Network (Avenues at -300, -100, 100, 300)
+  const roadCoords = [-300, -100, 100, 300];
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.75 });
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
   roadCoords.forEach((pos) => {
-    S.roads.push({ x: 200, y: pos - 45, w: 2500, h: 90, dir: 'H' });
-    S.roads.push({ x: pos - 45, y: 200, w: 90, h: 2500, dir: 'V' });
+    // East-West Road
+    const rH = new THREE.Mesh(new THREE.PlaneGeometry(660, 26), roadMat);
+    rH.rotation.x = -Math.PI / 2;
+    rH.position.set(0, 0.05, pos);
+    rH.receiveShadow = true;
+    scene.add(rH);
+
+    const lH = new THREE.Mesh(new THREE.PlaneGeometry(640, 0.6), lineMat);
+    lH.rotation.x = -Math.PI / 2;
+    lH.position.set(0, 0.08, pos);
+    scene.add(lH);
+
+    // North-South Road
+    const rV = new THREE.Mesh(new THREE.PlaneGeometry(26, 660), roadMat);
+    rV.rotation.x = -Math.PI / 2;
+    rV.position.set(pos, 0.06, 0);
+    rV.receiveShadow = true;
+    scene.add(rV);
+
+    const lV = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 640), lineMat);
+    lV.rotation.x = -Math.PI / 2;
+    lV.position.set(pos, 0.08, 0);
+    scene.add(lV);
   });
 
-  // 2. Tram Track Loop (Runs down the center of the main outer avenues)
+  // 3. Public Transport Tram Loop & Bus Route
   S.tramTrack = [
-    { x: 400, y: 400 },
-    { x: 2500, y: 400 },
-    { x: 2500, y: 2500 },
-    { x: 400, y: 2500 }
+    { x: -300, z: -300 },
+    { x: 300, z: -300 },
+    { x: 300, z: 300 },
+    { x: -300, z: 300 }
   ];
 
-  S.tramStations = [
-    { name: 'NORTH CENTRAL STATION', x: 1450, y: 340, w: 140, h: 35 },
-    { name: 'AIRPORT GATEWAY STOP', x: 2535, y: 1450, w: 35, h: 140 },
-    { name: 'SOUTH HARBOR STATION', x: 1450, y: 2535, w: 140, h: 35 },
-    { name: 'WEST RESIDENTIAL STOP', x: 330, y: 1450, w: 35, h: 140 }
+  S.busRoute = [
+    { x: -100, z: -100 },
+    { x: 100, z: -100 },
+    { x: 100, z: 100 },
+    { x: -100, z: 100 }
   ];
 
-  // 3. Key Landmarks & Houses
-  S.buildings = [
-    // Police HQ
-    { name: 'LSPD HQ', type: 'police', x: 1200, y: 520, w: 240, h: 160, color: '#1e3a8a' },
-    // Central Hospital
-    { name: 'ALL SAINTS HOSPITAL', type: 'hospital', x: 1920, y: 520, w: 260, h: 170, color: '#dc2626' },
+  // 3D Steel Tram Rails
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 });
+  for (let i = 0; i < S.tramTrack.length; i++) {
+    const a = S.tramTrack[i];
+    const b = S.tramTrack[(i + 1) % S.tramTrack.length];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(len || 2.5, 0.25, len ? 2.5 : len), railMat);
+    if (a.x === b.x) rail.geometry = new THREE.BoxGeometry(2.5, 0.25, len);
+    rail.position.set((a.x + b.x) / 2, 0.14, (a.z + b.z) / 2);
+    scene.add(rail);
+  }
+
+  // 4. GTA 7 International Airport (East Sector X: 420 to 760)
+  const tarmac = new THREE.Mesh(
+    new THREE.PlaneGeometry(340, 680),
+    new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.8 })
+  );
+  tarmac.rotation.x = -Math.PI / 2;
+  tarmac.position.set(560, 0.05, 0);
+  scene.add(tarmac);
+
+  const runway = new THREE.Mesh(
+    new THREE.PlaneGeometry(55, 620),
+    new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.6 })
+  );
+  runway.rotation.x = -Math.PI / 2;
+  runway.position.set(620, 0.09, 0);
+  scene.add(runway);
+
+  // Runway center lights
+  for (let z = -280; z <= 280; z += 25) {
+    const stripe = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, 10),
+      new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+    );
+    stripe.rotation.x = -Math.PI / 2;
+    stripe.position.set(620, 0.12, z);
+    scene.add(stripe);
+  }
+
+  // 5. Buildings, Skyscrapers, Police HQ, Hospital, Airport Terminal & Enterable Houses
+  const buildingSpecs = [
     // Downtown Skyscrapers
-    { name: 'MAZE TOWER', type: 'skyscraper', x: 520, y: 520, w: 220, h: 220, color: '#334155' },
-    { name: 'ARCADE PLAZA', type: 'skyscraper', x: 800, y: 520, w: 200, h: 190, color: '#475569' },
-    { name: 'FIB BUILDING', type: 'skyscraper', x: 1200, y: 1200, w: 230, h: 230, color: '#1e293b' },
-    // Residential Houses (West & South blocks)
-    { name: 'HOUSE #101', type: 'house', x: 520, y: 1200, w: 120, h: 100, color: '#9a3412' },
-    { name: 'HOUSE #102', type: 'house', x: 700, y: 1200, w: 120, h: 100, color: '#b45309' },
-    { name: 'HOUSE #103', type: 'house', x: 880, y: 1200, w: 120, h: 100, color: '#7c2d12' },
-    { name: 'HOUSE #201', type: 'house', x: 520, y: 1900, w: 130, h: 100, color: '#854d0e' },
-    { name: 'HOUSE #202', type: 'house', x: 720, y: 1900, w: 130, h: 100, color: '#a16207' },
-    // GTA 7 International Airport Terminal
-    { name: 'GTA 7 INTL TERMINAL', type: 'airport', x: 2780, y: 650, w: 240, h: 750, color: '#0f766e' }
+    { name: 'VICE-NEO TOWER', x: -200, z: -200, w: 70, h: 165, d: 70, color: '#1e293b', sky: true },
+    { name: 'STARLIGHT PLAZA', x: 0, z: -200, w: 65, h: 130, d: 65, color: '#334155', sky: true },
+    { name: 'FIB HEADQUARTERS', x: 0, z: 0, w: 75, h: 190, d: 75, color: '#0f172a', sky: true },
+    // Police HQ
+    { name: 'LSPD CENTRAL HQ', x: -200, z: 0, w: 75, h: 42, d: 65, color: '#1d4ed8', sky: false },
+    // Hospital
+    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 80, h: 48, d: 70, color: '#dc2626', sky: false },
+    // Airport Terminal
+    { name: 'GTA 7 INTL TERMINAL', x: 430, z: 0, w: 60, h: 36, d: 240, color: '#0f766e', sky: false }
   ];
 
-  // 4. Spawn Vehicles (Cars, Police, Ambulance, Tram, Airport Jet)
-  S.vehicles = [
-    // Civilian Cars
-    GTA7.createVehicle('sedan', 'Banshee GT', 1100, 950, 0, '#ef4444', 38, 20, 8.2),
-    GTA7.createVehicle('sedan', 'Comet S2', 1100, 1450, Math.PI / 2, '#3b82f6', 38, 20, 8.5),
-    GTA7.createVehicle('sedan', 'Taxi Cab', 1800, 1300, Math.PI, '#eab308', 40, 20, 7.2),
-    GTA7.createVehicle('sedan', 'SUV Patriot', 600, 1100, 0, '#10b981', 44, 22, 6.8),
+  buildingSpecs.forEach((b) => {
+    const mesh = GTA7.Models.createBuildingMesh(b.w, b.h, b.d, b.color, b.sky);
+    mesh.position.set(b.x, 0, b.z);
+    scene.add(mesh);
+    S.colliders.push({ x: b.x, z: b.z, halfW: b.w / 2 + 2, halfD: b.d / 2 + 2 });
+  });
 
-    // Police Cruisers
-    GTA7.createVehicle('police', 'Police Interceptor', 1320, 720, 0, '#111827', 40, 20, 8.8),
-    GTA7.createVehicle('police', 'Police Patrol', 1800, 900, Math.PI / 2, '#111827', 40, 20, 8.8),
-
-    // Ambulance
-    GTA7.createVehicle('ambulance', 'EMS Ambulance', 2040, 730, 0, '#f8fafc', 46, 22, 7.8),
-
-    // City Public Transport Tram
-    GTA7.createVehicle('tram', 'Metro Line 1 Tram', 400, 400, 0, '#0284c7', 110, 26, 5.2),
-
-    // Airport Commercial Jet
-    GTA7.createVehicle('plane', 'GTA-747 Airliner', 3350, 750, Math.PI / 2, '#e2e8f0', 110, 85, 14.5)
+  // Enterable Residential Houses (South-West District)
+  const houseSpecs = [
+    { name: 'SAFEHOUSE #101 (OCEAN VIEW)', x: -210, z: 185, color: '#b45309' },
+    { name: 'SAFEHOUSE #102 (PALM VILLA)', x: -210, z: 245, color: '#9a3412' },
+    { name: 'SAFEHOUSE #201 (NEON MANOR)', x: -10, z: 205, color: '#0369a1' }
   ];
 
-  // 5. Spawn Pedestrians
-  const shirtColors = ['#f472b6', '#a78bfa', '#34d399', '#fbbf24', '#60a5fa', '#fb923c'];
-  for (let i = 0; i < 38; i++) {
-    const px = 450 + Math.random() * 2000;
-    const py = 450 + Math.random() * 2000;
+  houseSpecs.forEach((h) => {
+    const mesh = GTA7.Models.createBuildingMesh(42, 18, 36, h.color, false);
+    mesh.position.set(h.x, 0, h.z);
+    scene.add(mesh);
+    S.colliders.push({ x: h.x, z: h.z, halfW: 23, halfD: 20 });
+
+    // Glowing green entrance marker at the front door
+    const marker = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.5, 2.5, 0.4, 24),
+      new THREE.MeshBasicMaterial({ color: 0x4ade80 })
+    );
+    marker.position.set(h.x + 25, 0.2, h.z);
+    scene.add(marker);
+
+    S.houses.push({
+      name: h.name,
+      doorX: h.x + 25,
+      doorZ: h.z
+    });
+  });
+
+  // 6. Player 3D Mesh
+  S.player.mesh = GTA7.Models.createHumanMesh(0x38bdf8);
+  S.player.mesh.position.set(S.player.x, 0, S.player.z);
+  scene.add(S.player.mesh);
+
+  // 7. Spawn 3D Vehicles (Cars, Police, Ambulance, Tram, Bus, Jumbo Jet)
+  const spawnVehicle = (type, name, x, z, yaw, color, maxSpeed) => {
+    const mesh = GTA7.Models.createVehicleMesh(type, color);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = yaw;
+    scene.add(mesh);
+
+    S.vehicles.push({
+      type,
+      name,
+      x,
+      y: 0,
+      z,
+      yaw,
+      speed: 0,
+      maxSpeed,
+      mesh,
+      sirenOn: false,
+      aiState: type === 'tram' ? 'tram_route' : type === 'bus' ? 'bus_route' : 'patrol',
+      waypointIdx: 1,
+      stopTimer: 0,
+      targetPed: null
+    });
+  };
+
+  spawnVehicle('sedan', 'Banshee GT Supercar', -100, -140, 0, 0xf43f5e, 1.85);
+  spawnVehicle('sedan', 'Comet Retro Turbo', -140, -100, Math.PI / 2, 0x3b82f6, 1.75);
+  spawnVehicle('sedan', 'Downtown Taxi', 100, -50, 0, 0xfacc15, 1.45);
+  spawnVehicle('police', 'LSPD Interceptor', -145, 0, Math.PI / 2, 0x111827, 1.9);
+  spawnVehicle('police', 'LSPD Highway Unit', 100, 140, Math.PI, 0x111827, 1.9);
+  spawnVehicle('ambulance', 'All Saints EMS', 150, -200, -Math.PI / 2, 0xf8fafc, 1.65);
+  spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
+  spawnVehicle('bus', 'City Express Bus', -100, -100, Math.PI / 2, 0xf59e0b, 0.85);
+  spawnVehicle('plane', 'GTA-747 Airliner', 620, -220, 0, 0xf8fafc, 3.2);
+
+  // 8. Spawn 3D Pedestrians
+  const shirtPalette = [0xf472b6, 0xa78bfa, 0x34d399, 0xfbbf24, 0x60a5fa, 0xfb923c];
+  for (let i = 0; i < 32; i++) {
+    const px = -280 + Math.random() * 560;
+    const pz = -280 + Math.random() * 560;
+    const mesh = GTA7.Models.createHumanMesh(shirtPalette[i % shirtPalette.length]);
+    mesh.position.set(px, 0, pz);
+    scene.add(mesh);
+
     S.pedestrians.push({
       x: px,
-      y: py,
-      angle: Math.random() * Math.PI * 2,
-      speed: 1.1 + Math.random() * 0.6,
-      color: shirtColors[i % shirtColors.length],
-      state: 'walking', // 'walking' | 'injured'
-      turnTimer: 60 + Math.floor(Math.random() * 120)
+      z: pz,
+      yaw: Math.random() * Math.PI * 2,
+      speed: 0.14 + Math.random() * 0.08,
+      state: 'walking',
+      turnTimer: 60 + Math.floor(Math.random() * 120),
+      mesh
     });
   }
+
+  // Modal UI listeners
+  document.getElementById('btn-sleep').addEventListener('click', () => {
+    S.timeOfDay = (S.timeOfDay + 6) % 24;
+    S.player.health = S.player.maxHealth;
+    document.getElementById('house-status').textContent = 'Slept 6 Hours • Health 100%';
+  });
+
+  document.getElementById('btn-exit-house').addEventListener('click', () => {
+    GTA7.exitHouse();
+  });
 };
 
-GTA7.createVehicle = function (type, name, x, y, angle, color, length, width, maxSpeed) {
-  return {
-    type,
-    name,
-    x,
-    y,
-    angle,
-    color,
-    length,
-    width,
-    speed: 0,
-    maxSpeed,
-    sirenOn: false,
-    aiState: type === 'tram' ? 'tram_route' : 'patrol',
-    tramWaypointIndex: 1,
-    tramStopTimer: 0,
-    targetPed: null,
-    altitude: 0 // Used for planes
-  };
-};
-
-GTA7.toggleVehicle = function () {
+GTA7.handleInteract = function () {
   const S = GTA7.State;
   const p = S.player;
 
-  // Exit current vehicle
-  if (p.inVehicle) {
-    const v = p.inVehicle;
-    p.x = v.x + Math.cos(v.angle + Math.PI / 2) * (v.width + 18);
-    p.y = v.y + Math.sin(v.angle + Math.PI / 2) * (v.width + 18);
-    p.inVehicle = null;
-    if (v.type === 'tram') v.aiState = 'tram_route';
+  if (p.insideHouse) {
+    GTA7.exitHouse();
     return;
   }
 
-  // Enter nearest vehicle within range
-  let closest = null;
-  let minDist = 75;
+  // Exit vehicle if driving
+  if (p.inVehicle) {
+    const v = p.inVehicle;
+    p.x = v.x + Math.cos(v.yaw) * 5.5;
+    p.z = v.z - Math.sin(v.yaw) * 5.5;
+    p.y = 0;
+    p.inVehicle = null;
+    p.mesh.visible = true;
+    if (v.type === 'tram') v.aiState = 'tram_route';
+    if (v.type === 'bus') v.aiState = 'bus_route';
+    return;
+  }
 
+  // Check nearby house door
+  for (const h of S.houses) {
+    if (Math.hypot(p.x - h.doorX, p.z - h.doorZ) < 6) {
+      p.insideHouse = h;
+      p.health = p.maxHealth;
+      document.getElementById('house-title').textContent = h.name;
+      document.getElementById('house-modal').classList.remove('hidden');
+      return;
+    }
+  }
+
+  // Enter nearest vehicle
+  let closest = null;
+  let minDist = 11;
   for (const v of S.vehicles) {
-    const dist = Math.hypot(v.x - p.x, v.y - p.y);
+    const dist = Math.hypot(v.x - p.x, v.z - p.z);
     if (dist < minDist) {
       minDist = dist;
       closest = v;
@@ -133,9 +265,9 @@ GTA7.toggleVehicle = function () {
 
   if (closest) {
     p.inVehicle = closest;
+    p.mesh.visible = false;
     closest.aiState = 'player_driven';
 
-    // Stealing a police car gives an instant 2-star wanted level
     if (closest.type === 'police' && p.wantedLevel < 2) {
       p.wantedLevel = 2;
       closest.sirenOn = true;
@@ -143,9 +275,15 @@ GTA7.toggleVehicle = function () {
   }
 };
 
-GTA7.getDistrictName = function (x, y) {
-  if (x > 2650) return 'GTA 7 INTL AIRPORT';
-  if (x < 1050 && y > 1050) return 'WEST RESIDENTIAL';
-  if (x > 1750 && y < 1050) return 'MEDICAL DISTRICT';
-  return 'DOWNTOWN CENTRAL';
+GTA7.exitHouse = function () {
+  const p = GTA7.State.player;
+  p.insideHouse = null;
+  document.getElementById('house-modal').classList.add('hidden');
+};
+
+GTA7.getDistrictName = function (x, z) {
+  if (x > 360) return 'GTA 7 INTL AIRPORT';
+  if (z > 140 && x < 60) return 'PALM RESIDENTIAL';
+  if (x > 130 && z < -130) return 'ALL SAINTS MEDICAL';
+  return 'VICE-NEO DOWNTOWN';
 };
