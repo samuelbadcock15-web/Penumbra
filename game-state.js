@@ -161,6 +161,7 @@ let frontWheelSteerPivots = [];
 let vehicleChassisGroup = null;
 let whipAntenna = null;
 let cachedObstacleBounds = [];
+let earthVenueBoxes = null;
 
 const boatSpeed = 2.2;
 const turnSpeed = 0.045;
@@ -220,6 +221,57 @@ const KIOSK_ENTER_DIST = 24;
 const KIOSK_EXIT_DIST = 32;
 
 let isMobileDevice = false;
+
+// =========================================================================
+// CLEAN COLLISION BOXES (NO INVISIBLE AIRCRAFT WALLS OR LINTEL DROP-DOWNS)
+// =========================================================================
+function getEarthCollisionBoxes() {
+    const boxes = Array.isArray(cachedObstacleBounds) ? cachedObstacleBounds.slice() : [];
+
+    if (!earthVenueBoxes && Array.isArray(venueColliders) && venueColliders.length > 0) {
+        earthVenueBoxes = [];
+        for (const obj of venueColliders) {
+            if (!obj) continue;
+            obj.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(obj);
+            if (!box.isEmpty() && box.min.y < 4.0) {
+                earthVenueBoxes.push({
+                    minX: box.min.x,
+                    maxX: box.max.x,
+                    minZ: box.min.z,
+                    maxZ: box.max.z,
+                    minY: box.min.y,
+                    maxY: box.max.y
+                });
+            }
+        }
+    }
+
+    if (earthVenueBoxes) {
+        for (const vb of earthVenueBoxes) boxes.push(vb);
+    }
+
+    if (
+        typeof fireExitOpen !== 'undefined' &&
+        !fireExitOpen &&
+        typeof MEGA_X !== 'undefined' &&
+        typeof MEGA_WIDTH !== 'undefined' &&
+        typeof DOOR_OPENING_Z !== 'undefined'
+    ) {
+        const doorX = MEGA_X + MEGA_WIDTH / 2;
+        const halfW = 3.2;
+        boxes.push({
+            minX: doorX - 1.6,
+            maxX: doorX + 1.6,
+            minZ: DOOR_OPENING_Z - halfW,
+            maxZ: DOOR_OPENING_Z + halfW,
+            minY: 0,
+            maxY: 7.5
+        });
+    }
+
+    return boxes;
+}
 
 function detectMobilePlayer() {
     const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
