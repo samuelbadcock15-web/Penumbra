@@ -1,12 +1,12 @@
 window.GTA7 = window.GTA7 || {};
 
 GTA7.State = {
-  worldSize: 1600, // 3D world coordinates from -800 to +800
-  timeOfDay: 18.5, // 24-hour clock (18.5 = Sunset)
+  worldSize: 1600,
+  timeOfDay: 18.5,
   keys: {},
   mouse: {
-    yaw: 0,
-    pitch: 0.32,
+    lookOffset: 0,
+    pitch: 0.28,
     isDown: false
   },
   player: {
@@ -15,6 +15,7 @@ GTA7.State = {
     z: -120,
     yaw: 0,
     speed: 0.55,
+    turnSpeed: 0.048,
     health: 100,
     maxHealth: 100,
     money: 25000,
@@ -23,7 +24,7 @@ GTA7.State = {
     insideHouse: null,
     mesh: null
   },
-  colliders: [], // Bounding boxes for buildings
+  colliders: [],
   houses: [],
   tramTrack: [],
   busRoute: [],
@@ -52,16 +53,17 @@ window.addEventListener('keyup', (e) => {
   GTA7.State.keys[e.key.toLowerCase()] = false;
 });
 
-// Mouse camera orbit controls
+// Optional mouse free-look (snaps back behind player when released)
 window.addEventListener('mousedown', () => {
   GTA7.State.mouse.isDown = true;
 });
 window.addEventListener('mouseup', () => {
   GTA7.State.mouse.isDown = false;
+  GTA7.State.mouse.lookOffset = 0;
 });
 window.addEventListener('mousemove', (e) => {
   if (GTA7.State.mouse.isDown) {
-    GTA7.State.mouse.yaw -= e.movementX * 0.006;
-    GTA7.State.mouse.pitch = Math.max(0.12, Math.min(1.15, GTA7.State.mouse.pitch + e.movementY * 0.005));
+    GTA7.State.mouse.lookOffset -= e.movementX * 0.006;
+    GTA7.State.mouse.pitch = Math.max(0.12, Math.min(1.1, GTA7.State.mouse.pitch + e.movementY * 0.005));
   }
 });
