@@ -7,7 +7,10 @@ GTA7.State = {
   mouse: {
     lookOffset: 0,
     pitch: 0.28,
-    isDown: false
+    isDown: false,
+    ndcX: 0,
+    ndcY: 0,
+    hasMoved: false
   },
   player: {
     x: -120,
@@ -41,6 +44,7 @@ GTA7.State = {
   },
   pendingDispatch: null,
   colliders: [],
+  roofs: [],
   interactiveSpots: [],
   tramTrack: [],
   busRoute: [],
@@ -67,7 +71,7 @@ window.addEventListener('keydown', (e) => {
     GTA7.triggerMelee('kick');
   }
   if (key === 'f' && typeof GTA7.firePlayerWeapon === 'function') {
-    GTA7.firePlayerWeapon();
+    GTA7.firePlayerWeapon(null);
   }
   if (key === 'g' && typeof GTA7.throwGrenade === 'function') {
     GTA7.throwGrenade();
@@ -103,18 +107,32 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('mousedown', (e) => {
   if (e.target.tagName === 'BUTTON') return;
-  GTA7.State.mouse.isDown = true;
+  const m = GTA7.State.mouse;
+  m.isDown = true;
+  m.ndcX = (e.clientX / window.innerWidth) * 2 - 1;
+  m.ndcY = -(e.clientY / window.innerHeight) * 2 + 1;
+  m.hasMoved = true;
+
   if (e.button === 0 && typeof GTA7.firePlayerWeapon === 'function') {
-    GTA7.firePlayerWeapon();
+    GTA7.firePlayerWeapon({ ndcX: m.ndcX, ndcY: m.ndcY });
   }
 });
+
 window.addEventListener('mouseup', () => {
   GTA7.State.mouse.isDown = false;
   GTA7.State.mouse.lookOffset = 0;
 });
+
 window.addEventListener('mousemove', (e) => {
-  if (GTA7.State.mouse.isDown) {
-    GTA7.State.mouse.lookOffset -= e.movementX * 0.006;
-    GTA7.State.mouse.pitch = Math.max(0.12, Math.min(1.1, GTA7.State.mouse.pitch + e.movementY * 0.005));
+  const m = GTA7.State.mouse;
+  m.ndcX = (e.clientX / window.innerWidth) * 2 - 1;
+  m.ndcY = -(e.clientY / window.innerHeight) * 2 + 1;
+  m.hasMoved = true;
+
+  if (m.isDown && e.buttons === 2) {
+    m.lookOffset -= e.movementX * 0.006;
+    m.pitch = Math.max(0.12, Math.min(1.1, m.pitch + e.movementY * 0.005));
   }
 });
+
+window.addEventListener('contextmenu', (e) => e.preventDefault());
