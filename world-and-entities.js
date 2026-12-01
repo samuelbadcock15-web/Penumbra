@@ -780,6 +780,24 @@ function hijackStreetVehicle(ent) {
     return true;
 }
 
+function wouldCollideWithPlayerVehicles(nx, nz, entityRadius = 4.2) {
+    const vehicles = [
+        { obj: playerGroup, radius: 4.0 },
+        { obj: singleJet, radius: 5.5 },
+        { obj: singleHeli, radius: 4.8 }
+    ];
+
+    for (const v of vehicles) {
+        if (!v.obj || !v.obj.visible) continue;
+        if (v.obj.position.y > 10) continue;
+        const distXZ = Math.hypot(nx - v.obj.position.x, nz - v.obj.position.z);
+        if (distXZ < entityRadius + v.radius) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function triggerPoliceAlert(reasonText) {
     if (policeChaseActive || playerCarImpounded) return;
     if (policeResponseTimer <= 0) {
@@ -874,16 +892,27 @@ function updateStreetEntities(dt) {
             }
         } else {
             const step = ent.speed * ent.dir * dt;
+            let nextX = ent.mesh.position.x;
+            let nextZ = ent.mesh.position.z;
+
             if (ent.axis === 'x') {
-                ent.mesh.position.x += step;
-                if (ent.mesh.position.x > ent.max) { ent.mesh.position.x = ent.max; ent.dir = -1; }
-                else if (ent.mesh.position.x < ent.min) { ent.mesh.position.x = ent.min; ent.dir = 1; }
+                nextX += step;
+                if (nextX > ent.max) { nextX = ent.max; ent.dir = -1; }
+                else if (nextX < ent.min) { nextX = ent.min; ent.dir = 1; }
                 ent.mesh.rotation.y = ent.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
             } else {
-                ent.mesh.position.z += step;
-                if (ent.mesh.position.z > ent.max) { ent.mesh.position.z = ent.max; ent.dir = -1; }
-                else if (ent.mesh.position.z < ent.min) { ent.mesh.position.z = ent.min; ent.dir = 1; }
+                nextZ += step;
+                if (nextZ > ent.max) { nextZ = ent.max; ent.dir = -1; }
+                else if (nextZ < ent.min) { nextZ = ent.min; ent.dir = 1; }
                 ent.mesh.rotation.y = ent.dir > 0 ? 0 : Math.PI;
+            }
+
+            const copChasingPlayerCar = (ent.kind === 'cop' && policeChaseActive && playerGroup && playerGroup.visible);
+            if (ent.kind !== 'pedestrian' && !copChasingPlayerCar && wouldCollideWithPlayerVehicles(nextX, nextZ, 4.2)) {
+                ent.dir *= -1;
+            } else {
+                ent.mesh.position.x = nextX;
+                ent.mesh.position.z = nextZ;
             }
         }
 
