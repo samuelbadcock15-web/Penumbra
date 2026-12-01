@@ -3,7 +3,7 @@
 // =========================================================================
 let scene, camera, renderer, clock, playerGroup, hull, spotLight;
 let buildableMeshes = [], venueColliders = [], checkInBarriers = [], heliRotors = [], turrets = [], keys = {};
-let projectiles = [], explosionParticles = [];
+let projectiles = [], explosionParticles = [], impactMarks = [];
 let gameActive = true;
 let yaw = 0;
 let lastFireTime = 0;
@@ -1129,6 +1129,10 @@ function hardResetOS() {
     voucherAvailableToCollect = false;
     if (cashOnFloorMesh) { scene.remove(cashOnFloorMesh); cashOnFloorMesh = null; }
     if (voucherMesh) { scene.remove(voucherMesh); voucherMesh = null; }
+    if (Array.isArray(impactMarks)) {
+        impactMarks.forEach(m => { if (m && scene) scene.remove(m); });
+        impactMarks.length = 0;
+    }
     document.getElementById("guest-machine-panel").style.display = "none";
     document.getElementById("redemption-panel").style.display = "none";
     history = [];
