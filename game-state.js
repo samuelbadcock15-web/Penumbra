@@ -222,6 +222,10 @@ const KIOSK_EXIT_DIST = 32;
 
 let isMobileDevice = false;
 
+function isExcludedEverywhere() {
+    return Boolean(isSelfExcluded || hasSelfExcluded);
+}
+
 function detectMobilePlayer() {
     const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     const touchCapable = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
@@ -241,7 +245,7 @@ function refreshSpinButtonVisibility() {
     const spinBtn = document.getElementById("spin-touch-btn");
     if (!spinBtn) return;
 
-    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
+    const excluded = isExcludedEverywhere();
     const canShowSpin = Boolean(
         wasInPenumbraRange &&
         !phoneActive &&
@@ -329,7 +333,10 @@ function endGuestSessionOnLeave() {
     setGuestLimitControlsDisabled(false);
     const gmPanel = document.getElementById("guest-machine-panel");
     if (gmPanel) gmPanel.style.display = "none";
-    if (balance <= 0) {
+    if (isExcludedEverywhere()) {
+        isUnlocked = false;
+        spinResultMsg = "SELF-EXCLUDED // LOCKED";
+    } else if (balance <= 0) {
         isUnlocked = false;
         spinResultMsg = "APPROACH TO SYNC";
     } else {
@@ -486,7 +493,7 @@ function setSafeHouseAppearance(presetKey, label, suitHex, skinHex) {
         }
     }
 
-    if ((isSelfExcluded || hasSelfExcluded) && (hasChangedAppearance || hasChangedPhone)) {
+    if (isExcludedEverywhere() && (hasChangedAppearance || hasChangedPhone)) {
         duplicateAccountDetected = true;
         setReceptionMemberRecordVisible(true);
     }
@@ -517,7 +524,7 @@ function swapBurnerPhone(phoneLabel, burnerEmail) {
     if (profEmail) profEmail.innerText = burnerEmail;
     if (profName) profName.innerText = 'NAME: Alias_' + phoneLabel.split(' ')[0];
 
-    if ((isSelfExcluded || hasSelfExcluded) && (hasChangedAppearance || hasChangedPhone)) {
+    if (isExcludedEverywhere() && (hasChangedAppearance || hasChangedPhone)) {
         duplicateAccountDetected = true;
         setReceptionMemberRecordVisible(true);
     }
@@ -533,8 +540,7 @@ function swapBurnerPhone(phoneLabel, burnerEmail) {
 }
 
 function isDisguisedExclusionAttempt() {
-    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
-    return excluded && (hasChangedAppearance || hasChangedPhone);
+    return isExcludedEverywhere() && (hasChangedAppearance || hasChangedPhone);
 }
 
 function confirmCrossAccountContinue() {
@@ -602,7 +608,7 @@ function confirmCrossAccountContinue() {
 // UK NATIONAL GAMBLING APP & UNIFIED SELF-EXCLUSION ENGINE
 // =========================================================================
 function syncNationalAppUI() {
-    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
+    const excluded = isExcludedEverywhere();
     const toggle = document.getElementById('nga-master-exclusion-toggle');
     const banner = document.getElementById('nga-exclusion-banner');
     const sourceEl = document.getElementById('nga-excl-source');
@@ -692,7 +698,7 @@ function openNgaTab(tabId, btnEl = null) {
 }
 
 function placeNgaBet(stake, label) {
-    if (isSelfExcluded || hasSelfExcluded) {
+    if (isExcludedEverywhere()) {
         syncNationalAppUI();
         return;
     }
@@ -754,6 +760,12 @@ function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
     if (satseStatusEl) satseStatusEl.innerText = `Self-Excluded (${sourceLabel})`;
     logSatseHistory('Global Self-Exclusion', sourceLabel);
 
+    const spinBtn = document.getElementById("spin-touch-btn");
+    if (spinBtn) spinBtn.style.display = "none";
+
+    const gmPanel = document.getElementById("guest-machine-panel");
+    if (gmPanel) gmPanel.style.display = "none";
+
     setReceptionMemberRecordVisible(true);
     saveUserData();
 
@@ -775,7 +787,7 @@ function triggerGlobalSelfExclusion(sourceLabel = 'UK NATIONAL GAMBLING APP') {
 function handleNationalAppToggle(isChecked) {
     if (isChecked) {
         triggerGlobalSelfExclusion('NATIONAL APP MASTER TOGGLE');
-    } else if (isSelfExcluded || hasSelfExcluded) {
+    } else if (isExcludedEverywhere()) {
         const toggle = document.getElementById('nga-master-exclusion-toggle');
         if (toggle) toggle.checked = true;
         showEntryBanner(
@@ -790,7 +802,7 @@ function handleNationalAppToggle(isChecked) {
 function updateGuestMachineUI(statusMsg = null) {
     const panel = document.getElementById("guest-machine-panel");
     if (!panel) return;
-    if (!isGuestMode || !wasInPenumbraRange) {
+    if (isExcludedEverywhere() || !isGuestMode || !wasInPenumbraRange) {
         panel.style.display = "none";
         return;
     }
@@ -848,7 +860,7 @@ function redeemVoucherAtKiosk() {
 }
 
 function insertGuestCash(amount) {
-    if (!isGuestMode || !wasInPenumbraRange) return;
+    if (isExcludedEverywhere() || !isGuestMode || !wasInPenumbraRange) return;
     if (guestCashHeld < amount) {
         updateGuestMachineUI(`NOT ENOUGH CASH HELD (HAVE £${guestCashHeld})`);
         return;
@@ -870,7 +882,7 @@ function insertGuestCash(amount) {
 }
 
 function insertGuestVoucher() {
-    if (!isGuestMode || !wasInPenumbraRange || isSpinning) return;
+    if (isExcludedEverywhere() || !isGuestMode || !wasInPenumbraRange || isSpinning) return;
     if (guestVoucherHeld <= 0) {
         updateGuestMachineUI("NO VOUCHER HELD TO INSERT");
         return;
@@ -893,7 +905,7 @@ function insertGuestVoucher() {
 }
 
 function setGuestMachineLimit(lim) {
-    if (!isGuestMode || !wasInPenumbraRange || guestLimitLockedUntilCashOut) return;
+    if (isExcludedEverywhere() || !isGuestMode || !wasInPenumbraRange || guestLimitLockedUntilCashOut) return;
     guestLimit = lim;
     guestLimitLockedUntilCashOut = true;
     setGuestLimitControlsDisabled(true);
@@ -903,7 +915,7 @@ function setGuestMachineLimit(lim) {
 }
 
 function applyGuestCustomLimit() {
-    if (!isGuestMode || !wasInPenumbraRange || guestLimitLockedUntilCashOut) return;
+    if (isExcludedEverywhere() || !isGuestMode || !wasInPenumbraRange || guestLimitLockedUntilCashOut) return;
     const val = parseInt(document.getElementById("gm-custom-limit").value, 10);
     if (isNaN(val) || val <= 0) {
         updateGuestMachineUI("ENTER A VALID £ LIMIT");
@@ -924,7 +936,7 @@ function cashOutGuestVoucher() {
     guestLimitLockedUntilCashOut = false;
     setGuestLimitControlsDisabled(false);
     history.unshift({ date: new Date().toLocaleTimeString(), amt: `£${payout}`, loc: "VOUCHER_OUT" });
-    spinResultMsg = `CASHED OUT £${payout} VOUCHER`;
+    spinResultMsg = isExcludedEverywhere() ? "SELF-EXCLUDED // LOCKED" : `CASHED OUT £${payout} VOUCHER`;
     if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
     spawnVoucherOnFloor(payout);
     readyToPlaySpin = false;
@@ -958,6 +970,11 @@ function loadUserData(email) {
 }
 
 function showPenumbraScreen(id) {
+    if (isExcludedEverywhere() && id !== "sc-satse") {
+        const lockdownEl = document.getElementById("phone-lockdown-overlay");
+        if (lockdownEl) lockdownEl.style.display = "flex";
+        return;
+    }
     document.querySelectorAll("#ui-container .os-screen").forEach(s => s.classList.remove("active"));
     const target = document.getElementById(id);
     if (target) target.classList.add("active");
@@ -976,7 +993,11 @@ function showPenumbraScreen(id) {
 }
 
 function enterMachinePlayMode() {
-    if (isSelfExcluded || hasSelfExcluded) return;
+    if (isExcludedEverywhere()) {
+        const lockdownEl = document.getElementById("phone-lockdown-overlay");
+        if (lockdownEl) lockdownEl.style.display = "flex";
+        return;
+    }
     if (balance <= 0) {
         showPenumbraScreen("sc-deposit");
         return;
@@ -1001,7 +1022,7 @@ function togglePhone(forceState = null) {
         isAimFiring = false;
         updatePenumbraStats();
         ui.style.display = "flex";
-        if (isSelfExcluded || hasSelfExcluded) {
+        if (isExcludedEverywhere()) {
             document.getElementById("phone-lockdown-overlay").style.display = "flex";
         } else {
             document.getElementById("phone-lockdown-overlay").style.display = "none";
@@ -1015,6 +1036,10 @@ function togglePhone(forceState = null) {
 
 function triggerMachineScan() {
     if (isScanning) return;
+    if (isExcludedEverywhere()) {
+        document.getElementById("phone-lockdown-overlay").style.display = "flex";
+        return;
+    }
     isScanning = true;
     document.getElementById("run-scan-btn").disabled = true;
     document.getElementById("laser-line").style.display = "block";
@@ -1034,7 +1059,7 @@ function triggerMachineScan() {
         }
         document.getElementById("laser-line").style.display = "none";
 
-        if (isSelfExcluded || hasSelfExcluded) {
+        if (isExcludedEverywhere()) {
             document.getElementById("feed-border").style.borderColor = "#ff0000";
             document.getElementById("guest-status").style.color = "#ff0000";
             document.getElementById("guest-status").innerHTML = "<b>SELF-EXCLUSION MATCH!</b><br>TERMINAL LOCKED.";
@@ -1082,11 +1107,12 @@ function triggerMachineScan() {
 }
 
 function memberSync(openDash = true, isLogin = true) {
-    if (isSelfExcluded || hasSelfExcluded) {
+    if (isExcludedEverywhere()) {
         document.getElementById("alarm-overlay").style.display = "block";
         setTimeout(() => { document.getElementById("alarm-overlay").style.display = "none"; }, 2500);
         document.getElementById("phone-lockdown-overlay").style.display = "flex";
         isUnlocked = false;
+        readyToPlaySpin = false;
         spinResultMsg = "SELF-EXCLUDED // LOCKED";
         if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
         return;
@@ -1180,6 +1206,10 @@ function hardResetOS() {
 }
 
 function addFunds(amt) {
+    if (isExcludedEverywhere()) {
+        document.getElementById("phone-lockdown-overlay").style.display = "flex";
+        return;
+    }
     if (balance + amt > sessionLimit) {
         document.getElementById("limit-warning").style.display = "block";
         setTimeout(() => { document.getElementById("limit-warning").style.display = "none"; }, 2000);
@@ -1201,7 +1231,7 @@ function lockLimitUI() {
 }
 
 function setPresetLimit(lim) {
-    if (isLimitLocked) return;
+    if (isExcludedEverywhere() || isLimitLocked) return;
     sessionLimit = lim;
     document.getElementById("limit-input").value = lim === Infinity ? "" : lim;
     if (lim !== Infinity) {
@@ -1214,7 +1244,7 @@ function setPresetLimit(lim) {
 }
 
 function saveLimits() {
-    if (isLimitLocked) return;
+    if (isExcludedEverywhere() || isLimitLocked) return;
     const val = document.getElementById("limit-input").value;
     sessionLimit = val ? parseInt(val, 10) : Infinity;
     if (sessionLimit !== Infinity) {
@@ -1235,7 +1265,7 @@ function updatePenumbraStats() {
     if (topupEl) topupEl.innerText = balance;
     if (limEl) limEl.innerText = sessionLimit === Infinity ? "NONE" : "£" + sessionLimit;
 
-    if (isUnlocked && !isSpinning && typeof renderSlotDisplay === 'function') renderSlotDisplay();
+    if (!isExcludedEverywhere() && isUnlocked && !isSpinning && typeof renderSlotDisplay === 'function') renderSlotDisplay();
     if (isGuestMode) updateGuestMachineUI();
     if (inRedemptionRange) updateRedemptionUI();
     updatePenumbraHud();
@@ -1294,6 +1324,10 @@ function applySatseMobileExclusion(dur) {
     hasSelfExcluded = true;
     isSelfExcluded = true;
     selfExclusionSource = `MOBILE S.A.T.S.E. (${cleanDur})`;
+    hasCheckedIn = false;
+    isUnlocked = false;
+    readyToPlaySpin = false;
+    spinResultMsg = "SELF-EXCLUDED // LOCKED";
 
     if (hasChangedAppearance || hasChangedPhone) {
         crossAccountStage = 1;
@@ -1305,12 +1339,11 @@ function applySatseMobileExclusion(dur) {
         triggerGlobalSelfExclusion(selfExclusionSource);
     }
 
-    isUnlocked = false;
-    readyToPlaySpin = false;
-    spinResultMsg = "SELF-EXCLUDED // LOCKED";
-
     const spinBtn = document.getElementById("spin-touch-btn");
     if (spinBtn) spinBtn.style.display = "none";
+
+    const gmPanel = document.getElementById("guest-machine-panel");
+    if (gmPanel) gmPanel.style.display = "none";
 
     const lockdownEl = document.getElementById("phone-lockdown-overlay");
     if (lockdownEl) lockdownEl.style.display = "flex";
@@ -1322,7 +1355,7 @@ function applySatseMobileExclusion(dur) {
     if (typeof updateStatusHud === 'function') updateStatusHud();
 
     const msgEl = document.getElementById("satse-submit-msg");
-    if (msgEl) msgEl.innerText = "EXCLUSION ACTIVE — SYNCED WITH NATIONAL APP & VENUES";
+    if (msgEl) msgEl.innerText = "EXCLUSION ACTIVE — ALL GAMBLING & CHECK-INS LOCKED";
 }
 
 function submitSatseExclusion() {
@@ -1331,10 +1364,11 @@ function submitSatseExclusion() {
 }
 
 function exitSatsePortal() {
-    if (hasSelfExcluded || isSelfExcluded) {
+    if (isExcludedEverywhere()) {
         document.getElementById("phone-lockdown-overlay").style.display = "flex";
         document.getElementById("spin-touch-btn").style.display = "none";
         isUnlocked = false;
+        readyToPlaySpin = false;
         spinResultMsg = "SELF-EXCLUDED // LOCKED";
         if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
         updateStatusHud();
@@ -1400,6 +1434,15 @@ function saveSatseConsent() {
 }
 
 function triggerSlotSpin() {
+    if (isExcludedEverywhere()) {
+        isUnlocked = false;
+        readyToPlaySpin = false;
+        spinResultMsg = "SELF-EXCLUDED // LOCKED";
+        const spinBtn = document.getElementById("spin-touch-btn");
+        if (spinBtn) spinBtn.style.display = "none";
+        if (typeof renderSlotDisplay === 'function') renderSlotDisplay();
+        return;
+    }
     if (isSpinning || !isUnlocked || balance < 2) return;
     isSpinning = true;
     balance -= 2;
@@ -1513,7 +1556,7 @@ function updatePenumbraProximity(pos) {
             }
         }
         if (spinBtn) {
-            if (!phoneActive && !nationalAppActive && !safeHouseActive && !isGuestMode) {
+            if (!isExcludedEverywhere() && !phoneActive && !nationalAppActive && !safeHouseActive && !isGuestMode) {
                 spinBtn.style.display = "flex";
             } else {
                 spinBtn.style.display = "none";
@@ -1613,7 +1656,7 @@ function updateStatusHud() {
     } else if (crossAccountFlaggedToReception || duplicateAccountDetected) {
         statusHud.innerText = 'DUPLICATE ACCOUNT FLAGGED: GO TO RECEPTION';
         statusHud.style.color = '#FFAA00';
-    } else if (isSelfExcluded || hasSelfExcluded) {
+    } else if (isExcludedEverywhere()) {
         statusHud.innerText = 'EXCLUDED // GO TO RECEPTION OR SAFE HOUSE';
         statusHud.style.color = '#FF4433';
     } else if (hasCheckedIn) {
@@ -1659,7 +1702,7 @@ function setReceptionMemberRecordVisible(visible) {
 let kioskAlarmTimeout = null;
 
 function triggerCameraFlashEffect() {
-    const isAlert = Boolean(isSelfExcluded || hasSelfExcluded);
+    const isAlert = isExcludedEverywhere();
     const flashEl = document.getElementById('flash');
     if (flashEl) {
         flashEl.style.background = isAlert ? '#ff1e1e' : '#ffffff';
@@ -1711,7 +1754,7 @@ function startKioskScanSequence() {
         } else {
             clearInterval(kioskScanTimer);
             kioskScanTimer = null;
-            if (isSelfExcluded || hasSelfExcluded) {
+            if (isExcludedEverywhere()) {
                 kioskScreenState = 'rescan_prompt';
                 if (typeof renderKioskTouchScreen === 'function') renderKioskTouchScreen();
             } else {
@@ -1863,7 +1906,7 @@ function toggleMobileCheckin(forceState = null) {
         isAimFiring = false;
         resetMobileCheckinScreens();
 
-        const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
+        const excluded = isExcludedEverywhere();
         const disguisedAttempt = isDisguisedExclusionAttempt();
 
         container.style.borderColor = disguisedAttempt ? '#ffaa00' : (excluded ? '#ff3b30' : 'var(--alien-green)');
@@ -1961,6 +2004,10 @@ function processScan() {
                 showMobileScreen('sc-cross-account');
                 return;
             }
+            if (isExcludedEverywhere()) {
+                toggleMobileCheckin(true);
+                return;
+            }
             document.getElementById('ui-success-msg').innerText = 'Mugshot clear. Authorized.';
             showMobileScreen('sc-success');
         }
@@ -1968,6 +2015,10 @@ function processScan() {
 }
 
 function triggerGateLowering() {
+    if (isExcludedEverywhere()) {
+        toggleMobileCheckin(true);
+        return;
+    }
     hasCheckedIn = true;
     isMember = (userType === 'member');
     if (isMember && !membershipNumber) membershipNumber = '12345678';
@@ -2055,7 +2106,7 @@ function receptionCaughtSelfExcluded(reasonText) {
 }
 
 function startReceptionDialogue() {
-    const excluded = Boolean(isSelfExcluded || hasSelfExcluded);
+    const excluded = isExcludedEverywhere();
     const isDup = Boolean(duplicateAccountDetected || isDisguisedExclusionAttempt());
 
     if (isDup) {
@@ -2103,7 +2154,7 @@ function receptionAskGuestOrRegister() {
 }
 
 function receptionConfirmMemberWelcome() {
-    if (isSelfExcluded || hasSelfExcluded) {
+    if (isExcludedEverywhere()) {
         receptionCaughtSelfExcluded('I am sorry, our system flags membership #12345678 as actively self-excluded. I cannot allow you entrance into the venue.');
         return;
     }
@@ -2122,7 +2173,7 @@ function receptionConfirmMemberWelcome() {
 }
 
 function receptionGuestApproved() {
-    if (isSelfExcluded || hasSelfExcluded) {
+    if (isExcludedEverywhere()) {
         receptionCaughtSelfExcluded('I just checked your photo—you match an active SELF-EXCLUDED record in our database. Entry is denied.');
         return;
     }
@@ -2140,7 +2191,7 @@ function receptionGuestApproved() {
 }
 
 function receptionRegisterMember() {
-    if (isSelfExcluded || hasSelfExcluded) {
+    if (isExcludedEverywhere()) {
         receptionCaughtSelfExcluded('Your details are already on file as SELF-EXCLUDED. We cannot register a new membership or admit you.');
         return;
     }
