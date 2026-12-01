@@ -45,8 +45,8 @@ const DOOR_HALF_WIDTH_Z = 64;
 
 // Safe House / Changing Room positioned OUTSIDE the arcade building on the street/plaza side (x = 24, z = 428)
 const SAFEHOUSE_CENTER = new THREE.Vector3(24, 0, 428);
-const SAFEHOUSE_FRONT_DOOR_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x - 16, 0, SAFEHOUSE_CENTER.z); // x = 8, z = 428
-const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x + 8, 0, SAFEHOUSE_CENTER.z + 4); // x = 32, z = 432
+const SAFEHOUSE_FRONT_DOOR_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x - 16, 0, SAFEHOUSE_CENTER.z);
+const SAFEHOUSE_TERMINAL_POS = new THREE.Vector3(SAFEHOUSE_CENTER.x + 8, 0, SAFEHOUSE_CENTER.z + 4);
 
 let safeHouseDoorPivot = null;
 let safeHouseDoorMesh = null;
@@ -59,7 +59,7 @@ let hasChangedAppearance = false;
 let hasChangedPhone = false;
 let activeAppearanceLabel = 'STANDARD OPERATIVE';
 let activeBurnerPhoneLabel = 'SIM-001 (07700-900111)';
-let crossAccountStage = 0; // 0 = none, 1 = matched another account prompt, 2 = confirmed different account -> go to reception
+let crossAccountStage = 0;
 let crossAccountFlaggedToReception = false;
 
 let sneakCount = 0;
@@ -91,7 +91,7 @@ let crowbarSwingTimer = 0;
 let pendingRoofHatchPryDelay = 0;
 const backCrowbarWorldPos = new THREE.Vector3(MEGA_X + MEGA_WIDTH / 2 + 2.4, 0, DOOR_OPENING_Z + 5.2);
 
-// Repositioned Roof Hatch & Roof Crowbar squarely onto the solid south roof deck
+// Roof Hatch & Roof Crowbar on the solid south roof deck
 const roofHatchWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, -240);
 const roofCrowbarWorldPos = new THREE.Vector3(MEGA_X, ROOF_TOP_Y, -228);
 
@@ -2310,15 +2310,30 @@ function interactWithRoofHatch(isOnRoof) {
 function getNearestContextualInteractable(pos) {
     if (currentMap !== 'earth') return null;
 
-    // Roof Hatch & Roof Crowbar (accessible on roof or from inside below hatch)
-    if (pos.distanceTo(roofHatchWorldPos) < 6.0 && pos.y >= ROOF_TOP_Y - 2.0) {
-        if (controlMode === 'soldier') {
+    const onRoof = Math.abs(pos.y - ROOF_TOP_Y) < 3.5 || pos.y >= MEGA_HEIGHT - 2.0;
+
+    if (controlMode === 'soldier' && onRoof) {
+        const distRoofCrowbarXZ = Math.hypot(pos.x - roofCrowbarWorldPos.x, pos.z - roofCrowbarWorldPos.z);
+        if (roofCrowbarGroup && roofCrowbarGroup.visible && !hasCrowbar && distRoofCrowbarXZ < 6.0) {
             return {
-                label: !roofHatchOpen
-                    ? (hasCrowbar ? '[R / CLICK] BREAK OPEN ROOF HATCH WITH CROWBAR' : '[LOCKED] PICK UP ROOF CROWBAR TO BREAK IN')
-                    : '[R / CLICK] RAPPEL DOWN ROPE INTO BUILDING',
-                action: () => interactWithRoofHatch(true)
+                label: '[R] PICK UP ROOFTOP CROWBAR',
+                action: () => equipCrowbarFromWorld(roofCrowbarGroup)
             };
+        }
+
+        const distHatchXZ = Math.hypot(pos.x - roofHatchWorldPos.x, pos.z - roofHatchWorldPos.z);
+        if (distHatchXZ < 6.5) {
+            if (!roofHatchOpen) {
+                return {
+                    label: hasCrowbar ? '[R / CLICK] BREAK OPEN ROOF HATCH WITH CROWBAR' : '[LOCKED] PICK UP ROOF CROWBAR TO BREAK IN',
+                    action: () => interactWithRoofHatch(true)
+                };
+            } else {
+                return {
+                    label: '[R / CLICK] RAPPEL DOWN ROPE INTO BUILDING',
+                    action: () => interactWithRoofHatch(true)
+                };
+            }
         }
     }
 
@@ -2340,17 +2355,11 @@ function getNearestContextualInteractable(pos) {
 
     if (controlMode !== 'soldier') return null;
 
-    if (backCrowbarGroup && backCrowbarGroup.visible && !hasCrowbar && pos.distanceTo(backCrowbarWorldPos) < 4.5) {
+    const distBackCrowbarXZ = Math.hypot(pos.x - backCrowbarWorldPos.x, pos.z - backCrowbarWorldPos.z);
+    if (backCrowbarGroup && backCrowbarGroup.visible && !hasCrowbar && distBackCrowbarXZ < 5.5) {
         return {
             label: '[R] PICK UP CROWBAR',
             action: () => equipCrowbarFromWorld(backCrowbarGroup)
-        };
-    }
-
-    if (roofCrowbarGroup && roofCrowbarGroup.visible && !hasCrowbar && pos.distanceTo(roofCrowbarWorldPos) < 4.5) {
-        return {
-            label: '[R] PICK UP ROOFTOP CROWBAR',
-            action: () => equipCrowbarFromWorld(roofCrowbarGroup)
         };
     }
 
@@ -2376,8 +2385,8 @@ function getNearestContextualInteractable(pos) {
         }
     }
 
-    const distHatchXZ = Math.hypot(pos.x - roofHatchWorldPos.x, pos.z - roofHatchWorldPos.z);
-    if (distHatchXZ < 5.5 && pos.y < 6) {
+    const distHatchGroundXZ = Math.hypot(pos.x - roofHatchWorldPos.x, pos.z - roofHatchWorldPos.z);
+    if (distHatchGroundXZ < 5.5 && pos.y < 6) {
         if (roofHatchOpen && !ropeSeveredAndFalling) {
             return {
                 label: '[R / CLICK] CLIMB RAPPEL ROPE TO ROOFTOP',
@@ -2435,7 +2444,7 @@ function handleSceneObjectClick(clientX, clientY) {
     }
 
     const hits = clickRay.intersectObjects(clickTargets, true);
-    if (hits.length === 0 || hits[0].distance > 12) return false;
+    if (hits.length === 0 || hits[0].distance > 14) return false;
 
     const hitObj = hits[0].object;
     const pos = getActivePlayerPos();
@@ -2461,7 +2470,7 @@ function handleSceneObjectClick(clientX, clientY) {
         return true;
     }
     if (hitObj === roofHatchLidMesh || (rappelRopeGroup && (hitObj === rappelRopeGroup || rappelRopeGroup.children.includes(hitObj)))) {
-        const isOnRoof = pos.y >= ROOF_TOP_Y - 1.5;
+        const isOnRoof = pos.y >= ROOF_TOP_Y - 2.0;
         interactWithRoofHatch(isOnRoof);
         return true;
     }
