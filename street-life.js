@@ -49,6 +49,14 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
   }
 };
 
+GTA7.canVehicleMoveTo = function (veh, nx, nz, radius) {
+  if (GTA7.collidesWithWorld(nx, nz, radius, true)) return false;
+  if (typeof GTA7.collidesWithVehicles === 'function' && GTA7.collidesWithVehicles(nx, nz, radius * 0.9, veh)) {
+    return false;
+  }
+  return true;
+};
+
 GTA7.updateStreetLife = function () {
   const S = GTA7.State;
   const p = S.player;
@@ -100,7 +108,7 @@ GTA7.updateStreetLife = function () {
     const nx = ped.x + Math.sin(ped.yaw) * ped.speed;
     const nz = ped.z + Math.cos(ped.yaw) * ped.speed;
 
-    if (!GTA7.collidesWithWorld(nx, nz, 1.5)) {
+    if (!GTA7.collidesWithWorld(nx, nz, 1.5, true)) {
       ped.x = nx;
       ped.z = nz;
     } else {
@@ -140,9 +148,9 @@ GTA7.updateStreetLife = function () {
     }
 
     if (v.mesh.userData.leftDoor && v.mesh.userData.rightDoor) {
-      const targetAngle = v.doorsOpen ? 1.15 : 0;
-      v.mesh.userData.leftDoor.rotation.y += (targetAngle - v.mesh.userData.leftDoor.rotation.y) * 0.18;
-      v.mesh.userData.rightDoor.rotation.y += (-targetAngle - v.mesh.userData.rightDoor.rotation.y) * 0.18;
+      const targetAngle = v === p.inVehicle || !v.doorsOpen ? 0 : 1.15;
+      v.mesh.userData.leftDoor.rotation.y += (targetAngle - v.mesh.userData.leftDoor.rotation.y) * 0.22;
+      v.mesh.userData.rightDoor.rotation.y += (-targetAngle - v.mesh.userData.rightDoor.rotation.y) * 0.22;
     }
 
     if (v.type === 'helicopter' && v.mesh.userData.mainRotor) {
@@ -188,7 +196,7 @@ GTA7.updateMilitaryTankAI = function (tank) {
     if (dist > 45) {
       const nx = tank.x + Math.sin(tank.yaw) * 0.55;
       const nz = tank.z + Math.cos(tank.yaw) * 0.55;
-      if (!GTA7.collidesWithWorld(nx, nz, 4.5)) {
+      if (GTA7.canVehicleMoveTo(tank, nx, nz, 4.5)) {
         tank.x = nx;
         tank.z = nz;
       }
@@ -282,6 +290,11 @@ GTA7.updateGrenadesAndSmoke = function () {
 GTA7.updatePoliceCruiserAI = function (copCar) {
   const S = GTA7.State;
   const p = S.player;
+  if (copCar === p.inVehicle || copCar.aiState === 'player_driven') {
+    copCar.doorsOpen = false;
+    return;
+  }
+
   const tx = p.inVehicle ? p.inVehicle.x : p.x;
   const tz = p.inVehicle ? p.inVehicle.z : p.z;
 
@@ -339,7 +352,7 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
           copCar.speed = 1.2 + p.wantedLevel * 0.1;
           const nx = copCar.x + Math.sin(copCar.yaw) * copCar.speed;
           const nz = copCar.z + Math.cos(copCar.yaw) * copCar.speed;
-          if (!GTA7.collidesWithWorld(nx, nz, 3.2)) {
+          if (GTA7.canVehicleMoveTo(copCar, nx, nz, 3.2)) {
             copCar.x = nx;
             copCar.z = nz;
           }
@@ -389,7 +402,7 @@ GTA7.updateTacticalCops = function () {
     if (shouldAdvance) {
       const nx = off.x + Math.sin(off.yaw) * 0.16;
       const nz = off.z + Math.cos(off.yaw) * 0.16;
-      if (!GTA7.collidesWithWorld(nx, nz, 1.4)) {
+      if (!GTA7.collidesWithWorld(nx, nz, 1.4, true)) {
         off.x = nx;
         off.z = nz;
       }
@@ -461,7 +474,7 @@ GTA7.updateAmbulanceAI = function (amb) {
       amb.speed = 1.45;
       const nx = amb.x + Math.sin(amb.yaw) * amb.speed;
       const nz = amb.z + Math.cos(amb.yaw) * amb.speed;
-      if (!GTA7.collidesWithWorld(nx, nz, 3.5)) {
+      if (GTA7.canVehicleMoveTo(amb, nx, nz, 3.5)) {
         amb.x = nx;
         amb.z = nz;
       }
@@ -493,16 +506,22 @@ GTA7.updateBullets = function () {
   for (let i = S.bullets.length - 1; i >= 0; i--) {
     const b = S.bullets[i];
     b.life--;
-    b.x += Math.sin(b.yaw) * b.speed;
-    b.z += Math.cos(b.yaw) * b.speed;
+
+    const stepX = typeof b.vx === 'number' ? b.vx : Math.sin(b.yaw) * b.speed;
+    const stepY = typeof b.vy === 'number' ? b.vy : 0;
+    const stepZ = typeof b.vz === 'number' ? b.vz : Math.cos(b.yaw) * b.speed;
+
+    b.x += stepX;
+    b.y += stepY;
+    b.z += stepZ;
     b.mesh.position.set(b.x, b.y, b.z);
 
-    let hit = GTA7.collidesWithWorld(b.x, b.z, 0.3);
+    let hit = b.y <= 0.1 || GTA7.collidesWithWorld(b.x, b.z, 0.3, true);
 
     if (!hit && b.owner === 'player') {
       for (const cop of S.cops) {
         if (cop.state !== 'combat') continue;
-        if (Math.hypot(cop.x - b.x, cop.z - b.z) < 1.6) {
+        if (Math.hypot(cop.x - b.x, cop.z - b.z) < 1.7 && Math.abs(b.y - 2.6) < 3.0) {
           cop.health -= b.damage;
           hit = true;
           if (cop.health <= 0) {
@@ -517,7 +536,7 @@ GTA7.updateBullets = function () {
       if (!hit) {
         for (const ped of S.pedestrians) {
           if (ped.state !== 'walking') continue;
-          if (Math.hypot(ped.x - b.x, ped.z - b.z) < 1.5) {
+          if (Math.hypot(ped.x - b.x, ped.z - b.z) < 1.6 && Math.abs(b.y - 2.6) < 3.0) {
             ped.health -= b.damage;
             hit = true;
             if (ped.health <= 0) {
@@ -531,7 +550,7 @@ GTA7.updateBullets = function () {
       }
     } else if (!hit && b.owner === 'cop') {
       const hitRadius = p.inVehicle ? 3.5 : 1.5;
-      if (Math.hypot(p.x - b.x, p.z - b.z) < hitRadius && !p.activeModal) {
+      if (Math.hypot(p.x - b.x, p.z - b.z) < hitRadius && Math.abs(b.y - (p.y + 2.5)) < 3.2 && !p.activeModal) {
         hit = true;
         let dmg = p.inVehicle ? b.damage * 0.45 : b.damage;
         if (p.armor > 0) {
@@ -575,8 +594,13 @@ GTA7.followRouteAI = function (veh, route, cruiseSpeed) {
 
   veh.yaw = Math.atan2(dx, dz);
   veh.speed = cruiseSpeed;
-  veh.x += Math.sin(veh.yaw) * veh.speed;
-  veh.z += Math.cos(veh.yaw) * veh.speed;
+  const nx = veh.x + Math.sin(veh.yaw) * veh.speed;
+  const nz = veh.z + Math.cos(veh.yaw) * veh.speed;
+
+  if (GTA7.canVehicleMoveTo(veh, nx, nz, 4.2)) {
+    veh.x = nx;
+    veh.z = nz;
+  }
 
   veh.mesh.position.set(veh.x, veh.y, veh.z);
   veh.mesh.rotation.y = veh.yaw;
@@ -587,7 +611,7 @@ GTA7.updateTrafficAI = function (car) {
   const nx = car.x + Math.sin(car.yaw) * car.speed;
   const nz = car.z + Math.cos(car.yaw) * car.speed;
 
-  if (GTA7.collidesWithWorld(nx, nz, 3.5) || Math.abs(nx) > 320 || Math.abs(nz) > 320) {
+  if (!GTA7.canVehicleMoveTo(car, nx, nz, 3.5) || Math.abs(nx) > 320 || Math.abs(nz) > 320) {
     car.yaw += Math.PI / 2;
   } else {
     car.x = nx;
