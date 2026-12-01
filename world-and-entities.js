@@ -1372,6 +1372,7 @@ function buildArenaEnvironment() {
     fireExitDoorMesh.castShadow = true;
     fireExitPivot.add(fireExitDoorMesh);
     venueColliders.push(fireExitDoorMesh);
+    venueColliders.push(fireExitPivot);
 
     fireExitLatchMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.9, 0.35, fireDoorHalfW * 1.4),
