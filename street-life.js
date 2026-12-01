@@ -5,11 +5,11 @@ GTA7.updateStreetLife = function () {
   const p = S.player;
   S.sirenTick++;
 
-  // 1. Update 3D Pedestrians
+  // 1. Update 3D Pedestrians with Limb Stride Animation
   for (const ped of S.pedestrians) {
     if (ped.state === 'injured') {
       ped.mesh.rotation.z = Math.PI / 2;
-      ped.mesh.position.y = 0.5;
+      ped.mesh.position.set(ped.x, 0.55, ped.z);
       continue;
     }
 
@@ -35,7 +35,17 @@ GTA7.updateStreetLife = function () {
     ped.mesh.position.set(ped.x, 0, ped.z);
     ped.mesh.rotation.y = ped.yaw;
 
-    // Hit detection if player drives fast on the ground
+    // Animate walking legs & arms
+    ped.walkCycle += ped.speed * 1.45;
+    const swing = Math.sin(ped.walkCycle) * 0.52;
+    const rig = ped.mesh.userData.rig;
+    if (rig) {
+      rig.leftLeg.rotation.x = swing;
+      rig.rightLeg.rotation.x = -swing;
+      rig.leftArm.rotation.x = -swing * 0.7;
+      rig.rightArm.rotation.x = swing * 0.7;
+    }
+
     if (p.inVehicle && Math.abs(p.inVehicle.speed) > 0.65 && p.inVehicle.y < 3) {
       const dist = Math.hypot(ped.x - p.inVehicle.x, ped.z - p.inVehicle.z);
       if (dist < 4.5) {
@@ -45,13 +55,21 @@ GTA7.updateStreetLife = function () {
     }
   }
 
-  // 2. Update All AI Vehicles & Flashing 3D Lightbars
+  // 2. Update All Vehicles, Lightbars & Helicopter Rotors
   for (const v of S.vehicles) {
-    // Animate 3D Siren Lightbars
     if (v.mesh.userData.sirenRed) {
       const flash = Math.floor(S.sirenTick / 7) % 2 === 0;
       v.mesh.userData.sirenRed.material.color.setHex(v.sirenOn && flash ? 0xff1111 : 0x450a0a);
       v.mesh.userData.sirenBlue.material.color.setHex(v.sirenOn && !flash ? 0x2288ff : 0x172554);
+    }
+
+    // Spin helicopter blades whenever airborne or piloted
+    if (v.type === 'helicopter' && v.mesh.userData.mainRotor) {
+      const spinSpeed = v === p.inVehicle || v.y > 0 ? 0.42 : 0.04;
+      v.mesh.userData.mainRotor.rotation.y += spinSpeed;
+      if (v.mesh.userData.tailRotor) {
+        v.mesh.userData.tailRotor.rotation.x += spinSpeed * 1.4;
+      }
     }
 
     if (v === p.inVehicle) continue;
@@ -86,7 +104,7 @@ GTA7.followRouteAI = function (veh, route, cruiseSpeed) {
     veh.x = target.x;
     veh.z = target.z;
     veh.waypointIdx = (veh.waypointIdx + 1) % route.length;
-    veh.stopTimer = 110; // Pause at station/bus stop
+    veh.stopTimer = 110;
     return;
   }
 
@@ -155,7 +173,6 @@ GTA7.updateAmbulanceAI = function (amb) {
         amb.z = nz;
       }
     } else {
-      // Paramedics revive citizen
       amb.targetPed.state = 'walking';
       amb.targetPed = null;
       amb.sirenOn = false;
