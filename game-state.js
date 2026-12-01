@@ -23,8 +23,8 @@ GTA7.State = {
     money: 25000,
     wantedLevel: 0,
     inVehicle: null,
-    activeModal: null, // 'house' | 'gunstore' | 'style' | 'customs' | 'shop'
-    activeHouse: null,
+    activeModal: null, // 'house' | 'gunstore' | 'style' | 'customs' | 'shop' | null
+    activeBuilding: null,
     isFreefalling: false,
     parachuteOpen: false,
     parachuteMesh: null,
@@ -34,16 +34,15 @@ GTA7.State = {
     meleeType: 'punch',
     punchHand: 'right',
     weapons: ['fists', 'pistol'],
-    currentWeapon: 'pistol',
+    currentWeapon: 'fists',
+    fireCooldown: 0,
     throwables: { frag: 3, flash: 2, smoke: 2 },
     currentThrowable: 'frag',
-    fireCooldown: 0,
-    throwCooldown: 0
+    smokeConcealTimer: 0
   },
   pendingDispatch: null,
   colliders: [],
-  houses: [],
-  stations: [], // Interactive counters/garages inside & outside buildings
+  interactiveSpots: [],
   tramTrack: [],
   busRoute: [],
   vehicles: [],
@@ -59,44 +58,46 @@ window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
   GTA7.State.keys[key] = true;
 
-  // R = Universal Interact (Enter/Bail Out Vehicle, Deploy Chute, Use Store/Barber/Customs Counters)
+  // R = Universal Interact (Vehicles, Parachute, Interiors & Shops)
   if (key === 'r') {
     GTA7.handleInteract();
   }
 
-  // Q = Punch when on foot (Ascend in Air)
+  // Q = Punch on foot (Ascend in Air)
   if (key === 'q') {
     GTA7.triggerMelee('punch');
   }
 
-  // E = Kick when on foot (Descend in Air)
+  // E = Kick on foot (Descend in Air)
   if (key === 'e') {
     GTA7.triggerMelee('kick');
   }
 
-  // F = Fire Weapon
+  // F = Shoot equipped weapon
   if (key === 'f') {
     GTA7.firePlayerWeapon();
   }
 
-  // G = Throw Grenade (Frag / Flashbang / Smoke), Tab = Cycle Throwable
+  // G = Throw equipped Grenade / Flashbang / Smoke Grenade
   if (key === 'g') {
     GTA7.throwGrenade();
   }
-  if (key === 'tab') {
-    e.preventDefault();
-    const order = ['frag', 'flash', 'smoke'];
-    const cur = GTA7.State.player.currentThrowable;
-    GTA7.State.player.currentThrowable = order[(order.indexOf(cur) + 1) % order.length];
-  }
 
-  // Weapon hotkeys 1-7
-  if (['1', '2', '3', '4', '5', '6', '7'].includes(key)) {
+  // 1-4 = Switch Firearm
+  if (['1', '2', '3', '4'].includes(key)) {
     const idx = parseInt(key, 10) - 1;
     const wList = GTA7.State.player.weapons;
     if (wList[idx]) {
       GTA7.State.player.currentWeapon = wList[idx];
     }
+  }
+
+  // 5 = Cycle Throwable Type (Frag -> Flashbang -> Smoke)
+  if (key === '5') {
+    const types = ['frag', 'flash', 'smoke'];
+    const p = GTA7.State.player;
+    const nextIdx = (types.indexOf(p.currentThrowable) + 1) % types.length;
+    p.currentThrowable = types[nextIdx];
   }
 
   if (key === 'c') {
