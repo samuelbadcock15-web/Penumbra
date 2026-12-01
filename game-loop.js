@@ -338,36 +338,125 @@ function spawnExplosion(pt) {
     }
 }
 
+let earthVenueBoxes = null;
+
+function getEarthCollisionBoxes() {
+    const boxes = cachedObstacleBounds.slice();
+
+    if (!earthVenueBoxes && Array.isArray(venueColliders) && venueColliders.length > 0) {
+        earthVenueBoxes = [];
+        for (const obj of venueColliders) {
+            if (!obj) continue;
+            obj.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(obj);
+            if (!box.isEmpty()) {
+                earthVenueBoxes.push({
+                    minX: box.min.x,
+                    maxX: box.max.x,
+                    minZ: box.min.z,
+                    maxZ: box.max.z,
+                    minY: box.min.y - 1.5,
+                    maxY: box.max.y + 1.0
+                });
+            }
+        }
+    }
+
+    if (earthVenueBoxes) {
+        for (const vb of earthVenueBoxes) boxes.push(vb);
+    }
+
+    // Block closed Fire Exit doorway so players cannot walk through it while latched
+    if (
+        typeof fireExitOpen !== 'undefined' &&
+        !fireExitOpen &&
+        typeof MEGA_X !== 'undefined' &&
+        typeof MEGA_WIDTH !== 'undefined' &&
+        typeof DOOR_OPENING_Z !== 'undefined'
+    ) {
+        const doorX = MEGA_X + MEGA_WIDTH / 2;
+        const halfW = 3.2;
+        boxes.push({
+            minX: doorX - 1.6,
+            maxX: doorX + 1.6,
+            minZ: DOOR_OPENING_Z - halfW,
+            maxZ: DOOR_OPENING_Z + halfW,
+            minY: -1.5,
+            maxY: 7.5
+        });
+    }
+
+    return boxes;
+}
+
+function pushOutOfBox(res, b, radius) {
+    const closestX = Math.max(b.minX, Math.min(res.x, b.maxX));
+    const closestZ = Math.max(b.minZ, Math.min(res.z, b.maxZ));
+    const dx = res.x - closestX;
+    const dz = res.z - closestZ;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq >= radius * radius) return;
+
+    if (distSq > 0.000001) {
+        const dist = Math.sqrt(distSq);
+        const push = radius - dist;
+        res.x += (dx / dist) * push;
+        res.z += (dz / dist) * push;
+    } else {
+        const penLeft = Math.abs(res.x - b.minX);
+        const penRight = Math.abs(b.maxX - res.x);
+        const penBack = Math.abs(res.z - b.minZ);
+        const penFront = Math.abs(b.maxZ - res.z);
+        const minPen = Math.min(penLeft, penRight, penBack, penFront);
+
+        if (minPen === penLeft) res.x = b.minX - radius;
+        else if (minPen === penRight) res.x = b.maxX + radius;
+        else if (minPen === penBack) res.z = b.minZ - radius;
+        else res.z = b.maxZ + radius;
+    }
+}
+
+function resolveSingleStepEarthCollisions(stepPos, radius, boxes) {
+    const res = stepPos.clone();
+    for (let pass = 0; pass < 2; pass++) {
+        for (const b of boxes) {
+            if (typeof b.minY === 'number' && typeof b.maxY === 'number') {
+                if (res.y < b.minY || res.y > b.maxY) continue;
+            } else if (typeof b.height === 'number' && res.y > b.height + 1.0) {
+                continue;
+            }
+            pushOutOfBox(res, b, radius);
+        }
+    }
+    return res;
+}
+
 function resolveHorizontalCollisions(prevPos, nextPos, radius = 1.6) {
     if (currentMap === 'space' && typeof resolveSpaceCollisions === 'function') {
         return resolveSpaceCollisions(prevPos, nextPos, radius);
     }
 
-    const res = nextPos.clone();
-    const boundsList = currentMap === 'space' ? spaceStationColliders : cachedObstacleBounds;
+    const effectiveRadius = (controlMode === 'soldier') ? Math.max(radius, 1.45) : radius;
+    const boxes = getEarthCollisionBoxes();
+    const start = prevPos ? prevPos.clone() : nextPos.clone();
+    const totalDx = nextPos.x - start.x;
+    const totalDz = nextPos.z - start.z;
+    const totalDist = Math.hypot(totalDx, totalDz);
 
-    for (const b of boundsList) {
-        if (currentMap === 'space') {
-            if (typeof b.minY === 'number' && typeof b.maxY === 'number') {
-                if (res.y < b.minY || res.y > b.maxY) continue;
-            }
-        } else if (res.y > b.height) {
-            continue;
-        }
+    const maxStep = 0.4;
+    const steps = Math.max(1, Math.ceil(totalDist / maxStep));
+    let curr = start.clone();
+    curr.y = nextPos.y;
 
-        const closestX = Math.max(b.minX, Math.min(res.x, b.maxX));
-        const closestZ = Math.max(b.minZ, Math.min(res.z, b.maxZ));
-        const dx = res.x - closestX;
-        const dz = res.z - closestZ;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < radius * radius) {
-            const dist = Math.sqrt(distSq) || 0.001;
-            const push = radius - dist;
-            res.x += (dx / dist) * push;
-            res.z += (dz / dist) * push;
-        }
+    for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        curr.x = start.x + totalDx * t;
+        curr.z = start.z + totalDz * t;
+        curr = resolveSingleStepEarthCollisions(curr, effectiveRadius, boxes);
     }
-    return res;
+
+    return curr;
 }
 
 function updateVehicleMovement(dt) {
@@ -450,7 +539,7 @@ function updateSoldierMovement(dt) {
     candidate.x -= Math.sin(yaw) * walkSpeed;
     candidate.z -= Math.cos(yaw) * walkSpeed;
 
-    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.15);
+    const resolved = resolveHorizontalCollisions(prevPos, candidate, 1.45);
     soldierGroup.position.x = resolved.x;
     soldierGroup.position.z = resolved.z;
 
