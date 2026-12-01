@@ -2,12 +2,21 @@ window.GTA7 = window.GTA7 || {};
 
 (function () {
   const container = document.getElementById('canvas-container');
+  const hud = document.getElementById('hud');
+
+  if (!window.THREE || !container) {
+    if (container) {
+      container.innerHTML = '<div style="padding:24px;color:#fff;">Three.js failed to load. Check internet connection or script order.</div>';
+    }
+    return;
+  }
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f172a);
   scene.fog = new THREE.FogExp2(0x1b1438, 0.0014);
 
   const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
@@ -20,10 +29,10 @@ window.GTA7 = window.GTA7 || {};
   radarCanvas.id = 'radar-canvas';
   radarCanvas.width = 176;
   radarCanvas.height = 176;
-  document.getElementById('hud').appendChild(radarCanvas);
+  if (hud) hud.appendChild(radarCanvas);
   const rCtx = radarCanvas.getContext('2d');
 
-  const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.8);
+  const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.85);
   scene.add(hemiLight);
 
   const sunLight = new THREE.DirectionalLight(0xffedd5, 1.45);
@@ -303,6 +312,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function drawRadar() {
+    if (!rCtx) return;
     const S = GTA7.State;
     const p = S.player;
     const cx = radarCanvas.width / 2;
@@ -335,7 +345,6 @@ window.GTA7 = window.GTA7 || {};
       rCtx.stroke();
     });
 
-    // Interactive Shop, Style, Customs & Safehouse Blips
     for (const spot of S.interactiveSpots) {
       const colorMap = {
         gunstore: '#f43f5e',
@@ -460,16 +469,25 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function animate() {
-    requestAnimationFrame(animate);
-    updateAtmosphere();
-    updateUnmannedAircraft();
-    updatePlayerAndCamera();
-    GTA7.updateStreetLife();
-    updateHUD();
-    drawRadar();
-    renderer.render(scene, camera);
+    try {
+      requestAnimationFrame(animate);
+      updateAtmosphere();
+      updateUnmannedAircraft();
+      updatePlayerAndCamera();
+      GTA7.updateStreetLife();
+      updateHUD();
+      drawRadar();
+      renderer.render(scene, camera);
+    } catch (err) {
+      console.error('GTA7 frame error:', err);
+    }
   }
 
-  GTA7.initWorld(scene);
-  animate();
+  try {
+    GTA7.initWorld(scene);
+    animate();
+  } catch (err) {
+    console.error('GTA7 init error:', err);
+    container.innerHTML = `<div style="padding:24px;color:#f87171;font-family:monospace;">Init Error: ${err.message}</div>`;
+  }
 })();
