@@ -72,13 +72,14 @@ function getNearestPoliceDistance(playerPos) {
     if (!playerPos) return Infinity;
     let nearest = Infinity;
 
-    const policeArrays = [
+    const vehicleArrays = [
         typeof streetPoliceCars !== 'undefined' && Array.isArray(streetPoliceCars) ? streetPoliceCars : null,
+        typeof streetArmyVehicles !== 'undefined' && Array.isArray(streetArmyVehicles) ? streetArmyVehicles : null,
         typeof policeCars !== 'undefined' && Array.isArray(policeCars) ? policeCars : null,
         typeof activePoliceUnits !== 'undefined' && Array.isArray(activePoliceUnits) ? activePoliceUnits : null
     ];
 
-    for (const arr of policeArrays) {
+    for (const arr of vehicleArrays) {
         if (!arr) continue;
         for (const unit of arr) {
             if (unit?.destroyed) continue;
@@ -89,8 +90,14 @@ function getNearestPoliceDistance(playerPos) {
         }
     }
 
-    if (typeof streetPoliceOfficers !== 'undefined' && Array.isArray(streetPoliceOfficers)) {
-        for (const off of streetPoliceOfficers) {
+    const footArrays = [
+        typeof streetPoliceOfficers !== 'undefined' && Array.isArray(streetPoliceOfficers) ? streetPoliceOfficers : null,
+        typeof streetArmySoldiers !== 'undefined' && Array.isArray(streetArmySoldiers) ? streetArmySoldiers : null
+    ];
+
+    for (const arr of footArrays) {
+        if (!arr) continue;
+        for (const off of arr) {
             if (!off || off.dead || off.downed) continue;
             const oPos = off?.mesh?.position;
             if (!oPos || typeof oPos.x !== 'number' || typeof oPos.z !== 'number') continue;
@@ -256,6 +263,22 @@ function handleVehiclePedestrianCollisions(dt) {
             if (off && off.mesh && off.mesh.visible !== false && !off.dead && !off.downed) {
                 off.isPoliceOfficer = true;
                 targets.push(off);
+            }
+        }
+    }
+    if (typeof streetParamedics !== 'undefined' && Array.isArray(streetParamedics)) {
+        for (const medic of streetParamedics) {
+            if (medic && medic.mesh && medic.mesh.visible !== false && !medic.dead && !medic.downed) {
+                medic.isParamedic = true;
+                targets.push(medic);
+            }
+        }
+    }
+    if (typeof streetArmySoldiers !== 'undefined' && Array.isArray(streetArmySoldiers)) {
+        for (const s of streetArmySoldiers) {
+            if (s && s.mesh && s.mesh.visible !== false && !s.dead && !s.downed) {
+                s.isArmySoldier = true;
+                targets.push(s);
             }
         }
     }
@@ -1211,6 +1234,11 @@ function getProjectileSolidTargets() {
     if (typeof streetAmbulances !== 'undefined' && Array.isArray(streetAmbulances)) {
         for (const amb of streetAmbulances) {
             if (amb && amb.mesh) rigs.push(amb.mesh);
+        }
+    }
+    if (typeof streetArmyVehicles !== 'undefined' && Array.isArray(streetArmyVehicles)) {
+        for (const army of streetArmyVehicles) {
+            if (army && army.mesh) rigs.push(army.mesh);
         }
     }
 
