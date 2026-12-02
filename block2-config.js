@@ -1,8 +1,8 @@
 window.GTA7 = window.GTA7 || {};
 
 GTA7.Block2 = {
-  // County line sits along the Golden Bay Bridge at x = -380
   BORDER_X: -380,
+  MONORAIL_Y: 26,
   BOUNDS: {
     minX: -3400,
     maxX: -460,
@@ -14,13 +14,12 @@ GTA7.Block2 = {
   roadX: [-3200, -2600, -2000, -1400, -800],
   roadZ: [-1200, -600, 0, 600, 1200],
 
-  // Separate jurisdiction wanted tracking
   jurisdiction: {
-    lspdStars: 0, // Block 1 (Vice-Neo)
-    ncpdStars: 0  // Block 2 (New Leonida County)
+    lspdStars: 0,
+    ncpdStars: 0
   },
 
-  // Elevated Monorail loop around New Leonida
+  // Elevated Monorail loop at y = 26 so it clears all buildings
   monorailRoute: [
     { x: -3200, z: -1200 },
     { x: -800, z: -1200 },
@@ -28,7 +27,6 @@ GTA7.Block2 = {
     { x: -3200, z: 1200 }
   ],
 
-  // County Metro Coach route
   metroBusRoute: [
     { x: -2606.5, z: -606.5 },
     { x: -806.5, z: -606.5 },
@@ -36,9 +34,7 @@ GTA7.Block2 = {
     { x: -2606.5, z: 606.5 }
   ],
 
-  // Landmarks & Walk-in / Interactive Venues
   buildings: [
-    // Croft-Style Luxury Mansion Estate (North-West Hills)
     {
       name: 'CROFT MANOR ESTATE (SAFEHOUSE #401)',
       x: -2900,
@@ -52,7 +48,6 @@ GTA7.Block2 = {
       interiorType: 'mansion',
       modal: 'house'
     },
-    // The Royal Mirage Mega-Casino
     {
       name: 'THE ROYAL MIRAGE CASINO & RESORT',
       x: -1700,
@@ -66,7 +61,6 @@ GTA7.Block2 = {
       interiorType: 'casino',
       modal: 'casino'
     },
-    // Iron Temple Pro Gym
     {
       name: 'IRON TEMPLE PRO GYM',
       x: -1100,
@@ -80,21 +74,20 @@ GTA7.Block2 = {
       interiorType: 'gym',
       modal: 'gym'
     },
-    // Ron Oil Gas Station & Highway Diner
+    // Positioned safely off the z = -600 and x = -800 roads (canopy is at z - 36 = -566)
     {
       name: 'RON OIL MEGA GAS & REPAIR',
-      x: -800,
-      z: -240,
-      w: 54,
-      h: 18,
-      d: 48,
+      x: -735,
+      z: -530,
+      w: 44,
+      h: 16,
+      d: 36,
       color: '#7f1d1d',
       sky: false,
       neon: 0xfacc15,
       interiorType: 'gas',
       modal: 'gas'
     },
-    // New Leonida County Sheriff HQ
     {
       name: 'NCPD COUNTY SHERIFF HQ',
       x: -1700,
@@ -107,7 +100,6 @@ GTA7.Block2 = {
       neon: 0x34d399,
       interiorType: 'office'
     },
-    // Westside Ammu-Nation Superstore
     {
       name: 'AMMU-NATION WESTSIDE DEPOT',
       x: -2300,
@@ -121,7 +113,6 @@ GTA7.Block2 = {
       interiorType: 'gunstore',
       modal: 'gunstore'
     },
-    // Westside Customs & Off-Road Tuning
     {
       name: 'OUTLAW CUSTOMS & LIFT KITS',
       x: -1100,
@@ -136,7 +127,6 @@ GTA7.Block2 = {
       modal: 'customs',
       requiresVehicle: true
     },
-    // New Leonida Skyline Towers & Industrial Warehouses
     {
       name: 'LEONIDA FINANCIAL CENTER',
       x: -1700,
@@ -197,7 +187,6 @@ GTA7.Block2 = {
     return 'NEW LEONIDA COUNTY (NCPD)';
   },
 
-  // Sync jurisdiction wanted stars when crossing the Golden Bay Bridge
   syncJurisdiction(player) {
     if (!player) return;
     const inBlock2 = player.x <= this.BORDER_X;
@@ -209,12 +198,9 @@ GTA7.Block2 = {
 
     if (inBlock2 !== this._wasInBlock2) {
       if (inBlock2) {
-        // Crossed from Vice-Neo (LSPD) into New Leonida (NCPD)
         this.jurisdiction.lspdStars = player.wantedLevel;
-        // High-level 4+ star federal heat carries 2 stars across county lines; lower heat stays behind!
         player.wantedLevel = this.jurisdiction.lspdStars >= 4 ? 2 : this.jurisdiction.ncpdStars;
       } else {
-        // Crossed back from New Leonida (NCPD) into Vice-Neo (LSPD)
         this.jurisdiction.ncpdStars = player.wantedLevel;
         player.wantedLevel = this.jurisdiction.ncpdStars >= 4 ? 2 : this.jurisdiction.lspdStars;
       }
