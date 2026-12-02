@@ -283,7 +283,7 @@ GTA7.initWorld = function (scene) {
       targetPed: null,
       doorsOpen: false,
       officers: [],
-      fireCooldown: 90
+      fireCooldown: 0
     };
 
     if (type === 'police') {
@@ -623,10 +623,39 @@ GTA7.getAimDirectionFromClick = function (originX, originY, originZ, aimNDC) {
   return { x: dx / len, y: dy / len, z: dz / len };
 };
 
+GTA7.fireTankCannon = function (tank) {
+  const S = GTA7.State;
+  if (!tank || tank.exploded) return;
+  if ((tank.fireCooldown || 0) > 0) return;
+
+  tank.fireCooldown = 45;
+
+  const muzzleX = tank.x + Math.sin(tank.yaw) * 7.5;
+  const muzzleY = (tank.y || 0) + 2.9;
+  const muzzleZ = tank.z + Math.cos(tank.yaw) * 7.5;
+
+  const straightDir = {
+    x: Math.sin(tank.yaw),
+    y: 0,
+    z: Math.cos(tank.yaw)
+  };
+
+  GTA7.spawnBullet(muzzleX, muzzleY, muzzleZ, straightDir, 5.2, 220, 'player', true);
+  GTA7.reportCrimeAt(tank.x, tank.z);
+};
+
 GTA7.firePlayerWeapon = function (aimNDC = null) {
   const S = GTA7.State;
   const p = S.player;
-  if (p.inVehicle || p.activeModal || p.isFreefalling) return;
+  if (p.activeModal || p.isFreefalling) return;
+
+  if (p.inVehicle) {
+    if (p.inVehicle.type === 'tank') {
+      GTA7.fireTankCannon(p.inVehicle);
+    }
+    return;
+  }
+
   if (p.currentWeapon === 'fists' || p.fireCooldown > 0) return;
 
   const specs = {
