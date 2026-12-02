@@ -134,9 +134,66 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  function ensureVehicleHeadlights(v) {
+    if (v.mesh.userData.headlightGroup) return v.mesh.userData.headlightGroup;
+
+    const group = new THREE.Group();
+    const frontZ =
+      v.type === 'tram'
+        ? 8.2
+        : v.type === 'bus'
+        ? 6.8
+        : v.type === 'tank'
+        ? 4.6
+        : 3.35;
+    const heightY =
+      v.type === 'tram' || v.type === 'bus'
+        ? 1.45
+        : v.type === 'tank'
+        ? 1.75
+        : 1.05;
+    const spreadX = v.type === 'tank' ? 1.55 : 1.15;
+
+    const lensMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+
+    [-spreadX, spreadX].forEach((offsetX) => {
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.18), lensMat);
+      lens.position.set(offsetX, heightY, frontZ);
+      group.add(lens);
+
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(2.4, 15, 14, 1, true), beamMat);
+      beam.rotation.x = -Math.PI / 2;
+      beam.position.set(offsetX, heightY - 0.35, frontZ + 7.5);
+      group.add(beam);
+    });
+
+    const spot = new THREE.PointLight(0xfef08a, 1.35, 28, 1.6);
+    spot.position.set(0, heightY + 0.5, frontZ + 4.5);
+    group.add(spot);
+
+    v.mesh.add(group);
+    v.mesh.userData.headlightGroup = group;
+    return group;
+  }
+
+  let lastFrameTime = performance.now();
+
   function updateAtmosphere() {
     const S = GTA7.State;
-    S.timeOfDay = (S.timeOfDay + 0.0015) % 24;
+    const now = performance.now();
+    const dtSeconds = Math.min(0.1, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    // 1 real-life second = 1 in-game minute (60 real seconds = 1 in-game hour)
+    S.timeOfDay = (S.timeOfDay + dtSeconds / 60) % 24;
+
     const h = S.timeOfDay;
     const isNight = h < 6 || h >= 20;
 
@@ -168,6 +225,17 @@ window.GTA7 = window.GTA7 || {};
         if (lamp.userData.bulb) {
           lamp.userData.bulb.material.color.setHex(isNight ? 0xfef08a : 0x64748b);
         }
+      }
+    }
+
+    if (S.vehicles) {
+      for (const v of S.vehicles) {
+        if (!v || !v.mesh) continue;
+        const isGroundVehicle = ['sedan', 'police', 'ambulance', 'bus', 'tram', 'tank'].includes(v.type);
+        if (!isGroundVehicle) continue;
+
+        const hlGroup = ensureVehicleHeadlights(v);
+        hlGroup.visible = isNight && !v.exploded;
       }
     }
   }
