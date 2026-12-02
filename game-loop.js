@@ -189,6 +189,31 @@ window.GTA7 = window.GTA7 || {};
     return false;
   };
 
+  // Snap lamppost away from whichever side of the tank runs over it
+  function snapLampLikeMatchstick(lamp, tank, impactYaw, speed) {
+    const st = lamp && lamp.userData ? lamp.userData.lampState : null;
+    if (!st || st.knockedDown) return;
+
+    const fromTankX = st.x - tank.x;
+    const fromTankZ = st.z - tank.z;
+    const moveDir = speed >= 0 ? 1 : -1;
+    const fwdX = Math.sin(impactYaw) * moveDir;
+    const fwdZ = Math.cos(impactYaw) * moveDir;
+
+    // Combine side-of-tank push with forward/reverse travel direction so it tips away from the tank
+    const pushX = fromTankX + fwdX * 2.2;
+    const pushZ = fromTankZ + fwdZ * 2.2;
+    const pushAngle = Math.atan2(pushX, pushZ);
+
+    if (typeof GTA7.knockDownLamp === 'function') {
+      GTA7.knockDownLamp(lamp, pushAngle);
+    }
+    if (st.knockedDown) {
+      st.fallTimer = 14; // Fast matchstick snap
+      st.fadeTimer = 140;
+    }
+  }
+
   function checkLampHits(x, z, radius, yaw, speed) {
     const S = GTA7.State;
     if (!S.streetLamps || Math.abs(speed) < 0.15) return;
@@ -198,6 +223,73 @@ window.GTA7 = window.GTA7 || {};
       if (Math.hypot(x - st.x, z - st.z) < radius + 1.4) {
         if (typeof GTA7.knockDownLamp === 'function') {
           GTA7.knockDownLamp(lamp, yaw);
+        }
+      }
+    }
+  }
+
+  function applyTankCrush(tank) {
+    const S = GTA7.State;
+    const p = S.player;
+    if (!tank || tank.type !== 'tank' || tank.exploded) return;
+
+    const crushRadius = 6.2;
+
+    // 1. Snap lampposts like matchsticks away from whichever side of the tank drives over them
+    if (S.streetLamps) {
+      for (const lamp of S.streetLamps) {
+        const st = lamp.userData && lamp.userData.lampState;
+        if (!st || st.knockedDown) continue;
+        if (Math.hypot(tank.x - st.x, tank.z - st.z) < 5.6) {
+          snapLampLikeMatchstick(lamp, tank, tank.yaw, tank.speed || 0.2);
+        }
+      }
+    }
+
+    // 2. Crush, ignite, and cook off vehicles underneath the tank
+    for (const target of S.vehicles) {
+      if (target === tank || target.exploded) continue;
+      if (Math.abs((target.y || 0) - (tank.y || 0)) > 4) continue;
+
+      const dist = Math.hypot(tank.x - target.x, tank.z - target.z);
+      if (dist < crushRadius) {
+        target.speed = 0;
+
+        if (target.type !== 'tank' && target.mesh) {
+          target.mesh.scale.y = Math.max(0.42, (target.mesh.scale.y || 1) - 0.04);
+        }
+
+        if (typeof GTA7.damageVehicle === 'function') {
+          const crushDmg = 4.5 + Math.abs(tank.speed) * 18;
+          GTA7.damageVehicle(target, crushDmg);
+        }
+
+        if (target.onFire) {
+          target.burnTimer = Math.max(1, (target.burnTimer || 260) - 6);
+        }
+
+        if ((target.type === 'police' || target.type === 'tank') && p.smokeConcealTimer <= 0) {
+          p.wantedLevel = Math.min(5, Math.max(2, p.wantedLevel + 1));
+        }
+      }
+    }
+
+    // 3. Crush any cops or pedestrians under the treads
+    if (S.cops) {
+      for (const cop of S.cops) {
+        if (cop.state === 'combat' && Math.hypot(tank.x - cop.x, tank.z - cop.z) < 4.6) {
+          cop.state = 'injured';
+          cop.deathTimer = 1080;
+          if (p.smokeConcealTimer <= 0) p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+        }
+      }
+    }
+    if (S.pedestrians) {
+      for (const ped of S.pedestrians) {
+        if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, tank.z - ped.z) < 4.6) {
+          ped.state = 'injured';
+          ped.deathTimer = 1080;
+          GTA7.reportCrimeAt(ped.x, ped.z);
         }
       }
     }
@@ -493,6 +585,7 @@ window.GTA7 = window.GTA7 || {};
           const isAir = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
           const isQuad = v.type === 'quad';
           const isBoat = v.type === 'boat';
+          const isTank = v.type === 'tank';
           const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
           const accel = v.type === 'jet' ? 0.065 : v.type === 'plane' ? 0.036 : isQuad ? 0.062 : 0.045;
 
@@ -547,12 +640,12 @@ window.GTA7 = window.GTA7 || {};
           }
 
           const clearAboveRoof = GTA7.isAboveRoofHeight(nx, nz, v.y, 0.5);
-          const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : 3.2;
+          const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
           const hitWall = !inAir && !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true);
-          const hitVeh = !inAir ? GTA7.collidesWithVehicles(nx, nz, 3.4, v) : null;
+          const hitVeh = !inAir && !isTank ? GTA7.collidesWithVehicles(nx, nz, 3.4, v) : null;
 
           // Bowl over cops standing by the cruiser doors or in your path as you accelerate
-          if (!inAir && !isBoat && S.cops && Math.abs(v.speed) > 0.12) {
+          if (!inAir && !isBoat && !isTank && S.cops && Math.abs(v.speed) > 0.12) {
             for (const cop of S.cops) {
               if (cop.state !== 'combat' || cop.stunTimer > 0) continue;
               if (Math.hypot(nx - cop.x, nz - cop.z) < hitRadius + 1.45) {
@@ -575,7 +668,9 @@ window.GTA7 = window.GTA7 || {};
           if (!hitWall && !hitVeh) {
             v.x = nx;
             v.z = nz;
-            if (!inAir && !isBoat) {
+            if (isTank) {
+              applyTankCrush(v);
+            } else if (!inAir && !isBoat) {
               checkLampHits(v.x, v.z, 3.2, v.yaw, v.speed);
             }
           } else {
