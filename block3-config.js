@@ -62,12 +62,12 @@ GTA7.Block3 = {
     { x: -5850, z: -1100 }
   ],
 
-  // Landmarks, Bank, Marina, Farms & Safehouses
+  // Landmarks, Bank, Marina, Farms & Safehouses (all clear of roadX/roadZ lanes)
   buildings: [
     {
       name: 'FIRST APEX RESERVE BANK & VAULT',
-      x: -4600,
-      z: -400,
+      x: -4510,
+      z: -320,
       w: 96,
       h: 68,
       d: 88,
@@ -79,8 +79,8 @@ GTA7.Block3 = {
     },
     {
       name: 'SUNSET MARINA & BOAT DOCKS',
-      x: -5660,
-      z: -400,
+      x: -5680,
+      z: -300,
       w: 84,
       h: 28,
       d: 110,
@@ -91,8 +91,8 @@ GTA7.Block3 = {
     },
     {
       name: 'DUNE RUNNER QUAD OUTPOST',
-      x: -5400,
-      z: 800,
+      x: -5320,
+      z: 720,
       w: 64,
       h: 22,
       d: 58,
@@ -105,8 +105,8 @@ GTA7.Block3 = {
     },
     {
       name: 'HEARTLAND GRAIN BARN & SILOS',
-      x: -3850,
-      z: -1450,
+      x: -3680,
+      z: -1480,
       w: 90,
       h: 42,
       d: 76,
@@ -117,8 +117,8 @@ GTA7.Block3 = {
     },
     {
       name: 'BAYOU AIRBOAT & MARSH SHACK',
-      x: -4850,
-      z: -1350,
+      x: -4710,
+      z: -1480,
       w: 58,
       h: 20,
       d: 54,
@@ -129,8 +129,8 @@ GTA7.Block3 = {
     },
     {
       name: 'COASTAL GUARD ARMORY',
-      x: -4600,
-      z: 800,
+      x: -4515,
+      z: 720,
       w: 68,
       h: 26,
       d: 62,
@@ -142,8 +142,8 @@ GTA7.Block3 = {
     },
     {
       name: 'SURF & SWAMP GENERAL STORE',
-      x: -4600,
-      z: 1800,
+      x: -4515,
+      z: 1715,
       w: 62,
       h: 22,
       d: 56,
@@ -155,8 +155,8 @@ GTA7.Block3 = {
     },
     {
       name: 'SAFEHOUSE #701 (DRIFTWOOD CABIN)',
-      x: -5400,
-      z: -1600,
+      x: -5315,
+      z: -1515,
       w: 58,
       h: 24,
       d: 52,
@@ -168,8 +168,8 @@ GTA7.Block3 = {
     },
     {
       name: 'SAFEHOUSE #702 (FARMSTEAD VILLA)',
-      x: -3800,
-      z: 800,
+      x: -3710,
+      z: 720,
       w: 64,
       h: 26,
       d: 58,
