@@ -184,19 +184,22 @@ GTA7.updateStreetLamps = function () {
 GTA7.damageVehicle = function (veh, amount) {
   if (!veh || veh.exploded) return;
   if (typeof veh.hp !== 'number') {
-    veh.hp = veh.maxHp || 130;
+    veh.hp = veh.maxHp || (veh.type === 'tank' ? 1400 : 130);
   }
 
+  // Heavy composite armor on tanks
+  const effectiveDamage = veh.type === 'tank' ? amount * 0.2 : amount;
+
   if (veh.onFire) {
-    veh.burnTimer = Math.max(1, (veh.burnTimer || 260) - 28);
+    veh.burnTimer = Math.max(1, (veh.burnTimer || 260) - (veh.type === 'tank' ? 5 : 28));
     return;
   }
 
-  veh.hp -= amount;
+  veh.hp -= effectiveDamage;
   if (veh.hp <= 0) {
     veh.hp = 0;
     veh.onFire = true;
-    veh.burnTimer = 260;
+    veh.burnTimer = veh.type === 'tank' ? 420 : 260;
   }
 };
 
@@ -259,7 +262,9 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
       GTA7.damageVehicle(v, damage * 0.85);
     }
   }
-  if (Math.hypot(p.x - x, p.z - z) < radius * 0.75) {
+  // Tank hull shields the driver from cars exploding underneath it
+  const inTank = p.inVehicle && p.inVehicle.type === 'tank';
+  if (!inTank && Math.hypot(p.x - x, p.z - z) < radius * 0.75) {
     p.health = Math.max(0, p.health - damage * 0.4);
   }
 };
