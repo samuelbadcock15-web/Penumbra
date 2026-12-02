@@ -20,6 +20,48 @@ GTA7.applyFadeOut = function (entity) {
   }
 };
 
+GTA7.ejectDriverFromVehicle = function (veh) {
+  const S = GTA7.State;
+  if (!veh || !GTA7.Models || typeof GTA7.Models.createHumanMesh !== 'function') return;
+
+  const sideX = -Math.cos(veh.yaw) * 3.2;
+  const sideZ = Math.sin(veh.yaw) * 3.2;
+  const spawnX = veh.x + sideX;
+  const spawnZ = veh.z + sideZ;
+
+  const mesh = GTA7.Models.createHumanMesh({
+    isPlayer: false,
+    jacketHex: 0x38bdf8,
+    accentHex: 0xfacc15,
+    skinHex: 0xf1c27d,
+    hairHex: 0x090d16
+  });
+  mesh.position.set(spawnX, 0.55, spawnZ);
+  mesh.rotation.z = Math.PI / 2;
+  S.scene.add(mesh);
+  if (S.aimTargets) S.aimTargets.push(mesh);
+
+  S.pedestrians.push({
+    x: spawnX,
+    z: spawnZ,
+    yaw: veh.yaw + Math.PI * 0.5,
+    speed: 0.22,
+    state: 'jacked',
+    jackedTimer: 140,
+    health: 100,
+    deathTimer: 1080,
+    fadeAlpha: 1,
+    stunTimer: 0,
+    walkCycle: 0,
+    turnTimer: 45,
+    mesh
+  });
+
+  if (Math.abs(veh.speed) > 0.25) {
+    GTA7.reportCrimeAt(veh.x, veh.z);
+  }
+};
+
 GTA7.resetPoliceAfterDeath = function () {
   const S = GTA7.State;
   S.pendingDispatch = null;
@@ -195,7 +237,7 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
   GTA7.reportCrimeAt(x, z);
 
   for (const ped of S.pedestrians) {
-    if (ped.state === 'walking' && Math.hypot(ped.x - x, ped.z - z) < radius) {
+    if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(ped.x - x, ped.z - z) < radius) {
       ped.state = 'injured';
       ped.deathTimer = 1080;
     }
@@ -252,6 +294,19 @@ GTA7.updateStreetLife = function () {
 
   for (const ped of S.pedestrians) {
     if (ped.state === 'faded') continue;
+
+    if (ped.state === 'jacked') {
+      ped.jackedTimer--;
+      ped.mesh.rotation.z = ped.jackedTimer > 35 ? Math.PI / 2 : 0.25;
+      ped.mesh.position.set(ped.x, ped.jackedTimer > 35 ? 0.55 : 0, ped.z);
+      if (ped.jackedTimer <= 0) {
+        ped.state = 'walking';
+        ped.mesh.rotation.z = 0;
+        ped.mesh.position.y = 0;
+        ped.yaw = Math.random() * Math.PI * 2;
+      }
+      continue;
+    }
 
     if (ped.state === 'injured') {
       ped.mesh.rotation.z = Math.PI / 2;
@@ -337,6 +392,32 @@ GTA7.updateStreetLife = function () {
     }
 
     if (v === p.inVehicle) continue;
+
+    if (v.aiState === 'bailing_stop' || v.aiState === 'parked') {
+      if (Math.abs(v.speed) > 0.015) {
+        const drag = Math.abs(v.speed) > 1.0 ? 0.972 : 0.955;
+        v.speed *= drag;
+        if (Math.abs(v.speed) < 0.015) {
+          v.speed = 0;
+          v.aiState = 'parked';
+        }
+        const nx = v.x + Math.sin(v.yaw) * v.speed;
+        const nz = v.z + Math.cos(v.yaw) * v.speed;
+        if (GTA7.canVehicleMoveTo(v, nx, nz, 3.2)) {
+          v.x = nx;
+          v.z = nz;
+        } else {
+          v.speed = 0;
+          v.aiState = 'parked';
+        }
+        v.mesh.position.set(v.x, v.y || 0, v.z);
+        v.mesh.rotation.y = v.yaw;
+      } else {
+        v.speed = 0;
+        v.aiState = 'parked';
+      }
+      continue;
+    }
 
     if (v.type === 'tram') {
       GTA7.followRouteAI(v, S.tramTrack, 0.85);
@@ -783,7 +864,7 @@ GTA7.updateBullets = function () {
 
       if (!hit) {
         for (const ped of S.pedestrians) {
-          if (ped.state !== 'walking') continue;
+          if (ped.state !== 'walking' && ped.state !== 'jacked') continue;
           if (Math.hypot(ped.x - b.x, ped.z - b.z) < 1.6 && Math.abs(b.y - 2.6) < 3.0) {
             ped.health -= b.damage;
             hit = true;
