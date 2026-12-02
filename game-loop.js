@@ -246,16 +246,16 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // 2. Crush, ignite, and cook off vehicles underneath the tank
+    // 2. Crush, ignite, and cook off non-tank vehicles underneath the tank
     for (const target of S.vehicles) {
-      if (target === tank || target.exploded) continue;
+      if (target === tank || target.type === 'tank' || target.exploded) continue;
       if (Math.abs((target.y || 0) - (tank.y || 0)) > 4) continue;
 
       const dist = Math.hypot(tank.x - target.x, tank.z - target.z);
       if (dist < crushRadius) {
         target.speed = 0;
 
-        if (target.type !== 'tank' && target.mesh) {
+        if (target.mesh) {
           target.mesh.scale.y = Math.max(0.42, (target.mesh.scale.y || 1) - 0.04);
         }
 
@@ -268,7 +268,7 @@ window.GTA7 = window.GTA7 || {};
           target.burnTimer = Math.max(1, (target.burnTimer || 260) - 6);
         }
 
-        if ((target.type === 'police' || target.type === 'tank') && p.smokeConcealTimer <= 0) {
+        if (target.type === 'police' && p.smokeConcealTimer <= 0) {
           p.wantedLevel = Math.min(5, Math.max(2, p.wantedLevel + 1));
         }
       }
@@ -642,7 +642,15 @@ window.GTA7 = window.GTA7 || {};
           const clearAboveRoof = GTA7.isAboveRoofHeight(nx, nz, v.y, 0.5);
           const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
           const hitWall = !inAir && !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true);
-          const hitVeh = !inAir && !isTank ? GTA7.collidesWithVehicles(nx, nz, 3.4, v) : null;
+
+          let hitVeh = null;
+          if (!inAir) {
+            const candidateVeh = GTA7.collidesWithVehicles(nx, nz, isTank ? 4.4 : 3.4, v);
+            // Tanks crush regular vehicles, but collide solidly with other tanks
+            if (candidateVeh && (!isTank || candidateVeh.type === 'tank')) {
+              hitVeh = candidateVeh;
+            }
+          }
 
           // Bowl over cops standing by the cruiser doors or in your path as you accelerate
           if (!inAir && !isBoat && !isTank && S.cops && Math.abs(v.speed) > 0.12) {
@@ -685,6 +693,18 @@ window.GTA7 = window.GTA7 || {};
             }
             if (hitVeh && typeof GTA7.damageVehicle === 'function' && Math.abs(v.speed) > 0.4) {
               GTA7.damageVehicle(v, Math.abs(v.speed) * 12);
+              GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 18);
+            }
+            // Push the other tank slightly on heavy impact so they separate cleanly
+            if (isTank && hitVeh && hitVeh.type === 'tank') {
+              const pushAngle = Math.atan2(hitVeh.x - v.x, hitVeh.z - v.z);
+              const px = hitVeh.x + Math.sin(pushAngle) * 1.4;
+              const pz = hitVeh.z + Math.cos(pushAngle) * 1.4;
+              if (!GTA7.collidesWithWorld(px, pz, 4.5, true)) {
+                hitVeh.x = px;
+                hitVeh.z = pz;
+                hitVeh.mesh.position.set(hitVeh.x, hitVeh.y || 0, hitVeh.z);
+              }
             }
             v.speed *= -0.35;
           }
