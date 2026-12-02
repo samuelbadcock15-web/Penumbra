@@ -874,8 +874,9 @@ GTA7.handleInteract = function () {
     if (closest.type === 'police') {
       closest.doorsOpen = false;
       for (const off of closest.officers) {
-        off.state = 'in_car';
-        off.mesh.visible = false;
+        if (off.state === 'in_car') {
+          off.mesh.visible = false;
+        }
       }
     }
 
