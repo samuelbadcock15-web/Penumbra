@@ -223,6 +223,10 @@ GTA7.updateStreetLife = function () {
   for (const v of S.vehicles) {
     if (v.exploded) continue;
 
+    if (v.type === 'tank' && (v.fireCooldown || 0) > 0) {
+      v.fireCooldown--;
+    }
+
     if (v.mesh.userData.sirenRed) {
       const flash = Math.floor(S.sirenTick / 7) % 2 === 0;
       v.mesh.userData.sirenRed.material.color.setHex(v.sirenOn && flash ? 0xff1111 : 0x450a0a);
@@ -286,7 +290,6 @@ GTA7.updateMilitaryTankAI = function (tank) {
     tank.mesh.position.set(tank.x, 0, tank.z);
     tank.mesh.rotation.y = tank.yaw;
 
-    tank.fireCooldown--;
     if (tank.fireCooldown <= 0 && p.smokeConcealTimer <= 0) {
       tank.fireCooldown = 140;
       GTA7.spawnBullet(
