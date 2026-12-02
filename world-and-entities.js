@@ -897,10 +897,21 @@ GTA7.handleInteract = function () {
     }
 
     if (closest.type === 'police') {
-      closest.doorsOpen = false;
+      closest.doorsOpen = true;
       for (const off of closest.officers) {
         if (off.state === 'in_car') {
-          off.mesh.visible = false;
+          const sideX = Math.cos(closest.yaw) * (off.side * 3.4);
+          const sideZ = -Math.sin(closest.yaw) * (off.side * 3.4);
+          off.x = closest.x + sideX;
+          off.z = closest.z + sideZ;
+          off.yaw = closest.yaw + off.side * (Math.PI * 0.5);
+          off.state = 'combat';
+          off.stunTimer = 95;
+          off.fireCooldown = 20;
+          off.mesh.visible = true;
+          off.mesh.position.set(off.x, 0.55, off.z);
+          off.mesh.rotation.y = off.yaw;
+          off.mesh.rotation.z = Math.PI / 2;
         }
       }
     }
