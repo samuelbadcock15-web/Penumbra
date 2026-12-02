@@ -422,7 +422,11 @@ GTA7.updateStreetLife = function () {
     if (v.type === 'tram') {
       GTA7.followRouteAI(v, S.tramTrack, 0.85);
     } else if (v.type === 'bus') {
-      GTA7.followRouteAI(v, S.busRoute, 0.72);
+      const activeBusRoute =
+        v.jurisdiction === 'NCPD' && GTA7.Block2 && GTA7.Block2.metroBusRoute
+          ? GTA7.Block2.metroBusRoute
+          : S.busRoute;
+      GTA7.followRouteAI(v, activeBusRoute, 0.72);
     } else if (v.type === 'police') {
       GTA7.updatePoliceCruiserAI(v);
     } else if (v.type === 'tank') {
@@ -436,6 +440,10 @@ GTA7.updateStreetLife = function () {
 
   GTA7.updateGrenadesAndSmoke();
   GTA7.updateBullets();
+
+  if (typeof GTA7.updateBlock2Life === 'function') {
+    GTA7.updateBlock2Life();
+  }
 };
 
 GTA7.updateMilitaryTankAI = function (tank) {
@@ -1097,7 +1105,7 @@ GTA7.updateTrafficAI = function (car) {
           if (nextYaw !== car.yaw) {
             car.yaw = nextYaw;
             const newDirX = Math.sin(car.yaw) >= 0 ? 1 : -1;
-            car.z = iz + (newDirX > 0 ? lane : -lane);
+            car.z = iz + (newDirX > 0 ? -lane : lane);
             car.mesh.position.set(car.x, 0, car.z);
             car.mesh.rotation.y = car.yaw;
             return;
