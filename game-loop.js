@@ -166,7 +166,7 @@ window.GTA7 = window.GTA7 || {};
     return null;
   };
 
-  GTA7.collidesWithCops = function (x, z, radius, isVehicle = false, vehSpeed = 0, vehYaw = 0) {
+  GTA7.collidesWithCops = function (x, z, radius) {
     const S = GTA7.State;
     if (!S.cops) return false;
 
@@ -174,21 +174,6 @@ window.GTA7 = window.GTA7 || {};
       if (cop.state !== 'combat') continue;
       if (cop.stunTimer > 0) continue;
       if (Math.hypot(x - cop.x, z - cop.z) < radius + 1.05) {
-        if (isVehicle && Math.abs(vehSpeed) > 0.35) {
-          cop.health -= Math.abs(vehSpeed) * 95;
-          cop.x += Math.sin(vehYaw) * 2.5;
-          cop.z += Math.cos(vehYaw) * 2.5;
-          if (cop.health <= 0) {
-            cop.state = 'injured';
-            cop.deathTimer = 1080;
-          } else {
-            cop.stunTimer = 95;
-          }
-          if (S.player.smokeConcealTimer <= 0) {
-            S.player.wantedLevel = Math.min(5, Math.max(2, S.player.wantedLevel + 1));
-          }
-          return false;
-        }
         return true;
       }
     }
@@ -439,7 +424,7 @@ window.GTA7 = window.GTA7 || {};
           if (
             !GTA7.collidesWithWorld(nx, nz, 1.3, true) &&
             !GTA7.collidesWithVehicles(nx, nz, 1.1, null) &&
-            !GTA7.collidesWithCops(nx, nz, 1.1, false)
+            !GTA7.collidesWithCops(nx, nz, 1.1)
           ) {
             p.x = nx;
             p.z = nz;
@@ -565,12 +550,29 @@ window.GTA7 = window.GTA7 || {};
           const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : 3.2;
           const hitWall = !inAir && !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true);
           const hitVeh = !inAir ? GTA7.collidesWithVehicles(nx, nz, 3.4, v) : null;
-          const hitCop =
-            !inAir && !isBoat
-              ? GTA7.collidesWithCops(nx, nz, hitRadius, true, v.speed, v.yaw)
-              : false;
 
-          if (!hitWall && !hitVeh && !hitCop) {
+          // Bowl over cops standing by the cruiser doors or in your path as you accelerate
+          if (!inAir && !isBoat && S.cops && Math.abs(v.speed) > 0.12) {
+            for (const cop of S.cops) {
+              if (cop.state !== 'combat' || cop.stunTimer > 0) continue;
+              if (Math.hypot(nx - cop.x, nz - cop.z) < hitRadius + 1.45) {
+                cop.health -= Math.abs(v.speed) * 95;
+                cop.x += Math.sin(v.yaw) * 2.6;
+                cop.z += Math.cos(v.yaw) * 2.6;
+                if (cop.health <= 0) {
+                  cop.state = 'injured';
+                  cop.deathTimer = 1080;
+                } else {
+                  cop.stunTimer = 95;
+                }
+                if (p.smokeConcealTimer <= 0) {
+                  p.wantedLevel = Math.min(5, Math.max(2, p.wantedLevel + 1));
+                }
+              }
+            }
+          }
+
+          if (!hitWall && !hitVeh) {
             v.x = nx;
             v.z = nz;
             if (!inAir && !isBoat) {
