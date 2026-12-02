@@ -836,7 +836,8 @@ GTA7.followRouteAI = function (veh, route, cruiseSpeed) {
     veh.x = target.x;
     veh.z = target.z;
     veh.waypointIdx = (veh.waypointIdx + 1) % route.length;
-    veh.stopTimer = 60;
+    veh.stopTimer = 50;
+    veh.blockedFrames = 0;
     return;
   }
 
@@ -844,17 +845,41 @@ GTA7.followRouteAI = function (veh, route, cruiseSpeed) {
   const nx = veh.x + Math.sin(veh.yaw) * cruiseSpeed;
   const nz = veh.z + Math.cos(veh.yaw) * cruiseSpeed;
 
-  if (GTA7.canVehicleMoveTo(veh, nx, nz, 4.0)) {
+  if (GTA7.canVehicleMoveTo(veh, nx, nz, 3.8)) {
     veh.speed = cruiseSpeed;
     veh.x = nx;
     veh.z = nz;
     veh.blockedFrames = 0;
   } else {
-    veh.speed = 0;
     veh.blockedFrames = (veh.blockedFrames || 0) + 1;
-    if (veh.blockedFrames > 120) {
-      veh.blockedFrames = 0;
-      veh.waypointIdx = (veh.waypointIdx + 1) % route.length;
+
+    if (veh.blockedFrames > 24) {
+      const creepSpeed = cruiseSpeed * 0.55;
+      const cx = veh.x + Math.sin(veh.yaw) * creepSpeed;
+      const cz = veh.z + Math.cos(veh.yaw) * creepSpeed;
+      const perpX = Math.cos(veh.yaw) * 0.35;
+      const perpZ = -Math.sin(veh.yaw) * 0.35;
+
+      if (!GTA7.collidesWithWorld(cx + perpX, cz + perpZ, 3.2, true)) {
+        veh.x = cx + perpX;
+        veh.z = cz + perpZ;
+        veh.speed = creepSpeed;
+      } else if (!GTA7.collidesWithWorld(cx - perpX, cz - perpZ, 3.2, true)) {
+        veh.x = cx - perpX;
+        veh.z = cz - perpZ;
+        veh.speed = creepSpeed;
+      } else {
+        veh.x = cx;
+        veh.z = cz;
+        veh.speed = creepSpeed;
+      }
+
+      if (veh.blockedFrames > 140) {
+        veh.blockedFrames = 0;
+        veh.waypointIdx = (veh.waypointIdx + 1) % route.length;
+      }
+    } else {
+      veh.speed = 0;
     }
   }
 
