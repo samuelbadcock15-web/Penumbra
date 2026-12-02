@@ -120,6 +120,20 @@ window.GTA7 = window.GTA7 || {};
     return false;
   };
 
+  function checkLampHits(x, z, radius, yaw, speed) {
+    const S = GTA7.State;
+    if (!S.streetLamps || Math.abs(speed) < 0.15) return;
+    for (const lamp of S.streetLamps) {
+      const st = lamp.userData && lamp.userData.lampState;
+      if (!st || st.knockedDown) continue;
+      if (Math.hypot(x - st.x, z - st.z) < radius + 1.4) {
+        if (typeof GTA7.knockDownLamp === 'function') {
+          GTA7.knockDownLamp(lamp, yaw);
+        }
+      }
+    }
+  }
+
   function updateAtmosphere() {
     const S = GTA7.State;
     S.timeOfDay = (S.timeOfDay + 0.0015) % 24;
@@ -408,6 +422,9 @@ window.GTA7 = window.GTA7 || {};
           if (!hitWall && !hitVeh) {
             v.x = nx;
             v.z = nz;
+            if (!inAir) {
+              checkLampHits(v.x, v.z, 3.2, v.yaw, v.speed);
+            }
           } else {
             if (hitVeh && hitVeh.type === 'police' && Math.abs(v.speed) > 0.12) {
               if (p.smokeConcealTimer <= 0 && p.wantedLevel < 1) {
