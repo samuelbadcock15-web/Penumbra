@@ -158,7 +158,7 @@ window.GTA7 = window.GTA7 || {};
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xfef08a,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.18,
       depthWrite: false,
       side: THREE.DoubleSide
     });
@@ -166,17 +166,15 @@ window.GTA7 = window.GTA7 || {};
     [-spreadX, spreadX].forEach((offsetX) => {
       const lens = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.18), lensMat);
       lens.position.set(offsetX, heightY, frontZ);
+      lens.raycast = () => {};
       group.add(lens);
 
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(2.4, 15, 14, 1, true), beamMat);
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(2.2, 14, 12, 1, true), beamMat);
       beam.rotation.x = -Math.PI / 2;
-      beam.position.set(offsetX, heightY - 0.35, frontZ + 7.5);
+      beam.position.set(offsetX, heightY - 0.35, frontZ + 7.0);
+      beam.raycast = () => {};
       group.add(beam);
     });
-
-    const spot = new THREE.PointLight(0xfef08a, 1.35, 28, 1.6);
-    spot.position.set(0, heightY + 0.5, frontZ + 4.5);
-    group.add(spot);
 
     v.mesh.add(group);
     v.mesh.userData.headlightGroup = group;
@@ -635,7 +633,12 @@ window.GTA7 = window.GTA7 || {};
 
     const hrs = Math.floor(S.timeOfDay).toString().padStart(2, '0');
     const mins = Math.floor((S.timeOfDay % 1) * 60).toString().padStart(2, '0');
-    const phase = S.timeOfDay >= 6 && S.timeOfDay < 17 ? 'DAY' : S.timeOfDay < 20 ? 'SUNSET' : 'NEON NIGHT';
+    const phase =
+      S.timeOfDay >= 6 && S.timeOfDay < 17
+        ? 'DAY'
+        : S.timeOfDay >= 17 && S.timeOfDay < 20
+        ? 'SUNSET'
+        : 'NIGHT';
     document.getElementById('time-display').textContent = `${hrs}:${mins} • ${phase}`;
 
     document.getElementById('wanted-stars').textContent =
