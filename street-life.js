@@ -74,9 +74,12 @@ GTA7.resetPoliceAfterDeath = function () {
         for (const off of v.officers) {
           if (off.state !== 'faded' && off.state !== 'injured') {
             off.state = 'in_car';
+            off.stunTimer = 0;
             off.x = v.x;
             off.z = v.z;
             off.mesh.visible = false;
+            off.mesh.rotation.z = 0;
+            off.mesh.position.y = 0;
             const rig = off.mesh.userData.rig;
             if (rig) {
               rig.rightArm.rotation.x = 0;
@@ -380,7 +383,12 @@ GTA7.updateStreetLife = function () {
     }
 
     if (v.mesh.userData.leftDoor && v.mesh.userData.rightDoor) {
-      const targetAngle = v === p.inVehicle || !v.doorsOpen ? 0 : 1.15;
+      const shouldDoorsStayOpen =
+        v.doorsOpen && (v !== p.inVehicle || Math.abs(v.speed) < 0.25);
+      if (v === p.inVehicle && Math.abs(v.speed) >= 0.25) {
+        v.doorsOpen = false;
+      }
+      const targetAngle = shouldDoorsStayOpen ? 1.15 : 0;
       v.mesh.userData.leftDoor.rotation.y += (targetAngle - v.mesh.userData.leftDoor.rotation.y) * 0.22;
       v.mesh.userData.rightDoor.rotation.y += (-targetAngle - v.mesh.userData.rightDoor.rotation.y) * 0.22;
     }
@@ -559,7 +567,6 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
   const S = GTA7.State;
   const p = S.player;
   if (copCar === p.inVehicle || copCar.aiState === 'player_driven' || copCar.exploded) {
-    copCar.doorsOpen = false;
     return;
   }
 
@@ -683,6 +690,9 @@ GTA7.updateTacticalCops = function () {
 
     if (off.stunTimer > 0) {
       off.stunTimer--;
+      off.mesh.visible = true;
+      off.mesh.position.set(off.x, 0.55, off.z);
+      off.mesh.rotation.z = Math.PI / 2;
       continue;
     }
 
@@ -694,6 +704,13 @@ GTA7.updateTacticalCops = function () {
     const dx = tx - off.x;
     const dz = tz - off.z;
     const dist = Math.hypot(dx, dz);
+
+    // If player escaped the zone after stealing their cruiser, stand down
+    if (dist > 140 && off.cruiser && off.cruiser.aiState === 'player_driven') {
+      off.state = 'faded';
+      off.mesh.visible = false;
+      continue;
+    }
 
     if (p.wantedLevel > 0) {
       off.yaw = Math.atan2(dx, dz);
@@ -728,7 +745,7 @@ GTA7.updateTacticalCops = function () {
       }
     }
 
-    if (p.wantedLevel > 0 && !p.activeModal && p.smokeConcealTimer <= 0 && dist < 75) {
+    if (p.wantedLevel > 0 && !p.activeModal && p.smokeConcealTimer <= 0 && dist < 95) {
       off.fireCooldown--;
       if (off.fireCooldown <= 0) {
         off.fireCooldown = Math.max(24, 65 - p.wantedLevel * 8);
