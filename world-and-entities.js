@@ -110,10 +110,10 @@ GTA7.initWorld = function (scene) {
   ];
 
   S.busRoute = [
-    { x: -100, z: -100 },
-    { x: 100, z: -100 },
-    { x: 100, z: 100 },
-    { x: -100, z: 100 }
+    { x: -106.5, z: -106.5 },
+    { x: 106.5, z: -106.5 },
+    { x: 106.5, z: 106.5 },
+    { x: -106.5, z: 106.5 }
   ];
 
   const railMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 });
@@ -343,14 +343,14 @@ GTA7.initWorld = function (scene) {
     S.vehicles.push(veh);
   };
 
-  spawnVehicle('sedan', 'Banshee GT Supercar', -100, -140, 0, 0xff2a85, 1.85);
-  spawnVehicle('sedan', 'Comet Retro Turbo', -140, -100, Math.PI / 2, 0x38bdf8, 1.75);
-  spawnVehicle('sedan', 'Downtown Taxi', 100, -50, 0, 0xfacc15, 1.45);
-  spawnVehicle('police', 'LSPD Interceptor #1', -145, 0, Math.PI / 2, 0x0f172a, 1.9);
-  spawnVehicle('police', 'LSPD Interceptor #2', 100, 140, Math.PI, 0x0f172a, 1.9);
+  spawnVehicle('sedan', 'Banshee GT Supercar', -106.5, -140, 0, 0xff2a85, 1.85);
+  spawnVehicle('sedan', 'Comet Retro Turbo', -140, -93.5, Math.PI / 2, 0x38bdf8, 1.75);
+  spawnVehicle('sedan', 'Downtown Taxi', 93.5, -50, 0, 0xfacc15, 1.45);
+  spawnVehicle('police', 'LSPD Interceptor #1', -145, 6.5, Math.PI / 2, 0x0f172a, 1.9);
+  spawnVehicle('police', 'LSPD Interceptor #2', 106.5, 140, Math.PI, 0x0f172a, 1.9);
   spawnVehicle('ambulance', 'All Saints EMS', 150, -200, -Math.PI / 2, 0xf8fafc, 1.75);
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
-  spawnVehicle('bus', 'City Express Bus', -100, -100, Math.PI / 2, 0xf59e0b, 0.85);
+  spawnVehicle('bus', 'City Express Bus', -106.5, -106.5, Math.PI / 2, 0xf59e0b, 0.85);
 
   spawnVehicle('helicopter', 'LSPD Buzzard Chopper', 520, -180, -Math.PI / 2, 0x0f172a, 2.35);
   spawnVehicle('jet', 'P-996 Lazer Fighter Jet', 535, 140, 0, 0x475569, 4.4);
