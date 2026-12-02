@@ -1,5 +1,8 @@
 window.GTA7 = window.GTA7 || {};
 
+GTA7.ROAD_AXES = [-300, -100, 100, 300];
+GTA7.LANE_OFFSET = 6.5;
+
 GTA7.applyFadeOut = function (entity) {
   entity.deathTimer--;
   if (entity.deathTimer < 240) {
@@ -851,16 +854,146 @@ GTA7.followRouteAI = function (veh, route, cruiseSpeed) {
   veh.mesh.rotation.y = veh.yaw;
 };
 
-GTA7.updateTrafficAI = function (car) {
-  car.speed = 0.55;
-  const nx = car.x + Math.sin(car.yaw) * car.speed;
-  const nz = car.z + Math.cos(car.yaw) * car.speed;
+GTA7.snapToRoadLane = function (car) {
+  const axes = GTA7.ROAD_AXES;
+  const lane = GTA7.LANE_OFFSET;
 
-  if (!GTA7.canVehicleMoveTo(car, nx, nz, 3.5) || Math.abs(nx) > 320 || Math.abs(nz) > 320) {
-    car.yaw += Math.PI / 2;
+  let nearestX = axes[0];
+  let distX = Infinity;
+  for (const ax of axes) {
+    const d = Math.abs(car.x - ax);
+    if (d < distX) {
+      distX = d;
+      nearestX = ax;
+    }
+  }
+
+  let nearestZ = axes[0];
+  let distZ = Infinity;
+  for (const az of axes) {
+    const d = Math.abs(car.z - az);
+    if (d < distZ) {
+      distZ = d;
+      nearestZ = az;
+    }
+  }
+
+  if (distX <= distZ) {
+    const dirZ = Math.cos(car.yaw) >= 0 ? 1 : -1;
+    car.yaw = dirZ > 0 ? 0 : Math.PI;
+    car.x = nearestX + (dirZ > 0 ? -lane : lane);
+    car.z = Math.max(-305, Math.min(305, car.z));
   } else {
-    car.x = nx;
-    car.z = nz;
+    const dirX = Math.sin(car.yaw) >= 0 ? 1 : -1;
+    car.yaw = dirX > 0 ? Math.PI / 2 : -Math.PI / 2;
+    car.z = nearestZ + (dirX > 0 ? lane : -lane);
+    car.x = Math.max(-305, Math.min(305, car.x));
+  }
+};
+
+GTA7.updateTrafficAI = function (car) {
+  const axes = GTA7.ROAD_AXES;
+  const lane = GTA7.LANE_OFFSET;
+  car.speed = 0.55;
+
+  const onXRoad = axes.some((ax) => Math.abs(car.x - ax) <= 13);
+  const onZRoad = axes.some((az) => Math.abs(car.z - az) <= 13);
+  if (!onXRoad && !onZRoad) {
+    GTA7.snapToRoadLane(car);
+  }
+
+  const movingAlongX = Math.abs(Math.sin(car.yaw)) > Math.abs(Math.cos(car.yaw));
+
+  if (movingAlongX) {
+    const dirX = Math.sin(car.yaw) >= 0 ? 1 : -1;
+    car.yaw = dirX > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+    let roadZ = axes[0];
+    let bestD = Infinity;
+    for (const az of axes) {
+      const d = Math.abs(car.z - az);
+      if (d < bestD) {
+        bestD = d;
+        roadZ = az;
+      }
+    }
+    const targetZ = roadZ + (dirX > 0 ? lane : -lane);
+    car.z += (targetZ - car.z) * 0.25;
+
+    const nx = car.x + dirX * car.speed;
+
+    for (const ix of axes) {
+      if (Math.abs(car.x - ix) > 1.2 && Math.abs(nx - ix) <= 1.2) {
+        const atEdge = (dirX > 0 && ix >= 300) || (dirX < 0 && ix <= -300);
+        if (atEdge || Math.random() < 0.35) {
+          const validDirs = [];
+          if (roadZ < 300) validDirs.push(0);
+          if (roadZ > -300) validDirs.push(Math.PI);
+          if (!atEdge) validDirs.push(car.yaw);
+          const nextYaw = validDirs[Math.floor(Math.random() * validDirs.length)];
+          if (nextYaw !== car.yaw) {
+            car.yaw = nextYaw;
+            const newDirZ = Math.cos(car.yaw) >= 0 ? 1 : -1;
+            car.x = ix + (newDirZ > 0 ? -lane : lane);
+            car.mesh.position.set(car.x, 0, car.z);
+            car.mesh.rotation.y = car.yaw;
+            return;
+          }
+        }
+      }
+    }
+
+    if (nx > 307 || nx < -307 || !GTA7.canVehicleMoveTo(car, nx, car.z, 3.3)) {
+      car.yaw = -car.yaw;
+      car.z = roadZ + (-dirX > 0 ? lane : -lane);
+    } else {
+      car.x = nx;
+    }
+  } else {
+    const dirZ = Math.cos(car.yaw) >= 0 ? 1 : -1;
+    car.yaw = dirZ > 0 ? 0 : Math.PI;
+
+    let roadX = axes[0];
+    let bestD = Infinity;
+    for (const ax of axes) {
+      const d = Math.abs(car.x - ax);
+      if (d < bestD) {
+        bestD = d;
+        roadX = ax;
+      }
+    }
+    const targetX = roadX + (dirZ > 0 ? -lane : lane);
+    car.x += (targetX - car.x) * 0.25;
+
+    const nz = car.z + dirZ * car.speed;
+
+    for (const iz of axes) {
+      if (Math.abs(car.z - iz) > 1.2 && Math.abs(nz - iz) <= 1.2) {
+        const atEdge = (dirZ > 0 && iz >= 300) || (dirZ < 0 && iz <= -300);
+        if (atEdge || Math.random() < 0.35) {
+          const validDirs = [];
+          if (roadX < 300) validDirs.push(Math.PI / 2);
+          if (roadX > -300) validDirs.push(-Math.PI / 2);
+          if (!atEdge) validDirs.push(car.yaw);
+          const nextYaw = validDirs[Math.floor(Math.random() * validDirs.length)];
+          if (nextYaw !== car.yaw) {
+            car.yaw = nextYaw;
+            const newDirX = Math.sin(car.yaw) >= 0 ? 1 : -1;
+            car.z = iz + (newDirX > 0 ? lane : -lane);
+            car.mesh.position.set(car.x, 0, car.z);
+            car.mesh.rotation.y = car.yaw;
+            return;
+          }
+        }
+      }
+    }
+
+    if (nz > 307 || nz < -307 || !GTA7.canVehicleMoveTo(car, car.x, nz, 3.3)) {
+      car.yaw = car.yaw === 0 ? Math.PI : 0;
+      car.x = roadX + (-dirZ > 0 ? -lane : lane);
+    } else {
+      car.z = nz;
+    }
   }
 
   car.mesh.position.set(car.x, 0, car.z);
