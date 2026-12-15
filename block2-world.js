@@ -7,9 +7,9 @@ GTA7.initBlock2 = function (scene) {
 
   if (!B2 || !M2 || !scene) return;
 
-  // 1. Expand ground terrain coverage to span the 10x Westside Megacity
+  // 1. Expand ground terrain coverage below main ground (y = -0.08) to avoid z-fighting
   const westGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(3600, 3600),
+    new THREE.PlaneGeometry(4200, 4200),
     new THREE.MeshStandardMaterial({
       map: GTA7.Models.createTerrainTexture(),
       roughness: 0.9,
@@ -17,7 +17,7 @@ GTA7.initBlock2 = function (scene) {
     })
   );
   westGround.rotation.x = -Math.PI / 2;
-  westGround.position.set(-2100, -0.02, 0);
+  westGround.position.set(-2100, -0.08, 0);
   westGround.receiveShadow = true;
   scene.add(westGround);
   S.aimTargets.push(westGround);
@@ -33,20 +33,20 @@ GTA7.initBlock2 = function (scene) {
     roughness: 0.44,
     metalness: 0.3
   });
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 }); // Cyan county lane markings
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
-  // East-West avenues (spanning x = -3350 to -480)
+  // East-West avenues (spanning x = -3350 to -780)
   B2.roadZ.forEach((zPos) => {
-    const rH = new THREE.Mesh(new THREE.PlaneGeometry(2900, 30), roadMat);
+    const rH = new THREE.Mesh(new THREE.PlaneGeometry(2580, 30), roadMat);
     rH.rotation.x = -Math.PI / 2;
-    rH.position.set(-1920, 0.05, zPos);
+    rH.position.set(-2070, 0.05, zPos);
     rH.receiveShadow = true;
     rH.raycast = () => {};
     scene.add(rH);
 
-    const lH = new THREE.Mesh(new THREE.PlaneGeometry(2880, 0.7), lineMat);
+    const lH = new THREE.Mesh(new THREE.PlaneGeometry(2560, 0.7), lineMat);
     lH.rotation.x = -Math.PI / 2;
-    lH.position.set(-1920, 0.08, zPos);
+    lH.position.set(-2070, 0.08, zPos);
     lH.raycast = () => {};
     scene.add(lH);
   });
@@ -75,11 +75,13 @@ GTA7.initBlock2 = function (scene) {
     GTA7.ROAD_AXES.sort((a, b) => a - b);
   }
 
-  // 4. Elevated Monorail Track & Sky-Train
+  // 4. Elevated Monorail Track & Sky-Train at y = 27.2
+  const railY = B2.MONORAIL_Y || 26;
+  const trainY = railY + 1.2;
   M2.createElevatedMonorailTrack(scene, B2.monorailRoute);
 
   const monoMesh = M2.createMonorailTrainMesh();
-  monoMesh.position.set(-3200, 17.2, -1200);
+  monoMesh.position.set(-3200, trainY, -1200);
   scene.add(monoMesh);
   S.aimTargets.push(monoMesh);
 
@@ -87,7 +89,7 @@ GTA7.initBlock2 = function (scene) {
     type: 'monorail',
     name: 'Leonida Sky-Monorail',
     x: -3200,
-    y: 17.2,
+    y: trainY,
     z: -1200,
     yaw: Math.PI / 2,
     speed: 1.45,
@@ -329,7 +331,6 @@ GTA7.injectBlock2Modals = function () {
     });
   };
 
-  // Extend closeAllModals so [R] closes these new modals too
   if (typeof GTA7.closeAllModals === 'function') {
     const origClose = GTA7.closeAllModals;
     GTA7.closeAllModals = function () {
@@ -338,7 +339,6 @@ GTA7.injectBlock2Modals = function () {
     };
   }
 
-  // Casino handlers
   document.getElementById('btn-bet-500').addEventListener('click', () => {
     const st = document.getElementById('casino-status');
     if (p.money < 500) { st.textContent = 'Not enough cash for the $500 table!'; return; }
@@ -385,7 +385,6 @@ GTA7.injectBlock2Modals = function () {
   });
   document.getElementById('btn-exit-casino').addEventListener('click', closeExtra);
 
-  // Gym handlers
   document.getElementById('btn-gym-bench').addEventListener('click', () => {
     const st = document.getElementById('gym-status');
     if (p.money < 100) { st.textContent = 'Need $100 for day pass!'; return; }
@@ -412,7 +411,6 @@ GTA7.injectBlock2Modals = function () {
   });
   document.getElementById('btn-exit-gym').addEventListener('click', closeExtra);
 
-  // Gas station handlers
   document.getElementById('btn-gas-refuel').addEventListener('click', () => {
     const st = document.getElementById('gas-status');
     if (p.money < 120) { st.textContent = 'Need $120 for high-octane fuel!'; return; }
