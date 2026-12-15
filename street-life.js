@@ -444,6 +444,9 @@ GTA7.updateStreetLife = function () {
   if (typeof GTA7.updateBlock2Life === 'function') {
     GTA7.updateBlock2Life();
   }
+  if (typeof GTA7.updateBlock3Life === 'function') {
+    GTA7.updateBlock3Life();
+  }
 };
 
 GTA7.updateMilitaryTankAI = function (tank) {
@@ -976,15 +979,34 @@ GTA7.followRouteAI = function (veh, route, cruiseSpeed) {
   veh.mesh.rotation.y = veh.yaw;
 };
 
-GTA7.snapToRoadLane = function (car) {
-  const axes = GTA7.ROAD_AXES;
-  const lane = GTA7.LANE_OFFSET;
-  const minBound = Math.min(...axes) - 5;
-  const maxBound = Math.max(...axes) + 5;
+GTA7.getLocalRoadAxes = function (x, z) {
+  const allAxes = GTA7.ROAD_AXES || [-300, -100, 100, 300];
+  if (x <= -3420 && GTA7.Block3) {
+    return {
+      xAxes: GTA7.Block3.roadX || [-5400, -4600, -3800],
+      zAxes: GTA7.Block3.roadZ || [-1600, -400, 800, 1800]
+    };
+  }
+  if (x <= -380 && GTA7.Block2) {
+    return {
+      xAxes: GTA7.Block2.roadX || [-3200, -2600, -2000, -1400, -800],
+      zAxes: GTA7.Block2.roadZ || [-1200, -600, 0, 600, 1200]
+    };
+  }
+  return { xAxes: allAxes, zAxes: allAxes };
+};
 
-  let nearestX = axes[0];
+GTA7.snapToRoadLane = function (car) {
+  const { xAxes, zAxes } = GTA7.getLocalRoadAxes(car.x, car.z);
+  const lane = GTA7.LANE_OFFSET;
+  const minX = Math.min(...xAxes) - 5;
+  const maxX = Math.max(...xAxes) + 5;
+  const minZ = Math.min(...zAxes) - 5;
+  const maxZ = Math.max(...zAxes) + 5;
+
+  let nearestX = xAxes[0];
   let distX = Infinity;
-  for (const ax of axes) {
+  for (const ax of xAxes) {
     const d = Math.abs(car.x - ax);
     if (d < distX) {
       distX = d;
@@ -992,9 +1014,9 @@ GTA7.snapToRoadLane = function (car) {
     }
   }
 
-  let nearestZ = axes[0];
+  let nearestZ = zAxes[0];
   let distZ = Infinity;
-  for (const az of axes) {
+  for (const az of zAxes) {
     const d = Math.abs(car.z - az);
     if (d < distZ) {
       distZ = d;
@@ -1006,24 +1028,26 @@ GTA7.snapToRoadLane = function (car) {
     const dirZ = Math.cos(car.yaw) >= 0 ? 1 : -1;
     car.yaw = dirZ > 0 ? 0 : Math.PI;
     car.x = nearestX + (dirZ > 0 ? -lane : lane);
-    car.z = Math.max(minBound, Math.min(maxBound, car.z));
+    car.z = Math.max(minZ, Math.min(maxZ, car.z));
   } else {
     const dirX = Math.sin(car.yaw) >= 0 ? 1 : -1;
     car.yaw = dirX > 0 ? Math.PI / 2 : -Math.PI / 2;
     car.z = nearestZ + (dirX > 0 ? lane : -lane);
-    car.x = Math.max(minBound, Math.min(maxBound, car.x));
+    car.x = Math.max(minX, Math.min(maxX, car.x));
   }
 };
 
 GTA7.updateTrafficAI = function (car) {
-  const axes = GTA7.ROAD_AXES;
+  const { xAxes, zAxes } = GTA7.getLocalRoadAxes(car.x, car.z);
   const lane = GTA7.LANE_OFFSET;
-  const minEdge = Math.min(...axes);
-  const maxEdge = Math.max(...axes);
+  const minX = Math.min(...xAxes);
+  const maxX = Math.max(...xAxes);
+  const minZ = Math.min(...zAxes);
+  const maxZ = Math.max(...zAxes);
   car.speed = 0.55;
 
-  const onXRoad = axes.some((ax) => Math.abs(car.x - ax) <= 13);
-  const onZRoad = axes.some((az) => Math.abs(car.z - az) <= 13);
+  const onXRoad = xAxes.some((ax) => Math.abs(car.x - ax) <= 14);
+  const onZRoad = zAxes.some((az) => Math.abs(car.z - az) <= 14);
   if (!onXRoad && !onZRoad) {
     GTA7.snapToRoadLane(car);
   }
@@ -1034,9 +1058,9 @@ GTA7.updateTrafficAI = function (car) {
     const dirX = Math.sin(car.yaw) >= 0 ? 1 : -1;
     car.yaw = dirX > 0 ? Math.PI / 2 : -Math.PI / 2;
 
-    let roadZ = axes[0];
+    let roadZ = zAxes[0];
     let bestD = Infinity;
-    for (const az of axes) {
+    for (const az of zAxes) {
       const d = Math.abs(car.z - az);
       if (d < bestD) {
         bestD = d;
@@ -1048,13 +1072,13 @@ GTA7.updateTrafficAI = function (car) {
 
     const nx = car.x + dirX * car.speed;
 
-    for (const ix of axes) {
+    for (const ix of xAxes) {
       if (Math.abs(car.x - ix) > 1.2 && Math.abs(nx - ix) <= 1.2) {
-        const atEdge = (dirX > 0 && ix >= maxEdge) || (dirX < 0 && ix <= minEdge);
+        const atEdge = (dirX > 0 && ix >= maxX) || (dirX < 0 && ix <= minX);
         if (atEdge || Math.random() < 0.35) {
           const validDirs = [];
-          if (roadZ < maxEdge) validDirs.push(0);
-          if (roadZ > minEdge) validDirs.push(Math.PI);
+          if (roadZ < maxZ) validDirs.push(0);
+          if (roadZ > minZ) validDirs.push(Math.PI);
           if (!atEdge) validDirs.push(car.yaw);
           const nextYaw = validDirs[Math.floor(Math.random() * validDirs.length)];
           if (nextYaw !== car.yaw) {
@@ -1069,7 +1093,7 @@ GTA7.updateTrafficAI = function (car) {
       }
     }
 
-    if (nx > maxEdge + 7 || nx < minEdge - 7 || !GTA7.canVehicleMoveTo(car, nx, car.z, 3.3)) {
+    if (nx > maxX + 7 || nx < minX - 7 || !GTA7.canVehicleMoveTo(car, nx, car.z, 3.3)) {
       car.yaw = -car.yaw;
       car.z = roadZ + (-dirX > 0 ? lane : -lane);
     } else {
@@ -1079,9 +1103,9 @@ GTA7.updateTrafficAI = function (car) {
     const dirZ = Math.cos(car.yaw) >= 0 ? 1 : -1;
     car.yaw = dirZ > 0 ? 0 : Math.PI;
 
-    let roadX = axes[0];
+    let roadX = xAxes[0];
     let bestD = Infinity;
-    for (const ax of axes) {
+    for (const ax of xAxes) {
       const d = Math.abs(car.x - ax);
       if (d < bestD) {
         bestD = d;
@@ -1093,13 +1117,13 @@ GTA7.updateTrafficAI = function (car) {
 
     const nz = car.z + dirZ * car.speed;
 
-    for (const iz of axes) {
+    for (const iz of zAxes) {
       if (Math.abs(car.z - iz) > 1.2 && Math.abs(nz - iz) <= 1.2) {
-        const atEdge = (dirZ > 0 && iz >= maxEdge) || (dirZ < 0 && iz <= minEdge);
+        const atEdge = (dirZ > 0 && iz >= maxZ) || (dirZ < 0 && iz <= minZ);
         if (atEdge || Math.random() < 0.35) {
           const validDirs = [];
-          if (roadX < maxEdge) validDirs.push(Math.PI / 2);
-          if (roadX > minEdge) validDirs.push(-Math.PI / 2);
+          if (roadX < maxX) validDirs.push(Math.PI / 2);
+          if (roadX > minX) validDirs.push(-Math.PI / 2);
           if (!atEdge) validDirs.push(car.yaw);
           const nextYaw = validDirs[Math.floor(Math.random() * validDirs.length)];
           if (nextYaw !== car.yaw) {
@@ -1114,7 +1138,7 @@ GTA7.updateTrafficAI = function (car) {
       }
     }
 
-    if (nz > maxEdge + 7 || nz < minEdge - 7 || !GTA7.canVehicleMoveTo(car, car.x, nz, 3.3)) {
+    if (nz > maxZ + 7 || nz < minZ - 7 || !GTA7.canVehicleMoveTo(car, car.x, nz, 3.3)) {
       car.yaw = car.yaw === 0 ? Math.PI : 0;
       car.x = roadX + (-dirZ > 0 ? -lane : lane);
     } else {
