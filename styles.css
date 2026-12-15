@@ -61,6 +61,23 @@ body {
   text-shadow: 0 0 14px rgba(250, 204, 21, 0.75), 2px 2px 0 #000;
 }
 
+#dispatch-alert {
+  background: rgba(220, 38, 38, 0.9);
+  border: 1px solid #fca5a5;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fff;
+  animation: pulseAlert 0.8s infinite alternate;
+}
+
+@keyframes pulseAlert {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
+}
+
 #money-display {
   font-size: 29px;
   font-weight: 900;
@@ -75,30 +92,39 @@ body {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
 }
 
-#health-bar-wrap {
+#health-bar-wrap,
+#armor-bar-wrap {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  width: 230px;
   gap: 10px;
-  background: rgba(8, 13, 24, 0.72);
+  background: rgba(8, 13, 24, 0.78);
   backdrop-filter: blur(12px);
-  padding: 8px 14px;
-  border-radius: 10px;
+  padding: 7px 14px;
+  border-radius: 9px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 #health-bar-wrap span {
   font-weight: 800;
-  font-size: 13px;
+  font-size: 12px;
   color: #fb7185;
 }
 
+#armor-bar-wrap span {
+  font-weight: 800;
+  font-size: 12px;
+  color: #38bdf8;
+}
+
 .bar-bg {
-  width: 156px;
-  height: 12px;
+  width: 145px;
+  height: 11px;
   background: #1e293b;
   border-radius: 6px;
   overflow: hidden;
@@ -107,20 +133,37 @@ body {
 #health-bar {
   height: 100%;
   background: linear-gradient(90deg, #f43f5e, #fb923c, #10b981);
-  transition: width 0.15s ease;
+  transition: width 0.12s ease;
+}
+
+#armor-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  transition: width 0.12s ease;
+}
+
+#weapon-info {
+  background: rgba(8, 13, 24, 0.78);
+  backdrop-filter: blur(12px);
+  padding: 7px 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #facc15;
+  border: 1px solid rgba(250, 204, 21, 0.4);
 }
 
 #vehicle-info {
-  background: rgba(8, 13, 24, 0.76);
+  background: rgba(8, 13, 24, 0.78);
   backdrop-filter: blur(12px);
-  padding: 8px 16px;
-  border-radius: 10px;
-  font-size: 14px;
+  padding: 7px 15px;
+  border-radius: 9px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 1px;
   color: #38bdf8;
   border: 1px solid rgba(56, 189, 248, 0.45);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 #prompt-banner {
@@ -151,10 +194,11 @@ body {
   display: none !important;
 }
 
-#house-modal {
+#house-modal,
+#gunstore-modal {
   position: fixed;
   inset: 0;
-  background: rgba(4, 7, 15, 0.78);
+  background: rgba(4, 7, 15, 0.8);
   backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
@@ -167,27 +211,31 @@ body {
   background: #0b1220;
   border: 2px solid #38bdf8;
   border-radius: 18px;
-  padding: 34px;
-  width: 390px;
+  padding: 32px;
+  width: 410px;
   text-align: center;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
 }
 
+.gun-card {
+  border-color: #f43f5e;
+}
+
 .modal-card h2 {
-  font-size: 24px;
+  font-size: 23px;
   margin-bottom: 8px;
   color: #f8fafc;
 }
 
 .modal-card p {
   color: #94a3b8;
-  margin-bottom: 24px;
+  margin-bottom: 22px;
 }
 
 .modal-actions {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .modal-actions button {
@@ -202,8 +250,18 @@ body {
   transition: transform 0.12s ease;
 }
 
+.gun-card .modal-actions button {
+  background: linear-gradient(90deg, #f43f5e, #fb923c);
+  color: #fff;
+}
+
+.modal-actions button.secondary-btn {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
 .modal-actions button:hover {
-  transform: scale(1.03);
+  transform: scale(1.02);
 }
 
 #controls-hint {
@@ -211,7 +269,7 @@ body {
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(8, 13, 24, 0.82);
+  background: rgba(8, 13, 24, 0.85);
   backdrop-filter: blur(10px);
   padding: 9px 22px;
   border-radius: 24px;
