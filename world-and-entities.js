@@ -68,8 +68,35 @@ GTA7.initWorld = function (scene) {
     scene.add(lV);
 
     for (let offset = -240; offset <= 240; offset += 120) {
-      const lamp = GTA7.Models.createStreetLamp(offset, pos - 16);
+      const lx = offset;
+      const lz = pos - 16;
+      const lamp = GTA7.Models.createStreetLamp(lx, lz);
+      const lampCollider = { x: lx, z: lz, halfW: 0.75, halfD: 0.75 };
+
+      const mats = [];
+      lamp.traverse((child) => {
+        if (child.isMesh && child.material) {
+          child.material = child.material.clone();
+          mats.push(child.material);
+        }
+      });
+
+      lamp.userData.materials = mats;
+      lamp.userData.collider = lampCollider;
+      lamp.userData.lampState = {
+        x: lx,
+        z: lz,
+        knockedDown: false,
+        faded: false,
+        fallTimer: 0,
+        fadeTimer: 0,
+        respawnTimer: 0,
+        fallAxis: 'x',
+        fallDir: 1
+      };
+
       scene.add(lamp);
+      S.colliders.push(lampCollider);
       S.streetLamps.push(lamp);
       S.aimTargets.push(lamp);
     }
