@@ -13,9 +13,9 @@ window.GTA7 = window.GTA7 || {};
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f172a);
-  scene.fog = new THREE.FogExp2(0x1b1438, 0.0014);
+  scene.fog = new THREE.FogExp2(0x1b1438, 0.0011);
 
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 2600);
   GTA7.State.camera = camera;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
@@ -43,17 +43,18 @@ window.GTA7 = window.GTA7 || {};
     'position:fixed;inset:0;background:rgba(5,8,22,0.92);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:monospace;color:#f8fafc;';
   worldMapOverlay.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;width:680px;max-width:94vw;margin-bottom:10px;">
-      <div style="font-size:18px;font-weight:bold;color:#38bdf8;letter-spacing:1px;">🗺️ VICE-NEO CITY GPS & TACTICAL MAP</div>
+      <div style="font-size:18px;font-weight:bold;color:#38bdf8;letter-spacing:1px;">🗺️ VICE-NEO, LEONIDA & APEX COAST MAP</div>
       <div style="font-size:12px;color:#94a3b8;">Press [TAB] or [ESC] to Close</div>
     </div>
     <canvas id="world-map-canvas" width="680" height="520" style="border:2px solid #38bdf8;border-radius:12px;background:#070c17;max-width:94vw;height:auto;"></canvas>
     <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12px;background:rgba(15,23,42,0.9);padding:8px 16px;border-radius:8px;border:1px solid #334155;">
       <span>🔫 Ammu-Nation</span>
       <span>✂️ Hair & Style</span>
-      <span>🔧 Vice Customs</span>
+      <span>🔧 Customs</span>
       <span>🛒 24/7 Shop</span>
       <span>🏠 Safehouse</span>
-      <span style="color:#38bdf8;">🚨 LSPD Cruiser</span>
+      <span>🏦 Bank</span>
+      <span style="color:#38bdf8;">🚨 Patrol</span>
       <span style="color:#4ade80;">▲ You</span>
     </div>
   `;
@@ -97,6 +98,20 @@ window.GTA7 = window.GTA7 || {};
   });
 
   GTA7.collidesWithWorld = function (x, z, radius, ignoreRoof = false) {
+    // World boundary across Block 1 (+740), Block 2 (-3420), and Block 3 (-6620)
+    if (Math.abs(z) > 2420 || x > 740 || x < -6620) {
+      return true;
+    }
+
+    // Allow boats to cruise freely on open ocean west of the Block 3 shoreline
+    const p = GTA7.State.player;
+    const inDeepOcean =
+      GTA7.Block3 && typeof GTA7.Block3.COAST_X === 'number' && x < GTA7.Block3.COAST_X - 55;
+    const isDrivingBoat = p && p.inVehicle && p.inVehicle.type === 'boat';
+    if (inDeepOcean && isDrivingBoat) {
+      return false;
+    }
+
     for (const c of GTA7.State.colliders) {
       if (Math.abs(x - c.x) < c.halfW + radius && Math.abs(z - c.z) < c.halfD + radius) {
         return true;
@@ -142,7 +157,8 @@ window.GTA7 = window.GTA7 || {};
     for (const v of GTA7.State.vehicles) {
       if (v === excludeVeh || v.exploded) continue;
       if (Math.abs((v.y || 0) - (excludeVeh ? excludeVeh.y || 0 : 0)) > 4) continue;
-      const vRad = v.type === 'tram' ? 5.5 : v.type === 'bus' || v.type === 'tank' ? 4.5 : 3.4;
+      const vRad =
+        v.type === 'tram' ? 5.5 : v.type === 'bus' || v.type === 'tank' ? 4.5 : v.type === 'quad' ? 2.4 : 3.4;
       if (Math.hypot(x - v.x, z - v.z) < radius + vRad) {
         return v;
       }
@@ -457,8 +473,10 @@ window.GTA7 = window.GTA7 || {};
           p.mesh.visible = true;
         } else {
           const isAir = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
+          const isQuad = v.type === 'quad';
+          const isBoat = v.type === 'boat';
           const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
-          const accel = v.type === 'jet' ? 0.065 : v.type === 'plane' ? 0.036 : 0.045;
+          const accel = v.type === 'jet' ? 0.065 : v.type === 'plane' ? 0.036 : isQuad ? 0.062 : 0.045;
 
           if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + accel);
           else if (k['s'] || k['arrowdown']) v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - accel);
@@ -471,7 +489,7 @@ window.GTA7 = window.GTA7 || {};
           let targetRoll = 0;
 
           if (v.type === 'helicopter' || Math.abs(v.speed) > 0.04) {
-            const turnRate = v.type === 'helicopter' ? 0.038 : isAir ? 0.028 : 0.042;
+            const turnRate = v.type === 'helicopter' ? 0.038 : isAir ? 0.028 : isQuad ? 0.052 : 0.042;
             const dir = v.type === 'helicopter' ? 1 : v.speed >= 0 ? 1 : -1;
             if (k['a'] || k['arrowleft']) {
               v.yaw += turnRate * dir;
@@ -511,13 +529,14 @@ window.GTA7 = window.GTA7 || {};
           }
 
           const clearAboveRoof = GTA7.isAboveRoofHeight(nx, nz, v.y, 0.5);
-          const hitWall = !inAir && !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, 3.2, true);
+          const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : 3.2;
+          const hitWall = !inAir && !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true);
           const hitVeh = !inAir ? GTA7.collidesWithVehicles(nx, nz, 3.4, v) : null;
 
           if (!hitWall && !hitVeh) {
             v.x = nx;
             v.z = nz;
-            if (!inAir) {
+            if (!inAir && !isBoat) {
               checkLampHits(v.x, v.z, 3.2, v.yaw, v.speed);
             }
           } else {
@@ -536,9 +555,10 @@ window.GTA7 = window.GTA7 || {};
             v.speed *= -0.35;
           }
 
+          if (!isBoat) v.y = v.y || 0;
           v.mesh.position.set(v.x, v.y, v.z);
           v.mesh.rotation.y = v.yaw;
-          v.mesh.rotation.z = v.roll;
+          if (!isBoat) v.mesh.rotation.z = v.roll;
           p.x = v.x;
           p.y = v.y;
           p.z = v.z;
@@ -554,6 +574,8 @@ window.GTA7 = window.GTA7 || {};
         ? 44
         : p.inVehicle.type === 'jet' || p.inVehicle.type === 'helicopter'
         ? 30
+        : p.inVehicle.type === 'boat'
+        ? 23
         : 21
       : p.parachuteOpen
       ? 18
@@ -584,14 +606,22 @@ window.GTA7 = window.GTA7 || {};
       style: '#c084fc',
       customs: '#facc15',
       shop: '#10b981',
-      house: '#4ade80'
+      house: '#4ade80',
+      bank: '#facc15',
+      casino: '#f43f5e',
+      gym: '#38bdf8',
+      gas: '#facc15'
     };
     const glyphs = {
       gunstore: '🔫',
       style: '✂️',
       customs: '🔧',
       shop: '🛒',
-      house: '🏠'
+      house: '🏠',
+      bank: '🏦',
+      casino: '🎰',
+      gym: '🏋️',
+      gas: '⛽'
     };
 
     ctx.fillStyle = '#0f172a';
@@ -616,7 +646,6 @@ window.GTA7 = window.GTA7 || {};
     const flash = Math.floor(tick / 6) % 2 === 0;
     const pulseRadius = 7 + Math.sin(tick * 0.35) * 3;
 
-    // Flashing red/blue siren aura
     if (sirenOn) {
       ctx.fillStyle = flash ? 'rgba(239, 68, 68, 0.36)' : 'rgba(56, 189, 248, 0.36)';
       ctx.beginPath();
@@ -626,7 +655,6 @@ window.GTA7 = window.GTA7 || {};
 
     ctx.rotate(-yaw);
 
-    // Searchlight vision cone when chasing
     if (sirenOn) {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
       ctx.beginPath();
@@ -637,7 +665,6 @@ window.GTA7 = window.GTA7 || {};
       ctx.fill();
     }
 
-    // Cruiser chassis + red/blue lightbar
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.2;
@@ -672,26 +699,32 @@ window.GTA7 = window.GTA7 || {};
     rCtx.translate(cx, cy);
     rCtx.rotate(p.yaw + Math.PI);
 
-    // Road grid
+    const localAxes =
+      typeof GTA7.getLocalRoadAxes === 'function'
+        ? GTA7.getLocalRoadAxes(p.x, p.z)
+        : { xAxes: GTA7.ROAD_AXES || [-300, -100, 100, 300], zAxes: GTA7.ROAD_AXES || [-300, -100, 100, 300] };
+
     rCtx.strokeStyle = '#334155';
     rCtx.lineWidth = 4.5;
-    const axes = GTA7.ROAD_AXES || [-500, -300, -100, 100, 300];
-    const minCoord = Math.min(...axes) - 30;
-    const maxCoord = Math.max(...axes) + 30;
 
-    axes.forEach((coord) => {
+    const minX = Math.min(...localAxes.xAxes) - 30;
+    const maxX = Math.max(...localAxes.xAxes) + 30;
+    const minZ = Math.min(...localAxes.zAxes) - 30;
+    const maxZ = Math.max(...localAxes.zAxes) + 30;
+
+    localAxes.xAxes.forEach((coord) => {
       rCtx.beginPath();
-      rCtx.moveTo((minCoord - p.x) * scale, (coord - p.z) * scale);
-      rCtx.lineTo((maxCoord - p.x) * scale, (coord - p.z) * scale);
+      rCtx.moveTo((coord - p.x) * scale, (minZ - p.z) * scale);
+      rCtx.lineTo((coord - p.x) * scale, (maxZ - p.z) * scale);
       rCtx.stroke();
-
+    });
+    localAxes.zAxes.forEach((coord) => {
       rCtx.beginPath();
-      rCtx.moveTo((coord - p.x) * scale, (minCoord - p.z) * scale);
-      rCtx.lineTo((coord - p.x) * scale, (maxCoord - p.z) * scale);
+      rCtx.moveTo((minX - p.x) * scale, (coord - p.z) * scale);
+      rCtx.lineTo((maxX - p.x) * scale, (coord - p.z) * scale);
       rCtx.stroke();
     });
 
-    // Vehicles & Dramatic Police Cruisers
     for (const v of S.vehicles) {
       if (v.exploded) continue;
       const rx = (v.x - p.x) * scale;
@@ -703,13 +736,14 @@ window.GTA7 = window.GTA7 || {};
         if (v.type === 'tank') rCtx.fillStyle = '#84cc16';
         else if (v.type === 'ambulance') rCtx.fillStyle = '#f87171';
         else if (v.type === 'tram' || v.type === 'bus') rCtx.fillStyle = '#facc15';
+        else if (v.type === 'boat') rCtx.fillStyle = '#38bdf8';
+        else if (v.type === 'quad') rCtx.fillStyle = '#fb923c';
         else if (v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter') rCtx.fillStyle = '#c084fc';
         else rCtx.fillStyle = '#94a3b8';
         rCtx.fillRect(rx - 2.5, rz - 2.5, 5, 5);
       }
     }
 
-    // Useable Buildings with Clear Icons (unrotated so glyphs stay upright)
     for (const spot of S.interactiveSpots) {
       const sx = (spot.x - p.x) * scale;
       const sz = (spot.z - p.z) * scale;
@@ -722,14 +756,13 @@ window.GTA7 = window.GTA7 || {};
 
     rCtx.restore();
 
-    // Radar Outer Ring + [TAB] hint
-    rCtx.strokeStyle = p.wantedLevel > 0 ? (Math.floor(S.sirenTick / 6) % 2 === 0 ? '#ef4444' : '#38bdf8') : '#38bdf8';
+    rCtx.strokeStyle =
+      p.wantedLevel > 0 ? (Math.floor(S.sirenTick / 6) % 2 === 0 ? '#ef4444' : '#38bdf8') : '#38bdf8';
     rCtx.lineWidth = 2.5;
     rCtx.beginPath();
     rCtx.arc(cx, cy, cx - 3, 0, Math.PI * 2);
     rCtx.stroke();
 
-    // Player Arrow
     rCtx.fillStyle = '#4ade80';
     rCtx.beginPath();
     rCtx.moveTo(cx, cy - 6.5);
@@ -750,53 +783,53 @@ window.GTA7 = window.GTA7 || {};
     wmCtx.fillStyle = '#070c17';
     wmCtx.fillRect(0, 0, W, H);
 
-    // Map world bounds X: [-580 .. 720], Z: [-400 .. 400]
-    const toMapX = (wx) => ((wx + 580) / 1300) * W;
-    const toMapY = (wz) => ((wz + 400) / 800) * H;
+    // Map full world bounds X: [-6600 .. 740], Z: [-2400 .. 2400]
+    const toMapX = (wx) => ((wx + 6600) / 7340) * W;
+    const toMapY = (wz) => ((wz + 2400) / 4800) * H;
 
-    // Airbase tarmac
+    // Ocean band on western Block 3
+    wmCtx.fillStyle = 'rgba(2, 132, 199, 0.25)';
+    wmCtx.fillRect(0, 0, toMapX(-5795), H);
+
+    // Airbase tarmac on eastern Block 1
     wmCtx.fillStyle = '#1e293b';
-    wmCtx.fillRect(toMapX(390), toMapY(-350), toMapX(750) - toMapX(390), toMapY(350) - toMapY(-350));
+    wmCtx.fillRect(toMapX(390), toMapY(-350), toMapX(740) - toMapX(390), toMapY(350) - toMapY(-350));
 
-    // Roads
-    const axes = GTA7.ROAD_AXES || [-500, -300, -100, 100, 300];
-    const minCoord = Math.min(...axes) - 30;
-    const maxCoord = Math.max(...axes) + 30;
+    // All roads across Block 1, Block 2 & Block 3
     wmCtx.strokeStyle = '#475569';
-    wmCtx.lineWidth = 8;
+    wmCtx.lineWidth = 3;
+    const allX = [-300, -100, 100, 300, ...(GTA7.Block2 ? GTA7.Block2.roadX : []), ...(GTA7.Block3 ? GTA7.Block3.roadX : [])];
+    const allZ = [-300, -100, 100, 300, ...(GTA7.Block2 ? GTA7.Block2.roadZ : []), ...(GTA7.Block3 ? GTA7.Block3.roadZ : [])];
 
-    axes.forEach((coord) => {
+    allX.forEach((coord) => {
       wmCtx.beginPath();
-      wmCtx.moveTo(toMapX(minCoord), toMapY(coord));
-      wmCtx.lineTo(toMapX(maxCoord), toMapY(coord));
+      wmCtx.moveTo(toMapX(coord), 0);
+      wmCtx.lineTo(toMapX(coord), H);
       wmCtx.stroke();
-
+    });
+    allZ.forEach((coord) => {
       wmCtx.beginPath();
-      wmCtx.moveTo(toMapX(coord), toMapY(minCoord));
-      wmCtx.lineTo(toMapX(coord), toMapY(maxCoord));
+      wmCtx.moveTo(0, toMapY(coord));
+      wmCtx.lineTo(W, toMapY(coord));
       wmCtx.stroke();
     });
 
     // District Labels
-    wmCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-    wmCtx.font = 'bold 12px monospace';
-    wmCtx.fillText('WESTSIDE OCEANFRONT', toMapX(-530), toMapY(-340));
-    wmCtx.fillText('VICE-NEO DOWNTOWN', toMapX(-250), toMapY(-340));
-    wmCtx.fillText('PALM RESIDENTIAL', toMapX(-250), toMapY(350));
-    wmCtx.fillText('ALL SAINTS MEDICAL', toMapX(140), toMapY(-340));
-    wmCtx.fillText('GTA 7 MILITARY AIRBASE', toMapX(430), toMapY(-340));
+    wmCtx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+    wmCtx.font = 'bold 11px monospace';
+    wmCtx.fillText('APEX COAST & BAY', toMapX(-6450), toMapY(-2150));
+    wmCtx.fillText('NEW LEONIDA COUNTY', toMapX(-3100), toMapY(-2150));
+    wmCtx.fillText('VICE-NEO & AIRBASE', toMapX(-320), toMapY(-2150));
 
-    // Interactive Buildings + Labels
     for (const spot of S.interactiveSpots) {
       const mx = toMapX(spot.x);
       const my = toMapY(spot.z);
-      drawBuildingSymbol(wmCtx, spot.modal, mx, my, 15);
+      drawBuildingSymbol(wmCtx, spot.modal, mx, my, 13);
       wmCtx.fillStyle = '#e2e8f0';
-      wmCtx.font = '10px monospace';
-      wmCtx.fillText(spot.name.split(' ')[0], mx + 12, my + 3);
+      wmCtx.font = '9px monospace';
+      wmCtx.fillText(spot.name.split(' ')[0], mx + 10, my + 3);
     }
 
-    // Vehicles & Police
     for (const v of S.vehicles) {
       if (v.exploded) continue;
       const vx = toMapX(v.x);
@@ -804,12 +837,11 @@ window.GTA7 = window.GTA7 || {};
       if (v.type === 'police') {
         drawDramaticCopIcon(wmCtx, vx, vy, v.yaw, v.sirenOn || p.wantedLevel > 0, S.sirenTick);
       } else {
-        wmCtx.fillStyle = v.type === 'bus' || v.type === 'tram' ? '#facc15' : '#94a3b8';
-        wmCtx.fillRect(vx - 3, vy - 3, 6, 6);
+        wmCtx.fillStyle = v.type === 'boat' ? '#38bdf8' : v.type === 'quad' ? '#fb923c' : '#94a3b8';
+        wmCtx.fillRect(vx - 2.5, vy - 2.5, 5, 5);
       }
     }
 
-    // Player Marker
     const px = toMapX(p.x);
     const py = toMapY(p.z);
     wmCtx.save();
