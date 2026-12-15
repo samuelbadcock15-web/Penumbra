@@ -23,8 +23,7 @@ GTA7.State = {
     money: 25000,
     wantedLevel: 0,
     inVehicle: null,
-    activeModal: null, // 'house' | 'gunstore' | 'style' | 'customs' | 'shop' | null
-    activeBuilding: null,
+    activeModal: null,
     isFreefalling: false,
     parachuteOpen: false,
     parachuteMesh: null,
@@ -58,32 +57,22 @@ window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
   GTA7.State.keys[key] = true;
 
-  // R = Universal Interact (Vehicles, Parachute, Interiors & Shops)
-  if (key === 'r') {
+  if (key === 'r' && typeof GTA7.handleInteract === 'function') {
     GTA7.handleInteract();
   }
-
-  // Q = Punch on foot (Ascend in Air)
-  if (key === 'q') {
+  if (key === 'q' && typeof GTA7.triggerMelee === 'function') {
     GTA7.triggerMelee('punch');
   }
-
-  // E = Kick on foot (Descend in Air)
-  if (key === 'e') {
+  if (key === 'e' && typeof GTA7.triggerMelee === 'function') {
     GTA7.triggerMelee('kick');
   }
-
-  // F = Shoot equipped weapon
-  if (key === 'f') {
+  if (key === 'f' && typeof GTA7.firePlayerWeapon === 'function') {
     GTA7.firePlayerWeapon();
   }
-
-  // G = Throw equipped Grenade / Flashbang / Smoke Grenade
-  if (key === 'g') {
+  if (key === 'g' && typeof GTA7.throwGrenade === 'function') {
     GTA7.throwGrenade();
   }
 
-  // 1-4 = Switch Firearm
   if (['1', '2', '3', '4'].includes(key)) {
     const idx = parseInt(key, 10) - 1;
     const wList = GTA7.State.player.weapons;
@@ -92,7 +81,6 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
-  // 5 = Cycle Throwable Type (Frag -> Flashbang -> Smoke)
   if (key === '5') {
     const types = ['frag', 'flash', 'smoke'];
     const p = GTA7.State.player;
@@ -116,7 +104,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('mousedown', (e) => {
   if (e.target.tagName === 'BUTTON') return;
   GTA7.State.mouse.isDown = true;
-  if (e.button === 0) {
+  if (e.button === 0 && typeof GTA7.firePlayerWeapon === 'function') {
     GTA7.firePlayerWeapon();
   }
 });
