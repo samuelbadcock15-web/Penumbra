@@ -392,6 +392,10 @@ GTA7.initWorld = function (scene) {
     });
   }
 
+  if (typeof GTA7.initBlock2 === 'function') {
+    GTA7.initBlock2(scene);
+  }
+
   GTA7.bindShopUIEvents();
 };
 
@@ -826,7 +830,6 @@ GTA7.handleInteract = function () {
     p.inVehicle = null;
     p.mesh.visible = true;
 
-    // Preserve exit momentum so the vehicle rolls to a stop based on speed
     if (v.type === 'tram') {
       v.aiState = 'tram_route';
     } else if (v.type === 'bus') {
@@ -907,6 +910,10 @@ GTA7.handleInteract = function () {
 };
 
 GTA7.getDistrictName = function (x, z) {
+  if (GTA7.Block2 && typeof GTA7.Block2.getDistrictName === 'function') {
+    const b2Name = GTA7.Block2.getDistrictName(x, z);
+    if (b2Name) return b2Name;
+  }
   if (x > 385) return 'GTA 7 MILITARY AIRBASE';
   if (z > 140 && x < 60) return 'PALM RESIDENTIAL';
   if (x > 130 && z < -130) return 'ALL SAINTS MEDICAL';
