@@ -87,14 +87,14 @@ window.GTA7 = window.GTA7 || {};
 
   GTA7.collidesWithVehicles = function (x, z, radius, excludeVeh) {
     for (const v of GTA7.State.vehicles) {
-      if (v === excludeVeh) continue;
+      if (v === excludeVeh || v.exploded) continue;
       if (Math.abs(v.y - (excludeVeh ? excludeVeh.y : 0)) > 4) continue;
       const vRad = v.type === 'tram' ? 5.5 : v.type === 'bus' || v.type === 'tank' ? 4.5 : 3.4;
       if (Math.hypot(x - v.x, z - v.z) < radius + vRad) {
-        return true;
+        return v;
       }
     }
-    return false;
+    return null;
   };
 
   GTA7.isAboveRoofHeight = function (x, z, y, clearance = 2) {
@@ -147,13 +147,41 @@ window.GTA7 = window.GTA7 || {};
   function updateUnmannedAircraft() {
     const S = GTA7.State;
     for (const v of S.vehicles) {
-      if (v === S.player.inVehicle) continue;
+      if (v === S.player.inVehicle || v.exploded) continue;
       if ((v.type === 'helicopter' || v.type === 'jet' || v.type === 'plane') && v.y > 0) {
         v.speed *= 0.985;
         v.x += Math.sin(v.yaw) * v.speed;
         v.z += Math.cos(v.yaw) * v.speed;
         v.y = Math.max(0, v.y - 0.75);
         v.mesh.position.set(v.x, v.y, v.z);
+      }
+    }
+  }
+
+  function updateBurningVehicles() {
+    const S = GTA7.State;
+    for (const v of S.vehicles) {
+      if (!v.onFire || v.exploded) continue;
+
+      if (!v.fireMesh) {
+        const flameMat = new THREE.MeshBasicMaterial({
+          color: 0xff5500,
+          transparent: true,
+          opacity: 0.85
+        });
+        v.fireMesh = new THREE.Mesh(new THREE.ConeGeometry(2.8, 5.5, 10), flameMat);
+        v.fireMesh.position.set(v.x, (v.y || 0) + 3.2, v.z);
+        S.scene.add(v.fireMesh);
+      }
+
+      v.burnTimer--;
+      v.fireMesh.position.set(v.x, (v.y || 0) + 3.2 + Math.sin(S.sirenTick * 0.5) * 0.4, v.z);
+      const pulse = 0.85 + Math.sin(S.sirenTick * 0.6) * 0.35;
+      v.fireMesh.scale.set(pulse, pulse, pulse);
+      v.fireMesh.material.color.setHex(S.sirenTick % 6 < 3 ? 0xff4500 : 0xfacc15);
+
+      if (v.burnTimer <= 0 && typeof GTA7.detonateVehicle === 'function') {
+        GTA7.detonateVehicle(v);
       }
     }
   }
@@ -289,54 +317,71 @@ window.GTA7 = window.GTA7 || {};
         p.mesh.rotation.y = p.yaw;
       } else {
         const v = p.inVehicle;
-        const isAir = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
-        const accel = v.type === 'jet' ? 0.065 : v.type === 'plane' ? 0.032 : 0.045;
-
-        if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + accel);
-        else if (k['s'] || k['arrowdown']) v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - accel);
-        else v.speed *= 0.97;
-
-        if (k[' '] && !isAir) v.speed *= 0.85;
-
-        if (v.type === 'helicopter' || Math.abs(v.speed) > 0.04) {
-          const turnRate = v.type === 'helicopter' ? 0.038 : isAir ? 0.025 : 0.042;
-          const dir = v.type === 'helicopter' ? 1 : v.speed >= 0 ? 1 : -1;
-          if (k['a'] || k['arrowleft']) v.yaw += turnRate * dir;
-          if (k['d'] || k['arrowright']) v.yaw -= turnRate * dir;
-        }
-
-        if (v.type === 'helicopter') {
-          if (k['q']) v.y = Math.min(280, v.y + 0.8);
-          if (k['e'] && v.y > 0) v.y = Math.max(0, v.y - 0.8);
-        }
-
-        if (v.type === 'plane' || v.type === 'jet') {
-          const takeoffSpeed = v.type === 'jet' ? 1.2 : 1.5;
-          if (v.speed > takeoffSpeed && k['q']) v.y = Math.min(340, v.y + 1.05);
-          if (k['e'] && v.y > 0) v.y = Math.max(0, v.y - 0.95);
-          if (v.speed < takeoffSpeed * 0.85 && v.y > 0) v.y = Math.max(0, v.y - 0.65);
-        }
-
-        const nx = v.x + Math.sin(v.yaw) * v.speed;
-        const nz = v.z + Math.cos(v.yaw) * v.speed;
-
-        const clearAboveRoof = GTA7.isAboveRoofHeight(nx, nz, v.y, 1.5);
-        const hitWall = !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, 3.8, false);
-        const hitVeh = GTA7.collidesWithVehicles(nx, nz, 3.4, v);
-
-        if (!hitWall && !hitVeh) {
-          v.x = nx;
-          v.z = nz;
+        if (v.exploded) {
+          p.inVehicle = null;
+          p.mesh.visible = true;
         } else {
-          v.speed *= -0.35;
-        }
+          const isAir = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
+          const accel = v.type === 'jet' ? 0.065 : v.type === 'plane' ? 0.032 : 0.045;
 
-        v.mesh.position.set(v.x, v.y, v.z);
-        v.mesh.rotation.y = v.yaw;
-        p.x = v.x;
-        p.y = v.y;
-        p.z = v.z;
-        p.yaw = v.yaw;
+          if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + accel);
+          else if (k['s'] || k['arrowdown']) v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - accel);
+          else v.speed *= 0.97;
+
+          if (k[' '] && !isAir) v.speed *= 0.85;
+
+          if (v.type === 'helicopter' || Math.abs(v.speed) > 0.04) {
+            const turnRate = v.type === 'helicopter' ? 0.038 : isAir ? 0.025 : 0.042;
+            const dir = v.type === 'helicopter' ? 1 : v.speed >= 0 ? 1 : -1;
+            if (k['a'] || k['arrowleft']) v.yaw += turnRate * dir;
+            if (k['d'] || k['arrowright']) v.yaw -= turnRate * dir;
+          }
+
+          if (v.type === 'helicopter') {
+            if (k['q']) v.y = Math.min(280, v.y + 0.8);
+            if (k['e'] && v.y > 0) v.y = Math.max(0, v.y - 0.8);
+          }
+
+          if (v.type === 'plane' || v.type === 'jet') {
+            const takeoffSpeed = v.type === 'jet' ? 1.2 : 1.5;
+            if (v.speed > takeoffSpeed && k['q']) v.y = Math.min(340, v.y + 1.05);
+            if (k['e'] && v.y > 0) v.y = Math.max(0, v.y - 0.95);
+            if (v.speed < takeoffSpeed * 0.85 && v.y > 0) v.y = Math.max(0, v.y - 0.65);
+          }
+
+          const nx = v.x + Math.sin(v.yaw) * v.speed;
+          const nz = v.z + Math.cos(v.yaw) * v.speed;
+
+          const clearAboveRoof = GTA7.isAboveRoofHeight(nx, nz, v.y, 1.5);
+          const hitWall = !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, 3.8, false);
+          const hitVeh = GTA7.collidesWithVehicles(nx, nz, 3.4, v);
+
+          if (!hitWall && !hitVeh) {
+            v.x = nx;
+            v.z = nz;
+          } else {
+            if (hitVeh && hitVeh.type === 'police' && Math.abs(v.speed) > 0.12) {
+              if (p.smokeConcealTimer <= 0 && p.wantedLevel < 1) {
+                p.wantedLevel = 1;
+                S.pendingDispatch = null;
+              }
+              if (typeof GTA7.damageVehicle === 'function') {
+                GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 25);
+              }
+            }
+            if (hitVeh && typeof GTA7.damageVehicle === 'function' && Math.abs(v.speed) > 0.4) {
+              GTA7.damageVehicle(v, Math.abs(v.speed) * 12);
+            }
+            v.speed *= -0.35;
+          }
+
+          v.mesh.position.set(v.x, v.y, v.z);
+          v.mesh.rotation.y = v.yaw;
+          p.x = v.x;
+          p.y = v.y;
+          p.z = v.z;
+          p.yaw = v.yaw;
+        }
       }
     }
 
@@ -415,6 +460,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     for (const v of S.vehicles) {
+      if (v.exploded) continue;
       const rx = (v.x - p.x) * scale;
       const rz = (v.z - p.z) * scale;
       if (v.type === 'police') rCtx.fillStyle = '#38bdf8';
@@ -508,6 +554,7 @@ window.GTA7 = window.GTA7 || {};
         }
         if (!promptText) {
           for (const v of S.vehicles) {
+            if (v.exploded) continue;
             if (Math.hypot(v.x - p.x, v.z - p.z) < 13) {
               promptText = `Press [R] to Board ${v.name}`;
               break;
@@ -532,6 +579,7 @@ window.GTA7 = window.GTA7 || {};
       updateAtmosphere();
       updateUnmannedAircraft();
       updatePlayerAndCamera();
+      updateBurningVehicles();
       if (typeof GTA7.updateStreetLife === 'function') {
         GTA7.updateStreetLife();
       }
