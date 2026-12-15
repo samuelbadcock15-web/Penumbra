@@ -17,6 +17,79 @@ GTA7.applyFadeOut = function (entity) {
   }
 };
 
+GTA7.resetPoliceAfterDeath = function () {
+  const S = GTA7.State;
+  S.pendingDispatch = null;
+
+  for (const v of S.vehicles) {
+    if (v.type === 'police') {
+      v.sirenOn = false;
+      v.doorsOpen = false;
+      if (v.officers) {
+        for (const off of v.officers) {
+          if (off.state !== 'faded' && off.state !== 'injured') {
+            off.state = 'in_car';
+            off.x = v.x;
+            off.z = v.z;
+            off.mesh.visible = false;
+            const rig = off.mesh.userData.rig;
+            if (rig) {
+              rig.rightArm.rotation.x = 0;
+              rig.leftArm.rotation.x = 0;
+              rig.leftLeg.rotation.x = 0;
+              rig.rightLeg.rotation.x = 0;
+            }
+          }
+        }
+      }
+    }
+  }
+};
+
+GTA7.damageVehicle = function (veh, amount) {
+  if (!veh || veh.exploded) return;
+  if (typeof veh.hp !== 'number') {
+    veh.hp = veh.maxHp || 130;
+  }
+
+  if (veh.onFire) {
+    veh.burnTimer = Math.max(1, (veh.burnTimer || 260) - 28);
+    return;
+  }
+
+  veh.hp -= amount;
+  if (veh.hp <= 0) {
+    veh.hp = 0;
+    veh.onFire = true;
+    veh.burnTimer = 260;
+  }
+};
+
+GTA7.detonateVehicle = function (veh) {
+  const S = GTA7.State;
+  const p = S.player;
+  if (!veh || veh.exploded) return;
+
+  veh.exploded = true;
+  veh.onFire = false;
+  veh.speed = 0;
+  veh.sirenOn = false;
+
+  if (veh.fireMesh) {
+    S.scene.remove(veh.fireMesh);
+    veh.fireMesh = null;
+  }
+
+  if (p.inVehicle === veh) {
+    p.inVehicle = null;
+    p.mesh.visible = true;
+    p.health = Math.max(0, p.health - 90);
+  }
+
+  veh.mesh.visible = false;
+  GTA7.triggerExplosion(veh.x, veh.z, 26, 180);
+};
+
 GTA7.triggerExplosion = function (x, z, radius, damage) {
   const S = GTA7.State;
   const p = S.player;
@@ -42,6 +115,13 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
       cop.state = 'injured';
       cop.deathTimer = 1080;
       p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+    }
+  }
+  for (const v of S.vehicles) {
+    if (v.exploded) continue;
+    const d = Math.hypot(v.x - x, v.z - z);
+    if (d < radius && d > 0.1) {
+      GTA7.damageVehicle(v, damage * 0.85);
     }
   }
   if (Math.hypot(p.x - x, p.z - z) < radius * 0.75) {
@@ -141,6 +221,8 @@ GTA7.updateStreetLife = function () {
   GTA7.updateTacticalCops();
 
   for (const v of S.vehicles) {
+    if (v.exploded) continue;
+
     if (v.mesh.userData.sirenRed) {
       const flash = Math.floor(S.sirenTick / 7) % 2 === 0;
       v.mesh.userData.sirenRed.material.color.setHex(v.sirenOn && flash ? 0xff1111 : 0x450a0a);
@@ -183,7 +265,7 @@ GTA7.updateStreetLife = function () {
 GTA7.updateMilitaryTankAI = function (tank) {
   const S = GTA7.State;
   const p = S.player;
-  if (p.wantedLevel < 5 || p.activeModal) return;
+  if (p.wantedLevel < 5 || p.activeModal || tank.exploded) return;
 
   const tx = p.inVehicle ? p.inVehicle.x : p.x;
   const tz = p.inVehicle ? p.inVehicle.z : p.z;
@@ -290,22 +372,29 @@ GTA7.updateGrenadesAndSmoke = function () {
 GTA7.updatePoliceCruiserAI = function (copCar) {
   const S = GTA7.State;
   const p = S.player;
-  if (copCar === p.inVehicle || copCar.aiState === 'player_driven') {
+  if (copCar === p.inVehicle || copCar.aiState === 'player_driven' || copCar.exploded) {
     copCar.doorsOpen = false;
     return;
   }
 
   const tx = p.inVehicle ? p.inVehicle.x : p.x;
   const tz = p.inVehicle ? p.inVehicle.z : p.z;
+  const dx = tx - copCar.x;
+  const dz = tz - copCar.z;
+  const dist = Math.hypot(dx, dz);
 
-  const activeOfficers = copCar.officers.filter((o) => o.state !== 'faded');
+  const activeOfficers = copCar.officers.filter((o) => o.state !== 'faded' && o.state !== 'injured');
   const combatOfficers = copCar.officers.filter((o) => o.state === 'combat');
+  const chaseRange = 145;
 
-  if (p.wantedLevel > 0 && !p.activeModal && activeOfficers.length > 0 && p.smokeConcealTimer <= 0) {
+  if (
+    p.wantedLevel > 0 &&
+    !p.activeModal &&
+    activeOfficers.length > 0 &&
+    p.smokeConcealTimer <= 0 &&
+    dist <= chaseRange
+  ) {
     copCar.sirenOn = true;
-    const dx = tx - copCar.x;
-    const dz = tz - copCar.z;
-    const dist = Math.hypot(dx, dz);
 
     const playerOnFoot = !p.inVehicle;
     const playerStoppedInCar = p.inVehicle && Math.abs(p.inVehicle.speed) < 0.25 && p.inVehicle.y < 3;
@@ -364,6 +453,29 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
     copCar.mesh.rotation.y = copCar.yaw;
   } else {
     copCar.sirenOn = false;
+
+    if (combatOfficers.length > 0) {
+      copCar.doorsOpen = true;
+      copCar.speed = 0;
+      let allBoarded = true;
+      for (const off of combatOfficers) {
+        const dToCar = Math.hypot(copCar.x - off.x, copCar.z - off.z);
+        if (dToCar > 4.5) {
+          allBoarded = false;
+          off.yaw = Math.atan2(copCar.x - off.x, copCar.z - off.z);
+          off.x += Math.sin(off.yaw) * 0.35;
+          off.z += Math.cos(off.yaw) * 0.35;
+          off.walkCycle += 0.22;
+          off.mesh.position.set(off.x, 0, off.z);
+          off.mesh.rotation.y = off.yaw;
+        } else {
+          off.state = 'in_car';
+          off.mesh.visible = false;
+        }
+      }
+      if (!allBoarded) return;
+    }
+
     copCar.doorsOpen = false;
     GTA7.updateTrafficAI(copCar);
   }
@@ -396,19 +508,21 @@ GTA7.updateTacticalCops = function () {
     const dx = tx - off.x;
     const dz = tz - off.z;
     const dist = Math.hypot(dx, dz);
-    off.yaw = Math.atan2(dx, dz);
 
-    const shouldAdvance = p.wantedLevel >= 2 && dist > 22 && p.smokeConcealTimer <= 0;
-    if (shouldAdvance) {
-      const nx = off.x + Math.sin(off.yaw) * 0.16;
-      const nz = off.z + Math.cos(off.yaw) * 0.16;
-      if (!GTA7.collidesWithWorld(nx, nz, 1.4, true)) {
-        off.x = nx;
-        off.z = nz;
+    if (p.wantedLevel > 0) {
+      off.yaw = Math.atan2(dx, dz);
+      const shouldAdvance = p.wantedLevel >= 2 && dist > 22 && p.smokeConcealTimer <= 0;
+      if (shouldAdvance) {
+        const nx = off.x + Math.sin(off.yaw) * 0.16;
+        const nz = off.z + Math.cos(off.yaw) * 0.16;
+        if (!GTA7.collidesWithWorld(nx, nz, 1.4, true)) {
+          off.x = nx;
+          off.z = nz;
+        }
+        off.walkCycle += 0.22;
+      } else {
+        off.walkCycle = 0;
       }
-      off.walkCycle += 0.22;
-    } else {
-      off.walkCycle = 0;
     }
 
     off.mesh.position.set(off.x, 0, off.z);
@@ -419,7 +533,13 @@ GTA7.updateTacticalCops = function () {
       const swing = Math.sin(off.walkCycle) * 0.45;
       rig.leftLeg.rotation.x = swing;
       rig.rightLeg.rotation.x = -swing;
-      rig.rightArm.rotation.x = -1.45;
+      if (p.wantedLevel > 0) {
+        rig.rightArm.rotation.x = -1.45;
+        rig.leftArm.rotation.x = 0;
+      } else {
+        rig.rightArm.rotation.x = -swing * 0.7;
+        rig.leftArm.rotation.x = swing * 0.7;
+      }
     }
 
     if (p.wantedLevel > 0 && !p.activeModal && p.smokeConcealTimer <= 0 && dist < 75) {
@@ -520,7 +640,7 @@ GTA7.updateBullets = function () {
 
     if (!hit && b.owner === 'player') {
       for (const v of S.vehicles) {
-        if (p.inVehicle === v) continue;
+        if (p.inVehicle === v || v.exploded) continue;
 
         const isCraft = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
         const vRadius =
@@ -543,6 +663,7 @@ GTA7.updateBullets = function () {
           b.y <= baseY + vHeight
         ) {
           hit = true;
+          GTA7.damageVehicle(v, b.damage);
           if ((v.type === 'police' || v.type === 'tank') && p.wantedLevel < 5) {
             p.wantedLevel = Math.min(5, p.wantedLevel + 1);
           }
