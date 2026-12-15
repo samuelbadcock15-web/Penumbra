@@ -16,7 +16,6 @@ window.GTA7 = window.GTA7 || {};
   renderer.toneMappingExposure = 1.15;
   container.appendChild(renderer.domElement);
 
-  // Create Radar Minimap Canvas in HUD
   const radarCanvas = document.createElement('canvas');
   radarCanvas.id = 'radar-canvas';
   radarCanvas.width = 176;
@@ -24,7 +23,6 @@ window.GTA7 = window.GTA7 || {};
   document.getElementById('hud').appendChild(radarCanvas);
   const rCtx = radarCanvas.getContext('2d');
 
-  // Hemisphere + Warm Sun + Cool Rim Lighting
   const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.8);
   scene.add(hemiLight);
 
@@ -86,7 +84,6 @@ window.GTA7 = window.GTA7 || {};
       hemiLight.intensity = 0.55;
     }
 
-    // Illuminate street lamps at dusk & night
     if (S.streetLamps) {
       for (const lamp of S.streetLamps) {
         if (lamp.userData.bulb) {
@@ -129,37 +126,74 @@ window.GTA7 = window.GTA7 || {};
             p.x = nx;
             p.z = nz;
           }
+          p.walkCycle += 0.24;
+        } else {
+          p.walkCycle = 0;
+        }
+
+        // Articulated Limb & Punch Animation
+        const rig = p.mesh.userData.rig;
+        if (rig) {
+          const swing = moveDir !== 0 ? Math.sin(p.walkCycle) * 0.65 : 0;
+          rig.leftLeg.rotation.x = swing;
+          rig.rightLeg.rotation.x = -swing;
+          rig.leftArm.rotation.x = -swing * 0.75;
+          rig.rightArm.rotation.x = swing * 0.75;
+          rig.rightArm.rotation.z = 0;
+          rig.leftArm.rotation.z = 0;
+
+          if (p.punchTimer > 0) {
+            p.punchTimer--;
+            const punchArc = Math.sin((p.punchTimer / 16) * Math.PI) * 2.15;
+            if (p.punchHand === 'right') {
+              rig.rightArm.rotation.x = -punchArc;
+              rig.rightArm.rotation.z = -0.25;
+            } else {
+              rig.leftArm.rotation.x = -punchArc;
+              rig.leftArm.rotation.z = 0.25;
+            }
+          }
         }
 
         p.mesh.position.set(p.x, p.y, p.z);
         p.mesh.rotation.y = p.yaw;
       } else {
         const v = p.inVehicle;
-        const accel = v.type === 'plane' ? 0.032 : 0.045;
+        const isAir = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
+        const accel = v.type === 'jet' ? 0.065 : v.type === 'plane' ? 0.032 : 0.045;
 
         if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + accel);
         else if (k['s'] || k['arrowdown']) v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - accel);
         else v.speed *= 0.97;
 
-        if (k[' '] && v.type !== 'plane') v.speed *= 0.85;
+        if (k[' '] && !isAir) v.speed *= 0.85;
 
-        if (Math.abs(v.speed) > 0.04) {
-          const turnRate = v.type === 'plane' ? 0.022 : 0.042;
-          const dir = v.speed >= 0 ? 1 : -1;
+        // Helicopter allows turning even while hovering in place!
+        if (v.type === 'helicopter' || Math.abs(v.speed) > 0.04) {
+          const turnRate = v.type === 'helicopter' ? 0.038 : isAir ? 0.025 : 0.042;
+          const dir = v.type === 'helicopter' ? 1 : v.speed >= 0 ? 1 : -1;
           if (k['a'] || k['arrowleft']) v.yaw += turnRate * dir;
           if (k['d'] || k['arrowright']) v.yaw -= turnRate * dir;
         }
 
-        if (v.type === 'plane') {
-          if (v.speed > 1.6 && k[' ']) v.y = Math.min(280, v.y + 0.85);
-          if (k['shift'] && v.y > 0) v.y = Math.max(0, v.y - 0.85);
-          if (v.speed < 1.3 && v.y > 0) v.y = Math.max(0, v.y - 0.6);
+        // Helicopter Vertical Takeoff & Landing (VTOL)
+        if (v.type === 'helicopter') {
+          if (k[' ']) v.y = Math.min(280, v.y + 0.75);
+          if (k['shift'] && v.y > 0) v.y = Math.max(0, v.y - 0.75);
+        }
+
+        // Fixed-Wing Plane & Fighter Jet Flight
+        if (v.type === 'plane' || v.type === 'jet') {
+          const takeoffSpeed = v.type === 'jet' ? 1.35 : 1.6;
+          if (v.speed > takeoffSpeed && k[' ']) v.y = Math.min(340, v.y + 1.05);
+          if (k['shift'] && v.y > 0) v.y = Math.max(0, v.y - 0.95);
+          if (v.speed < takeoffSpeed * 0.85 && v.y > 0) v.y = Math.max(0, v.y - 0.65);
         }
 
         const nx = v.x + Math.sin(v.yaw) * v.speed;
         const nz = v.z + Math.cos(v.yaw) * v.speed;
 
-        if (v.y > 25 || !GTA7.collidesWithWorld(nx, nz, 3.5)) {
+        if (v.y > 22 || !GTA7.collidesWithWorld(nx, nz, 3.5)) {
           v.x = nx;
           v.z = nz;
         } else {
@@ -177,10 +211,16 @@ window.GTA7 = window.GTA7 || {};
 
     const activeYaw = p.inVehicle ? p.inVehicle.yaw : p.yaw;
     const camYaw = activeYaw + Math.PI + S.mouse.lookOffset;
-    const camDist = p.inVehicle ? (p.inVehicle.type === 'plane' ? 44 : 21) : 13;
+    const camDist = p.inVehicle
+      ? p.inVehicle.type === 'plane'
+        ? 44
+        : p.inVehicle.type === 'jet' || p.inVehicle.type === 'helicopter'
+        ? 30
+        : 21
+      : 12.5;
 
     const targetX = p.x;
-    const targetY = p.y + (p.inVehicle ? 3.3 : 2.8);
+    const targetY = p.y + (p.inVehicle ? 3.3 : 3.1);
     const targetZ = p.z;
 
     const camX = targetX + Math.sin(camYaw) * Math.cos(S.mouse.pitch) * camDist;
@@ -214,7 +254,6 @@ window.GTA7 = window.GTA7 || {};
     rCtx.translate(cx, cy);
     rCtx.rotate(p.yaw + Math.PI);
 
-    // Roads on radar
     rCtx.strokeStyle = '#334155';
     rCtx.lineWidth = 4;
     [-300, -100, 100, 300].forEach((coord) => {
@@ -229,14 +268,13 @@ window.GTA7 = window.GTA7 || {};
       rCtx.stroke();
     });
 
-    // Vehicles blips
     for (const v of S.vehicles) {
       const rx = (v.x - p.x) * scale;
       const rz = (v.z - p.z) * scale;
       if (v.type === 'police') rCtx.fillStyle = '#38bdf8';
       else if (v.type === 'ambulance') rCtx.fillStyle = '#f87171';
       else if (v.type === 'tram' || v.type === 'bus') rCtx.fillStyle = '#facc15';
-      else if (v.type === 'plane') rCtx.fillStyle = '#c084fc';
+      else if (v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter') rCtx.fillStyle = '#c084fc';
       else rCtx.fillStyle = '#94a3b8';
 
       rCtx.fillRect(rx - 2.5, rz - 2.5, 5, 5);
@@ -244,7 +282,6 @@ window.GTA7 = window.GTA7 || {};
 
     rCtx.restore();
 
-    // Player center arrow
     rCtx.fillStyle = '#4ade80';
     rCtx.beginPath();
     rCtx.moveTo(cx, cy - 6);
@@ -272,7 +309,8 @@ window.GTA7 = window.GTA7 || {};
 
     if (p.inVehicle) {
       const mph = Math.round(Math.abs(p.inVehicle.speed) * 65);
-      const alt = p.inVehicle.type === 'plane' ? ` • ALT ${Math.round(p.inVehicle.y * 10)} FT` : '';
+      const isAir = p.inVehicle.type === 'plane' || p.inVehicle.type === 'jet' || p.inVehicle.type === 'helicopter';
+      const alt = isAir ? ` • ALT ${Math.round(p.inVehicle.y * 10)} FT` : '';
       document.getElementById('vehicle-info').textContent = `${p.inVehicle.name.toUpperCase()} • ${mph} MPH${alt}`;
     } else {
       document.getElementById('vehicle-info').textContent = 'ON FOOT';
@@ -289,7 +327,7 @@ window.GTA7 = window.GTA7 || {};
       }
       if (!promptText) {
         for (const v of S.vehicles) {
-          if (Math.hypot(v.x - p.x, v.z - p.z) < 11) {
+          if (Math.hypot(v.x - p.x, v.z - p.z) < 12) {
             promptText = `Press [E] to Board ${v.name}`;
             break;
           }
