@@ -13,6 +13,7 @@ GTA7.State = {
     x: -120,
     y: 0,
     z: -120,
+    vy: 0,
     yaw: 0,
     speed: 0.55,
     turnSpeed: 0.048,
@@ -24,16 +25,19 @@ GTA7.State = {
     inVehicle: null,
     insideHouse: null,
     insideGunStore: false,
+    isFreefalling: false,
+    parachuteOpen: false,
+    parachuteMesh: null,
     mesh: null,
     walkCycle: 0,
     meleeTimer: 0,
-    meleeType: 'punch', // 'punch' | 'kick'
+    meleeType: 'punch',
     punchHand: 'right',
     weapons: ['fists'],
     currentWeapon: 'fists',
     fireCooldown: 0
   },
-  pendingDispatch: null, // { x, z, timer } — gives player window to escape before cops trigger
+  pendingDispatch: null,
   colliders: [],
   houses: [],
   gunStores: [],
@@ -50,27 +54,25 @@ window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
   GTA7.State.keys[key] = true;
 
-  // R = Universal Interact (Enter/Exit Vehicle, House, Gun Store)
+  // R = Enter/Bail Out of Vehicle, Deploy Parachute in Freefall, Enter/Exit Buildings
   if (key === 'r') {
     GTA7.handleInteract();
   }
 
-  // Q = Punch when on foot (Ascend in Helicopter/Jet is handled continuously in game-loop)
+  // Q = Punch when on foot (Ascend in Air)
   if (key === 'q') {
     GTA7.triggerMelee('punch');
   }
 
-  // E = Kick when on foot (Descend in Helicopter/Jet is handled continuously in game-loop)
+  // E = Kick when on foot (Descend in Air)
   if (key === 'e') {
     GTA7.triggerMelee('kick');
   }
 
-  // F = Fire weapon
   if (key === 'f') {
     GTA7.firePlayerWeapon();
   }
 
-  // Weapon hotkeys 1-4
   if (['1', '2', '3', '4'].includes(key)) {
     const idx = parseInt(key, 10) - 1;
     const wList = GTA7.State.player.weapons;
