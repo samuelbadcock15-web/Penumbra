@@ -13,7 +13,6 @@ window.GTA7 = window.GTA7 || {};
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
-  // Dynamic Sun & Ambient Lighting
   const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.65);
   scene.add(ambientLight);
 
@@ -52,19 +51,16 @@ window.GTA7 = window.GTA7 || {};
     const h = S.timeOfDay;
 
     if (h >= 6 && h < 17) {
-      // Daytime
       scene.background.setHex(0x38bdf8);
       scene.fog.color.setHex(0x7dd3fc);
       sunLight.intensity = 1.3;
       sunLight.color.setHex(0xffffff);
     } else if (h >= 17 && h < 20) {
-      // GTA 6/7 Vice-Neo Sunset
       scene.background.setHex(0x4c1d95);
       scene.fog.color.setHex(0x831843);
       sunLight.intensity = 1.05;
       sunLight.color.setHex(0xfb7185);
     } else {
-      // Midnight Neon
       scene.background.setHex(0x050814);
       scene.fog.color.setHex(0x090d1f);
       sunLight.intensity = 0.35;
@@ -90,19 +86,17 @@ window.GTA7 = window.GTA7 || {};
 
     if (!p.insideHouse) {
       if (!p.inVehicle) {
-        // 3D On-Foot Movement relative to camera yaw
-        let forward = 0;
-        let strafe = 0;
-        if (k['w'] || k['arrowup']) forward += 1;
-        if (k['s'] || k['arrowdown']) forward -= 1;
-        if (k['a'] || k['arrowleft']) strafe += 1;
-        if (k['d'] || k['arrowright']) strafe -= 1;
+        // ON FOOT: A/D rotates character & camera; W/S moves forward/backward
+        if (k['a'] || k['arrowleft']) p.yaw += p.turnSpeed;
+        if (k['d'] || k['arrowright']) p.yaw -= p.turnSpeed;
 
-        if (forward !== 0 || strafe !== 0) {
-          const moveAngle = S.mouse.yaw + Math.atan2(strafe, forward);
-          p.yaw = moveAngle;
-          const nx = p.x + Math.sin(moveAngle) * p.speed;
-          const nz = p.z + Math.cos(moveAngle) * p.speed;
+        let moveDir = 0;
+        if (k['w'] || k['arrowup']) moveDir += 1;
+        if (k['s'] || k['arrowdown']) moveDir -= 0.65;
+
+        if (moveDir !== 0) {
+          const nx = p.x + Math.sin(p.yaw) * p.speed * moveDir;
+          const nz = p.z + Math.cos(p.yaw) * p.speed * moveDir;
 
           if (!GTA7.collidesWithWorld(nx, nz, 1.5)) {
             p.x = nx;
@@ -113,7 +107,7 @@ window.GTA7 = window.GTA7 || {};
         p.mesh.position.set(p.x, p.y, p.z);
         p.mesh.rotation.y = p.yaw;
       } else {
-        // 3D Driving & Flying
+        // IN VEHICLE: Steering rotates vehicle & camera follows behind
         const v = p.inVehicle;
         const accel = v.type === 'plane' ? 0.032 : 0.045;
 
@@ -123,14 +117,13 @@ window.GTA7 = window.GTA7 || {};
 
         if (k[' '] && v.type !== 'plane') v.speed *= 0.85;
 
-        if (Math.abs(v.speed) > 0.05) {
+        if (Math.abs(v.speed) > 0.04) {
           const turnRate = v.type === 'plane' ? 0.022 : 0.042;
           const dir = v.speed >= 0 ? 1 : -1;
           if (k['a'] || k['arrowleft']) v.yaw += turnRate * dir;
           if (k['d'] || k['arrowright']) v.yaw -= turnRate * dir;
         }
 
-        // Plane 3D Flight Altitude & Pitch
         if (v.type === 'plane') {
           if (v.speed > 1.6 && k[' ']) v.y = Math.min(260, v.y + 0.85);
           if (k['shift'] && v.y > 0) v.y = Math.max(0, v.y - 0.85);
@@ -152,23 +145,29 @@ window.GTA7 = window.GTA7 || {};
         p.x = v.x;
         p.y = v.y;
         p.z = v.z;
+        p.yaw = v.yaw;
       }
     }
 
-    // 3rd-Person Chase / Orbit Camera
+    // LOCKED CHASE CAMERA: Always sits directly behind player/vehicle yaw
+    const activeYaw = p.inVehicle ? p.inVehicle.yaw : p.yaw;
+    const camYaw = activeYaw + Math.PI + S.mouse.lookOffset;
+    const camDist = p.inVehicle ? (p.inVehicle.type === 'plane' ? 42 : 21) : 13;
+
     const targetX = p.x;
-    const targetY = p.y + (p.inVehicle ? 3.5 : 2.8);
+    const targetY = p.y + (p.inVehicle ? 3.2 : 2.8);
     const targetZ = p.z;
 
-    const camDist = p.inVehicle ? (p.inVehicle.type === 'plane' ? 42 : 22) : 13;
-    const effectiveYaw = p.inVehicle && !S.mouse.isDown ? p.inVehicle.yaw + Math.PI : S.mouse.yaw + Math.PI;
-
-    const camX = targetX + Math.sin(effectiveYaw) * Math.cos(S.mouse.pitch) * camDist;
+    const camX = targetX + Math.sin(camYaw) * Math.cos(S.mouse.pitch) * camDist;
     const camY = targetY + Math.sin(S.mouse.pitch) * camDist;
-    const camZ = targetZ + Math.cos(effectiveYaw) * Math.cos(S.mouse.pitch) * camDist;
+    const camZ = targetZ + Math.cos(camYaw) * Math.cos(S.mouse.pitch) * camDist;
 
-    camera.position.lerp(new THREE.Vector3(camX, Math.max(1.5, camY), camZ), 0.14);
-    camera.lookAt(targetX, targetY, targetZ);
+    camera.position.lerp(new THREE.Vector3(camX, Math.max(1.5, camY), camZ), 0.22);
+    camera.lookAt(
+      targetX + Math.sin(activeYaw) * 6,
+      targetY,
+      targetZ + Math.cos(activeYaw) * 6
+    );
   }
 
   function updateHUD() {
@@ -195,7 +194,6 @@ window.GTA7 = window.GTA7 || {};
       document.getElementById('vehicle-info').textContent = 'ON FOOT';
     }
 
-    // Contextual Interaction Prompt
     const banner = document.getElementById('prompt-banner');
     let promptText = '';
     if (!p.inVehicle && !p.insideHouse) {
