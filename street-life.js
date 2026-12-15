@@ -46,6 +46,93 @@ GTA7.resetPoliceAfterDeath = function () {
   }
 };
 
+GTA7.knockDownLamp = function (lamp, impactYaw = 0) {
+  const S = GTA7.State;
+  const st = lamp && lamp.userData ? lamp.userData.lampState : null;
+  if (!st || st.knockedDown) return;
+
+  st.knockedDown = true;
+  st.faded = false;
+  st.fallTimer = 28;
+  st.fadeTimer = 180;
+  st.respawnTimer = 600;
+
+  const dx = Math.sin(impactYaw);
+  const dz = Math.cos(impactYaw);
+  if (Math.abs(dx) > Math.abs(dz)) {
+    st.fallAxis = 'z';
+    st.fallDir = dx >= 0 ? -1 : 1;
+  } else {
+    st.fallAxis = 'x';
+    st.fallDir = dz >= 0 ? 1 : -1;
+  }
+
+  if (lamp.userData.collider) {
+    const idx = S.colliders.indexOf(lamp.userData.collider);
+    if (idx !== -1) S.colliders.splice(idx, 1);
+  }
+};
+
+GTA7.updateStreetLamps = function () {
+  const S = GTA7.State;
+  if (!S.streetLamps) return;
+
+  for (const lamp of S.streetLamps) {
+    const st = lamp.userData.lampState;
+    if (!st || !st.knockedDown) continue;
+
+    if (st.fallTimer > 0) {
+      st.fallTimer--;
+      const progress = 1 - st.fallTimer / 28;
+      const angle = progress * (Math.PI / 2) * st.fallDir;
+      if (st.fallAxis === 'x') {
+        lamp.rotation.x = angle;
+      } else {
+        lamp.rotation.z = angle;
+      }
+      continue;
+    }
+
+    if (st.fadeTimer > 0) {
+      st.fadeTimer--;
+      const alpha = Math.max(0, st.fadeTimer / 180);
+      if (lamp.userData.materials) {
+        for (const m of lamp.userData.materials) {
+          m.transparent = true;
+          m.opacity = alpha;
+        }
+      }
+      if (st.fadeTimer === 0) {
+        st.faded = true;
+        lamp.visible = false;
+      }
+      continue;
+    }
+
+    if (st.respawnTimer > 0) {
+      st.respawnTimer--;
+      if (st.respawnTimer <= 0) {
+        st.knockedDown = false;
+        st.faded = false;
+        st.fallTimer = 0;
+        st.fadeTimer = 0;
+        lamp.rotation.set(0, 0, 0);
+        lamp.visible = true;
+
+        if (lamp.userData.materials) {
+          for (const m of lamp.userData.materials) {
+            m.opacity = 1;
+            m.transparent = false;
+          }
+        }
+        if (lamp.userData.collider && !S.colliders.includes(lamp.userData.collider)) {
+          S.colliders.push(lamp.userData.collider);
+        }
+      }
+    }
+  }
+};
+
 GTA7.damageVehicle = function (veh, amount) {
   if (!veh || veh.exploded) return;
   if (typeof veh.hp !== 'number') {
@@ -219,6 +306,7 @@ GTA7.updateStreetLife = function () {
   }
 
   GTA7.updateTacticalCops();
+  GTA7.updateStreetLamps();
 
   for (const v of S.vehicles) {
     if (v.exploded) continue;
