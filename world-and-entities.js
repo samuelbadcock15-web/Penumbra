@@ -118,7 +118,6 @@ GTA7.initWorld = function (scene) {
     scene.add(stripe);
   }
 
-  // Dedicated Helipad Circle ("H" Pad)
   const helipadBase = new THREE.Mesh(
     new THREE.CylinderGeometry(24, 24, 0.25, 32),
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
@@ -162,7 +161,6 @@ GTA7.initWorld = function (scene) {
     S.colliders.push({ x: b.x, z: b.z, halfW: b.w / 2 + 2, halfD: b.d / 2 + 2 });
   });
 
-  // Ammu-Nation Gun Store (Right near Downtown Start at X: -200, Z: -100)
   const gunStoreMesh = GTA7.Models.createBuildingMesh(46, 22, 42, '#450a0a', false, 0xf43f5e);
   gunStoreMesh.position.set(-200, 0, -100);
   scene.add(gunStoreMesh);
@@ -176,7 +174,6 @@ GTA7.initWorld = function (scene) {
   scene.add(gunMarker);
   S.gunStores.push({ name: 'AMMU-NATION DOWNTOWN', doorX: -173, doorZ: -100 });
 
-  // Enterable Safehouses
   const houseSpecs = [
     { name: 'SAFEHOUSE #101 (OCEAN VIEW)', x: -210, z: 185, color: '#b45309' },
     { name: 'SAFEHOUSE #102 (PALM VILLA)', x: -210, z: 245, color: '#9a3412' },
@@ -199,7 +196,7 @@ GTA7.initWorld = function (scene) {
     S.houses.push({ name: h.name, doorX: h.x + 25, doorZ: h.z });
   });
 
-  // 6. Player 3D Mesh
+  // 6. Player 3D Mesh + Attached 3D Parachute Canopy
   S.player.mesh = GTA7.Models.createHumanMesh({
     isPlayer: true,
     jacketHex: 0x0f172a,
@@ -209,6 +206,11 @@ GTA7.initWorld = function (scene) {
     hairHex: 0x18181b
   });
   S.player.mesh.position.set(S.player.x, 0, S.player.z);
+
+  S.player.parachuteMesh = GTA7.Models.createParachuteMesh();
+  S.player.parachuteMesh.visible = false;
+  S.player.mesh.add(S.player.parachuteMesh);
+
   scene.add(S.player.mesh);
 
   // 7. Spawn 3D Vehicles + Tactical 2-Officer Police Crews
@@ -237,7 +239,6 @@ GTA7.initWorld = function (scene) {
       officers: []
     };
 
-    // Each Police Cruiser carries 2 tactical LSPD Officers
     if (type === 'police') {
       [-1, 1].forEach((side) => {
         const copMesh = GTA7.Models.createHumanMesh({ isCop: true });
@@ -251,8 +252,8 @@ GTA7.initWorld = function (scene) {
           z,
           yaw,
           health: 100,
-          state: 'in_car', // 'in_car' | 'combat' | 'injured' | 'faded'
-          deathTimer: 1080, // 18 seconds survival window before fading out
+          state: 'in_car',
+          deathTimer: 1080,
           fadeAlpha: 1,
           fireCooldown: 30 + Math.floor(Math.random() * 35),
           walkCycle: 0,
@@ -275,12 +276,11 @@ GTA7.initWorld = function (scene) {
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -100, -100, Math.PI / 2, 0xf59e0b, 0.85);
 
-  // Airport Airpad Fleet
   spawnVehicle('helicopter', 'LSPD Buzzard Chopper', 520, -180, -Math.PI / 2, 0x0f172a, 2.35);
   spawnVehicle('jet', 'P-996 Lazer Fighter Jet', 535, 140, 0, 0x475569, 4.4);
   spawnVehicle('plane', 'GTA-747 Airliner', 630, -220, 0, 0xf8fafc, 3.2);
 
-  // 8. Spawn 32 Citizens (With 18-Second Survival & Fade-Out Lifecycle)
+  // 8. Spawn 32 Citizens
   const jacketPalette = [0x38bdf8, 0xff2a85, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xef4444, 0x14b8a6];
   const skinPalette = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524];
   const hairPalette = [0x090d16, 0x3f2305, 0x713f12, 0xd97706, 0x94a3b8];
@@ -303,9 +303,9 @@ GTA7.initWorld = function (scene) {
       z: pz,
       yaw: Math.random() * Math.PI * 2,
       speed: 0.14 + Math.random() * 0.08,
-      state: 'walking', // 'walking' | 'injured' | 'faded'
+      state: 'walking',
       health: 100,
-      deathTimer: 1080, // ~18 seconds before expiring & fading away
+      deathTimer: 1080,
       fadeAlpha: 1,
       walkCycle: Math.random() * 10,
       turnTimer: 60 + Math.floor(Math.random() * 120),
@@ -313,7 +313,6 @@ GTA7.initWorld = function (scene) {
     });
   }
 
-  // Safehouse UI Events
   document.getElementById('btn-sleep').addEventListener('click', () => {
     S.timeOfDay = (S.timeOfDay + 6) % 24;
     S.player.health = S.player.maxHealth;
@@ -321,7 +320,6 @@ GTA7.initWorld = function (scene) {
   });
   document.getElementById('btn-exit-house').addEventListener('click', GTA7.exitHouse);
 
-  // Gun Store UI Events
   document.querySelectorAll('#gunstore-modal button[data-weapon]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const item = btn.getAttribute('data-weapon');
@@ -348,22 +346,20 @@ GTA7.initWorld = function (scene) {
   document.getElementById('btn-exit-gunstore').addEventListener('click', GTA7.exitGunStore);
 };
 
-// Trigger 911 Witness Delay (Gives player 7 seconds to leave the area before cops trigger)
 GTA7.reportCrimeAt = function (x, z) {
   const S = GTA7.State;
   if (S.player.wantedLevel === 0 && !S.pendingDispatch) {
-    S.pendingDispatch = { x, z, timer: 420 }; // 7 seconds at 60fps
+    S.pendingDispatch = { x, z, timer: 420 };
   } else if (S.player.wantedLevel > 0) {
     S.player.wantedLevel = Math.min(5, S.player.wantedLevel + 1);
   }
 };
 
-// Q = Punch, E = Kick when on foot
 GTA7.triggerMelee = function (type) {
   const S = GTA7.State;
   const p = S.player;
 
-  if (p.inVehicle || p.insideHouse || p.insideGunStore || p.meleeTimer > 0) return;
+  if (p.inVehicle || p.insideHouse || p.insideGunStore || p.isFreefalling || p.meleeTimer > 0) return;
 
   p.meleeType = type;
   p.meleeTimer = type === 'kick' ? 20 : 15;
@@ -378,7 +374,6 @@ GTA7.triggerMelee = function (type) {
   const strikeX = p.x + Math.sin(p.yaw) * reach;
   const strikeZ = p.z + Math.cos(p.yaw) * reach;
 
-  // Hit Pedestrians
   for (const ped of S.pedestrians) {
     if (ped.state !== 'walking') continue;
     if (Math.hypot(ped.x - strikeX, ped.z - strikeZ) < 3.4) {
@@ -394,7 +389,6 @@ GTA7.triggerMelee = function (type) {
     }
   }
 
-  // Hit Police Officers (Can KO cops in melee!)
   for (const cop of S.cops) {
     if (cop.state !== 'combat') continue;
     if (Math.hypot(cop.x - strikeX, cop.z - strikeZ) < 3.4) {
@@ -411,11 +405,10 @@ GTA7.triggerMelee = function (type) {
   }
 };
 
-// Fire Equipped Firearm
 GTA7.firePlayerWeapon = function () {
   const S = GTA7.State;
   const p = S.player;
-  if (p.inVehicle || p.insideHouse || p.insideGunStore) return;
+  if (p.inVehicle || p.insideHouse || p.insideGunStore || p.isFreefalling) return;
   if (p.currentWeapon === 'fists' || p.fireCooldown > 0) return;
 
   const specs = {
@@ -465,7 +458,7 @@ GTA7.spawnBullet = function (x, y, z, yaw, speed, damage, owner) {
   });
 };
 
-// R = Universal Interact
+// R = Enter/Exit/Bail Out of Vehicle OR Deploy Parachute in Freefall
 GTA7.handleInteract = function () {
   const S = GTA7.State;
   const p = S.player;
@@ -479,16 +472,34 @@ GTA7.handleInteract = function () {
     return;
   }
 
-  // Exit current vehicle
+  // If currently freefalling after bailing out of a helicopter/jet: R deploys parachute!
+  if (p.isFreefalling && !p.parachuteOpen) {
+    p.parachuteOpen = true;
+    p.vy = -0.35; // Canopy catches air immediately
+    if (p.parachuteMesh) p.parachuteMesh.visible = true;
+    return;
+  }
+
+  // Exit / Bail out of current vehicle
   if (p.inVehicle) {
     const v = p.inVehicle;
-    p.x = v.x + Math.cos(v.yaw) * 5.5;
-    p.z = v.z - Math.sin(v.yaw) * 5.5;
-    p.y = 0;
+    p.x = v.x + Math.cos(v.yaw) * 6.5;
+    p.z = v.z - Math.sin(v.yaw) * 6.5;
+    p.y = v.y;
     p.inVehicle = null;
     p.mesh.visible = true;
+
     if (v.type === 'tram') v.aiState = 'tram_route';
     if (v.type === 'bus') v.aiState = 'bus_route';
+
+    // Mid-Air Bailout from Helicopter, Fighter Jet, or Airliner!
+    if (p.y > 4) {
+      p.isFreefalling = true;
+      p.parachuteOpen = false;
+      p.vy = -0.15;
+    } else {
+      p.y = 0;
+    }
     return;
   }
 
@@ -512,7 +523,7 @@ GTA7.handleInteract = function () {
     }
   }
 
-  // Board / Hijack nearest vehicle (including Jet & Helicopter)
+  // Board / Hijack nearest vehicle
   let closest = null;
   let minDist = 13;
   for (const v of S.vehicles) {
@@ -525,6 +536,9 @@ GTA7.handleInteract = function () {
 
   if (closest) {
     p.inVehicle = closest;
+    p.isFreefalling = false;
+    p.parachuteOpen = false;
+    if (p.parachuteMesh) p.parachuteMesh.visible = false;
     p.mesh.visible = false;
     closest.aiState = 'player_driven';
 
