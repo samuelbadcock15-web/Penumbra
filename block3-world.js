@@ -1,329 +1,132 @@
 window.GTA7 = window.GTA7 || {};
 
-GTA7.initBlock3 = function (scene) {
+GTA7.initBlock3World = function (scene) {
   const S = GTA7.State;
   const B3 = GTA7.Block3;
-  const M3 = GTA7.Block3Models;
+  if (!B3) return;
 
-  if (!S || !B3 || !M3 || !scene) return;
-  if (B3._initialized) return;
-  B3._initialized = true;
+  const coastX = typeof B3.COAST_X === 'number' ? B3.COAST_X : -5795;
 
-  // 1. Expand ground base across Block 3 (y = -0.14 so it sits cleanly beneath terrain/water)
-  const block3Ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(5200, 5600),
-    new THREE.MeshStandardMaterial({
-      map: GTA7.Models.createTerrainTexture(),
-      roughness: 0.9,
-      metalness: 0.04
-    })
-  );
-  block3Ground.rotation.x = -Math.PI / 2;
-  block3Ground.position.set(-5050, -0.14, 0);
-  block3Ground.receiveShadow = true;
-  block3Ground.raycast = () => {};
-  scene.add(block3Ground);
+  // Deep ocean across western Apex Coast (X: [-6620 .. coastX], Z: [-2400 .. 2400])
+  const oceanWidth = coastX - -6620;
+  const oceanCenterX = -6620 + oceanWidth / 2;
+  const oceanMat = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    roughness: 0.25,
+    metalness: 0.55
+  });
+  const ocean = new THREE.Mesh(new THREE.BoxGeometry(oceanWidth, 1.5, 4800), oceanMat);
+  ocean.position.set(oceanCenterX, -0.75, 0);
+  ocean.receiveShadow = true;
+  scene.add(ocean);
 
-  // 2. Coastline, Sandy Beach, Pier, Dunes, Swamps & Farmland
-  M3.createCoastlineAndPier(scene, B3.COAST_X);
-  M3.createDuneAndSwampProps(scene, B3.duneZones, B3.swampZones);
-  M3.createFarmProps(scene, B3.farmZones);
+  // Coastal land & boardwalk slab (X: [coastX .. -3420], Z: [-2400 .. 2400])
+  const landWidth = -3420 - coastX;
+  const landCenterX = coastX + landWidth / 2;
+  const landMat = new THREE.MeshStandardMaterial({
+    color: 0xd6b87c,
+    roughness: 0.88,
+    metalness: 0.05
+  });
+  const land = new THREE.Mesh(new THREE.BoxGeometry(landWidth, 2, 4800), landMat);
+  land.position.set(landCenterX, -1, 0);
+  land.receiveShadow = true;
+  scene.add(land);
 
-  // 3. Paved Highway Grid & Connecting Link from Block 2 (x = -3400 to -3800)
-  const asphalt = GTA7.Models.createAsphaltTextures();
+  // Boardwalk promenade strip along the shoreline
+  const boardwalkMat = new THREE.MeshStandardMaterial({
+    color: 0x78350f,
+    roughness: 0.75
+  });
+  const boardwalk = new THREE.Mesh(new THREE.BoxGeometry(28, 0.35, 4800), boardwalkMat);
+  boardwalk.position.set(coastX + 24, 0.17, 0);
+  boardwalk.receiveShadow = true;
+  scene.add(boardwalk);
+
   const roadMat = new THREE.MeshStandardMaterial({
-    map: asphalt.map,
-    roughnessMap: asphalt.roughnessMap,
-    roughness: 0.45,
-    metalness: 0.3
-  });
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-
-  // East-West coastal/country avenues (spanning x = -5680 to -3400)
-  B3.roadZ.forEach((zPos) => {
-    const rH = new THREE.Mesh(new THREE.PlaneGeometry(2280, 30), roadMat);
-    rH.rotation.x = -Math.PI / 2;
-    rH.position.set(-4540, 0.06, zPos);
-    rH.receiveShadow = true;
-    rH.raycast = () => {};
-    scene.add(rH);
-
-    const lH = new THREE.Mesh(new THREE.PlaneGeometry(2260, 0.7), lineMat);
-    lH.rotation.x = -Math.PI / 2;
-    lH.position.set(-4540, 0.09, zPos);
-    lH.raycast = () => {};
-    scene.add(lH);
+    color: 0x1e293b,
+    roughness: 0.85
   });
 
-  // North-South highways (spanning z = -2200 to 2200)
-  B3.roadX.forEach((xPos) => {
-    const rV = new THREE.Mesh(new THREE.PlaneGeometry(30, 4400), roadMat);
-    rV.rotation.x = -Math.PI / 2;
-    rV.position.set(xPos, 0.07, 0);
-    rV.receiveShadow = true;
-    rV.raycast = () => {};
-    scene.add(rV);
-
-    const lV = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 4380), lineMat);
-    lV.rotation.x = -Math.PI / 2;
-    lV.position.set(xPos, 0.09, 0);
-    lV.raycast = () => {};
-    scene.add(lV);
+  // North-South coastal avenues
+  B3.roadX.forEach((rx) => {
+    const roadNS = new THREE.Mesh(new THREE.BoxGeometry(22, 0.25, 4800), roadMat);
+    roadNS.position.set(rx, 0.12, 0);
+    roadNS.receiveShadow = true;
+    scene.add(roadNS);
   });
 
-  // Dirt off-road trail segments connecting B3.dirtTrails
-  const dirtMat = M3.getMats().dirtTrail;
-  for (let i = 0; i < B3.dirtTrails.length; i++) {
-    const a = B3.dirtTrails[i];
-    const b = B3.dirtTrails[(i + 1) % B3.dirtTrails.length];
-    const dist = Math.hypot(b.x - a.x, b.z - a.z);
-    if (dist > 1600) continue;
-    const trail = new THREE.Mesh(new THREE.PlaneGeometry(14, dist), dirtMat);
-    trail.rotation.x = -Math.PI / 2;
-    trail.rotation.z = -Math.atan2(b.x - a.x, b.z - a.z);
-    trail.position.set((a.x + b.x) / 2, 0.05, (a.z + b.z) / 2);
-    trail.receiveShadow = true;
-    trail.raycast = () => {};
-    scene.add(trail);
-  }
-
-  // Register Block 3 paved roads into shared ROAD_AXES for traffic & GPS
-  if (Array.isArray(GTA7.ROAD_AXES)) {
-    [...B3.roadX, ...B3.roadZ].forEach((coord) => {
-      if (!GTA7.ROAD_AXES.includes(coord)) GTA7.ROAD_AXES.push(coord);
-    });
-    GTA7.ROAD_AXES.sort((a, b) => a - b);
-  }
-
-  // 4. Spawn Block 3 Buildings, Bank & Interactive Pads
-  B3.buildings.forEach((b) => {
-    const built = GTA7.Models.createWalkInBuilding(b);
-    scene.add(built.group);
-    S.aimTargets.push(built.group);
-    S.colliders.push(...built.colliders);
-    if (built.roof) S.roofs.push(built.roof);
-
-    if (b.interiorType === 'bank') {
-      M3.createBankFacadeProps(scene, b.x, b.z, b.w, b.d);
-    }
-
-    if (b.modal) {
-      const spotX = b.requiresVehicle ? b.x : b.x - b.w * 0.05;
-      const spotZ = b.requiresVehicle ? b.z + b.d * 0.56 : b.z;
-
-      const pad = b.requiresVehicle
-        ? new THREE.Mesh(
-            new THREE.RingGeometry(4.8, 6.5, 32),
-            new THREE.MeshBasicMaterial({ color: b.neon, side: THREE.DoubleSide })
-          )
-        : new THREE.Mesh(
-            new THREE.CylinderGeometry(2.8, 2.8, 0.3, 24),
-            new THREE.MeshBasicMaterial({ color: b.neon })
-          );
-
-      if (b.requiresVehicle) pad.rotation.x = -Math.PI / 2;
-      pad.position.set(spotX, 0.25, spotZ);
-      pad.raycast = () => {};
-      scene.add(pad);
-
-      S.interactiveSpots.push({
-        name: b.name,
-        modal: b.modal,
-        x: spotX,
-        z: spotZ,
-        radius: b.requiresVehicle ? 10.0 : 7.0,
-        requiresVehicle: Boolean(b.requiresVehicle)
-      });
-    }
+  // East-West coastal streets
+  B3.roadZ.forEach((rz) => {
+    const roadEW = new THREE.Mesh(new THREE.BoxGeometry(landWidth, 0.25, 22), roadMat);
+    roadEW.position.set(landCenterX, 0.12, rz);
+    roadEW.receiveShadow = true;
+    scene.add(roadEW);
   });
 
-  // 5. Helper for Quadbikes, Boats & Coastal/County Vehicles
-  const spawnB3Vehicle = (type, name, x, z, yaw, color, maxSpeed, customMesh = null) => {
-    const mesh = customMesh || GTA7.Models.createVehicleMesh(type, color);
-    mesh.position.set(x, 0, z);
-    mesh.rotation.y = yaw;
+  // Landmark buildings & interactive spots
+  const bldgConfigs = [
+    { name: 'APEX MARINA SAFEHOUSE', modal: 'house', x: -5400, z: -400, w: 32, h: 20, d: 28, wall: 0x0369a1, trim: 0x38bdf8, radius: 14, requiresVehicle: false },
+    { name: 'HARBOR 24/7 MARKET', modal: 'shop', x: -4600, z: 800, w: 32, h: 16, d: 26, wall: 0x065f46, trim: 0x34d399, radius: 14, requiresVehicle: false },
+    { name: 'COASTAL AMMU-NATION', modal: 'gunstore', x: -3800, z: -400, w: 28, h: 18, d: 24, wall: 0x7f1d1d, trim: 0xf87171, radius: 14, requiresVehicle: false },
+    { name: 'BOARDWALK PAY N SPRAY', modal: 'customs', x: -5400, z: 800, w: 34, h: 15, d: 28, wall: 0x1e293b, trim: 0xfacc15, radius: 16, requiresVehicle: true }
+  ];
+
+  bldgConfigs.forEach((cfg) => {
+    const mesh = GTA7.Block3Models.createBoardwalkBuildingMesh(cfg.w, cfg.h, cfg.d, cfg.wall, cfg.trim);
+    mesh.position.set(cfg.x, 0, cfg.z);
     scene.add(mesh);
-    S.aimTargets.push(mesh);
 
-    const maxHp = type === 'boat' ? 210 : type === 'quad' ? 115 : 150;
-    const veh = {
-      type,
-      name,
-      jurisdiction: 'APEX_COAST',
-      x,
-      y: 0,
-      z,
-      yaw,
-      speed: 0,
-      maxSpeed,
-      hp: maxHp,
-      maxHp,
-      onFire: false,
-      burnTimer: 260,
-      exploded: false,
-      fireMesh: null,
-      mesh,
-      sirenOn: false,
-      aiState: type === 'boat' ? 'boat_route' : 'patrol',
-      waypointIdx: 1,
-      stopTimer: 0,
-      targetPed: null,
-      doorsOpen: false,
-      officers: [],
-      fireCooldown: 0
-    };
-
-    S.vehicles.push(veh);
-    return veh;
-  };
-
-  // Coastal & Bay Boats
-  spawnB3Vehicle('boat', 'Apex Harbor Patrol Boat', -5920, -1400, 0, 0xf8fafc, 2.5, M3.createBoatMesh(0xf8fafc, 0x0284c7));
-  spawnB3Vehicle('boat', 'Marlin Offshore Speedboat', -6020, 200, 0.2, 0xe11d48, 2.9, M3.createBoatMesh(0xe11d48, 0xfacc15));
-  spawnB3Vehicle('boat', 'Bayou Swamp Skiff', -5880, 1450, -0.3, 0x15803d, 2.1, M3.createBoatMesh(0x15803d, 0xfacc15));
-
-  // Sand Dune & Off-Road Quadbikes
-  spawnB3Vehicle('quad', 'SandBlaster 450 Quad #1', -5600, -1180, 0.5, 0xf97316, 2.25, M3.createQuadbikeMesh(0xf97316));
-  spawnB3Vehicle('quad', 'SandBlaster 450 Quad #2', -5560, 240, -0.4, 0xfacc15, 2.25, M3.createQuadbikeMesh(0xfacc15));
-  spawnB3Vehicle('quad', 'Dune Viper 700 Quad #3', -5460, 1320, 1.1, 0xef4444, 2.4, M3.createQuadbikeMesh(0xef4444));
-  spawnB3Vehicle('quad', 'Marsh Mudder 4x4 Quad #4', -4840, -1280, -0.8, 0x22c55e, 2.1, M3.createQuadbikeMesh(0x22c55e));
-  spawnB3Vehicle('quad', 'FarmTrail Scrambler #5', -3820, -1380, 0.2, 0x38bdf8, 2.15, M3.createQuadbikeMesh(0x38bdf8));
-
-  // Coastal & Farmland Cruisers / Trucks
-  spawnB3Vehicle('sedan', 'Apex Reserve Armored Van', -4593.5, -340, 0, 0x1e293b, 1.85);
-  spawnB3Vehicle('sedan', 'Coastal Ranger Cruiser', -4606.5, 420, Math.PI, 0x0f766e, 2.0);
-  spawnB3Vehicle('sedan', 'Heartland Pickup Truck', -3806.5, -900, 0, 0xb91c1c, 1.75);
-  spawnB3Vehicle('sedan', 'Beachfront Convertible', -5406.5, -200, Math.PI / 2, 0x38bdf8, 2.1);
-
-  // 6. Spawn Coastal, Dune & Farmland Pedestrians
-  const coastJackets = [0xf97316, 0x38bdf8, 0xfacc15, 0x22c55e, 0xf43f5e, 0xa855f7];
-  for (let i = 0; i < 40; i++) {
-    const px = -5680 + Math.random() * 2100;
-    const pz = -2100 + Math.random() * 4200;
-    const mesh = GTA7.Models.createHumanMesh({
-      isPlayer: false,
-      jacketHex: coastJackets[i % coastJackets.length],
-      accentHex: 0xf8fafc,
-      skinHex: 0xe0ac69,
-      hairHex: 0x18181b
+    S.colliders.push({
+      x: cfg.x,
+      z: cfg.z,
+      halfW: cfg.w / 2,
+      halfD: cfg.d / 2
     });
-    mesh.position.set(px, 0, pz);
+
+    S.roofs.push({
+      x: cfg.x,
+      z: cfg.z,
+      halfW: cfg.w / 2,
+      halfD: cfg.d / 2,
+      topY: cfg.h
+    });
+
+    S.interactiveSpots.push({
+      name: cfg.name,
+      modal: cfg.modal,
+      x: cfg.x,
+      z: cfg.z + cfg.d / 2 + 4,
+      radius: cfg.radius,
+      requiresVehicle: cfg.requiresVehicle
+    });
+  });
+
+  // Additional marina & coastal blocks
+  const marinaBlocks = [
+    { x: -5000, z: 200, w: 38, h: 24, d: 32, wall: 0x0f766e, trim: 0x2dd4bf },
+    { x: -4200, z: 1300, w: 42, h: 28, d: 34, wall: 0x1e3a8a, trim: 0x93c5fd },
+    { x: -4200, z: -1000, w: 36, h: 22, d: 30, wall: 0x7c2d12, trim: 0xfb923c }
+  ];
+
+  marinaBlocks.forEach((b) => {
+    const mesh = GTA7.Block3Models.createBoardwalkBuildingMesh(b.w, b.h, b.d, b.wall, b.trim);
+    mesh.position.set(b.x, 0, b.z);
     scene.add(mesh);
-    S.aimTargets.push(mesh);
 
-    S.pedestrians.push({
-      x: px,
-      z: pz,
-      yaw: Math.random() * Math.PI * 2,
-      speed: 0.14 + Math.random() * 0.08,
-      state: 'walking',
-      health: 100,
-      deathTimer: 1080,
-      fadeAlpha: 1,
-      stunTimer: 0,
-      walkCycle: Math.random() * 10,
-      turnTimer: 60 + Math.floor(Math.random() * 120),
-      mesh
+    S.colliders.push({
+      x: b.x,
+      z: b.z,
+      halfW: b.w / 2,
+      halfD: b.d / 2
     });
-  }
 
-  // 7. Inject First Apex Reserve Bank Modal
-  GTA7.injectBlock3BankModal();
-};
-
-GTA7.injectBlock3BankModal = function () {
-  const hud = document.getElementById('hud');
-  if (!hud || document.getElementById('bank-modal')) return;
-
-  const p = GTA7.State.player;
-  if (typeof p.bankBalance !== 'number') p.bankBalance = 10000;
-
-  const wrapper = document.createElement('div');
-  wrapper.innerHTML = `
-    <div id="bank-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.84);display:none;align-items:center;justify-content:center;z-index:42;">
-      <div class="modal-card" style="border-color:#facc15;">
-        <h2>🏦 FIRST APEX RESERVE BANK</h2>
-        <p id="bank-status">Vault Balance: $${p.bankBalance.toLocaleString()} • Safe deposit & high-stakes vault operations</p>
-        <div class="modal-actions grid-actions">
-          <button id="btn-bank-deposit">Deposit $5,000 to Vault</button>
-          <button id="btn-bank-withdraw">Withdraw $5,000 from Vault</button>
-          <button id="btn-bank-heist">Crack Reserve Vault (+$25,000 • +3 Stars)</button>
-        </div>
-        <div class="modal-actions" style="margin-top:12px;">
-          <button id="btn-exit-bank" class="secondary-btn">Exit Bank [R]</button>
-        </div>
-      </div>
-    </div>
-  `;
-  hud.appendChild(wrapper);
-
-  const refreshBankText = (msg) => {
-    const el = document.getElementById('bank-status');
-    if (el) el.textContent = `Vault Balance: $${p.bankBalance.toLocaleString()} • ${msg}`;
-  };
-
-  const setBankVisible = (visible) => {
-    const el = document.getElementById('bank-modal');
-    if (!el) return;
-    el.style.display = visible ? 'flex' : 'none';
-    el.classList.toggle('hidden', !visible);
-    if (visible) {
-      refreshBankText('Safe deposit & high-stakes vault operations');
-    }
-  };
-
-  const closeBank = () => {
-    p.activeModal = null;
-    setBankVisible(false);
-  };
-
-  // Sync bank modal when opened via handleInteract
-  if (typeof GTA7.handleInteract === 'function') {
-    const prevInteract = GTA7.handleInteract;
-    GTA7.handleInteract = function () {
-      const wasBankOpen = p.activeModal === 'bank';
-      prevInteract.apply(this, arguments);
-      if (p.activeModal === 'bank') {
-        setBankVisible(true);
-      } else if (wasBankOpen) {
-        setBankVisible(false);
-      }
-    };
-  }
-
-  if (typeof GTA7.closeAllModals === 'function') {
-    const prevClose = GTA7.closeAllModals;
-    GTA7.closeAllModals = function () {
-      prevClose.apply(this, arguments);
-      closeBank();
-    };
-  }
-
-  document.getElementById('btn-bank-deposit').addEventListener('click', () => {
-    if (p.money < 5000) {
-      refreshBankText('Not enough cash on hand to deposit $5,000.');
-      return;
-    }
-    p.money -= 5000;
-    p.bankBalance += 5000;
-    refreshBankText('Deposited $5,000 securely.');
+    S.roofs.push({
+      x: b.x,
+      z: b.z,
+      halfW: b.w / 2,
+      halfD: b.d / 2,
+      topY: b.h
+    });
   });
-
-  document.getElementById('btn-bank-withdraw').addEventListener('click', () => {
-    if (p.bankBalance < 5000) {
-      refreshBankText('Insufficient funds in vault.');
-      return;
-    }
-    p.bankBalance -= 5000;
-    p.money += 5000;
-    refreshBankText('Withdrew $5,000 in cash.');
-  });
-
-  document.getElementById('btn-bank-heist').addEventListener('click', () => {
-    p.money += 25000;
-    p.wantedLevel = Math.min(5, Math.max(3, p.wantedLevel + 3));
-    refreshBankText('VAULT CRACKED! Grabbed $25,000 — alarms triggered (+3 Stars)!');
-  });
-
-  document.getElementById('btn-exit-bank').addEventListener('click', closeBank);
 };
