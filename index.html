@@ -27,13 +27,13 @@
         <div class="bar-bg"><div id="armor-bar" style="width: 0%"></div></div>
       </div>
       <div id="weapon-info">WEAPON: FISTS</div>
+      <div id="throwable-info">THROWABLE [G]: FRAG (3) • [5] CYCLE</div>
       <div id="vehicle-info">ON FOOT</div>
       <div id="prompt-banner" class="hidden">Press [R] to Interact</div>
     </div>
 
-    <!-- Center-Screen Low-Altitude Parachute Warning -->
     <div id="chute-warning" class="hidden">
-      ⚠️ LOW ALTITUDE! PRESS [R] TO DEPLOY PARACHUTE!
+      ⚠️ PULL CHUTE NOW! PRESS [R]!
     </div>
 
     <!-- Safehouse Modal -->
@@ -43,7 +43,7 @@
         <p id="house-status">Safe & Secure • Health Restored</p>
         <div class="modal-actions">
           <button id="btn-sleep">Sleep (+6 Hrs / Full Heal)</button>
-          <button id="btn-exit-house">Exit to Street [R]</button>
+          <button id="btn-exit-house" class="secondary-btn">Exit to Street [R]</button>
         </div>
       </div>
     </div>
@@ -51,24 +51,87 @@
     <!-- Ammu-Nation Gun Store Modal -->
     <div id="gunstore-modal" class="hidden">
       <div class="modal-card gun-card">
-        <h2>AMMU-NATION • VICE-NEO</h2>
-        <p id="gunstore-status">Select firearm or armor</p>
-        <div class="modal-actions">
-          <button data-weapon="pistol" data-cost="400">9mm Combat Pistol — $400</button>
-          <button data-weapon="shotgun" data-cost="1200">Tactical Pump Shotgun — $1,200</button>
-          <button data-weapon="rifle" data-cost="2500">M4 Carbine Rifle — $2,500</button>
-          <button data-weapon="armor" data-cost="500">Kevlar Body Armor (+100) — $500</button>
+        <h2>AMMU-NATION • ARSENAL & ORDNANCE</h2>
+        <p id="gunstore-status">Select firearms, tactical grenades, or armor</p>
+        <div class="modal-actions grid-actions">
+          <button data-weapon="pistol" data-cost="400">9mm Pistol — $400</button>
+          <button data-weapon="shotgun" data-cost="1200">Pump Shotgun — $1,200</button>
+          <button data-weapon="rifle" data-cost="2500">M4 Carbine — $2,500</button>
+          <button data-weapon="sniper" data-cost="4200">Heavy Sniper — $4,200</button>
+          <button data-weapon="rpg" data-cost="6500">RPG-7 Launcher — $6,500</button>
+          <button data-weapon="armor" data-cost="500">Kevlar Armor (+100) — $500</button>
+          <button data-weapon="frag" data-cost="300">Frag Grenades (+3) — $300</button>
+          <button data-weapon="flash" data-cost="250">Flashbangs (+3) — $250</button>
+          <button data-weapon="smoke" data-cost="250">Smoke Grenades (+3) — $250</button>
+        </div>
+        <div class="modal-actions" style="margin-top: 12px;">
           <button id="btn-exit-gunstore" class="secondary-btn">Leave Gun Store [R]</button>
         </div>
       </div>
     </div>
 
+    <!-- Vice Style Barbershop & Clothing Boutique Modal -->
+    <div id="style-modal" class="hidden">
+      <div class="modal-card style-card">
+        <h2>VICE STYLE • HAIR & WARDROBE</h2>
+        <p id="style-status">Changing look disguises you & lowers Wanted Stars!</p>
+        <div class="modal-actions grid-actions">
+          <button data-hair="0x090d16">Fade Cut (Jet Black) — $150</button>
+          <button data-hair="0xfacc15">Bleached Blonde Crop — $150</button>
+          <button data-hair="0xff2a85">Neon Vice Mullet — $200</button>
+          <button data-hair="0xd97706">Copper Taper — $150</button>
+          <button data-outfit="suit">Executive Stealth Suit — $450</button>
+          <button data-outfit="street">Vice Neon Streetwear — $350</button>
+          <button data-outfit="tactical">Ops Combat Gear — $600</button>
+          <button data-outfit="casual">Miami Linen Resort — $300</button>
+        </div>
+        <div class="modal-actions" style="margin-top: 12px;">
+          <button id="btn-exit-style" class="secondary-btn">Step Out onto Street [R]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vice Customs Need-For-Speed Garage Modal -->
+    <div id="customs-modal" class="hidden">
+      <div class="modal-card customs-card">
+        <h2>VICE CUSTOMS • TUNING & RESPRAY</h2>
+        <p id="customs-status">Respray clears vehicle heat • Mods boost speed</p>
+        <div class="modal-actions grid-actions">
+          <button data-paint="0xff2a85">Respray: Hot Magenta — $300</button>
+          <button data-paint="0x38bdf8">Respray: Electric Cyan — $300</button>
+          <button data-paint="0xfacc15">Respray: Solar Gold — $300</button>
+          <button data-paint="0x0f172a">Respray: Midnight Stealth — $300</button>
+          <button data-mod="spoiler">Carbon GT Wing Spoiler — $650</button>
+          <button data-mod="neon">Neon Underglow Kit — $500</button>
+          <button data-mod="turbo">Stage-3 Twin Turbo (+35% Speed) — $1,500</button>
+          <button data-mod="repair">Full Chassis Repair — $250</button>
+        </div>
+        <div class="modal-actions" style="margin-top: 12px;">
+          <button id="btn-exit-customs" class="secondary-btn">Roll Out of Garage [R]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Convenience Store Modal -->
+    <div id="shop-modal" class="hidden">
+      <div class="modal-card">
+        <h2>24/7 SUPERMARKET & SNACKS</h2>
+        <p id="shop-status">Restore health or grab supplies</p>
+        <div class="modal-actions">
+          <button data-snack="50" data-cost="40">Sprunk & EgoChaser (+50 HP) — $40</button>
+          <button data-snack="100" data-cost="90">First-Aid Medkit (+100 HP) — $90</button>
+          <button id="btn-exit-shop" class="secondary-btn">Exit Shop [R]</button>
+        </div>
+      </div>
+    </div>
+
     <div id="controls-hint">
-      <b>WASD:</b> Move / Drive / Steer Chute &nbsp;|&nbsp;
-      <b>R:</b> Enter/Bail Out / Deploy Parachute &nbsp;|&nbsp;
-      <b>Q:</b> Punch / Ascend (Air) &nbsp;|&nbsp;
-      <b>E:</b> Kick / Descend (Air) &nbsp;|&nbsp;
-      <b>Click / F:</b> Shoot
+      <b>WASD:</b> Move / Drive &nbsp;|&nbsp;
+      <b>R:</b> Interact / Enter / Bail Out / Chute &nbsp;|&nbsp;
+      <b>Q/E:</b> Punch/Kick or Air Alt &nbsp;|&nbsp;
+      <b>Click/F:</b> Shoot &nbsp;|&nbsp;
+      <b>G:</b> Throw Grenade ([5] Type) &nbsp;|&nbsp;
+      <b>1-4:</b> Weapons
     </div>
   </div>
 
