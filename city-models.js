@@ -188,6 +188,60 @@ GTA7.Models = {
     return group;
   },
 
+  // 3D Ram-Air Parachute Canopy + Suspension Riser Lines
+  createParachuteMesh() {
+    const group = new THREE.Group();
+
+    // Backpack harness on player's back
+    const pack = new THREE.Mesh(
+      new THREE.BoxGeometry(1.05, 1.25, 0.45),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+    );
+    pack.position.set(0, 2.85, -0.48);
+    group.add(pack);
+
+    // Curved Ram-Air Canopy Wing
+    const canopyGroup = new THREE.Group();
+    canopyGroup.position.set(0, 8.6, 0);
+
+    const wingColors = [0xff2a85, 0x38bdf8, 0xfacc15, 0x38bdf8, 0xff2a85];
+    for (let i = -2; i <= 2; i++) {
+      const cellMat = new THREE.MeshStandardMaterial({
+        color: wingColors[i + 2],
+        roughness: 0.35,
+        metalness: 0.15,
+        side: THREE.DoubleSide
+      });
+      const cell = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.45, 4.4), cellMat);
+      const archY = -Math.abs(i) * 0.35;
+      const archRot = -i * 0.16;
+      cell.position.set(i * 2.15, archY, 0);
+      cell.rotation.z = archRot;
+      cell.castShadow = true;
+      canopyGroup.add(cell);
+    }
+
+    // Suspension Riser Lines connecting Harness to Canopy Corners
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xe2e8f0 });
+    const corners = [
+      [-4.6, -0.6, 1.8],
+      [4.6, -0.6, 1.8],
+      [-4.6, -0.6, -1.8],
+      [4.6, -0.6, -1.8]
+    ];
+    corners.forEach(([cx, cy, cz]) => {
+      const pts = [
+        new THREE.Vector3(cx < 0 ? -0.45 : 0.45, -5.2, 0),
+        new THREE.Vector3(cx, cy, cz)
+      ];
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      canopyGroup.add(new THREE.Line(lineGeo, lineMat));
+    });
+
+    group.add(canopyGroup);
+    return group;
+  },
+
   createVehicleMesh(type, colorHex) {
     const group = new THREE.Group();
 
@@ -422,7 +476,6 @@ GTA7.Models = {
     visor.position.set(0, height * 0.96 + 0.4, -0.35);
     group.add(visor);
 
-    // Hinged Left & Right Police Cruiser Doors (Swing open for tactical cover!)
     if (type === 'police') {
       const doorMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.6 });
       const leftDoorPivot = new THREE.Group();
@@ -539,7 +592,6 @@ GTA7.Models = {
     headGroup.add(cranium);
 
     if (isCop) {
-      // LSPD Police Peak Cap
       const capCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.46, 0.26, 14), jacketMat);
       capCrown.position.set(0, 0.52, 0);
       const visor = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.42), shadeMat);
@@ -608,7 +660,6 @@ GTA7.Models = {
       fist.position.y = -1.5;
       pivot.add(cuff, fist);
 
-      // Attach handgun mesh to right hand if armed
       if (side === 1) {
         const gunMesh = new THREE.Group();
         const barrel = new THREE.Mesh(
