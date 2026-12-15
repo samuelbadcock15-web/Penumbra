@@ -31,7 +31,6 @@ window.GTA7 = window.GTA7 || {};
     lastStepTick: 0,
     lastWantedLevel: 0,
     lastMoney: null,
-    lastHp: 100,
     npcShoutCooldown: 0,
     copShoutCooldown: 0,
 
@@ -67,7 +66,7 @@ window.GTA7 = window.GTA7 || {};
         "Yo yo yo, locked in live on one-oh-eight point four Bassline Pirate! Big up all drivers sliding sideways past LSPD!",
         "Reload! Spin that back! If you're cruising Vice-Neo at two in the morning with your headlights blazing, turn the subs all the way up!",
         "Shout out to the madman flying a stolen Buzzard chopper five feet above the tram tracks—respect!",
-        "No long ting, pure bassline pressure across Vice-Neo Downtown and Palm Residential!"
+        "No long ting, pure bassline pressure across Vice-Neo Downtown and Westside Oceanfront!"
       ],
       club: [
         "Bienvenidos to one-oh-five point nine Leonida Nightclub! Non-stop rooftop basslines till sunrise!",
@@ -94,7 +93,7 @@ window.GTA7 = window.GTA7 || {};
       this.sfxGain.gain.value = 0.75;
       this.sfxGain.connect(this.masterGain);
 
-      // Urban Skyscraper Reverb (Impulse Response)
+      // Urban Skyscraper Reverb
       this.reverbNode = this.ctx.createConvolver();
       this.reverbNode.buffer = this.createImpulseResponse(1.4, 2.8);
       this.reverbSend = this.ctx.createGain();
@@ -102,7 +101,7 @@ window.GTA7 = window.GTA7 || {};
       this.reverbSend.connect(this.reverbNode);
       this.reverbNode.connect(this.masterGain);
 
-      // Radio bus with cabin/outside lowpass filter
+      // Radio bus
       this.radioFilter = this.ctx.createBiquadFilter();
       this.radioFilter.type = 'lowpass';
       this.radioFilter.frequency.value = 18000;
@@ -232,7 +231,6 @@ window.GTA7 = window.GTA7 || {};
       };
       const cfg = specs[weapon] || specs.pistol;
 
-      // Crack noise
       const noise = this.ctx.createBufferSource();
       noise.buffer = this.noiseBuffer(cfg.dur);
       const filter = this.ctx.createBiquadFilter();
@@ -251,7 +249,6 @@ window.GTA7 = window.GTA7 || {};
       noise.start(t);
       noise.stop(t + cfg.dur);
 
-      // Low-end chamber punch
       const punch = this.ctx.createOscillator();
       const pg = this.ctx.createGain();
       punch.type = 'sine';
@@ -289,7 +286,6 @@ window.GTA7 = window.GTA7 || {};
       noise.start(t);
       noise.stop(t + 1.15);
 
-      // Sub-bass shockwave
       const sub = this.ctx.createOscillator();
       const sg = this.ctx.createGain();
       sub.type = 'sine';
@@ -483,6 +479,75 @@ window.GTA7 = window.GTA7 || {};
       osc.stop(t + 0.22);
     },
 
+    playPoliceIntercom() {
+      if (!this.unlocked || this.muted || !('speechSynthesis' in window)) return;
+      if (window.speechSynthesis.speaking) return;
+
+      const S = GTA7.State;
+      const p = S.player;
+      const t = this.ctx.currentTime;
+
+      // Walkie-talkie squelch static burst
+      const squelch = this.ctx.createBufferSource();
+      squelch.buffer = this.noiseBuffer(0.2);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2150;
+      bp.Q.value = 3.8;
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(0.26, t);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      squelch.connect(bp);
+      bp.connect(sg);
+      sg.connect(this.sfxGain);
+      squelch.start(t);
+      squelch.stop(t + 0.2);
+
+      // Dual-tone LSPD radio chirp
+      const chirp = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      chirp.type = 'sine';
+      chirp.frequency.setValueAtTime(1320, t + 0.14);
+      chirp.frequency.setValueAtTime(1760, t + 0.2);
+      cg.gain.setValueAtTime(0.18, t + 0.14);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.27);
+      chirp.connect(cg);
+      cg.connect(this.sfxGain);
+      chirp.start(t + 0.14);
+      chirp.stop(t + 0.27);
+
+      const district = typeof GTA7.getDistrictName === 'function' ? GTA7.getDistrictName(p.x, p.z) : 'DOWNTOWN';
+      const vehDesc = p.inVehicle ? `a ${p.inVehicle.name}` : 'foot';
+      const starAlerts = [
+        `Dispatch to all units: ten-thirty-four in ${district}, suspect fleeing on ${vehDesc}.`,
+        `LSPD Megaphone: Pull the vehicle over immediately! Do not attempt to flee ${district}!`,
+        `Central Command: Suspect is ${p.wantedLevel} stars, armed with ${p.currentWeapon}, all interceptors converge!`,
+        `Air-One tracking suspect on ${vehDesc} near ${district}. Roadblocks and spike strips authorized!`,
+        `Officer needs assistance in ${district}! Suspect has hijacked ${vehDesc}!`
+      ];
+
+      const u = new SpeechSynthesisUtterance(starAlerts[Math.floor(Math.random() * starAlerts.length)]);
+      u.rate = 1.12;
+      u.pitch = 0.88;
+      u.volume = 0.82;
+
+      u.onend = () => {
+        if (!this.unlocked || this.muted) return;
+        const endT = this.ctx.currentTime;
+        const outSquelch = this.ctx.createBufferSource();
+        outSquelch.buffer = this.noiseBuffer(0.12);
+        const og = this.ctx.createGain();
+        og.gain.setValueAtTime(0.18, endT);
+        og.gain.exponentialRampToValueAtTime(0.001, endT + 0.12);
+        outSquelch.connect(og);
+        og.connect(this.sfxGain);
+        outSquelch.start(endT);
+        outSquelch.stop(endT + 0.12);
+      };
+
+      window.speechSynthesis.speak(u);
+    },
+
     triggerNearbyNpcPanic() {
       if (this.npcShoutCooldown > 0 || !('speechSynthesis' in window)) return;
       const S = GTA7.State;
@@ -556,7 +621,7 @@ window.GTA7 = window.GTA7 || {};
       const st = this.stations[this.stationIdx];
 
       if (!p.inVehicle || p.activeModal || st.id === 'off' || this.muted) {
-        if ('speechSynthesis' in window && window.speechSynthesis.speaking && !p.inVehicle) {
+        if ('speechSynthesis' in window && window.speechSynthesis.speaking && !p.inVehicle && p.wantedLevel === 0) {
           window.speechSynthesis.cancel();
         }
         return;
@@ -712,17 +777,14 @@ window.GTA7 = window.GTA7 || {};
         this.engineSubOsc.frequency.setTargetAtTime((baseFreq + speedRatio * 155) * 0.5, this.ctx.currentTime, 0.05);
         this.engineGain.gain.setTargetAtTime(0.14 + speedRatio * 0.15, this.ctx.currentTime, 0.05);
 
-        // Sudden speed drop = crash impact
         if (this.prevSpeed > 0.55 && absSpeed < this.prevSpeed * 0.45) {
           this.playCrash(this.prevSpeed);
         }
 
-        // Turbo blow-off when releasing throttle at high speed
         if (this.prevSpeed > 1.15 && !k['w'] && !k['arrowup'] && absSpeed < this.prevSpeed) {
           if (Math.random() < 0.08) this.playTurboBlowoff();
         }
 
-        // Tire screech when braking or hard steering on ground
         const braking = !isAir && k[' '] && absSpeed > 0.35;
         const hardTurn = !isAir && (k['a'] || k['d'] || k['arrowleft'] || k['arrowright']) && absSpeed > 0.95;
         this.tireGain.gain.setTargetAtTime(braking || hardTurn ? 0.14 : 0.0, this.ctx.currentTime, 0.04);
@@ -742,7 +804,7 @@ window.GTA7 = window.GTA7 || {};
         this.windGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.08);
       }
 
-      // Siren sound & LSPD megaphone callouts
+      // Siren sound & LSPD radio intercom callouts
       let activeSiren = p.inVehicle && p.inVehicle.sirenOn;
       if (!activeSiren && p.wantedLevel > 0) {
         for (const v of S.vehicles) {
@@ -758,18 +820,9 @@ window.GTA7 = window.GTA7 || {};
         this.sirenOsc.frequency.setTargetAtTime(wail, this.ctx.currentTime, 0.05);
         this.sirenGain.gain.setTargetAtTime(0.095, this.ctx.currentTime, 0.05);
 
-        if (this.copShoutCooldown <= 0 && !this.muted && 'speechSynthesis' in window && !window.speechSynthesis.speaking) {
-          this.copShoutCooldown = 520;
-          const copLines = [
-            "LSPD! Pull the vehicle over immediately!",
-            "Stop right there! Hands where I can see them!",
-            "Suspect is armed and dangerous, lethal force authorized!"
-          ];
-          const u = new SpeechSynthesisUtterance(copLines[Math.floor(Math.random() * copLines.length)]);
-          u.rate = 1.08;
-          u.pitch = 0.85;
-          u.volume = 0.72;
-          window.speechSynthesis.speak(u);
+        if (this.copShoutCooldown <= 0) {
+          this.copShoutCooldown = 420;
+          this.playPoliceIntercom();
         }
       } else {
         this.sirenGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.08);
@@ -784,9 +837,13 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      // Wanted level chime
+      // Wanted level chime + immediate dispatch callout on star increase
       if (p.wantedLevel !== this.lastWantedLevel) {
         this.playUiChime(p.wantedLevel > this.lastWantedLevel);
+        if (p.wantedLevel > this.lastWantedLevel && p.wantedLevel > 0) {
+          this.copShoutCooldown = 380;
+          this.playPoliceIntercom();
+        }
         this.lastWantedLevel = p.wantedLevel;
       }
 
