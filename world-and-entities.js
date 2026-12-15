@@ -12,8 +12,10 @@ GTA7.initWorld = function (scene) {
   S.bullets = [];
   S.grenades = [];
   S.smokeClouds = [];
+  S.aimTargets = [];
 
   const skyDome = GTA7.Models.createSkyDome();
+  skyDome.raycast = () => {};
   scene.add(skyDome);
   S.skyDome = skyDome;
 
@@ -25,6 +27,7 @@ GTA7.initWorld = function (scene) {
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+  S.aimTargets.push(ground);
 
   const asphalt = GTA7.Models.createAsphaltTextures();
   const roadCoords = [-300, -100, 100, 300];
@@ -42,28 +45,33 @@ GTA7.initWorld = function (scene) {
     rH.rotation.x = -Math.PI / 2;
     rH.position.set(0, 0.05, pos);
     rH.receiveShadow = true;
+    rH.raycast = () => {};
     scene.add(rH);
 
     const lH = new THREE.Mesh(new THREE.PlaneGeometry(640, 0.65), lineMat);
     lH.rotation.x = -Math.PI / 2;
     lH.position.set(0, 0.08, pos);
+    lH.raycast = () => {};
     scene.add(lH);
 
     const rV = new THREE.Mesh(new THREE.PlaneGeometry(28, 660), roadMat);
     rV.rotation.x = -Math.PI / 2;
     rV.position.set(pos, 0.06, 0);
     rV.receiveShadow = true;
+    rV.raycast = () => {};
     scene.add(rV);
 
     const lV = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 640), lineMat);
     lV.rotation.x = -Math.PI / 2;
     lV.position.set(pos, 0.08, 0);
+    lV.raycast = () => {};
     scene.add(lV);
 
     for (let offset = -240; offset <= 240; offset += 120) {
       const lamp = GTA7.Models.createStreetLamp(offset, pos - 16);
       scene.add(lamp);
       S.streetLamps.push(lamp);
+      S.aimTargets.push(lamp);
     }
   });
 
@@ -91,6 +99,7 @@ GTA7.initWorld = function (scene) {
       railMat
     );
     rail.position.set((a.x + b.x) / 2, 0.14, (a.z + b.z) / 2);
+    rail.raycast = () => {};
     scene.add(rail);
   }
 
@@ -101,6 +110,7 @@ GTA7.initWorld = function (scene) {
   tarmac.rotation.x = -Math.PI / 2;
   tarmac.position.set(570, 0.05, 0);
   tarmac.receiveShadow = true;
+  tarmac.raycast = () => {};
   scene.add(tarmac);
 
   const runway = new THREE.Mesh(
@@ -110,6 +120,7 @@ GTA7.initWorld = function (scene) {
   runway.rotation.x = -Math.PI / 2;
   runway.position.set(630, 0.09, 0);
   runway.receiveShadow = true;
+  runway.raycast = () => {};
   scene.add(runway);
 
   for (let z = -280; z <= 280; z += 25) {
@@ -119,6 +130,7 @@ GTA7.initWorld = function (scene) {
     );
     stripe.rotation.x = -Math.PI / 2;
     stripe.position.set(630, 0.12, z);
+    stripe.raycast = () => {};
     scene.add(stripe);
   }
 
@@ -127,6 +139,7 @@ GTA7.initWorld = function (scene) {
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
   );
   helipadBase.position.set(520, 0.12, -180);
+  helipadBase.raycast = () => {};
   scene.add(helipadBase);
 
   const helipadRing = new THREE.Mesh(
@@ -135,6 +148,7 @@ GTA7.initWorld = function (scene) {
   );
   helipadRing.rotation.x = -Math.PI / 2;
   helipadRing.position.set(520, 0.26, -180);
+  helipadRing.raycast = () => {};
   scene.add(helipadRing);
 
   const walkInBuildings = [
@@ -154,6 +168,7 @@ GTA7.initWorld = function (scene) {
   walkInBuildings.forEach((b) => {
     const built = GTA7.Models.createWalkInBuilding(b);
     scene.add(built.group);
+    S.aimTargets.push(built.group);
     S.colliders.push(...built.colliders);
     if (built.roof) S.roofs.push(built.roof);
 
@@ -165,6 +180,7 @@ GTA7.initWorld = function (scene) {
         new THREE.MeshBasicMaterial({ color: b.neon })
       );
       pad.position.set(spotX, 0.25, spotZ);
+      pad.raycast = () => {};
       scene.add(pad);
 
       S.interactiveSpots.push({
@@ -191,6 +207,7 @@ GTA7.initWorld = function (scene) {
     interiorType: 'office'
   });
   scene.add(customsGarage.group);
+  S.aimTargets.push(customsGarage.group);
   S.colliders.push(...customsGarage.colliders);
   if (customsGarage.roof) S.roofs.push(customsGarage.roof);
 
@@ -200,6 +217,7 @@ GTA7.initWorld = function (scene) {
   );
   customsPad.rotation.x = -Math.PI / 2;
   customsPad.position.set(100, 0.16, -200);
+  customsPad.raycast = () => {};
   scene.add(customsPad);
 
   S.interactiveSpots.push({
@@ -231,6 +249,7 @@ GTA7.initWorld = function (scene) {
     mesh.position.set(x, 0, z);
     mesh.rotation.y = yaw;
     scene.add(mesh);
+    S.aimTargets.push(mesh);
 
     const veh = {
       type,
@@ -257,6 +276,7 @@ GTA7.initWorld = function (scene) {
         const copMesh = GTA7.Models.createHumanMesh({ isCop: true });
         copMesh.visible = false;
         scene.add(copMesh);
+        S.aimTargets.push(copMesh);
 
         const officer = {
           cruiser: veh,
@@ -312,6 +332,7 @@ GTA7.initWorld = function (scene) {
     });
     mesh.position.set(px, 0, pz);
     scene.add(mesh);
+    S.aimTargets.push(mesh);
 
     S.pedestrians.push({
       x: px,
@@ -529,37 +550,56 @@ GTA7.triggerMelee = function (type) {
   }
 };
 
-GTA7.getAimYawFromClick = function (aimNDC) {
+GTA7.getAimDirectionFromClick = function (originX, originY, originZ, aimNDC) {
   const S = GTA7.State;
   const p = S.player;
   const cam = S.camera;
   const target = aimNDC || (S.mouse.hasMoved ? { ndcX: S.mouse.ndcX, ndcY: S.mouse.ndcY } : null);
 
+  const fallback = {
+    x: Math.sin(p.yaw),
+    y: 0,
+    z: Math.cos(p.yaw)
+  };
+
   if (!target || !cam || !window.THREE) {
-    return p.yaw;
+    return fallback;
   }
 
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(new THREE.Vector2(target.ndcX, target.ndcY), cam);
 
-  const planeY = p.y + 3.1;
-  const dir = raycaster.ray.direction;
-  const orig = raycaster.ray.origin;
-
-  if (Math.abs(dir.y) > 0.0001) {
-    const t = (planeY - orig.y) / dir.y;
-    if (t > 0 && t < 600) {
-      const hitX = orig.x + dir.x * t;
-      const hitZ = orig.z + dir.z * t;
-      const dx = hitX - p.x;
-      const dz = hitZ - p.z;
-      if (Math.hypot(dx, dz) > 0.4) {
-        return Math.atan2(dx, dz);
+  let aimPoint = null;
+  if (S.aimTargets && S.aimTargets.length > 0) {
+    const hits = raycaster.intersectObjects(S.aimTargets, true);
+    for (let i = 0; i < hits.length; i++) {
+      if (hits[i].distance > 2.5) {
+        aimPoint = hits[i].point.clone();
+        if (aimPoint.y < 1.8 && Math.hypot(aimPoint.x - originX, aimPoint.z - originZ) > 3) {
+          aimPoint.y = Math.max(aimPoint.y, 2.2);
+        }
+        break;
       }
     }
   }
 
-  return p.yaw;
+  if (!aimPoint) {
+    const orig = raycaster.ray.origin;
+    const dir = raycaster.ray.direction;
+    aimPoint = new THREE.Vector3(
+      orig.x + dir.x * 180,
+      orig.y + dir.y * 180,
+      orig.z + dir.z * 180
+    );
+  }
+
+  const dx = aimPoint.x - originX;
+  const dy = aimPoint.y - originY;
+  const dz = aimPoint.z - originZ;
+  const len = Math.hypot(dx, dy, dz);
+
+  if (len < 0.05) return fallback;
+  return { x: dx / len, y: dy / len, z: dz / len };
 };
 
 GTA7.firePlayerWeapon = function (aimNDC = null) {
@@ -578,20 +618,30 @@ GTA7.firePlayerWeapon = function (aimNDC = null) {
   const cfg = specs[p.currentWeapon];
   if (!cfg) return;
 
-  const shotYaw = GTA7.getAimYawFromClick(aimNDC);
-  p.yaw = shotYaw;
-  if (p.mesh) p.mesh.rotation.y = p.yaw;
+  const startX = p.x + Math.sin(p.yaw) * 1.4;
+  const startY = p.y + 3.1;
+  const startZ = p.z + Math.cos(p.yaw) * 1.4;
+
+  const baseDir = GTA7.getAimDirectionFromClick(startX, startY, startZ, aimNDC);
 
   p.fireCooldown = cfg.cooldown;
   GTA7.reportCrimeAt(p.x, p.z);
 
   for (let i = 0; i < cfg.pellets; i++) {
-    const angle = shotYaw + (Math.random() - 0.5) * cfg.spread;
+    const yawJitter = (Math.random() - 0.5) * cfg.spread;
+    const pitchJitter = (Math.random() - 0.5) * cfg.spread;
+    const cosJ = Math.cos(yawJitter);
+    const sinJ = Math.sin(yawJitter);
+    const dx = baseDir.x * cosJ - baseDir.z * sinJ;
+    const dz = baseDir.x * sinJ + baseDir.z * cosJ;
+    const dy = baseDir.y + pitchJitter;
+    const nLen = Math.hypot(dx, dy, dz) || 1;
+
     GTA7.spawnBullet(
-      p.x + Math.sin(shotYaw) * 1.6,
-      p.y + 3.1,
-      p.z + Math.cos(shotYaw) * 1.6,
-      angle,
+      startX,
+      startY,
+      startZ,
+      { x: dx / nLen, y: dy / nLen, z: dz / nLen },
       cfg.speed,
       cfg.damage,
       'player',
@@ -630,7 +680,7 @@ GTA7.throwGrenade = function () {
   });
 };
 
-GTA7.spawnBullet = function (x, y, z, yaw, speed, damage, owner, explosive = false) {
+GTA7.spawnBullet = function (x, y, z, dirOrYaw, speed, damage, owner, explosive = false) {
   const S = GTA7.State;
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(explosive ? 0.5 : 0.26, 8, 8),
@@ -639,11 +689,18 @@ GTA7.spawnBullet = function (x, y, z, yaw, speed, damage, owner, explosive = fal
   mesh.position.set(x, y, z);
   S.scene.add(mesh);
 
+  const dirVec =
+    typeof dirOrYaw === 'object' && dirOrYaw !== null
+      ? dirOrYaw
+      : { x: Math.sin(dirOrYaw), y: 0, z: Math.cos(dirOrYaw) };
+
   S.bullets.push({
     x,
     y,
     z,
-    yaw,
+    vx: dirVec.x * speed,
+    vy: dirVec.y * speed,
+    vz: dirVec.z * speed,
     speed,
     damage,
     owner,
