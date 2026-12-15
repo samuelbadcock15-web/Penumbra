@@ -2,6 +2,7 @@ window.GTA7 = window.GTA7 || {};
 
 GTA7.initWorld = function (scene) {
   const S = GTA7.State;
+  S.scene = scene;
 
   // 0. Sky Dome
   const skyDome = GTA7.Models.createSkyDome();
@@ -98,7 +99,6 @@ GTA7.initWorld = function (scene) {
   tarmac.receiveShadow = true;
   scene.add(tarmac);
 
-  // Main Commercial Runway
   const runway = new THREE.Mesh(
     new THREE.PlaneGeometry(58, 620),
     new THREE.MeshStandardMaterial({ color: 0x090c12, roughness: 0.55, metalness: 0.3 })
@@ -118,7 +118,7 @@ GTA7.initWorld = function (scene) {
     scene.add(stripe);
   }
 
-  // Dedicated Helipad Circle ("H" Pad) on Airpad Apron (X: 520, Z: -180)
+  // Dedicated Helipad Circle ("H" Pad)
   const helipadBase = new THREE.Mesh(
     new THREE.CylinderGeometry(24, 24, 0.25, 32),
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
@@ -134,7 +134,6 @@ GTA7.initWorld = function (scene) {
   helipadRing.position.set(520, 0.26, -180);
   scene.add(helipadRing);
 
-  // Letter "H" inside Helipad
   const hMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
   const hLeft = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 14), hMat);
   hLeft.rotation.x = -Math.PI / 2;
@@ -146,7 +145,7 @@ GTA7.initWorld = function (scene) {
   hBar.position.set(520, 0.27, -180);
   scene.add(hLeft, hRight, hBar);
 
-  // 5. Buildings, Skyscrapers, Police HQ, Hospital, Airport Terminal & Enterable Houses
+  // 5. Buildings, Skyscrapers, Police HQ, Hospital, Airport & Ammu-Nation Gun Store
   const buildingSpecs = [
     { name: 'VICE-NEO TOWER', x: -200, z: -200, w: 70, h: 175, d: 70, color: '#1e293b', sky: true },
     { name: 'STARLIGHT PLAZA', x: 0, z: -200, w: 65, h: 140, d: 65, color: '#334155', sky: true },
@@ -163,6 +162,21 @@ GTA7.initWorld = function (scene) {
     S.colliders.push({ x: b.x, z: b.z, halfW: b.w / 2 + 2, halfD: b.d / 2 + 2 });
   });
 
+  // Ammu-Nation Gun Store (Right near Downtown Start at X: -200, Z: -100)
+  const gunStoreMesh = GTA7.Models.createBuildingMesh(46, 22, 42, '#450a0a', false, 0xf43f5e);
+  gunStoreMesh.position.set(-200, 0, -100);
+  scene.add(gunStoreMesh);
+  S.colliders.push({ x: -200, z: -100, halfW: 25, halfD: 23 });
+
+  const gunMarker = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.8, 2.8, 0.45, 24),
+    new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+  );
+  gunMarker.position.set(-173, 0.22, -100);
+  scene.add(gunMarker);
+  S.gunStores.push({ name: 'AMMU-NATION DOWNTOWN', doorX: -173, doorZ: -100 });
+
+  // Enterable Safehouses
   const houseSpecs = [
     { name: 'SAFEHOUSE #101 (OCEAN VIEW)', x: -210, z: 185, color: '#b45309' },
     { name: 'SAFEHOUSE #102 (PALM VILLA)', x: -210, z: 245, color: '#9a3412' },
@@ -185,7 +199,7 @@ GTA7.initWorld = function (scene) {
     S.houses.push({ name: h.name, doorX: h.x + 25, doorZ: h.z });
   });
 
-  // 6. Upgraded Player 3D Mesh (Signature Vice-Neo Jacket, Gold Chain, Shades & Articulated Limbs)
+  // 6. Player 3D Mesh
   S.player.mesh = GTA7.Models.createHumanMesh({
     isPlayer: true,
     jacketHex: 0x0f172a,
@@ -197,14 +211,14 @@ GTA7.initWorld = function (scene) {
   S.player.mesh.position.set(S.player.x, 0, S.player.z);
   scene.add(S.player.mesh);
 
-  // 7. Spawn 3D Vehicles (Including Helicopter & Fighter Jet on Airpad)
+  // 7. Spawn 3D Vehicles + Tactical 2-Officer Police Crews
   const spawnVehicle = (type, name, x, z, yaw, color, maxSpeed) => {
     const mesh = GTA7.Models.createVehicleMesh(type, color);
     mesh.position.set(x, 0, z);
     mesh.rotation.y = yaw;
     scene.add(mesh);
 
-    S.vehicles.push({
+    const veh = {
       type,
       name,
       x,
@@ -218,25 +232,55 @@ GTA7.initWorld = function (scene) {
       aiState: type === 'tram' ? 'tram_route' : type === 'bus' ? 'bus_route' : 'patrol',
       waypointIdx: 1,
       stopTimer: 0,
-      targetPed: null
-    });
+      targetPed: null,
+      doorsOpen: false,
+      officers: []
+    };
+
+    // Each Police Cruiser carries 2 tactical LSPD Officers
+    if (type === 'police') {
+      [-1, 1].forEach((side) => {
+        const copMesh = GTA7.Models.createHumanMesh({ isCop: true });
+        copMesh.visible = false;
+        scene.add(copMesh);
+
+        const officer = {
+          cruiser: veh,
+          side,
+          x,
+          z,
+          yaw,
+          health: 100,
+          state: 'in_car', // 'in_car' | 'combat' | 'injured' | 'faded'
+          deathTimer: 1080, // 18 seconds survival window before fading out
+          fadeAlpha: 1,
+          fireCooldown: 30 + Math.floor(Math.random() * 35),
+          walkCycle: 0,
+          mesh: copMesh
+        };
+        veh.officers.push(officer);
+        S.cops.push(officer);
+      });
+    }
+
+    S.vehicles.push(veh);
   };
 
   spawnVehicle('sedan', 'Banshee GT Supercar', -100, -140, 0, 0xff2a85, 1.85);
   spawnVehicle('sedan', 'Comet Retro Turbo', -140, -100, Math.PI / 2, 0x38bdf8, 1.75);
   spawnVehicle('sedan', 'Downtown Taxi', 100, -50, 0, 0xfacc15, 1.45);
-  spawnVehicle('police', 'LSPD Interceptor', -145, 0, Math.PI / 2, 0x0f172a, 1.9);
-  spawnVehicle('police', 'LSPD Highway Unit', 100, 140, Math.PI, 0x0f172a, 1.9);
-  spawnVehicle('ambulance', 'All Saints EMS', 150, -200, -Math.PI / 2, 0xf8fafc, 1.65);
+  spawnVehicle('police', 'LSPD Interceptor #1', -145, 0, Math.PI / 2, 0x0f172a, 1.9);
+  spawnVehicle('police', 'LSPD Interceptor #2', 100, 140, Math.PI, 0x0f172a, 1.9);
+  spawnVehicle('ambulance', 'All Saints EMS', 150, -200, -Math.PI / 2, 0xf8fafc, 1.75);
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -100, -100, Math.PI / 2, 0xf59e0b, 0.85);
 
-  // Airport Airpad Fleet: Helicopter on Helipad, Fighter Jet & Jumbo Jet on Runway/Apron
+  // Airport Airpad Fleet
   spawnVehicle('helicopter', 'LSPD Buzzard Chopper', 520, -180, -Math.PI / 2, 0x0f172a, 2.35);
   spawnVehicle('jet', 'P-996 Lazer Fighter Jet', 535, 140, 0, 0x475569, 4.4);
   spawnVehicle('plane', 'GTA-747 Airliner', 630, -220, 0, 0xf8fafc, 3.2);
 
-  // 8. Spawn 32 Upgraded Articulated Pedestrians with Diverse Outfits & Skin Tones
+  // 8. Spawn 32 Citizens (With 18-Second Survival & Fade-Out Lifecycle)
   const jacketPalette = [0x38bdf8, 0xff2a85, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xef4444, 0x14b8a6];
   const skinPalette = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524];
   const hairPalette = [0x090d16, 0x3f2305, 0x713f12, 0xd97706, 0x94a3b8];
@@ -259,53 +303,169 @@ GTA7.initWorld = function (scene) {
       z: pz,
       yaw: Math.random() * Math.PI * 2,
       speed: 0.14 + Math.random() * 0.08,
-      state: 'walking',
+      state: 'walking', // 'walking' | 'injured' | 'faded'
       health: 100,
+      deathTimer: 1080, // ~18 seconds before expiring & fading away
+      fadeAlpha: 1,
       walkCycle: Math.random() * 10,
       turnTimer: 60 + Math.floor(Math.random() * 120),
       mesh
     });
   }
 
+  // Safehouse UI Events
   document.getElementById('btn-sleep').addEventListener('click', () => {
     S.timeOfDay = (S.timeOfDay + 6) % 24;
     S.player.health = S.player.maxHealth;
     document.getElementById('house-status').textContent = 'Slept 6 Hours • Health 100%';
   });
+  document.getElementById('btn-exit-house').addEventListener('click', GTA7.exitHouse);
 
-  document.getElementById('btn-exit-house').addEventListener('click', () => {
-    GTA7.exitHouse();
+  // Gun Store UI Events
+  document.querySelectorAll('#gunstore-modal button[data-weapon]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = btn.getAttribute('data-weapon');
+      const cost = parseInt(btn.getAttribute('data-cost'), 10);
+      const p = S.player;
+      const statusEl = document.getElementById('gunstore-status');
+
+      if (p.money < cost) {
+        statusEl.textContent = 'Insufficient Funds!';
+        return;
+      }
+
+      p.money -= cost;
+      if (item === 'armor') {
+        p.armor = 100;
+        statusEl.textContent = 'Equipped Kevlar Body Armor (+100)!';
+      } else {
+        if (!p.weapons.includes(item)) p.weapons.push(item);
+        p.currentWeapon = item;
+        statusEl.textContent = `Purchased & Equipped ${item.toUpperCase()}!`;
+      }
+    });
   });
+  document.getElementById('btn-exit-gunstore').addEventListener('click', GTA7.exitGunStore);
 };
 
-// Q-Key Melee Punch Handler
-GTA7.triggerPunch = function () {
+// Trigger 911 Witness Delay (Gives player 7 seconds to leave the area before cops trigger)
+GTA7.reportCrimeAt = function (x, z) {
+  const S = GTA7.State;
+  if (S.player.wantedLevel === 0 && !S.pendingDispatch) {
+    S.pendingDispatch = { x, z, timer: 420 }; // 7 seconds at 60fps
+  } else if (S.player.wantedLevel > 0) {
+    S.player.wantedLevel = Math.min(5, S.player.wantedLevel + 1);
+  }
+};
+
+// Q = Punch, E = Kick when on foot
+GTA7.triggerMelee = function (type) {
   const S = GTA7.State;
   const p = S.player;
 
-  if (p.inVehicle || p.insideHouse || p.punchTimer > 0) return;
+  if (p.inVehicle || p.insideHouse || p.insideGunStore || p.meleeTimer > 0) return;
 
-  p.punchTimer = 16;
-  p.punchHand = p.punchHand === 'right' ? 'left' : 'right';
+  p.meleeType = type;
+  p.meleeTimer = type === 'kick' ? 20 : 15;
+  if (type === 'punch') {
+    p.punchHand = p.punchHand === 'right' ? 'left' : 'right';
+  }
 
-  // Reach slightly ahead of player facing direction
-  const strikeX = p.x + Math.sin(p.yaw) * 2.4;
-  const strikeZ = p.z + Math.cos(p.yaw) * 2.4;
+  const reach = type === 'kick' ? 3.2 : 2.5;
+  const damage = type === 'kick' ? 65 : 40;
+  const knockback = type === 'kick' ? 3.6 : 2.0;
 
+  const strikeX = p.x + Math.sin(p.yaw) * reach;
+  const strikeZ = p.z + Math.cos(p.yaw) * reach;
+
+  // Hit Pedestrians
   for (const ped of S.pedestrians) {
-    if (ped.state === 'injured') continue;
-    const dist = Math.hypot(ped.x - strikeX, ped.z - strikeZ);
-    if (dist < 3.4) {
-      // Knockback + Knockout
-      ped.x += Math.sin(p.yaw) * 2.2;
-      ped.z += Math.cos(p.yaw) * 2.2;
-      ped.state = 'injured';
-      p.wantedLevel = Math.min(5, p.wantedLevel + 1);
-      break;
+    if (ped.state !== 'walking') continue;
+    if (Math.hypot(ped.x - strikeX, ped.z - strikeZ) < 3.4) {
+      ped.x += Math.sin(p.yaw) * knockback;
+      ped.z += Math.cos(p.yaw) * knockback;
+      ped.health -= damage;
+      if (ped.health <= 0) {
+        ped.state = 'injured';
+        ped.deathTimer = 1080;
+        GTA7.reportCrimeAt(ped.x, ped.z);
+      }
+      return;
+    }
+  }
+
+  // Hit Police Officers (Can KO cops in melee!)
+  for (const cop of S.cops) {
+    if (cop.state !== 'combat') continue;
+    if (Math.hypot(cop.x - strikeX, cop.z - strikeZ) < 3.4) {
+      cop.x += Math.sin(p.yaw) * knockback;
+      cop.z += Math.cos(p.yaw) * knockback;
+      cop.health -= damage;
+      if (cop.health <= 0) {
+        cop.state = 'injured';
+        cop.deathTimer = 1080;
+        p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+      }
+      return;
     }
   }
 };
 
+// Fire Equipped Firearm
+GTA7.firePlayerWeapon = function () {
+  const S = GTA7.State;
+  const p = S.player;
+  if (p.inVehicle || p.insideHouse || p.insideGunStore) return;
+  if (p.currentWeapon === 'fists' || p.fireCooldown > 0) return;
+
+  const specs = {
+    pistol: { cooldown: 16, damage: 45, spread: 0.03, pellets: 1, speed: 5.2 },
+    shotgun: { cooldown: 38, damage: 35, spread: 0.16, pellets: 5, speed: 4.6 },
+    rifle: { cooldown: 8, damage: 34, spread: 0.04, pellets: 1, speed: 6.0 }
+  };
+  const cfg = specs[p.currentWeapon];
+  if (!cfg) return;
+
+  p.fireCooldown = cfg.cooldown;
+  GTA7.reportCrimeAt(p.x, p.z);
+
+  for (let i = 0; i < cfg.pellets; i++) {
+    const angle = p.yaw + (Math.random() - 0.5) * cfg.spread;
+    GTA7.spawnBullet(
+      p.x + Math.sin(p.yaw) * 1.6,
+      3.1,
+      p.z + Math.cos(p.yaw) * 1.6,
+      angle,
+      cfg.speed,
+      cfg.damage,
+      'player'
+    );
+  }
+};
+
+GTA7.spawnBullet = function (x, y, z, yaw, speed, damage, owner) {
+  const S = GTA7.State;
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.26, 6, 6),
+    new THREE.MeshBasicMaterial({ color: owner === 'player' ? 0xfacc15 : 0x38bdf8 })
+  );
+  mesh.position.set(x, y, z);
+  S.scene.add(mesh);
+
+  S.bullets.push({
+    x,
+    y,
+    z,
+    yaw,
+    speed,
+    damage,
+    owner,
+    life: 65,
+    mesh
+  });
+};
+
+// R = Universal Interact
 GTA7.handleInteract = function () {
   const S = GTA7.State;
   const p = S.player;
@@ -314,7 +474,12 @@ GTA7.handleInteract = function () {
     GTA7.exitHouse();
     return;
   }
+  if (p.insideGunStore) {
+    GTA7.exitGunStore();
+    return;
+  }
 
+  // Exit current vehicle
   if (p.inVehicle) {
     const v = p.inVehicle;
     p.x = v.x + Math.cos(v.yaw) * 5.5;
@@ -327,6 +492,16 @@ GTA7.handleInteract = function () {
     return;
   }
 
+  // Enter Ammu-Nation Gun Store
+  for (const g of S.gunStores) {
+    if (Math.hypot(p.x - g.doorX, p.z - g.doorZ) < 6.5) {
+      p.insideGunStore = true;
+      document.getElementById('gunstore-modal').classList.remove('hidden');
+      return;
+    }
+  }
+
+  // Enter Safehouse
   for (const h of S.houses) {
     if (Math.hypot(p.x - h.doorX, p.z - h.doorZ) < 6) {
       p.insideHouse = h;
@@ -337,8 +512,9 @@ GTA7.handleInteract = function () {
     }
   }
 
+  // Board / Hijack nearest vehicle (including Jet & Helicopter)
   let closest = null;
-  let minDist = 12;
+  let minDist = 13;
   for (const v of S.vehicles) {
     const dist = Math.hypot(v.x - p.x, v.z - p.z);
     if (dist < minDist) {
@@ -360,9 +536,13 @@ GTA7.handleInteract = function () {
 };
 
 GTA7.exitHouse = function () {
-  const p = GTA7.State.player;
-  p.insideHouse = null;
+  GTA7.State.player.insideHouse = null;
   document.getElementById('house-modal').classList.add('hidden');
+};
+
+GTA7.exitGunStore = function () {
+  GTA7.State.player.insideGunStore = false;
+  document.getElementById('gunstore-modal').classList.add('hidden');
 };
 
 GTA7.getDistrictName = function (x, z) {
