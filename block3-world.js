@@ -109,7 +109,7 @@ GTA7.initBlock3 = function (scene) {
 
     if (b.modal) {
       const spotX = b.requiresVehicle ? b.x : b.x - b.w * 0.05;
-      const spotZ = b.requiresVehicle ? b.z + b.d * 0.72 : b.z;
+      const spotZ = b.requiresVehicle ? b.z + b.d * 0.56 : b.z;
 
       const pad = b.requiresVehicle
         ? new THREE.Mesh(
@@ -235,12 +235,15 @@ GTA7.injectBlock3BankModal = function () {
   const hud = document.getElementById('hud');
   if (!hud || document.getElementById('bank-modal')) return;
 
+  const p = GTA7.State.player;
+  if (typeof p.bankBalance !== 'number') p.bankBalance = 10000;
+
   const wrapper = document.createElement('div');
   wrapper.innerHTML = `
-    <div id="bank-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.84);display:flex;align-items:center;justify-content:center;z-index:42;">
+    <div id="bank-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.84);display:none;align-items:center;justify-content:center;z-index:42;">
       <div class="modal-card" style="border-color:#facc15;">
         <h2>🏦 FIRST APEX RESERVE BANK</h2>
-        <p id="bank-status">Vault Balance: $0 • Safe deposit & high-stakes vault operations</p>
+        <p id="bank-status">Vault Balance: $${p.bankBalance.toLocaleString()} • Safe deposit & high-stakes vault operations</p>
         <div class="modal-actions grid-actions">
           <button id="btn-bank-deposit">Deposit $5,000 to Vault</button>
           <button id="btn-bank-withdraw">Withdraw $5,000 from Vault</button>
@@ -254,19 +257,39 @@ GTA7.injectBlock3BankModal = function () {
   `;
   hud.appendChild(wrapper);
 
-  const p = GTA7.State.player;
-  if (typeof p.bankBalance !== 'number') p.bankBalance = 10000;
-
   const refreshBankText = (msg) => {
     const el = document.getElementById('bank-status');
     if (el) el.textContent = `Vault Balance: $${p.bankBalance.toLocaleString()} • ${msg}`;
   };
 
+  const setBankVisible = (visible) => {
+    const el = document.getElementById('bank-modal');
+    if (!el) return;
+    el.style.display = visible ? 'flex' : 'none';
+    el.classList.toggle('hidden', !visible);
+    if (visible) {
+      refreshBankText('Safe deposit & high-stakes vault operations');
+    }
+  };
+
   const closeBank = () => {
     p.activeModal = null;
-    const el = document.getElementById('bank-modal');
-    if (el) el.classList.add('hidden');
+    setBankVisible(false);
   };
+
+  // Sync bank modal when opened via handleInteract
+  if (typeof GTA7.handleInteract === 'function') {
+    const prevInteract = GTA7.handleInteract;
+    GTA7.handleInteract = function () {
+      const wasBankOpen = p.activeModal === 'bank';
+      prevInteract.apply(this, arguments);
+      if (p.activeModal === 'bank') {
+        setBankVisible(true);
+      } else if (wasBankOpen) {
+        setBankVisible(false);
+      }
+    };
+  }
 
   if (typeof GTA7.closeAllModals === 'function') {
     const prevClose = GTA7.closeAllModals;
