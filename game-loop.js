@@ -29,10 +29,49 @@ window.GTA7 = window.GTA7 || {};
 
   const radarCanvas = document.createElement('canvas');
   radarCanvas.id = 'radar-canvas';
-  radarCanvas.width = 176;
-  radarCanvas.height = 176;
+  radarCanvas.width = 190;
+  radarCanvas.height = 190;
   if (hud) hud.appendChild(radarCanvas);
   const rCtx = radarCanvas.getContext('2d');
+
+  // Full World Map Modal ([Tab] to toggle)
+  let worldMapOpen = false;
+  const worldMapOverlay = document.createElement('div');
+  worldMapOverlay.id = 'world-map-overlay';
+  worldMapOverlay.className = 'hidden';
+  worldMapOverlay.style.cssText =
+    'position:fixed;inset:0;background:rgba(5,8,22,0.92);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:monospace;color:#f8fafc;';
+  worldMapOverlay.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;width:680px;max-width:94vw;margin-bottom:10px;">
+      <div style="font-size:18px;font-weight:bold;color:#38bdf8;letter-spacing:1px;">🗺️ VICE-NEO CITY GPS & TACTICAL MAP</div>
+      <div style="font-size:12px;color:#94a3b8;">Press [TAB] or [ESC] to Close</div>
+    </div>
+    <canvas id="world-map-canvas" width="680" height="520" style="border:2px solid #38bdf8;border-radius:12px;background:#070c17;max-width:94vw;height:auto;"></canvas>
+    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12px;background:rgba(15,23,42,0.9);padding:8px 16px;border-radius:8px;border:1px solid #334155;">
+      <span>🔫 Ammu-Nation</span>
+      <span>✂️ Hair & Style</span>
+      <span>🔧 Vice Customs</span>
+      <span>🛒 24/7 Shop</span>
+      <span>🏠 Safehouse</span>
+      <span style="color:#38bdf8;">🚨 LSPD Cruiser</span>
+      <span style="color:#4ade80;">▲ You</span>
+    </div>
+  `;
+  document.body.appendChild(worldMapOverlay);
+  const wmCanvas = document.getElementById('world-map-canvas');
+  const wmCtx = wmCanvas.getContext('2d');
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      worldMapOpen = !worldMapOpen;
+      worldMapOverlay.classList.toggle('hidden', !worldMapOpen);
+      if (worldMapOpen) drawFullWorldMap();
+    } else if (e.key === 'Escape' && worldMapOpen) {
+      worldMapOpen = false;
+      worldMapOverlay.classList.add('hidden');
+    }
+  });
 
   const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.85);
   scene.add(hemiLight);
@@ -44,7 +83,7 @@ window.GTA7 = window.GTA7 || {};
   sunLight.shadow.mapSize.height = 2048;
   sunLight.shadow.camera.near = 50;
   sunLight.shadow.camera.far = 1300;
-  const d = 480;
+  const d = 520;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -139,19 +178,9 @@ window.GTA7 = window.GTA7 || {};
 
     const group = new THREE.Group();
     const frontZ =
-      v.type === 'tram'
-        ? 8.2
-        : v.type === 'bus'
-        ? 6.8
-        : v.type === 'tank'
-        ? 4.6
-        : 3.35;
+      v.type === 'tram' ? 8.2 : v.type === 'bus' ? 6.8 : v.type === 'tank' ? 4.6 : 3.35;
     const heightY =
-      v.type === 'tram' || v.type === 'bus'
-        ? 1.45
-        : v.type === 'tank'
-        ? 1.75
-        : 1.05;
+      v.type === 'tram' || v.type === 'bus' ? 1.45 : v.type === 'tank' ? 1.75 : 1.05;
     const spreadX = v.type === 'tank' ? 1.55 : 1.15;
 
     const lensMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
@@ -189,7 +218,7 @@ window.GTA7 = window.GTA7 || {};
     const dtSeconds = Math.min(0.1, (now - lastFrameTime) / 1000);
     lastFrameTime = now;
 
-    // 1 real-life second = 1 in-game minute (60 real seconds = 1 in-game hour)
+    // 1 real-life second = 1 in-game minute
     S.timeOfDay = (S.timeOfDay + dtSeconds / 60) % 24;
 
     const h = S.timeOfDay;
@@ -311,7 +340,7 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    if (!p.activeModal) {
+    if (!p.activeModal && !worldMapOpen) {
       if (p.isFreefalling) {
         if (k['a'] || k['arrowleft']) p.yaw += 0.04;
         if (k['d'] || k['arrowright']) p.yaw -= 0.04;
@@ -546,18 +575,95 @@ window.GTA7 = window.GTA7 || {};
     );
   }
 
+  function drawBuildingSymbol(ctx, modal, x, y, size = 11) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    const badgeColors = {
+      gunstore: '#f43f5e',
+      style: '#c084fc',
+      customs: '#facc15',
+      shop: '#10b981',
+      house: '#4ade80'
+    };
+    const glyphs = {
+      gunstore: '🔫',
+      style: '✂️',
+      customs: '🔧',
+      shop: '🛒',
+      house: '🏠'
+    };
+
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = badgeColors[modal] || '#ffffff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = `${Math.round(size * 0.9)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(glyphs[modal] || '★', 0, 0.5);
+    ctx.restore();
+  }
+
+  function drawDramaticCopIcon(ctx, x, y, yaw, sirenOn, tick) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    const flash = Math.floor(tick / 6) % 2 === 0;
+    const pulseRadius = 7 + Math.sin(tick * 0.35) * 3;
+
+    // Flashing red/blue siren aura
+    if (sirenOn) {
+      ctx.fillStyle = flash ? 'rgba(239, 68, 68, 0.36)' : 'rgba(56, 189, 248, 0.36)';
+      ctx.beginPath();
+      ctx.arc(0, 0, pulseRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.rotate(-yaw);
+
+    // Searchlight vision cone when chasing
+    if (sirenOn) {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-9, -22);
+      ctx.lineTo(9, -22);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Cruiser chassis + red/blue lightbar
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-3.5, -5.5, 7, 11);
+    ctx.strokeRect(-3.5, -5.5, 7, 11);
+
+    ctx.fillStyle = flash ? '#ef4444' : '#7f1d1d';
+    ctx.fillRect(-3, -1.5, 3, 2.5);
+    ctx.fillStyle = !flash ? '#38bdf8' : '#1e3a8a';
+    ctx.fillRect(0, -1.5, 3, 2.5);
+
+    ctx.restore();
+  }
+
   function drawRadar() {
     if (!rCtx) return;
     const S = GTA7.State;
     const p = S.player;
     const cx = radarCanvas.width / 2;
     const cy = radarCanvas.height / 2;
-    const scale = 0.22;
+    const scale = 0.23;
 
     rCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
     rCtx.save();
     rCtx.beginPath();
-    rCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
+    rCtx.arc(cx, cy, cx - 3, 0, Math.PI * 2);
     rCtx.clip();
 
     rCtx.fillStyle = '#070c17';
@@ -566,55 +672,157 @@ window.GTA7 = window.GTA7 || {};
     rCtx.translate(cx, cy);
     rCtx.rotate(p.yaw + Math.PI);
 
+    // Road grid
     rCtx.strokeStyle = '#334155';
-    rCtx.lineWidth = 4;
-    [-300, -100, 100, 300].forEach((coord) => {
+    rCtx.lineWidth = 4.5;
+    const axes = GTA7.ROAD_AXES || [-500, -300, -100, 100, 300];
+    const minCoord = Math.min(...axes) - 30;
+    const maxCoord = Math.max(...axes) + 30;
+
+    axes.forEach((coord) => {
       rCtx.beginPath();
-      rCtx.moveTo((-330 - p.x) * scale, (coord - p.z) * scale);
-      rCtx.lineTo((330 - p.x) * scale, (coord - p.z) * scale);
+      rCtx.moveTo((minCoord - p.x) * scale, (coord - p.z) * scale);
+      rCtx.lineTo((maxCoord - p.x) * scale, (coord - p.z) * scale);
       rCtx.stroke();
 
       rCtx.beginPath();
-      rCtx.moveTo((coord - p.x) * scale, (-330 - p.z) * scale);
-      rCtx.lineTo((coord - p.x) * scale, (330 - p.z) * scale);
+      rCtx.moveTo((coord - p.x) * scale, (minCoord - p.z) * scale);
+      rCtx.lineTo((coord - p.x) * scale, (maxCoord - p.z) * scale);
       rCtx.stroke();
     });
 
-    for (const spot of S.interactiveSpots) {
-      const colorMap = {
-        gunstore: '#f43f5e',
-        style: '#c084fc',
-        customs: '#facc15',
-        shop: '#34d399',
-        house: '#4ade80'
-      };
-      rCtx.fillStyle = colorMap[spot.modal] || '#ffffff';
-      rCtx.fillRect((spot.x - p.x) * scale - 3.5, (spot.z - p.z) * scale - 3.5, 7, 7);
-    }
-
+    // Vehicles & Dramatic Police Cruisers
     for (const v of S.vehicles) {
       if (v.exploded) continue;
       const rx = (v.x - p.x) * scale;
       const rz = (v.z - p.z) * scale;
-      if (v.type === 'police') rCtx.fillStyle = '#38bdf8';
-      else if (v.type === 'tank') rCtx.fillStyle = '#84cc16';
-      else if (v.type === 'ambulance') rCtx.fillStyle = '#f87171';
-      else if (v.type === 'tram' || v.type === 'bus') rCtx.fillStyle = '#facc15';
-      else if (v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter') rCtx.fillStyle = '#c084fc';
-      else rCtx.fillStyle = '#94a3b8';
 
-      rCtx.fillRect(rx - 2.5, rz - 2.5, 5, 5);
+      if (v.type === 'police') {
+        drawDramaticCopIcon(rCtx, rx, rz, v.yaw, v.sirenOn || p.wantedLevel > 0, S.sirenTick);
+      } else {
+        if (v.type === 'tank') rCtx.fillStyle = '#84cc16';
+        else if (v.type === 'ambulance') rCtx.fillStyle = '#f87171';
+        else if (v.type === 'tram' || v.type === 'bus') rCtx.fillStyle = '#facc15';
+        else if (v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter') rCtx.fillStyle = '#c084fc';
+        else rCtx.fillStyle = '#94a3b8';
+        rCtx.fillRect(rx - 2.5, rz - 2.5, 5, 5);
+      }
+    }
+
+    // Useable Buildings with Clear Icons (unrotated so glyphs stay upright)
+    for (const spot of S.interactiveSpots) {
+      const sx = (spot.x - p.x) * scale;
+      const sz = (spot.z - p.z) * scale;
+      rCtx.save();
+      rCtx.translate(sx, sz);
+      rCtx.rotate(-(p.yaw + Math.PI));
+      drawBuildingSymbol(rCtx, spot.modal, 0, 0, 12);
+      rCtx.restore();
     }
 
     rCtx.restore();
 
+    // Radar Outer Ring + [TAB] hint
+    rCtx.strokeStyle = p.wantedLevel > 0 ? (Math.floor(S.sirenTick / 6) % 2 === 0 ? '#ef4444' : '#38bdf8') : '#38bdf8';
+    rCtx.lineWidth = 2.5;
+    rCtx.beginPath();
+    rCtx.arc(cx, cy, cx - 3, 0, Math.PI * 2);
+    rCtx.stroke();
+
+    // Player Arrow
     rCtx.fillStyle = '#4ade80';
     rCtx.beginPath();
-    rCtx.moveTo(cx, cy - 6);
-    rCtx.lineTo(cx - 4.5, cy + 5);
-    rCtx.lineTo(cx + 4.5, cy + 5);
+    rCtx.moveTo(cx, cy - 6.5);
+    rCtx.lineTo(cx - 4.8, cy + 5);
+    rCtx.lineTo(cx + 4.8, cy + 5);
     rCtx.closePath();
     rCtx.fill();
+  }
+
+  function drawFullWorldMap() {
+    if (!wmCtx) return;
+    const S = GTA7.State;
+    const p = S.player;
+    const W = wmCanvas.width;
+    const H = wmCanvas.height;
+
+    wmCtx.clearRect(0, 0, W, H);
+    wmCtx.fillStyle = '#070c17';
+    wmCtx.fillRect(0, 0, W, H);
+
+    // Map world bounds X: [-580 .. 720], Z: [-400 .. 400]
+    const toMapX = (wx) => ((wx + 580) / 1300) * W;
+    const toMapY = (wz) => ((wz + 400) / 800) * H;
+
+    // Airbase tarmac
+    wmCtx.fillStyle = '#1e293b';
+    wmCtx.fillRect(toMapX(390), toMapY(-350), toMapX(750) - toMapX(390), toMapY(350) - toMapY(-350));
+
+    // Roads
+    const axes = GTA7.ROAD_AXES || [-500, -300, -100, 100, 300];
+    const minCoord = Math.min(...axes) - 30;
+    const maxCoord = Math.max(...axes) + 30;
+    wmCtx.strokeStyle = '#475569';
+    wmCtx.lineWidth = 8;
+
+    axes.forEach((coord) => {
+      wmCtx.beginPath();
+      wmCtx.moveTo(toMapX(minCoord), toMapY(coord));
+      wmCtx.lineTo(toMapX(maxCoord), toMapY(coord));
+      wmCtx.stroke();
+
+      wmCtx.beginPath();
+      wmCtx.moveTo(toMapX(coord), toMapY(minCoord));
+      wmCtx.lineTo(toMapX(coord), toMapY(maxCoord));
+      wmCtx.stroke();
+    });
+
+    // District Labels
+    wmCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+    wmCtx.font = 'bold 12px monospace';
+    wmCtx.fillText('WESTSIDE OCEANFRONT', toMapX(-530), toMapY(-340));
+    wmCtx.fillText('VICE-NEO DOWNTOWN', toMapX(-250), toMapY(-340));
+    wmCtx.fillText('PALM RESIDENTIAL', toMapX(-250), toMapY(350));
+    wmCtx.fillText('ALL SAINTS MEDICAL', toMapX(140), toMapY(-340));
+    wmCtx.fillText('GTA 7 MILITARY AIRBASE', toMapX(430), toMapY(-340));
+
+    // Interactive Buildings + Labels
+    for (const spot of S.interactiveSpots) {
+      const mx = toMapX(spot.x);
+      const my = toMapY(spot.z);
+      drawBuildingSymbol(wmCtx, spot.modal, mx, my, 15);
+      wmCtx.fillStyle = '#e2e8f0';
+      wmCtx.font = '10px monospace';
+      wmCtx.fillText(spot.name.split(' ')[0], mx + 12, my + 3);
+    }
+
+    // Vehicles & Police
+    for (const v of S.vehicles) {
+      if (v.exploded) continue;
+      const vx = toMapX(v.x);
+      const vy = toMapY(v.z);
+      if (v.type === 'police') {
+        drawDramaticCopIcon(wmCtx, vx, vy, v.yaw, v.sirenOn || p.wantedLevel > 0, S.sirenTick);
+      } else {
+        wmCtx.fillStyle = v.type === 'bus' || v.type === 'tram' ? '#facc15' : '#94a3b8';
+        wmCtx.fillRect(vx - 3, vy - 3, 6, 6);
+      }
+    }
+
+    // Player Marker
+    const px = toMapX(p.x);
+    const py = toMapY(p.z);
+    wmCtx.save();
+    wmCtx.translate(px, py);
+    wmCtx.rotate(-p.yaw + Math.PI);
+    wmCtx.fillStyle = '#4ade80';
+    wmCtx.beginPath();
+    wmCtx.moveTo(0, -9);
+    wmCtx.lineTo(-6, 7);
+    wmCtx.lineTo(6, 7);
+    wmCtx.closePath();
+    wmCtx.fill();
+    wmCtx.restore();
   }
 
   function updateHUD() {
@@ -639,7 +847,7 @@ window.GTA7 = window.GTA7 || {};
         : S.timeOfDay >= 17 && S.timeOfDay < 20
         ? 'SUNSET'
         : 'NIGHT';
-    document.getElementById('time-display').textContent = `${hrs}:${mins} • ${phase}`;
+    document.getElementById('time-display').textContent = `${hrs}:${mins} • ${phase} • [TAB: MAP]`;
 
     document.getElementById('wanted-stars').textContent =
       '★'.repeat(p.wantedLevel) + '☆'.repeat(5 - p.wantedLevel);
@@ -723,6 +931,7 @@ window.GTA7 = window.GTA7 || {};
       }
       updateHUD();
       drawRadar();
+      if (worldMapOpen) drawFullWorldMap();
       renderer.render(scene, camera);
     } catch (err) {
       console.error('GTA7 frame error:', err);
