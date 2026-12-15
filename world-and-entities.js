@@ -826,8 +826,17 @@ GTA7.handleInteract = function () {
     p.inVehicle = null;
     p.mesh.visible = true;
 
-    if (v.type === 'tram') v.aiState = 'tram_route';
-    if (v.type === 'bus') v.aiState = 'bus_route';
+    // Preserve exit momentum so the vehicle rolls to a stop based on speed
+    if (v.type === 'tram') {
+      v.aiState = 'tram_route';
+    } else if (v.type === 'bus') {
+      v.aiState = 'bus_route';
+    } else if (Math.abs(v.speed) > 0.04) {
+      v.aiState = 'bailing_stop';
+    } else {
+      v.speed = 0;
+      v.aiState = 'parked';
+    }
 
     const surfaceY = GTA7.getSurfaceHeightAt(p.x, p.z, p.y);
     if (p.y - surfaceY > 4) {
@@ -864,12 +873,22 @@ GTA7.handleInteract = function () {
   }
 
   if (closest) {
+    const wasDrivenByNpc =
+      closest.type !== 'police' &&
+      closest.aiState !== 'player_driven' &&
+      closest.aiState !== 'parked' &&
+      closest.aiState !== 'bailing_stop';
+
     p.inVehicle = closest;
     p.isFreefalling = false;
     p.parachuteOpen = false;
     if (p.parachuteMesh) p.parachuteMesh.visible = false;
     p.mesh.visible = false;
     closest.aiState = 'player_driven';
+
+    if (wasDrivenByNpc && typeof GTA7.ejectDriverFromVehicle === 'function') {
+      GTA7.ejectDriverFromVehicle(closest);
+    }
 
     if (closest.type === 'police') {
       closest.doorsOpen = false;
