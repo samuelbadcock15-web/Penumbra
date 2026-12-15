@@ -269,6 +269,10 @@ GTA7.canVehicleMoveTo = function (veh, nx, nz, radius) {
   if (typeof GTA7.collidesWithVehicles === 'function' && GTA7.collidesWithVehicles(nx, nz, radius * 0.9, veh)) {
     return false;
   }
+  const p = GTA7.State.player;
+  if (p && !p.inVehicle && !p.isFreefalling && Math.hypot(nx - p.x, nz - p.z) < radius + 1.3) {
+    return false;
+  }
   return true;
 };
 
@@ -718,7 +722,8 @@ GTA7.updateTacticalCops = function () {
       if (shouldAdvance) {
         const nx = off.x + Math.sin(off.yaw) * 0.16;
         const nz = off.z + Math.cos(off.yaw) * 0.16;
-        if (!GTA7.collidesWithWorld(nx, nz, 1.4, true)) {
+        const hitsPlayer = !p.inVehicle && Math.hypot(nx - p.x, nz - p.z) < 2.2;
+        if (!hitsPlayer && !GTA7.collidesWithWorld(nx, nz, 1.4, true)) {
           off.x = nx;
           off.z = nz;
         }
