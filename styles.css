@@ -73,9 +73,28 @@ body {
   animation: pulseAlert 0.8s infinite alternate;
 }
 
+#chute-warning {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(185, 28, 28, 0.94);
+  border: 2px solid #facc15;
+  padding: 14px 28px;
+  border-radius: 12px;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: #ffffff;
+  text-shadow: 0 2px 6px #000;
+  box-shadow: 0 0 35px rgba(239, 68, 68, 0.85);
+  animation: pulseAlert 0.35s infinite alternate;
+  z-index: 15;
+}
+
 @keyframes pulseAlert {
-  from { opacity: 0.75; }
-  to { opacity: 1; }
+  from { opacity: 0.72; transform: translateX(-50%) scale(0.98); }
+  to { opacity: 1; transform: translateX(-50%) scale(1.03); }
 }
 
 #money-display {
