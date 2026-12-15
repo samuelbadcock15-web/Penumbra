@@ -24,50 +24,57 @@ GTA7.Block2Models = {
     return this._sharedMats;
   },
 
-  // River channel + twin Golden Bay Suspension Bridges at z = 0 and z = -600
+  // River channel + twin Golden Bay Suspension Bridges connecting x = -300 to x = -800
   createCountyRiverAndBridges(scene) {
     const mats = this.getMats();
-    const river = new THREE.Mesh(new THREE.PlaneGeometry(160, 3200), mats.riverWater);
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(140, 3200), mats.riverWater);
     river.rotation.x = -Math.PI / 2;
     river.position.set(-400, 0.03, 0);
     river.raycast = () => {};
     scene.add(river);
 
+    const roadApproachMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.3 });
+    const centerLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
     [0, -600].forEach((bridgeZ) => {
+      // Continuous road deck from x = -800 to x = -300
+      const approach = new THREE.Mesh(new THREE.PlaneGeometry(520, 28), roadApproachMat);
+      approach.rotation.x = -Math.PI / 2;
+      approach.position.set(-550, 0.09, bridgeZ);
+      approach.receiveShadow = true;
+      approach.raycast = () => {};
+      scene.add(approach);
+
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(510, 0.65), centerLineMat);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(-550, 0.11, bridgeZ);
+      line.raycast = () => {};
+      scene.add(line);
+
+      // Suspension towers over the river at x = -400
       const bridge = new THREE.Group();
       bridge.position.set(-400, 0, bridgeZ);
 
-      // Road deck spanning x = -500 to x = -300
-      const deck = new THREE.Mesh(
-        new THREE.BoxGeometry(220, 1.4, 30),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
-      );
-      deck.position.set(0, 0.7, 0);
-      deck.receiveShadow = true;
-      bridge.add(deck);
-
-      // Twin suspension towers & cables
-      [-65, 65].forEach((tx) => {
+      [-55, 55].forEach((tx) => {
         [-14, 14].forEach((tz) => {
-          const pylon = new THREE.Mesh(new THREE.BoxGeometry(4, 68, 4), mats.bridgeSteel);
-          pylon.position.set(tx, 34, tz);
+          const pylon = new THREE.Mesh(new THREE.BoxGeometry(3.5, 64, 3.5), mats.bridgeSteel);
+          pylon.position.set(tx, 32, tz);
           pylon.castShadow = true;
           bridge.add(pylon);
 
-          // Main suspension cables sloping down to deck ends
-          const cableL = new THREE.Mesh(new THREE.BoxGeometry(58, 0.55, 0.55), mats.cableMat);
-          cableL.position.set(tx - 26, 42, tz);
+          const cableL = new THREE.Mesh(new THREE.BoxGeometry(52, 0.5, 0.5), mats.cableMat);
+          cableL.position.set(tx - 24, 40, tz);
           cableL.rotation.z = 0.72;
           bridge.add(cableL);
 
-          const cableR = new THREE.Mesh(new THREE.BoxGeometry(58, 0.55, 0.55), mats.cableMat);
-          cableR.position.set(tx + 26, 42, tz);
+          const cableR = new THREE.Mesh(new THREE.BoxGeometry(52, 0.5, 0.5), mats.cableMat);
+          cableR.position.set(tx + 24, 40, tz);
           cableR.rotation.z = -0.72;
           bridge.add(cableR);
         });
 
-        const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(4, 3.5, 32), mats.bridgeSteel);
-        crossBeam.position.set(tx, 54, 0);
+        const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(3.5, 3.2, 30), mats.bridgeSteel);
+        crossBeam.position.set(tx, 50, 0);
         bridge.add(crossBeam);
       });
 
@@ -75,10 +82,11 @@ GTA7.Block2Models = {
     });
   },
 
-  // Elevated Monorail Track + Support Pylons
+  // Elevated Monorail Track + Support Pylons at y = 26
   createElevatedMonorailTrack(scene, route) {
     const mats = this.getMats();
     const trackGroup = new THREE.Group();
+    const railY = (GTA7.Block2 && GTA7.Block2.MONORAIL_Y) || 26;
 
     for (let i = 0; i < route.length; i++) {
       const a = route[i];
@@ -90,16 +98,16 @@ GTA7.Block2Models = {
         isX ? new THREE.BoxGeometry(len, 2.2, 4.2) : new THREE.BoxGeometry(4.2, 2.2, len),
         mats.monorailRail
       );
-      beam.position.set((a.x + b.x) / 2, 16, (a.z + b.z) / 2);
+      beam.position.set((a.x + b.x) / 2, railY, (a.z + b.z) / 2);
       beam.raycast = () => {};
       trackGroup.add(beam);
 
-      const steps = Math.floor(len / 150);
+      const steps = Math.floor(len / 200);
       for (let s = 0; s <= steps; s++) {
         const px = a.x + ((b.x - a.x) * s) / steps;
         const pz = a.z + ((b.z - a.z) * s) / steps;
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.1, 16, 10), mats.concretePillar);
-        pillar.position.set(px, 8, pz);
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.0, railY, 10), mats.concretePillar);
+        pillar.position.set(px, railY / 2, pz);
         pillar.raycast = () => {};
         trackGroup.add(pillar);
       }
@@ -108,13 +116,11 @@ GTA7.Block2Models = {
     scene.add(trackGroup);
   },
 
-  // Croft-Style Luxury Mansion Courtyard, Fountain & Hedge Maze
   createCroftManorProps(scene, x, z) {
     const mats = this.getMats();
     const group = new THREE.Group();
     group.position.set(x, 0, z);
 
-    // Grand Marble Fountain in front of manor
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(14, 15, 1.8, 24), mats.stoneWall);
     basin.position.set(0, 0.9, 78);
     group.add(basin);
@@ -127,7 +133,6 @@ GTA7.Block2Models = {
     spire.position.set(0, 4.5, 78);
     group.add(spire);
 
-    // Hedge Maze (East Wing)
     const mazeWalls = [
       { ox: 95, oz: -20, w: 48, d: 3 },
       { ox: 95, oz: 20, w: 48, d: 3 },
@@ -146,70 +151,69 @@ GTA7.Block2Models = {
     scene.add(group);
   },
 
-  // Ron Oil Gas Station Canopy & Explosive Fuel Pumps
+  // Ron Oil Gas Station Canopy & Explosive Fuel Pumps (placed north of building, away from z = -600 road)
   createGasStationProps(scene, x, z) {
     const mats = this.getMats();
+    const pumpZ = z - 32;
     const group = new THREE.Group();
-    group.position.set(x, 0, z + 42);
+    group.position.set(x, 0, pumpZ);
 
     const canopy = new THREE.Mesh(
-      new THREE.BoxGeometry(44, 1.8, 22),
+      new THREE.BoxGeometry(36, 1.6, 18),
       new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.4 })
     );
-    canopy.position.set(0, 9.5, 0);
+    canopy.position.set(0, 8.5, 0);
     group.add(canopy);
 
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(44.4, 0.7, 22.4), mats.goldTrim);
-    stripe.position.set(0, 9.5, 0);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(36.4, 0.6, 18.4), mats.goldTrim);
+    stripe.position.set(0, 8.5, 0);
     group.add(stripe);
 
-    [-14, 14].forEach((px) => {
-      [-6, 6].forEach((pz) => {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 9.5, 10), mats.stoneWall);
-        col.position.set(px, 4.75, pz);
+    [-11, 11].forEach((px) => {
+      [-5, 5].forEach((pz) => {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 8.5, 10), mats.stoneWall);
+        col.position.set(px, 4.25, pz);
         group.add(col);
       });
 
       const pump = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 3.6, 1.6),
+        new THREE.BoxGeometry(2.0, 3.2, 1.4),
         new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
       );
-      pump.position.set(px, 1.8, 0);
+      pump.position.set(px, 1.6, 0);
       group.add(pump);
     });
 
     scene.add(group);
     return [
-      { x: x - 14, z: z + 42 },
-      { x: x + 14, z: z + 42 }
+      { x: x - 11, z: pumpZ },
+      { x: x + 11, z: pumpZ }
     ];
   },
 
-  // Distinct NCPD County Sheriff Cruiser (White & Forest Green)
   createNcpdCruiserMesh() {
     const mesh = GTA7.Models.createVehicleMesh('police', 0x065f46);
     if (mesh.userData && mesh.userData.bodyMat) {
-      mesh.userData.bodyMat.color.setHex(0xf8fafc); // Crisp white body
+      mesh.userData.bodyMat.color.setHex(0xf8fafc);
     }
     if (mesh.userData && mesh.userData.cabinMat) {
-      mesh.userData.cabinMat.color.setHex(0x065f46); // Forest green sheriff roof/doors
+      mesh.userData.cabinMat.color.setHex(0x065f46);
     }
     if (mesh.userData && mesh.userData.sirenRed) {
-      mesh.userData.sirenRed.material.color.setHex(0x10b981); // Emerald sheriff strobe
+      mesh.userData.sirenRed.material.color.setHex(0x10b981);
     }
     if (mesh.userData && mesh.userData.sirenBlue) {
-      mesh.userData.sirenBlue.material.color.setHex(0xf59e0b); // Amber strobe
+      mesh.userData.sirenBlue.material.color.setHex(0xf59e0b);
     }
     return mesh;
   },
 
-  // Distinct NCPD County Deputy Uniform (Tan Shirt + Green Vest + Sheriff Hat)
   createNcpdDeputyMesh() {
     const mesh = GTA7.Models.createHumanMesh({
       isPlayer: false,
-      jacketHex: 0xd6b370, // Tan deputy shirt
-      accentHex: 0x065f46, // Forest green tactical vest
-      pantsHex: 0x14532d,  // Dark green uniform trousers
+      jacketHex: 0xd6b370,
+      accentHex: 0x065f46,
+      pantsHex: 0x14532d,
       skinHex: 0xe0ac69,
       hairHex: 0x1c1917
     });
@@ -226,7 +230,6 @@ GTA7.Block2Models = {
     return mesh;
   },
 
-  // Elevated Monorail Sky-Train Mesh
   createMonorailTrainMesh() {
     const group = new THREE.Group();
     const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.65, roughness: 0.2 });
