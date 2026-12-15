@@ -131,9 +131,8 @@ window.GTA7 = window.GTA7 || {};
       p.money = Math.max(0, p.money - 1000);
     }
 
-    if (!p.insideHouse && !p.insideGunStore) {
+    if (!p.activeModal) {
       if (p.isFreefalling) {
-        // MID-AIR FREEFALL & PARACHUTE GLIDING
         if (k['a'] || k['arrowleft']) p.yaw += 0.04;
         if (k['d'] || k['arrowright']) p.yaw -= 0.04;
 
@@ -145,22 +144,18 @@ window.GTA7 = window.GTA7 || {};
         p.z += Math.cos(p.yaw) * forwardGlide;
 
         if (p.parachuteOpen) {
-          // Gentle controlled parachute sink rate
           p.vy = -0.32;
           p.mesh.rotation.x = 0.12;
         } else {
-          // Accelerating terminal velocity freefall
           p.vy = Math.max(-2.4, p.vy - 0.045);
-          p.mesh.rotation.x = 1.15; // Skydive belly-to-earth pose
+          p.mesh.rotation.x = 1.15;
         }
 
         p.y += p.vy;
 
-        // Touchdown on ground
         if (p.y <= 0) {
           p.y = 0;
           if (!p.parachuteOpen && Math.abs(p.vy) > 1.1) {
-            // Hard landing without deploying chute!
             p.health = Math.max(0, p.health - 75);
           }
           p.isFreefalling = false;
@@ -173,7 +168,6 @@ window.GTA7 = window.GTA7 || {};
         p.mesh.position.set(p.x, p.y, p.z);
         p.mesh.rotation.y = p.yaw;
       } else if (!p.inVehicle) {
-        // ON FOOT
         p.mesh.rotation.x = 0;
         if (k['a'] || k['arrowleft']) p.yaw += p.turnSpeed;
         if (k['d'] || k['arrowright']) p.yaw -= p.turnSpeed;
@@ -186,7 +180,7 @@ window.GTA7 = window.GTA7 || {};
           const nx = p.x + Math.sin(p.yaw) * p.speed * moveDir;
           const nz = p.z + Math.cos(p.yaw) * p.speed * moveDir;
 
-          if (!GTA7.collidesWithWorld(nx, nz, 1.5)) {
+          if (!GTA7.collidesWithWorld(nx, nz, 1.3)) {
             p.x = nx;
             p.z = nz;
           }
@@ -232,7 +226,6 @@ window.GTA7 = window.GTA7 || {};
         p.mesh.position.set(p.x, p.y, p.z);
         p.mesh.rotation.y = p.yaw;
       } else {
-        // IN VEHICLE / HELICOPTER / JET
         const v = p.inVehicle;
         const isAir = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
         const accel = v.type === 'jet' ? 0.065 : v.type === 'plane' ? 0.032 : 0.045;
@@ -291,7 +284,7 @@ window.GTA7 = window.GTA7 || {};
         : 21
       : p.parachuteOpen
       ? 18
-      : 12.5;
+      : 11.5;
 
     const targetX = p.x;
     const targetY = p.y + (p.inVehicle ? 3.3 : p.parachuteOpen ? 4.5 : 3.1);
@@ -342,15 +335,24 @@ window.GTA7 = window.GTA7 || {};
       rCtx.stroke();
     });
 
-    for (const g of S.gunStores) {
-      rCtx.fillStyle = '#f43f5e';
-      rCtx.fillRect((g.doorX - p.x) * scale - 3.5, (g.doorZ - p.z) * scale - 3.5, 7, 7);
+    // Interactive Shop, Style, Customs & Safehouse Blips
+    for (const spot of S.interactiveSpots) {
+      const colorMap = {
+        gunstore: '#f43f5e',
+        style: '#c084fc',
+        customs: '#facc15',
+        shop: '#34d399',
+        house: '#4ade80'
+      };
+      rCtx.fillStyle = colorMap[spot.modal] || '#ffffff';
+      rCtx.fillRect((spot.x - p.x) * scale - 3.5, (spot.z - p.z) * scale - 3.5, 7, 7);
     }
 
     for (const v of S.vehicles) {
       const rx = (v.x - p.x) * scale;
       const rz = (v.z - p.z) * scale;
       if (v.type === 'police') rCtx.fillStyle = '#38bdf8';
+      else if (v.type === 'tank') rCtx.fillStyle = '#84cc16';
       else if (v.type === 'ambulance') rCtx.fillStyle = '#f87171';
       else if (v.type === 'tram' || v.type === 'bus') rCtx.fillStyle = '#facc15';
       else if (v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter') rCtx.fillStyle = '#c084fc';
@@ -380,6 +382,10 @@ window.GTA7 = window.GTA7 || {};
     document.getElementById('armor-bar').style.width = `${p.armor}%`;
     document.getElementById('weapon-info').textContent = `WEAPON: ${p.currentWeapon.toUpperCase()}`;
 
+    const tType = p.currentThrowable;
+    const tCount = p.throwables[tType] || 0;
+    document.getElementById('throwable-info').textContent = `THROWABLE [G]: ${tType.toUpperCase()} (${tCount}) • [5] CYCLE`;
+
     const hrs = Math.floor(S.timeOfDay).toString().padStart(2, '0');
     const mins = Math.floor((S.timeOfDay % 1) * 60).toString().padStart(2, '0');
     const phase = S.timeOfDay >= 6 && S.timeOfDay < 17 ? 'DAY' : S.timeOfDay < 20 ? 'SUNSET' : 'NEON NIGHT';
@@ -397,7 +403,6 @@ window.GTA7 = window.GTA7 || {};
       dispatchEl.classList.add('hidden');
     }
 
-    // Low-Altitude Parachute Warning Zone (ALT < 550 FT while freefalling without chute deployed)
     const chuteWarnEl = document.getElementById('chute-warning');
     if (p.isFreefalling && !p.parachuteOpen && p.y < 55) {
       chuteWarnEl.textContent = `⚠️ PULL CHUTE NOW! ALT ${Math.round(p.y * 10)} FT — PRESS [R]!`;
@@ -420,26 +425,27 @@ window.GTA7 = window.GTA7 || {};
 
     const banner = document.getElementById('prompt-banner');
     let promptText = '';
-    if (!p.inVehicle && !p.insideHouse && !p.insideGunStore && !p.isFreefalling) {
-      for (const g of S.gunStores) {
-        if (Math.hypot(p.x - g.doorX, p.z - g.doorZ) < 6.5) {
-          promptText = `Press [R] to Enter ${g.name}`;
-          break;
-        }
-      }
-      if (!promptText) {
-        for (const h of S.houses) {
-          if (Math.hypot(p.x - h.doorX, p.z - h.doorZ) < 6) {
-            promptText = `Press [R] to Enter ${h.name}`;
+    if (!p.activeModal && !p.isFreefalling) {
+      if (p.inVehicle) {
+        for (const spot of S.interactiveSpots) {
+          if (spot.requiresVehicle && Math.hypot(p.inVehicle.x - spot.x, p.inVehicle.z - spot.z) < spot.radius) {
+            promptText = `Press [R] to Enter ${spot.name}`;
             break;
           }
         }
-      }
-      if (!promptText) {
-        for (const v of S.vehicles) {
-          if (Math.hypot(v.x - p.x, v.z - p.z) < 13) {
-            promptText = `Press [R] to Board ${v.name}`;
+      } else {
+        for (const spot of S.interactiveSpots) {
+          if (!spot.requiresVehicle && Math.hypot(p.x - spot.x, p.z - spot.z) < spot.radius) {
+            promptText = `Press [R] to Use ${spot.name}`;
             break;
+          }
+        }
+        if (!promptText) {
+          for (const v of S.vehicles) {
+            if (Math.hypot(v.x - p.x, v.z - p.z) < 13) {
+              promptText = `Press [R] to Board ${v.name}`;
+              break;
+            }
           }
         }
       }
