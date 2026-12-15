@@ -519,17 +519,50 @@ GTA7.updateBullets = function () {
     let hit = b.y <= 0.1 || GTA7.collidesWithWorld(b.x, b.z, 0.3, true);
 
     if (!hit && b.owner === 'player') {
-      for (const cop of S.cops) {
-        if (cop.state !== 'combat') continue;
-        if (Math.hypot(cop.x - b.x, cop.z - b.z) < 1.7 && Math.abs(b.y - 2.6) < 3.0) {
-          cop.health -= b.damage;
+      for (const v of S.vehicles) {
+        if (p.inVehicle === v) continue;
+
+        const isCraft = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
+        const vRadius =
+          v.type === 'plane'
+            ? 14
+            : v.type === 'jet' || v.type === 'tram'
+            ? 8.5
+            : v.type === 'helicopter'
+            ? 7.5
+            : v.type === 'bus' || v.type === 'tank'
+            ? 6.0
+            : 4.5;
+
+        const baseY = v.y || 0;
+        const vHeight = isCraft ? 9.5 : v.type === 'tank' ? 4.5 : 4.2;
+
+        if (
+          Math.hypot(v.x - b.x, v.z - b.z) < vRadius &&
+          b.y >= baseY - 0.5 &&
+          b.y <= baseY + vHeight
+        ) {
           hit = true;
-          if (cop.health <= 0) {
-            cop.state = 'injured';
-            cop.deathTimer = 1080;
+          if ((v.type === 'police' || v.type === 'tank') && p.wantedLevel < 5) {
             p.wantedLevel = Math.min(5, p.wantedLevel + 1);
           }
           break;
+        }
+      }
+
+      if (!hit) {
+        for (const cop of S.cops) {
+          if (cop.state !== 'combat') continue;
+          if (Math.hypot(cop.x - b.x, cop.z - b.z) < 1.7 && Math.abs(b.y - 2.6) < 3.0) {
+            cop.health -= b.damage;
+            hit = true;
+            if (cop.health <= 0) {
+              cop.state = 'injured';
+              cop.deathTimer = 1080;
+              p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+            }
+            break;
+          }
         }
       }
 
