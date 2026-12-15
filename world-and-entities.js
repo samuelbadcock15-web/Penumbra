@@ -9,7 +9,7 @@ GTA7.initWorld = function (scene) {
   scene.add(skyDome);
   S.skyDome = skyDome;
 
-  // 1. Textured Terrain Ground
+  // 1. Terrain
   const terrainTex = GTA7.Models.createTerrainTexture();
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(2400, 2400),
@@ -61,7 +61,7 @@ GTA7.initWorld = function (scene) {
     }
   });
 
-  // 3. Public Transport Tram Loop & Bus Route
+  // 3. Public Transport Tram & Bus Routes
   S.tramTrack = [
     { x: -300, z: -300 },
     { x: 300, z: -300 },
@@ -89,7 +89,7 @@ GTA7.initWorld = function (scene) {
     scene.add(rail);
   }
 
-  // 4. GTA 7 International Airport + Helipad & Fighter Jet Apron
+  // 4. GTA 7 International Airport / Military Airbase (Triggers 5-Star Military Response!)
   const tarmac = new THREE.Mesh(
     new THREE.PlaneGeometry(360, 700),
     new THREE.MeshStandardMaterial({ color: 0x242933, roughness: 0.72, metalness: 0.2 })
@@ -118,6 +118,7 @@ GTA7.initWorld = function (scene) {
     scene.add(stripe);
   }
 
+  // Helipad Circle
   const helipadBase = new THREE.Mesh(
     new THREE.CylinderGeometry(24, 24, 0.25, 32),
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
@@ -133,70 +134,84 @@ GTA7.initWorld = function (scene) {
   helipadRing.position.set(520, 0.26, -180);
   scene.add(helipadRing);
 
-  const hMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-  const hLeft = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 14), hMat);
-  hLeft.rotation.x = -Math.PI / 2;
-  hLeft.position.set(515.5, 0.27, -180);
-  const hRight = hLeft.clone();
-  hRight.position.x = 524.5;
-  const hBar = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), hMat);
-  hBar.rotation.x = -Math.PI / 2;
-  hBar.position.set(520, 0.27, -180);
-  scene.add(hLeft, hRight, hBar);
+  // 5. All Buildings Are Detailed Walk-In Interiors!
+  const walkInBuildings = [
+    { name: 'VICE-NEO TOWER', x: -200, z: -200, w: 68, h: 175, d: 68, color: '#1e293b', sky: true, neon: 0x38bdf8, interiorType: 'office' },
+    { name: 'STARLIGHT PLAZA', x: 0, z: -200, w: 64, h: 140, d: 64, color: '#334155', sky: true, neon: 0xff2a85, interiorType: 'office' },
+    { name: 'FIB HEADQUARTERS', x: 0, z: 0, w: 72, h: 205, d: 72, color: '#0f172a', sky: true, neon: 0x38bdf8, interiorType: 'office' },
+    { name: 'LSPD CENTRAL HQ', x: -200, z: 0, w: 72, h: 44, d: 64, color: '#1d4ed8', sky: false, neon: 0x60a5fa, interiorType: 'office' },
+    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 76, h: 50, d: 68, color: '#dc2626', sky: false, neon: 0xf87171, interiorType: 'hospital' },
+    { name: 'GTA 7 AIRBASE TERMINAL', x: 430, z: 0, w: 58, h: 38, d: 180, color: '#0f766e', sky: false, neon: 0x2dd4bf, interiorType: 'office' },
 
-  // 5. Buildings, Skyscrapers, Police HQ, Hospital, Airport & Ammu-Nation Gun Store
-  const buildingSpecs = [
-    { name: 'VICE-NEO TOWER', x: -200, z: -200, w: 70, h: 175, d: 70, color: '#1e293b', sky: true },
-    { name: 'STARLIGHT PLAZA', x: 0, z: -200, w: 65, h: 140, d: 65, color: '#334155', sky: true },
-    { name: 'FIB HEADQUARTERS', x: 0, z: 0, w: 75, h: 205, d: 75, color: '#0f172a', sky: true },
-    { name: 'LSPD CENTRAL HQ', x: -200, z: 0, w: 75, h: 44, d: 65, color: '#1d4ed8', sky: false },
-    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 80, h: 50, d: 70, color: '#dc2626', sky: false },
-    { name: 'GTA 7 INTL TERMINAL', x: 430, z: 0, w: 60, h: 38, d: 240, color: '#0f766e', sky: false }
+    // Interactive Shops & Services (Walk right inside the glowing front doorway!)
+    { name: 'AMMU-NATION DOWNTOWN', x: -200, z: -100, w: 46, h: 22, d: 42, color: '#450a0a', sky: false, neon: 0xf43f5e, interiorType: 'gunstore', modal: 'gunstore' },
+    { name: 'VICE STYLE HAIR & CLOTHING', x: -200, z: 100, w: 46, h: 22, d: 42, color: '#3b0764', sky: false, neon: 0xc084fc, interiorType: 'style', modal: 'style' },
+    { name: '24/7 SUPERMARKET', x: 0, z: -100, w: 44, h: 20, d: 40, color: '#064e3b', sky: false, neon: 0x34d399, interiorType: 'shop', modal: 'shop' },
+    { name: 'SAFEHOUSE #101 (OCEAN VIEW)', x: -210, z: 200, w: 44, h: 20, d: 38, color: '#78350f', sky: false, neon: 0x4ade80, interiorType: 'house', modal: 'house' },
+    { name: 'SAFEHOUSE #201 (NEON MANOR)', x: -10, z: 205, w: 44, h: 20, d: 38, color: '#0369a1', sky: false, neon: 0x4ade80, interiorType: 'house', modal: 'house' }
   ];
 
-  buildingSpecs.forEach((b) => {
-    const mesh = GTA7.Models.createBuildingMesh(b.w, b.h, b.d, b.color, b.sky);
-    mesh.position.set(b.x, 0, b.z);
-    scene.add(mesh);
-    S.colliders.push({ x: b.x, z: b.z, halfW: b.w / 2 + 2, halfD: b.d / 2 + 2 });
+  walkInBuildings.forEach((b) => {
+    const built = GTA7.Models.createWalkInBuilding(b);
+    scene.add(built.group);
+    S.colliders.push(...built.colliders);
+
+    if (b.modal) {
+      // Service Counter Interaction Pad inside the lobby
+      const spotX = b.x - b.w * 0.05;
+      const spotZ = b.z;
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.6, 2.6, 0.3, 24),
+        new THREE.MeshBasicMaterial({ color: b.neon })
+      );
+      pad.position.set(spotX, 0.25, spotZ);
+      scene.add(pad);
+
+      S.interactiveSpots.push({
+        name: b.name,
+        modal: b.modal,
+        x: spotX,
+        z: spotZ,
+        radius: 6.5,
+        requiresVehicle: false
+      });
+    }
   });
 
-  const gunStoreMesh = GTA7.Models.createBuildingMesh(46, 22, 42, '#450a0a', false, 0xf43f5e);
-  gunStoreMesh.position.set(-200, 0, -100);
-  scene.add(gunStoreMesh);
-  S.colliders.push({ x: -200, z: -100, halfW: 25, halfD: 23 });
+  // Vice Customs Need-For-Speed Drive-In Garage Pad (X: 100, Z: -200)
+  const customsGarage = GTA7.Models.createWalkInBuilding({
+    name: 'VICE CUSTOMS GARAGE',
+    x: 135,
+    z: -200,
+    w: 36,
+    h: 18,
+    d: 36,
+    color: '#713f12',
+    sky: false,
+    neon: 0xfacc15,
+    interiorType: 'office'
+  });
+  scene.add(customsGarage.group);
+  S.colliders.push(...customsGarage.colliders);
 
-  const gunMarker = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.8, 2.8, 0.45, 24),
-    new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+  const customsPad = new THREE.Mesh(
+    new THREE.RingGeometry(4.5, 6.2, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
   );
-  gunMarker.position.set(-173, 0.22, -100);
-  scene.add(gunMarker);
-  S.gunStores.push({ name: 'AMMU-NATION DOWNTOWN', doorX: -173, doorZ: -100 });
+  customsPad.rotation.x = -Math.PI / 2;
+  customsPad.position.set(100, 0.16, -200);
+  scene.add(customsPad);
 
-  const houseSpecs = [
-    { name: 'SAFEHOUSE #101 (OCEAN VIEW)', x: -210, z: 185, color: '#b45309' },
-    { name: 'SAFEHOUSE #102 (PALM VILLA)', x: -210, z: 245, color: '#9a3412' },
-    { name: 'SAFEHOUSE #201 (NEON MANOR)', x: -10, z: 205, color: '#0369a1' }
-  ];
-
-  houseSpecs.forEach((h) => {
-    const mesh = GTA7.Models.createBuildingMesh(42, 18, 36, h.color, false);
-    mesh.position.set(h.x, 0, h.z);
-    scene.add(mesh);
-    S.colliders.push({ x: h.x, z: h.z, halfW: 23, halfD: 20 });
-
-    const marker = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.6, 2.6, 0.45, 24),
-      new THREE.MeshBasicMaterial({ color: 0x4ade80 })
-    );
-    marker.position.set(h.x + 25, 0.22, h.z);
-    scene.add(marker);
-
-    S.houses.push({ name: h.name, doorX: h.x + 25, doorZ: h.z });
+  S.interactiveSpots.push({
+    name: 'VICE CUSTOMS TUNING BAY',
+    modal: 'customs',
+    x: 100,
+    z: -200,
+    radius: 9.5,
+    requiresVehicle: true
   });
 
-  // 6. Player 3D Mesh + Attached 3D Parachute Canopy
+  // 6. Player 3D Mesh + Parachute
   S.player.mesh = GTA7.Models.createHumanMesh({
     isPlayer: true,
     jacketHex: 0x0f172a,
@@ -210,10 +225,9 @@ GTA7.initWorld = function (scene) {
   S.player.parachuteMesh = GTA7.Models.createParachuteMesh();
   S.player.parachuteMesh.visible = false;
   S.player.mesh.add(S.player.parachuteMesh);
-
   scene.add(S.player.mesh);
 
-  // 7. Spawn 3D Vehicles + Tactical 2-Officer Police Crews
+  // 7. Spawn Vehicles + Tactical 2-Officer Police Crews + Airbase Military Tanks
   const spawnVehicle = (type, name, x, z, yaw, color, maxSpeed) => {
     const mesh = GTA7.Models.createVehicleMesh(type, color);
     mesh.position.set(x, 0, z);
@@ -236,7 +250,8 @@ GTA7.initWorld = function (scene) {
       stopTimer: 0,
       targetPed: null,
       doorsOpen: false,
-      officers: []
+      officers: [],
+      fireCooldown: 90
     };
 
     if (type === 'police') {
@@ -256,6 +271,7 @@ GTA7.initWorld = function (scene) {
           deathTimer: 1080,
           fadeAlpha: 1,
           fireCooldown: 30 + Math.floor(Math.random() * 35),
+          stunTimer: 0,
           walkCycle: 0,
           mesh: copMesh
         };
@@ -276,9 +292,12 @@ GTA7.initWorld = function (scene) {
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -100, -100, Math.PI / 2, 0xf59e0b, 0.85);
 
+  // Airport Airbase Fleet & Military Tanks
   spawnVehicle('helicopter', 'LSPD Buzzard Chopper', 520, -180, -Math.PI / 2, 0x0f172a, 2.35);
   spawnVehicle('jet', 'P-996 Lazer Fighter Jet', 535, 140, 0, 0x475569, 4.4);
   spawnVehicle('plane', 'GTA-747 Airliner', 630, -220, 0, 0xf8fafc, 3.2);
+  spawnVehicle('tank', 'Rhino M1A2 Battle Tank #1', 515, -40, -Math.PI / 2, 0x3f4e3c, 0.95);
+  spawnVehicle('tank', 'Rhino M1A2 Battle Tank #2', 565, 220, -Math.PI / 2, 0x3f4e3c, 0.95);
 
   // 8. Spawn 32 Citizens
   const jacketPalette = [0x38bdf8, 0xff2a85, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xef4444, 0x14b8a6];
@@ -307,35 +326,48 @@ GTA7.initWorld = function (scene) {
       health: 100,
       deathTimer: 1080,
       fadeAlpha: 1,
+      stunTimer: 0,
       walkCycle: Math.random() * 10,
       turnTimer: 60 + Math.floor(Math.random() * 120),
       mesh
     });
   }
 
+  GTA7.bindShopUIEvents();
+};
+
+GTA7.bindShopUIEvents = function () {
+  const S = GTA7.State;
+  const p = S.player;
+
+  // Safehouse
   document.getElementById('btn-sleep').addEventListener('click', () => {
     S.timeOfDay = (S.timeOfDay + 6) % 24;
-    S.player.health = S.player.maxHealth;
+    p.health = p.maxHealth;
     document.getElementById('house-status').textContent = 'Slept 6 Hours • Health 100%';
   });
-  document.getElementById('btn-exit-house').addEventListener('click', GTA7.exitHouse);
+  document.getElementById('btn-exit-house').addEventListener('click', GTA7.closeAllModals);
 
+  // Ammu-Nation
   document.querySelectorAll('#gunstore-modal button[data-weapon]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const item = btn.getAttribute('data-weapon');
       const cost = parseInt(btn.getAttribute('data-cost'), 10);
-      const p = S.player;
       const statusEl = document.getElementById('gunstore-status');
 
       if (p.money < cost) {
         statusEl.textContent = 'Insufficient Funds!';
         return;
       }
-
       p.money -= cost;
+
       if (item === 'armor') {
         p.armor = 100;
         statusEl.textContent = 'Equipped Kevlar Body Armor (+100)!';
+      } else if (['frag', 'flash', 'smoke'].includes(item)) {
+        p.throwables[item] = (p.throwables[item] || 0) + 3;
+        p.currentThrowable = item;
+        statusEl.textContent = `Stocked +3 ${item.toUpperCase()} Grenades!`;
       } else {
         if (!p.weapons.includes(item)) p.weapons.push(item);
         p.currentWeapon = item;
@@ -343,11 +375,115 @@ GTA7.initWorld = function (scene) {
       }
     });
   });
-  document.getElementById('btn-exit-gunstore').addEventListener('click', GTA7.exitGunStore);
+  document.getElementById('btn-exit-gunstore').addEventListener('click', GTA7.closeAllModals);
+
+  // Vice Style Barbershop & Clothing (Changes Appearance + Lowers Wanted Level!)
+  document.querySelectorAll('#style-modal button[data-hair]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const hex = parseInt(btn.getAttribute('data-hair'), 16);
+      if (p.money < 150) return;
+      p.money -= 150;
+      const head = p.mesh.userData.rig.headGroup;
+      head.children.forEach((child, idx) => {
+        if (idx === 1 || idx === 2) child.material.color.setHex(hex);
+      });
+      p.wantedLevel = Math.max(0, p.wantedLevel - 1);
+      document.getElementById('style-status').textContent = 'New Hairstyle Applied! (-1 Wanted Star)';
+    });
+  });
+
+  document.querySelectorAll('#style-modal button[data-outfit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const outfit = btn.getAttribute('data-outfit');
+      if (p.money < 350) return;
+      p.money -= 350;
+
+      const palettes = {
+        suit: { jacket: 0x0f172a, accent: 0x38bdf8, pants: 0x090d16 },
+        street: { jacket: 0xff2a85, accent: 0xfacc15, pants: 0x1e293b },
+        tactical: { jacket: 0x14532d, accent: 0x4ade80, pants: 0x052e16 },
+        casual: { jacket: 0xf8fafc, accent: 0x0284c7, pants: 0xd97706 }
+      };
+      const pal = palettes[outfit];
+      const mats = p.mesh.userData.materials;
+      if (mats && pal) {
+        mats[1].color.setHex(pal.jacket);
+        mats[2].color.setHex(pal.accent);
+        mats[3].color.setHex(pal.pants);
+      }
+      p.wantedLevel = Math.max(0, p.wantedLevel - 2);
+      S.pendingDispatch = null;
+      document.getElementById('style-status').textContent = `Equipped ${outfit.toUpperCase()} Outfit! Cops lost your description (-2 Stars)!`;
+    });
+  });
+  document.getElementById('btn-exit-style').addEventListener('click', GTA7.closeAllModals);
+
+  // Vice Customs Need-For-Speed Car Tuning & Respray
+  document.querySelectorAll('#customs-modal button[data-paint]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const v = p.inVehicle;
+      if (!v || p.money < 300) return;
+      p.money -= 300;
+      const hex = parseInt(btn.getAttribute('data-paint'), 16);
+      if (v.mesh.userData.bodyMat) v.mesh.userData.bodyMat.color.setHex(hex);
+      if (v.mesh.userData.cabinMat) v.mesh.userData.cabinMat.color.setHex(hex);
+      p.wantedLevel = 0;
+      S.pendingDispatch = null;
+      document.getElementById('customs-status').textContent = 'Respray Complete! Vehicle APB & Wanted Level Cleared!';
+    });
+  });
+
+  document.querySelectorAll('#customs-modal button[data-mod]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const v = p.inVehicle;
+      const mod = btn.getAttribute('data-mod');
+      if (!v) return;
+
+      if (mod === 'spoiler' && p.money >= 650) {
+        p.money -= 650;
+        if (v.mesh.userData.spoiler) v.mesh.userData.spoiler.visible = true;
+        document.getElementById('customs-status').textContent = 'Installed Carbon GT Wing Spoiler!';
+      } else if (mod === 'neon' && p.money >= 500) {
+        p.money -= 500;
+        if (v.mesh.userData.neonGlow) v.mesh.userData.neonGlow.visible = true;
+        document.getElementById('customs-status').textContent = 'Installed Electric Cyan Neon Underglow!';
+      } else if (mod === 'turbo' && p.money >= 1500) {
+        p.money -= 1500;
+        v.maxSpeed = Math.min(3.4, v.maxSpeed * 1.35);
+        document.getElementById('customs-status').textContent = 'Stage-3 Twin Turbo Installed! Top Speed Boosted!';
+      } else if (mod === 'repair' && p.money >= 250) {
+        p.money -= 250;
+        p.health = p.maxHealth;
+        document.getElementById('customs-status').textContent = 'Chassis & Engine Restored to 100%!';
+      }
+    });
+  });
+  document.getElementById('btn-exit-customs').addEventListener('click', GTA7.closeAllModals);
+
+  // 24/7 Supermarket
+  document.querySelectorAll('#shop-modal button[data-snack]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const heal = parseInt(btn.getAttribute('data-snack'), 10);
+      const cost = parseInt(btn.getAttribute('data-cost'), 10);
+      if (p.money < cost) return;
+      p.money -= cost;
+      p.health = Math.min(p.maxHealth, p.health + heal);
+      document.getElementById('shop-status').textContent = `Restored +${heal} HP!`;
+    });
+  });
+  document.getElementById('btn-exit-shop').addEventListener('click', GTA7.closeAllModals);
+};
+
+GTA7.closeAllModals = function () {
+  GTA7.State.player.activeModal = null;
+  ['house-modal', 'gunstore-modal', 'style-modal', 'customs-modal', 'shop-modal'].forEach((id) => {
+    document.getElementById(id).classList.add('hidden');
+  });
 };
 
 GTA7.reportCrimeAt = function (x, z) {
   const S = GTA7.State;
+  if (S.player.smokeConcealTimer > 0) return;
   if (S.player.wantedLevel === 0 && !S.pendingDispatch) {
     S.pendingDispatch = { x, z, timer: 420 };
   } else if (S.player.wantedLevel > 0) {
@@ -358,14 +494,11 @@ GTA7.reportCrimeAt = function (x, z) {
 GTA7.triggerMelee = function (type) {
   const S = GTA7.State;
   const p = S.player;
-
-  if (p.inVehicle || p.insideHouse || p.insideGunStore || p.isFreefalling || p.meleeTimer > 0) return;
+  if (p.inVehicle || p.activeModal || p.isFreefalling || p.meleeTimer > 0) return;
 
   p.meleeType = type;
   p.meleeTimer = type === 'kick' ? 20 : 15;
-  if (type === 'punch') {
-    p.punchHand = p.punchHand === 'right' ? 'left' : 'right';
-  }
+  if (type === 'punch') p.punchHand = p.punchHand === 'right' ? 'left' : 'right';
 
   const reach = type === 'kick' ? 3.2 : 2.5;
   const damage = type === 'kick' ? 65 : 40;
@@ -408,13 +541,15 @@ GTA7.triggerMelee = function (type) {
 GTA7.firePlayerWeapon = function () {
   const S = GTA7.State;
   const p = S.player;
-  if (p.inVehicle || p.insideHouse || p.insideGunStore || p.isFreefalling) return;
+  if (p.inVehicle || p.activeModal || p.isFreefalling) return;
   if (p.currentWeapon === 'fists' || p.fireCooldown > 0) return;
 
   const specs = {
-    pistol: { cooldown: 16, damage: 45, spread: 0.03, pellets: 1, speed: 5.2 },
-    shotgun: { cooldown: 38, damage: 35, spread: 0.16, pellets: 5, speed: 4.6 },
-    rifle: { cooldown: 8, damage: 34, spread: 0.04, pellets: 1, speed: 6.0 }
+    pistol: { cooldown: 16, damage: 45, spread: 0.03, pellets: 1, speed: 5.2, explosive: false },
+    shotgun: { cooldown: 38, damage: 35, spread: 0.16, pellets: 5, speed: 4.6, explosive: false },
+    rifle: { cooldown: 8, damage: 34, spread: 0.04, pellets: 1, speed: 6.0, explosive: false },
+    sniper: { cooldown: 45, damage: 120, spread: 0.005, pellets: 1, speed: 8.5, explosive: false },
+    rpg: { cooldown: 65, damage: 220, spread: 0.02, pellets: 1, speed: 3.8, explosive: true }
   };
   const cfg = specs[p.currentWeapon];
   if (!cfg) return;
@@ -431,16 +566,48 @@ GTA7.firePlayerWeapon = function () {
       angle,
       cfg.speed,
       cfg.damage,
-      'player'
+      'player',
+      cfg.explosive
     );
   }
 };
 
-GTA7.spawnBullet = function (x, y, z, yaw, speed, damage, owner) {
+// G Key = Throw Frag Grenade, Flashbang, or Smoke Grenade
+GTA7.throwGrenade = function () {
+  const S = GTA7.State;
+  const p = S.player;
+  if (p.inVehicle || p.activeModal || p.isFreefalling) return;
+
+  const type = p.currentThrowable;
+  if (!p.throwables[type] || p.throwables[type] <= 0) return;
+  p.throwables[type]--;
+
+  const colorMap = { frag: 0x16a34a, flash: 0xe0f2fe, smoke: 0x94a3b8 };
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.35, 10, 10),
+    new THREE.MeshStandardMaterial({ color: colorMap[type], roughness: 0.3 })
+  );
+  mesh.position.set(p.x, 3.2, p.z);
+  S.scene.add(mesh);
+
+  S.grenades.push({
+    type,
+    x: p.x,
+    y: 3.2,
+    z: p.z,
+    vx: Math.sin(p.yaw) * 1.15,
+    vy: 0.45,
+    vz: Math.cos(p.yaw) * 1.15,
+    fuse: 95, // ~1.6 seconds
+    mesh
+  });
+};
+
+GTA7.spawnBullet = function (x, y, z, yaw, speed, damage, owner, explosive = false) {
   const S = GTA7.State;
   const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.26, 6, 6),
-    new THREE.MeshBasicMaterial({ color: owner === 'player' ? 0xfacc15 : 0x38bdf8 })
+    new THREE.SphereGeometry(explosive ? 0.5 : 0.26, 8, 8),
+    new THREE.MeshBasicMaterial({ color: explosive ? 0xf97316 : owner === 'player' ? 0xfacc15 : 0x38bdf8 })
   );
   mesh.position.set(x, y, z);
   S.scene.add(mesh);
@@ -453,35 +620,40 @@ GTA7.spawnBullet = function (x, y, z, yaw, speed, damage, owner) {
     speed,
     damage,
     owner,
-    life: 65,
+    explosive,
+    life: 75,
     mesh
   });
 };
 
-// R = Enter/Exit/Bail Out of Vehicle OR Deploy Parachute in Freefall
 GTA7.handleInteract = function () {
   const S = GTA7.State;
   const p = S.player;
 
-  if (p.insideHouse) {
-    GTA7.exitHouse();
-    return;
-  }
-  if (p.insideGunStore) {
-    GTA7.exitGunStore();
+  if (p.activeModal) {
+    GTA7.closeAllModals();
     return;
   }
 
-  // If currently freefalling after bailing out of a helicopter/jet: R deploys parachute!
+  // Deploy Parachute in Freefall
   if (p.isFreefalling && !p.parachuteOpen) {
     p.parachuteOpen = true;
-    p.vy = -0.35; // Canopy catches air immediately
+    p.vy = -0.35;
     if (p.parachuteMesh) p.parachuteMesh.visible = true;
     return;
   }
 
-  // Exit / Bail out of current vehicle
+  // Check Drive-In Vice Customs Garage when inside a car!
   if (p.inVehicle) {
+    for (const spot of S.interactiveSpots) {
+      if (spot.requiresVehicle && Math.hypot(p.inVehicle.x - spot.x, p.inVehicle.z - spot.z) < spot.radius) {
+        p.activeModal = spot.modal;
+        document.getElementById(`${spot.modal}-modal`).classList.remove('hidden');
+        return;
+      }
+    }
+
+    // Otherwise Exit / Bail out of vehicle
     const v = p.inVehicle;
     p.x = v.x + Math.cos(v.yaw) * 6.5;
     p.z = v.z - Math.sin(v.yaw) * 6.5;
@@ -492,7 +664,6 @@ GTA7.handleInteract = function () {
     if (v.type === 'tram') v.aiState = 'tram_route';
     if (v.type === 'bus') v.aiState = 'bus_route';
 
-    // Mid-Air Bailout from Helicopter, Fighter Jet, or Airliner!
     if (p.y > 4) {
       p.isFreefalling = true;
       p.parachuteOpen = false;
@@ -503,27 +674,20 @@ GTA7.handleInteract = function () {
     return;
   }
 
-  // Enter Ammu-Nation Gun Store
-  for (const g of S.gunStores) {
-    if (Math.hypot(p.x - g.doorX, p.z - g.doorZ) < 6.5) {
-      p.insideGunStore = true;
-      document.getElementById('gunstore-modal').classList.remove('hidden');
+  // Check Walk-In Shop / Service Counter Pads
+  for (const spot of S.interactiveSpots) {
+    if (!spot.requiresVehicle && Math.hypot(p.x - spot.x, p.z - spot.z) < spot.radius) {
+      p.activeModal = spot.modal;
+      if (spot.modal === 'house') {
+        p.health = p.maxHealth;
+        document.getElementById('house-title').textContent = spot.name;
+      }
+      document.getElementById(`${spot.modal}-modal`).classList.remove('hidden');
       return;
     }
   }
 
-  // Enter Safehouse
-  for (const h of S.houses) {
-    if (Math.hypot(p.x - h.doorX, p.z - h.doorZ) < 6) {
-      p.insideHouse = h;
-      p.health = p.maxHealth;
-      document.getElementById('house-title').textContent = h.name;
-      document.getElementById('house-modal').classList.remove('hidden');
-      return;
-    }
-  }
-
-  // Board / Hijack nearest vehicle
+  // Board / Hijack Nearest Vehicle (Including Military Tanks!)
   let closest = null;
   let minDist = 13;
   for (const v of S.vehicles) {
@@ -542,25 +706,15 @@ GTA7.handleInteract = function () {
     p.mesh.visible = false;
     closest.aiState = 'player_driven';
 
-    if (closest.type === 'police' && p.wantedLevel < 2) {
-      p.wantedLevel = 2;
+    if ((closest.type === 'police' || closest.type === 'tank') && p.wantedLevel < 2) {
+      p.wantedLevel = closest.type === 'tank' ? 5 : 2;
       closest.sirenOn = true;
     }
   }
 };
 
-GTA7.exitHouse = function () {
-  GTA7.State.player.insideHouse = null;
-  document.getElementById('house-modal').classList.add('hidden');
-};
-
-GTA7.exitGunStore = function () {
-  GTA7.State.player.insideGunStore = false;
-  document.getElementById('gunstore-modal').classList.add('hidden');
-};
-
 GTA7.getDistrictName = function (x, z) {
-  if (x > 360) return 'GTA 7 INTL AIRPORT';
+  if (x > 385) return 'GTA 7 MILITARY AIRBASE';
   if (z > 140 && x < 60) return 'PALM RESIDENTIAL';
   if (x > 130 && z < -130) return 'ALL SAINTS MEDICAL';
   return 'VICE-NEO DOWNTOWN';
