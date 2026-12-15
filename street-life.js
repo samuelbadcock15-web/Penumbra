@@ -1,1177 +1,170 @@
 window.GTA7 = window.GTA7 || {};
 
-GTA7.ROAD_AXES = [-300, -100, 100, 300];
-GTA7.LANE_OFFSET = 6.5;
-
-GTA7.applyFadeOut = function (entity) {
-  entity.deathTimer--;
-  if (entity.deathTimer < 240) {
-    entity.fadeAlpha = Math.max(0, entity.deathTimer / 240);
-    if (entity.mesh.userData.materials) {
-      for (const m of entity.mesh.userData.materials) {
-        m.transparent = true;
-        m.opacity = entity.fadeAlpha;
-      }
-    }
-  }
-  if (entity.deathTimer <= 0) {
-    entity.state = 'faded';
-    entity.mesh.visible = false;
-  }
-};
-
-GTA7.ejectDriverFromVehicle = function (veh) {
-  const S = GTA7.State;
-  if (!veh || !GTA7.Models || typeof GTA7.Models.createHumanMesh !== 'function') return;
-
-  const sideX = -Math.cos(veh.yaw) * 3.2;
-  const sideZ = Math.sin(veh.yaw) * 3.2;
-  const spawnX = veh.x + sideX;
-  const spawnZ = veh.z + sideZ;
-
-  const mesh = GTA7.Models.createHumanMesh({
-    isPlayer: false,
-    jacketHex: 0x38bdf8,
-    accentHex: 0xfacc15,
-    skinHex: 0xf1c27d,
-    hairHex: 0x090d16
-  });
-  mesh.position.set(spawnX, 0.55, spawnZ);
-  mesh.rotation.z = Math.PI / 2;
-  S.scene.add(mesh);
-  if (S.aimTargets) S.aimTargets.push(mesh);
-
-  S.pedestrians.push({
-    x: spawnX,
-    z: spawnZ,
-    yaw: veh.yaw + Math.PI * 0.5,
-    speed: 0.22,
-    state: 'jacked',
-    jackedTimer: 140,
-    health: 100,
-    deathTimer: 1080,
-    fadeAlpha: 1,
-    stunTimer: 0,
-    walkCycle: 0,
-    turnTimer: 45,
-    mesh
-  });
-
-  if (Math.abs(veh.speed) > 0.25) {
-    GTA7.reportCrimeAt(veh.x, veh.z);
-  }
-};
-
-GTA7.resetPoliceAfterDeath = function () {
-  const S = GTA7.State;
-  S.pendingDispatch = null;
-
-  for (const v of S.vehicles) {
-    if (v.type === 'police') {
-      v.sirenOn = false;
-      v.doorsOpen = false;
-      if (v.officers) {
-        for (const off of v.officers) {
-          if (off.state !== 'faded' && off.state !== 'injured') {
-            off.state = 'in_car';
-            off.stunTimer = 0;
-            off.x = v.x;
-            off.z = v.z;
-            off.mesh.visible = false;
-            off.mesh.rotation.z = 0;
-            off.mesh.position.y = 0;
-            const rig = off.mesh.userData.rig;
-            if (rig) {
-              rig.rightArm.rotation.x = 0;
-              rig.leftArm.rotation.x = 0;
-              rig.leftLeg.rotation.x = 0;
-              rig.rightLeg.rotation.x = 0;
-            }
-          }
-        }
-      }
-    }
-  }
-};
-
-GTA7.knockDownLamp = function (lamp, impactYaw = 0) {
-  const S = GTA7.State;
-  const st = lamp && lamp.userData ? lamp.userData.lampState : null;
-  if (!st || st.knockedDown) return;
-
-  st.knockedDown = true;
-  st.faded = false;
-  st.fallTimer = 28;
-  st.fadeTimer = 180;
-  st.respawnTimer = 600;
-
-  const dx = Math.sin(impactYaw);
-  const dz = Math.cos(impactYaw);
-  if (Math.abs(dx) > Math.abs(dz)) {
-    st.fallAxis = 'z';
-    st.fallDir = dx >= 0 ? -1 : 1;
-  } else {
-    st.fallAxis = 'x';
-    st.fallDir = dz >= 0 ? 1 : -1;
-  }
-
-  if (lamp.userData.collider) {
-    const idx = S.colliders.indexOf(lamp.userData.collider);
-    if (idx !== -1) S.colliders.splice(idx, 1);
-  }
-};
-
-GTA7.updateStreetLamps = function () {
-  const S = GTA7.State;
-  if (!S.streetLamps) return;
-
-  for (const lamp of S.streetLamps) {
-    const st = lamp.userData.lampState;
-    if (!st || !st.knockedDown) continue;
-
-    if (st.fallTimer > 0) {
-      st.fallTimer--;
-      const progress = 1 - st.fallTimer / 28;
-      const angle = progress * (Math.PI / 2) * st.fallDir;
-      if (st.fallAxis === 'x') {
-        lamp.rotation.x = angle;
-      } else {
-        lamp.rotation.z = angle;
-      }
-      continue;
-    }
-
-    if (st.fadeTimer > 0) {
-      st.fadeTimer--;
-      const alpha = Math.max(0, st.fadeTimer / 180);
-      if (lamp.userData.materials) {
-        for (const m of lamp.userData.materials) {
-          m.transparent = true;
-          m.opacity = alpha;
-        }
-      }
-      if (st.fadeTimer === 0) {
-        st.faded = true;
-        lamp.visible = false;
-      }
-      continue;
-    }
-
-    if (st.respawnTimer > 0) {
-      st.respawnTimer--;
-      if (st.respawnTimer <= 0) {
-        st.knockedDown = false;
-        st.faded = false;
-        st.fallTimer = 0;
-        st.fadeTimer = 0;
-        lamp.rotation.set(0, 0, 0);
-        lamp.visible = true;
-
-        if (lamp.userData.materials) {
-          for (const m of lamp.userData.materials) {
-            m.opacity = 1;
-            m.transparent = false;
-          }
-        }
-        if (lamp.userData.collider && !S.colliders.includes(lamp.userData.collider)) {
-          S.colliders.push(lamp.userData.collider);
-        }
-      }
-    }
-  }
-};
-
-GTA7.damageVehicle = function (veh, amount) {
-  if (!veh || veh.exploded) return;
-  if (typeof veh.hp !== 'number') {
-    veh.hp = veh.maxHp || (veh.type === 'tank' ? 1400 : 130);
-  }
-
-  // Heavy composite armor on tanks
-  const effectiveDamage = veh.type === 'tank' ? amount * 0.2 : amount;
-
-  if (veh.onFire) {
-    veh.burnTimer = Math.max(1, (veh.burnTimer || 260) - (veh.type === 'tank' ? 5 : 28));
-    return;
-  }
-
-  veh.hp -= effectiveDamage;
-  if (veh.hp <= 0) {
-    veh.hp = 0;
-    veh.onFire = true;
-    veh.burnTimer = veh.type === 'tank' ? 420 : 260;
-  }
-};
-
-GTA7.detonateVehicle = function (veh) {
-  const S = GTA7.State;
-  const p = S.player;
-  if (!veh || veh.exploded) return;
-
-  veh.exploded = true;
-  veh.onFire = false;
-  veh.speed = 0;
-  veh.sirenOn = false;
-
-  if (veh.fireMesh) {
-    S.scene.remove(veh.fireMesh);
-    veh.fireMesh = null;
-  }
-
-  if (p.inVehicle === veh) {
-    p.inVehicle = null;
-    p.mesh.visible = true;
-    p.health = Math.max(0, p.health - 90);
-  }
-
-  veh.mesh.visible = false;
-  GTA7.triggerExplosion(veh.x, veh.z, 26, 180);
-};
-
-GTA7.triggerExplosion = function (x, z, radius, damage) {
-  const S = GTA7.State;
-  const p = S.player;
-
-  const blast = new THREE.Mesh(
-    new THREE.SphereGeometry(radius * 0.5, 14, 14),
-    new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 })
-  );
-  blast.position.set(x, 2.2, z);
-  S.scene.add(blast);
-  setTimeout(() => S.scene.remove(blast), 220);
-
-  GTA7.reportCrimeAt(x, z);
-
-  for (const ped of S.pedestrians) {
-    if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(ped.x - x, ped.z - z) < radius) {
-      ped.state = 'injured';
-      ped.deathTimer = 1080;
-    }
-  }
-  for (const cop of S.cops) {
-    if (cop.state === 'combat' && Math.hypot(cop.x - x, cop.z - z) < radius) {
-      cop.state = 'injured';
-      cop.deathTimer = 1080;
-      p.wantedLevel = Math.min(5, p.wantedLevel + 1);
-    }
-  }
-  for (const v of S.vehicles) {
-    if (v.exploded) continue;
-    const d = Math.hypot(v.x - x, v.z - z);
-    if (d < radius && d > 0.1) {
-      GTA7.damageVehicle(v, damage * 0.85);
-    }
-  }
-  // Tank hull shields the driver from cars exploding underneath it
-  const inTank = p.inVehicle && p.inVehicle.type === 'tank';
-  if (!inTank && Math.hypot(p.x - x, p.z - z) < radius * 0.75) {
-    p.health = Math.max(0, p.health - damage * 0.4);
-  }
-};
-
-GTA7.canVehicleMoveTo = function (veh, nx, nz, radius) {
-  if (GTA7.collidesWithWorld(nx, nz, radius, true)) return false;
-  if (typeof GTA7.collidesWithVehicles === 'function' && GTA7.collidesWithVehicles(nx, nz, radius * 0.9, veh)) {
-    return false;
-  }
-  const p = GTA7.State.player;
-  if (p && !p.inVehicle && !p.isFreefalling && Math.hypot(nx - p.x, nz - p.z) < radius + 1.3) {
-    return false;
-  }
-  return true;
-};
-
 GTA7.updateStreetLife = function () {
   const S = GTA7.State;
   const p = S.player;
   S.sirenTick++;
 
-  if (p.smokeConcealTimer > 0) p.smokeConcealTimer--;
-
-  if (p.x > 385 && p.wantedLevel < 5 && !p.activeModal) {
-    p.wantedLevel = 5;
-    S.pendingDispatch = null;
-  }
-
-  if (S.pendingDispatch) {
-    S.pendingDispatch.timer--;
-    const escapeDist = Math.hypot(p.x - S.pendingDispatch.x, p.z - S.pendingDispatch.z);
-    if (escapeDist > 135 || p.smokeConcealTimer > 0) {
-      S.pendingDispatch = null;
-    } else if (S.pendingDispatch.timer <= 0) {
-      p.wantedLevel = Math.max(1, p.wantedLevel);
-      S.pendingDispatch = null;
-    }
-  }
-
+  // Update Pedestrians
   for (const ped of S.pedestrians) {
-    if (ped.state === 'faded') continue;
-
-    if (ped.state === 'jacked') {
-      ped.jackedTimer--;
-      ped.mesh.rotation.z = ped.jackedTimer > 35 ? Math.PI / 2 : 0.25;
-      ped.mesh.position.set(ped.x, ped.jackedTimer > 35 ? 0.55 : 0, ped.z);
-      if (ped.jackedTimer <= 0) {
-        ped.state = 'walking';
-        ped.mesh.rotation.z = 0;
-        ped.mesh.position.y = 0;
-        ped.yaw = Math.random() * Math.PI * 2;
-      }
-      continue;
-    }
-
-    if (ped.state === 'injured') {
-      ped.mesh.rotation.z = Math.PI / 2;
-      ped.mesh.position.set(ped.x, 0.55, ped.z);
-      GTA7.applyFadeOut(ped);
-      continue;
-    }
-
-    if (ped.stunTimer > 0) {
-      ped.stunTimer--;
-      continue;
-    }
-
-    ped.mesh.visible = true;
-    ped.mesh.rotation.z = 0;
-    ped.mesh.position.y = 0;
+    if (ped.state === 'injured') continue;
 
     ped.turnTimer--;
     if (ped.turnTimer <= 0) {
-      ped.yaw += (Math.random() - 0.5) * 2.4;
+      ped.angle += (Math.random() - 0.5) * 2.2;
       ped.turnTimer = 80 + Math.floor(Math.random() * 140);
     }
 
-    const nx = ped.x + Math.sin(ped.yaw) * ped.speed;
-    const nz = ped.z + Math.cos(ped.yaw) * ped.speed;
+    const nx = ped.x + Math.cos(ped.angle) * ped.speed;
+    const ny = ped.y + Math.sin(ped.angle) * ped.speed;
 
-    if (!GTA7.collidesWithWorld(nx, nz, 1.5, true)) {
+    if (!GTA7.collidesWithBuilding(nx, ny, 10)) {
       ped.x = nx;
-      ped.z = nz;
+      ped.y = ny;
     } else {
-      ped.yaw += Math.PI * 0.7;
+      ped.angle += Math.PI * 0.75;
     }
 
-    ped.mesh.position.set(ped.x, 0, ped.z);
-    ped.mesh.rotation.y = ped.yaw;
-
-    ped.walkCycle += ped.speed * 1.45;
-    const swing = Math.sin(ped.walkCycle) * 0.52;
-    const rig = ped.mesh.userData.rig;
-    if (rig) {
-      rig.leftLeg.rotation.x = swing;
-      rig.rightLeg.rotation.x = -swing;
-      rig.leftArm.rotation.x = -swing * 0.7;
-      rig.rightArm.rotation.x = swing * 0.7;
-    }
-
-    if (p.inVehicle && Math.abs(p.inVehicle.speed) > 0.65 && p.inVehicle.y < 3) {
-      const dist = Math.hypot(ped.x - p.inVehicle.x, ped.z - p.inVehicle.z);
-      if (dist < 4.5) {
+    // Check if struck by player's fast-moving vehicle
+    if (p.inVehicle && Math.abs(p.inVehicle.speed) > 3.2 && p.inVehicle.altitude < 10) {
+      const dist = Math.hypot(ped.x - p.inVehicle.x, ped.y - p.inVehicle.y);
+      if (dist < (p.inVehicle.length * 0.5) + 10) {
         ped.state = 'injured';
-        ped.deathTimer = 1080;
-        GTA7.reportCrimeAt(ped.x, ped.z);
+        p.wantedLevel = Math.min(5, p.wantedLevel + 1);
       }
     }
   }
 
-  GTA7.updateTacticalCops();
-  GTA7.updateStreetLamps();
-
+  // Update AI Vehicles (Tram, Police, Ambulance, Traffic)
   for (const v of S.vehicles) {
-    if (v.exploded) continue;
-
-    if (v.type === 'tank' && (v.fireCooldown || 0) > 0) {
-      v.fireCooldown--;
-    }
-
-    if (v.mesh.userData.sirenRed) {
-      const flash = Math.floor(S.sirenTick / 7) % 2 === 0;
-      v.mesh.userData.sirenRed.material.color.setHex(v.sirenOn && flash ? 0xff1111 : 0x450a0a);
-      v.mesh.userData.sirenBlue.material.color.setHex(v.sirenOn && !flash ? 0x2288ff : 0x172554);
-    }
-
-    if (v.mesh.userData.leftDoor && v.mesh.userData.rightDoor) {
-      const shouldDoorsStayOpen =
-        v.doorsOpen && (v !== p.inVehicle || Math.abs(v.speed) < 0.25);
-      if (v === p.inVehicle && Math.abs(v.speed) >= 0.25) {
-        v.doorsOpen = false;
-      }
-      const targetAngle = shouldDoorsStayOpen ? 1.15 : 0;
-      v.mesh.userData.leftDoor.rotation.y += (targetAngle - v.mesh.userData.leftDoor.rotation.y) * 0.22;
-      v.mesh.userData.rightDoor.rotation.y += (-targetAngle - v.mesh.userData.rightDoor.rotation.y) * 0.22;
-    }
-
-    if (v.type === 'helicopter' && v.mesh.userData.mainRotor) {
-      const spinSpeed = v === p.inVehicle || v.y > 0 ? 0.42 : 0.04;
-      v.mesh.userData.mainRotor.rotation.y += spinSpeed;
-      if (v.mesh.userData.tailRotor) v.mesh.userData.tailRotor.rotation.x += spinSpeed * 1.4;
-    }
-
     if (v === p.inVehicle) continue;
 
-    if (v.aiState === 'bailing_stop' || v.aiState === 'parked') {
-      if (Math.abs(v.speed) > 0.015) {
-        const drag = Math.abs(v.speed) > 1.0 ? 0.972 : 0.955;
-        v.speed *= drag;
-        if (Math.abs(v.speed) < 0.015) {
-          v.speed = 0;
-          v.aiState = 'parked';
-        }
-        const nx = v.x + Math.sin(v.yaw) * v.speed;
-        const nz = v.z + Math.cos(v.yaw) * v.speed;
-        if (GTA7.canVehicleMoveTo(v, nx, nz, 3.2)) {
-          v.x = nx;
-          v.z = nz;
-        } else {
-          v.speed = 0;
-          v.aiState = 'parked';
-        }
-        v.mesh.position.set(v.x, v.y || 0, v.z);
-        v.mesh.rotation.y = v.yaw;
-      } else {
-        v.speed = 0;
-        v.aiState = 'parked';
-      }
-      continue;
-    }
-
     if (v.type === 'tram') {
-      GTA7.followRouteAI(v, S.tramTrack, 0.85);
-    } else if (v.type === 'bus') {
-      const activeBusRoute =
-        v.jurisdiction === 'NCPD' && GTA7.Block2 && GTA7.Block2.metroBusRoute
-          ? GTA7.Block2.metroBusRoute
-          : S.busRoute;
-      GTA7.followRouteAI(v, activeBusRoute, 0.72);
+      GTA7.updateTramAI(v);
     } else if (v.type === 'police') {
-      GTA7.updatePoliceCruiserAI(v);
-    } else if (v.type === 'tank') {
-      GTA7.updateMilitaryTankAI(v);
+      GTA7.updatePoliceAI(v);
     } else if (v.type === 'ambulance') {
       GTA7.updateAmbulanceAI(v);
     } else if (v.type === 'sedan') {
-      GTA7.updateTrafficAI(v);
-    }
-  }
-
-  GTA7.updateGrenadesAndSmoke();
-  GTA7.updateBullets();
-
-  if (typeof GTA7.updateBlock2Life === 'function') {
-    GTA7.updateBlock2Life();
-  }
-  if (typeof GTA7.updateBlock3Life === 'function') {
-    GTA7.updateBlock3Life();
-  }
-};
-
-GTA7.updateMilitaryTankAI = function (tank) {
-  const S = GTA7.State;
-  const p = S.player;
-  if (p.wantedLevel < 5 || p.activeModal || tank.exploded) return;
-
-  const tx = p.inVehicle ? p.inVehicle.x : p.x;
-  const tz = p.inVehicle ? p.inVehicle.z : p.z;
-  const dx = tx - tank.x;
-  const dz = tz - tank.z;
-  const dist = Math.hypot(dx, dz);
-
-  if (dist < 260) {
-    tank.yaw = Math.atan2(dx, dz);
-    if (dist > 45) {
-      const nx = tank.x + Math.sin(tank.yaw) * 0.55;
-      const nz = tank.z + Math.cos(tank.yaw) * 0.55;
-      if (GTA7.canVehicleMoveTo(tank, nx, nz, 4.5)) {
-        tank.x = nx;
-        tank.z = nz;
-      }
-    }
-    tank.mesh.position.set(tank.x, 0, tank.z);
-    tank.mesh.rotation.y = tank.yaw;
-
-    if (tank.fireCooldown <= 0 && p.smokeConcealTimer <= 0) {
-      tank.fireCooldown = 140;
-      GTA7.spawnBullet(
-        tank.x + Math.sin(tank.yaw) * 7.5,
-        2.9,
-        tank.z + Math.cos(tank.yaw) * 7.5,
-        tank.yaw,
-        4.4,
-        45,
-        'cop',
-        true
-      );
+      GTA7.updateCivilianTrafficAI(v);
     }
   }
 };
 
-GTA7.updateGrenadesAndSmoke = function () {
+GTA7.updateTramAI = function (tram) {
   const S = GTA7.State;
-  const p = S.player;
 
-  for (let i = S.grenades.length - 1; i >= 0; i--) {
-    const g = S.grenades[i];
-    g.fuse--;
-    g.vy -= 0.025;
-    g.x += g.vx;
-    g.y += g.vy;
-    g.z += g.vz;
-
-    if (g.y <= 0.35) {
-      g.y = 0.35;
-      g.vy *= -0.45;
-      g.vx *= 0.78;
-      g.vz *= 0.78;
-    }
-    g.mesh.position.set(g.x, g.y, g.z);
-
-    if (g.fuse <= 0) {
-      if (g.type === 'frag') {
-        GTA7.triggerExplosion(g.x, g.z, 24, 150);
-      } else if (g.type === 'flash') {
-        const flashSphere = new THREE.Mesh(
-          new THREE.SphereGeometry(14, 14, 14),
-          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 })
-        );
-        flashSphere.position.set(g.x, 2, g.z);
-        S.scene.add(flashSphere);
-        setTimeout(() => S.scene.remove(flashSphere), 180);
-
-        for (const cop of S.cops) {
-          if (Math.hypot(cop.x - g.x, cop.z - g.z) < 32) cop.stunTimer = 300;
-        }
-        for (const ped of S.pedestrians) {
-          if (Math.hypot(ped.x - g.x, ped.z - g.z) < 32) ped.stunTimer = 300;
-        }
-      } else if (g.type === 'smoke') {
-        const cloud = new THREE.Mesh(
-          new THREE.SphereGeometry(12, 16, 16),
-          new THREE.MeshStandardMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.68, roughness: 0.9 })
-        );
-        cloud.position.set(g.x, 4.5, g.z);
-        S.scene.add(cloud);
-        S.smokeClouds.push({ x: g.x, z: g.z, life: 600, mesh: cloud });
-      }
-
-      S.scene.remove(g.mesh);
-      S.grenades.splice(i, 1);
-    }
-  }
-
-  for (let i = S.smokeClouds.length - 1; i >= 0; i--) {
-    const sc = S.smokeClouds[i];
-    sc.life--;
-    if (Math.hypot(p.x - sc.x, p.z - sc.z) < 16) {
-      p.smokeConcealTimer = 30;
-    }
-    if (sc.life <= 0) {
-      S.scene.remove(sc.mesh);
-      S.smokeClouds.splice(i, 1);
-    }
-  }
-};
-
-GTA7.updatePoliceCruiserAI = function (copCar) {
-  const S = GTA7.State;
-  const p = S.player;
-  if (copCar === p.inVehicle || copCar.aiState === 'player_driven' || copCar.exploded) {
+  if (tram.tramStopTimer > 0) {
+    tram.tramStopTimer--;
+    tram.speed = 0;
     return;
   }
 
-  const tx = p.inVehicle ? p.inVehicle.x : p.x;
-  const tz = p.inVehicle ? p.inVehicle.z : p.z;
-  const dx = tx - copCar.x;
-  const dz = tz - copCar.z;
-  const dist = Math.hypot(dx, dz);
+  const target = S.tramTrack[tram.tramWaypointIndex];
+  const dx = target.x - tram.x;
+  const dy = target.y - tram.y;
+  const dist = Math.hypot(dx, dy);
 
-  const activeOfficers = copCar.officers.filter((o) => o.state !== 'faded' && o.state !== 'injured');
-  const combatOfficers = copCar.officers.filter((o) => o.state === 'combat');
-  const chaseRange = 145;
+  if (dist < 12) {
+    tram.x = target.x;
+    tram.y = target.y;
+    tram.tramWaypointIndex = (tram.tramWaypointIndex + 1) % S.tramTrack.length;
+    tram.tramStopTimer = 110; // Pause at corner/station transfer
+    return;
+  }
 
-  if (
-    p.wantedLevel > 0 &&
-    !p.activeModal &&
-    activeOfficers.length > 0 &&
-    p.smokeConcealTimer <= 0 &&
-    dist <= chaseRange
-  ) {
-    copCar.sirenOn = true;
+  tram.angle = Math.atan2(dy, dx);
+  tram.speed = 3.6;
+  tram.x += Math.cos(tram.angle) * tram.speed;
+  tram.y += Math.sin(tram.angle) * tram.speed;
 
-    const playerOnFoot = !p.inVehicle;
-    const playerStoppedInCar = p.inVehicle && Math.abs(p.inVehicle.speed) < 0.25 && p.inVehicle.y < 3;
-
-    const engageDist = playerOnFoot ? 46 : 28;
-    const shouldDeploy = (playerOnFoot && dist < 52) || (playerStoppedInCar && dist < 34);
-
-    if (shouldDeploy) {
-      copCar.speed = 0;
-      copCar.doorsOpen = true;
-
-      for (const off of copCar.officers) {
-        if (off.state === 'in_car') {
-          off.state = 'combat';
-          off.mesh.visible = true;
-          const sideX = Math.cos(copCar.yaw) * (off.side * 3.1);
-          const sideZ = -Math.sin(copCar.yaw) * (off.side * 3.1);
-          off.x = copCar.x + sideX;
-          off.z = copCar.z + sideZ;
-        }
-      }
-    } else {
-      if (combatOfficers.length > 0 && !playerOnFoot && !playerStoppedInCar) {
-        let allBoarded = true;
-        for (const off of combatOfficers) {
-          const dToCar = Math.hypot(copCar.x - off.x, copCar.z - off.z);
-          if (dToCar > 4.5) {
-            allBoarded = false;
-            off.yaw = Math.atan2(copCar.x - off.x, copCar.z - off.z);
-            off.x += Math.sin(off.yaw) * 0.35;
-            off.z += Math.cos(off.yaw) * 0.35;
-          } else {
-            off.state = 'in_car';
-            off.mesh.visible = false;
-          }
-        }
-        if (!allBoarded) return;
-      }
-
-      if (combatOfficers.length === 0) {
-        copCar.doorsOpen = false;
-        copCar.yaw = Math.atan2(dx, dz);
-        if (dist > engageDist - 4) {
-          copCar.speed = 1.2 + p.wantedLevel * 0.1;
-          const nx = copCar.x + Math.sin(copCar.yaw) * copCar.speed;
-          const nz = copCar.z + Math.cos(copCar.yaw) * copCar.speed;
-          if (GTA7.canVehicleMoveTo(copCar, nx, nz, 3.2)) {
-            copCar.x = nx;
-            copCar.z = nz;
-          }
-        }
-      }
+  // Slow/stop briefly at mid-avenue stations
+  for (const st of S.tramStations) {
+    const stDist = Math.hypot((st.x + st.w / 2) - tram.x, (st.y + st.h / 2) - tram.y);
+    if (stDist < 14 && Math.random() < 0.08) {
+      tram.tramStopTimer = 90;
     }
-
-    copCar.mesh.position.set(copCar.x, 0, copCar.z);
-    copCar.mesh.rotation.y = copCar.yaw;
-  } else {
-    copCar.sirenOn = false;
-
-    if (combatOfficers.length > 0) {
-      copCar.doorsOpen = true;
-      copCar.speed = 0;
-      let allBoarded = true;
-      for (const off of combatOfficers) {
-        const dToCar = Math.hypot(copCar.x - off.x, copCar.z - off.z);
-        if (dToCar > 4.5) {
-          allBoarded = false;
-          off.yaw = Math.atan2(copCar.x - off.x, copCar.z - off.z);
-          off.x += Math.sin(off.yaw) * 0.35;
-          off.z += Math.cos(off.yaw) * 0.35;
-          off.walkCycle += 0.22;
-          off.mesh.position.set(off.x, 0, off.z);
-          off.mesh.rotation.y = off.yaw;
-        } else {
-          off.state = 'in_car';
-          off.mesh.visible = false;
-        }
-      }
-      if (!allBoarded) return;
-    }
-
-    copCar.doorsOpen = false;
-    GTA7.updateTrafficAI(copCar);
   }
 };
 
-GTA7.updateTacticalCops = function () {
+GTA7.updatePoliceAI = function (cop) {
   const S = GTA7.State;
   const p = S.player;
+  const targetX = p.inVehicle ? p.inVehicle.x : p.x;
+  const targetY = p.inVehicle ? p.inVehicle.y : p.y;
 
-  for (const off of S.cops) {
-    if (off.state === 'in_car' || off.state === 'faded') continue;
+  if (p.wantedLevel > 0) {
+    cop.sirenOn = true;
+    const dx = targetX - cop.x;
+    const dy = targetY - cop.y;
+    const dist = Math.hypot(dx, dy);
+    const desiredAngle = Math.atan2(dy, dx);
 
-    if (off.state === 'injured') {
-      off.mesh.rotation.z = Math.PI / 2;
-      off.mesh.position.set(off.x, 0.55, off.z);
-      GTA7.applyFadeOut(off);
-      continue;
-    }
-
-    if (off.stunTimer > 0) {
-      off.stunTimer--;
-      off.mesh.visible = true;
-      off.mesh.position.set(off.x, 0.55, off.z);
-      off.mesh.rotation.z = Math.PI / 2;
-      continue;
-    }
-
-    off.mesh.visible = true;
-    off.mesh.rotation.z = 0;
-
-    const tx = p.inVehicle ? p.inVehicle.x : p.x;
-    const tz = p.inVehicle ? p.inVehicle.z : p.z;
-    const dx = tx - off.x;
-    const dz = tz - off.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist > 140 && off.cruiser && off.cruiser.aiState === 'player_driven') {
-      off.state = 'faded';
-      off.mesh.visible = false;
-      continue;
-    }
-
-    if (p.wantedLevel > 0) {
-      off.yaw = Math.atan2(dx, dz);
-      const shouldAdvance = p.wantedLevel >= 2 && dist > 22 && p.smokeConcealTimer <= 0;
-      if (shouldAdvance) {
-        const nx = off.x + Math.sin(off.yaw) * 0.16;
-        const nz = off.z + Math.cos(off.yaw) * 0.16;
-        const hitsPlayer = !p.inVehicle && Math.hypot(nx - p.x, nz - p.z) < 2.2;
-        if (!hitsPlayer && !GTA7.collidesWithWorld(nx, nz, 1.4, true)) {
-          off.x = nx;
-          off.z = nz;
-        }
-        off.walkCycle += 0.22;
-      } else {
-        off.walkCycle = 0;
+    cop.angle = desiredAngle;
+    if (dist > 55) {
+      cop.speed = 5.4 + p.wantedLevel * 0.35;
+      const nx = cop.x + Math.cos(cop.angle) * cop.speed;
+      const ny = cop.y + Math.sin(cop.angle) * cop.speed;
+      if (!GTA7.collidesWithBuilding(nx, ny, 20)) {
+        cop.x = nx;
+        cop.y = ny;
+      }
+    } else {
+      // Arrest/Damage pressure when close
+      if (S.sirenTick % 45 === 0) {
+        p.health = Math.max(0, p.health - 4);
       }
     }
-
-    off.mesh.position.set(off.x, 0, off.z);
-    off.mesh.rotation.y = off.yaw;
-
-    const rig = off.mesh.userData.rig;
-    if (rig) {
-      const swing = Math.sin(off.walkCycle) * 0.45;
-      rig.leftLeg.rotation.x = swing;
-      rig.rightLeg.rotation.x = -swing;
-      if (p.wantedLevel > 0) {
-        rig.rightArm.rotation.x = -1.45;
-        rig.leftArm.rotation.x = 0;
-      } else {
-        rig.rightArm.rotation.x = -swing * 0.7;
-        rig.leftArm.rotation.x = swing * 0.7;
-      }
-    }
-
-    if (p.wantedLevel > 0 && !p.activeModal && p.smokeConcealTimer <= 0 && dist < 95) {
-      off.fireCooldown--;
-      if (off.fireCooldown <= 0) {
-        off.fireCooldown = Math.max(24, 65 - p.wantedLevel * 8);
-        const spread = (Math.random() - 0.5) * 0.12;
-        GTA7.spawnBullet(
-          off.x + Math.sin(off.yaw) * 1.4,
-          3.1,
-          off.z + Math.cos(off.yaw) * 1.4,
-          off.yaw + spread,
-          3.8,
-          7,
-          'cop',
-          false
-        );
-      }
-    }
+  } else {
+    cop.sirenOn = false;
+    GTA7.updateCivilianTrafficAI(cop);
   }
 };
 
 GTA7.updateAmbulanceAI = function (amb) {
   const S = GTA7.State;
 
+  // Find an injured pedestrian if we don't have one
   if (!amb.targetPed || amb.targetPed.state !== 'injured') {
-    const injuredPool = [
-      ...S.pedestrians.filter((ped) => ped.state === 'injured'),
-      ...S.cops.filter((cop) => cop.state === 'injured')
-    ];
-
-    let nearest = null;
-    let bestDist = Infinity;
-    for (const person of injuredPool) {
-      const d = Math.hypot(person.x - amb.x, person.z - amb.z);
-      if (d < bestDist) {
-        bestDist = d;
-        nearest = person;
-      }
-    }
-    amb.targetPed = nearest;
+    amb.targetPed = S.pedestrians.find((ped) => ped.state === 'injured') || null;
   }
 
   if (amb.targetPed) {
     amb.sirenOn = true;
     const dx = amb.targetPed.x - amb.x;
-    const dz = amb.targetPed.z - amb.z;
-    const dist = Math.hypot(dx, dz);
-    amb.yaw = Math.atan2(dx, dz);
+    const dy = amb.targetPed.y - amb.y;
+    const dist = Math.hypot(dx, dy);
+    amb.angle = Math.atan2(dy, dx);
 
-    if (dist > 8.5) {
-      amb.speed = 1.45;
-      const nx = amb.x + Math.sin(amb.yaw) * amb.speed;
-      const nz = amb.z + Math.cos(amb.yaw) * amb.speed;
-      if (GTA7.canVehicleMoveTo(amb, nx, nz, 3.5)) {
+    if (dist > 36) {
+      amb.speed = 5.5;
+      const nx = amb.x + Math.cos(amb.angle) * amb.speed;
+      const ny = amb.y + Math.sin(amb.angle) * amb.speed;
+      if (!GTA7.collidesWithBuilding(nx, ny, 22)) {
         amb.x = nx;
-        amb.z = nz;
+        amb.y = ny;
       }
     } else {
-      amb.targetPed.health = 100;
-      amb.targetPed.fadeAlpha = 1;
-      if (amb.targetPed.mesh.userData.materials) {
-        for (const m of amb.targetPed.mesh.userData.materials) {
-          m.opacity = 1;
-          m.transparent = false;
-        }
-      }
-      amb.targetPed.state = amb.targetPed.cruiser ? 'combat' : 'walking';
+      // Revive pedestrian!
+      amb.targetPed.state = 'walking';
       amb.targetPed = null;
       amb.sirenOn = false;
     }
-
-    amb.mesh.position.set(amb.x, 0, amb.z);
-    amb.mesh.rotation.y = amb.yaw;
   } else {
     amb.sirenOn = false;
+    amb.speed = 0;
   }
 };
 
-GTA7.updateBullets = function () {
-  const S = GTA7.State;
-  const p = S.player;
+GTA7.updateCivilianTrafficAI = function (car) {
+  car.speed = 2.4;
+  const nx = car.x + Math.cos(car.angle) * car.speed;
+  const ny = car.y + Math.sin(car.angle) * car.speed;
 
-  for (let i = S.bullets.length - 1; i >= 0; i--) {
-    const b = S.bullets[i];
-    b.life--;
-
-    const stepX = typeof b.vx === 'number' ? b.vx : Math.sin(b.yaw) * b.speed;
-    const stepY = typeof b.vy === 'number' ? b.vy : 0;
-    const stepZ = typeof b.vz === 'number' ? b.vz : Math.cos(b.yaw) * b.speed;
-
-    b.x += stepX;
-    b.y += stepY;
-    b.z += stepZ;
-    b.mesh.position.set(b.x, b.y, b.z);
-
-    let hit = b.y <= 0.1 || GTA7.collidesWithWorld(b.x, b.z, 0.3, true);
-
-    if (!hit && b.owner === 'player') {
-      for (const v of S.vehicles) {
-        if (p.inVehicle === v || v.exploded) continue;
-
-        const isCraft = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
-        const vRadius =
-          v.type === 'plane'
-            ? 14
-            : v.type === 'jet' || v.type === 'tram'
-            ? 8.5
-            : v.type === 'helicopter'
-            ? 7.5
-            : v.type === 'bus' || v.type === 'tank'
-            ? 6.0
-            : 4.5;
-
-        const baseY = v.y || 0;
-        const vHeight = isCraft ? 9.5 : v.type === 'tank' ? 4.5 : 4.2;
-
-        if (
-          Math.hypot(v.x - b.x, v.z - b.z) < vRadius &&
-          b.y >= baseY - 0.5 &&
-          b.y <= baseY + vHeight
-        ) {
-          hit = true;
-          GTA7.damageVehicle(v, b.damage);
-          if ((v.type === 'police' || v.type === 'tank') && p.wantedLevel < 5) {
-            p.wantedLevel = Math.min(5, p.wantedLevel + 1);
-          }
-          break;
-        }
-      }
-
-      if (!hit) {
-        for (const cop of S.cops) {
-          if (cop.state !== 'combat') continue;
-          if (Math.hypot(cop.x - b.x, cop.z - b.z) < 1.7 && Math.abs(b.y - 2.6) < 3.0) {
-            cop.health -= b.damage;
-            hit = true;
-            if (cop.health <= 0) {
-              cop.state = 'injured';
-              cop.deathTimer = 1080;
-              p.wantedLevel = Math.min(5, p.wantedLevel + 1);
-            }
-            break;
-          }
-        }
-      }
-
-      if (!hit) {
-        for (const ped of S.pedestrians) {
-          if (ped.state !== 'walking' && ped.state !== 'jacked') continue;
-          if (Math.hypot(ped.x - b.x, ped.z - b.z) < 1.6 && Math.abs(b.y - 2.6) < 3.0) {
-            ped.health -= b.damage;
-            hit = true;
-            if (ped.health <= 0) {
-              ped.state = 'injured';
-              ped.deathTimer = 1080;
-              GTA7.reportCrimeAt(ped.x, ped.z);
-            }
-            break;
-          }
-        }
-      }
-    } else if (!hit && b.owner === 'cop') {
-      const hitRadius = p.inVehicle ? 3.5 : 1.5;
-      if (Math.hypot(p.x - b.x, p.z - b.z) < hitRadius && Math.abs(b.y - (p.y + 2.5)) < 3.2 && !p.activeModal) {
-        hit = true;
-        let dmg = p.inVehicle ? b.damage * 0.45 : b.damage;
-        if (p.armor > 0) {
-          const absorbed = Math.min(p.armor, dmg);
-          p.armor -= absorbed;
-          dmg -= absorbed;
-        }
-        p.health = Math.max(0, p.health - dmg);
-      }
-    }
-
-    if (hit || b.life <= 0) {
-      if (hit && b.explosive) {
-        GTA7.triggerExplosion(b.x, b.z, 22, b.damage);
-      }
-      S.scene.remove(b.mesh);
-      S.bullets.splice(i, 1);
-    }
-  }
-};
-
-GTA7.followRouteAI = function (veh, route, cruiseSpeed) {
-  if (veh.stopTimer > 0) {
-    veh.stopTimer--;
-    veh.speed = 0;
-    return;
-  }
-
-  const target = route[veh.waypointIdx];
-  const dx = target.x - veh.x;
-  const dz = target.z - veh.z;
-  const dist = Math.hypot(dx, dz);
-
-  if (dist < 4.5) {
-    veh.x = target.x;
-    veh.z = target.z;
-    veh.waypointIdx = (veh.waypointIdx + 1) % route.length;
-    veh.stopTimer = 50;
-    veh.blockedFrames = 0;
-    return;
-  }
-
-  veh.yaw = Math.atan2(dx, dz);
-  const nx = veh.x + Math.sin(veh.yaw) * cruiseSpeed;
-  const nz = veh.z + Math.cos(veh.yaw) * cruiseSpeed;
-
-  if (GTA7.canVehicleMoveTo(veh, nx, nz, 3.8)) {
-    veh.speed = cruiseSpeed;
-    veh.x = nx;
-    veh.z = nz;
-    veh.blockedFrames = 0;
+  if (GTA7.collidesWithBuilding(nx, ny, 22) || nx < 350 || nx > 2550 || ny < 350 || ny > 2550) {
+    car.angle += Math.PI / 2;
   } else {
-    veh.blockedFrames = (veh.blockedFrames || 0) + 1;
-
-    if (veh.blockedFrames > 24) {
-      const creepSpeed = cruiseSpeed * 0.55;
-      const cx = veh.x + Math.sin(veh.yaw) * creepSpeed;
-      const cz = veh.z + Math.cos(veh.yaw) * creepSpeed;
-      const perpX = Math.cos(veh.yaw) * 0.35;
-      const perpZ = -Math.sin(veh.yaw) * 0.35;
-
-      if (!GTA7.collidesWithWorld(cx + perpX, cz + perpZ, 3.2, true)) {
-        veh.x = cx + perpX;
-        veh.z = cz + perpZ;
-        veh.speed = creepSpeed;
-      } else if (!GTA7.collidesWithWorld(cx - perpX, cz - perpZ, 3.2, true)) {
-        veh.x = cx - perpX;
-        veh.z = cz - perpZ;
-        veh.speed = creepSpeed;
-      } else {
-        veh.x = cx;
-        veh.z = cz;
-        veh.speed = creepSpeed;
-      }
-
-      if (veh.blockedFrames > 140) {
-        veh.blockedFrames = 0;
-        veh.waypointIdx = (veh.waypointIdx + 1) % route.length;
-      }
-    } else {
-      veh.speed = 0;
-    }
+    car.x = nx;
+    car.y = ny;
   }
-
-  veh.mesh.position.set(veh.x, veh.y, veh.z);
-  veh.mesh.rotation.y = veh.yaw;
-};
-
-GTA7.getLocalRoadAxes = function (x, z) {
-  const allAxes = GTA7.ROAD_AXES || [-300, -100, 100, 300];
-  if (x <= -3420 && GTA7.Block3) {
-    return {
-      xAxes: GTA7.Block3.roadX || [-5400, -4600, -3800],
-      zAxes: GTA7.Block3.roadZ || [-1600, -400, 800, 1800]
-    };
-  }
-  if (x <= -380 && GTA7.Block2) {
-    return {
-      xAxes: GTA7.Block2.roadX || [-3200, -2600, -2000, -1400, -800],
-      zAxes: GTA7.Block2.roadZ || [-1200, -600, 0, 600, 1200]
-    };
-  }
-  return { xAxes: allAxes, zAxes: allAxes };
-};
-
-GTA7.snapToRoadLane = function (car) {
-  const { xAxes, zAxes } = GTA7.getLocalRoadAxes(car.x, car.z);
-  const lane = GTA7.LANE_OFFSET;
-  const minX = Math.min(...xAxes) - 5;
-  const maxX = Math.max(...xAxes) + 5;
-  const minZ = Math.min(...zAxes) - 5;
-  const maxZ = Math.max(...zAxes) + 5;
-
-  let nearestX = xAxes[0];
-  let distX = Infinity;
-  for (const ax of xAxes) {
-    const d = Math.abs(car.x - ax);
-    if (d < distX) {
-      distX = d;
-      nearestX = ax;
-    }
-  }
-
-  let nearestZ = zAxes[0];
-  let distZ = Infinity;
-  for (const az of zAxes) {
-    const d = Math.abs(car.z - az);
-    if (d < distZ) {
-      distZ = d;
-      nearestZ = az;
-    }
-  }
-
-  if (distX <= distZ) {
-    const dirZ = Math.cos(car.yaw) >= 0 ? 1 : -1;
-    car.yaw = dirZ > 0 ? 0 : Math.PI;
-    car.x = nearestX + (dirZ > 0 ? -lane : lane);
-    car.z = Math.max(minZ, Math.min(maxZ, car.z));
-  } else {
-    const dirX = Math.sin(car.yaw) >= 0 ? 1 : -1;
-    car.yaw = dirX > 0 ? Math.PI / 2 : -Math.PI / 2;
-    car.z = nearestZ + (dirX > 0 ? lane : -lane);
-    car.x = Math.max(minX, Math.min(maxX, car.x));
-  }
-};
-
-GTA7.updateTrafficAI = function (car) {
-  const { xAxes, zAxes } = GTA7.getLocalRoadAxes(car.x, car.z);
-  const lane = GTA7.LANE_OFFSET;
-  const minX = Math.min(...xAxes);
-  const maxX = Math.max(...xAxes);
-  const minZ = Math.min(...zAxes);
-  const maxZ = Math.max(...zAxes);
-  car.speed = 0.55;
-
-  const onXRoad = xAxes.some((ax) => Math.abs(car.x - ax) <= 14);
-  const onZRoad = zAxes.some((az) => Math.abs(car.z - az) <= 14);
-  if (!onXRoad && !onZRoad) {
-    GTA7.snapToRoadLane(car);
-  }
-
-  const movingAlongX = Math.abs(Math.sin(car.yaw)) > Math.abs(Math.cos(car.yaw));
-
-  if (movingAlongX) {
-    const dirX = Math.sin(car.yaw) >= 0 ? 1 : -1;
-    car.yaw = dirX > 0 ? Math.PI / 2 : -Math.PI / 2;
-
-    let roadZ = zAxes[0];
-    let bestD = Infinity;
-    for (const az of zAxes) {
-      const d = Math.abs(car.z - az);
-      if (d < bestD) {
-        bestD = d;
-        roadZ = az;
-      }
-    }
-    const targetZ = roadZ + (dirX > 0 ? lane : -lane);
-    car.z += (targetZ - car.z) * 0.25;
-
-    const nx = car.x + dirX * car.speed;
-
-    for (const ix of xAxes) {
-      if (Math.abs(car.x - ix) > 1.2 && Math.abs(nx - ix) <= 1.2) {
-        const atEdge = (dirX > 0 && ix >= maxX) || (dirX < 0 && ix <= minX);
-        if (atEdge || Math.random() < 0.35) {
-          const validDirs = [];
-          if (roadZ < maxZ) validDirs.push(0);
-          if (roadZ > minZ) validDirs.push(Math.PI);
-          if (!atEdge) validDirs.push(car.yaw);
-          const nextYaw = validDirs[Math.floor(Math.random() * validDirs.length)];
-          if (nextYaw !== car.yaw) {
-            car.yaw = nextYaw;
-            const newDirZ = Math.cos(car.yaw) >= 0 ? 1 : -1;
-            car.x = ix + (newDirZ > 0 ? -lane : lane);
-            car.mesh.position.set(car.x, 0, car.z);
-            car.mesh.rotation.y = car.yaw;
-            return;
-          }
-        }
-      }
-    }
-
-    if (nx > maxX + 7 || nx < minX - 7 || !GTA7.canVehicleMoveTo(car, nx, car.z, 3.3)) {
-      car.yaw = -car.yaw;
-      car.z = roadZ + (-dirX > 0 ? lane : -lane);
-    } else {
-      car.x = nx;
-    }
-  } else {
-    const dirZ = Math.cos(car.yaw) >= 0 ? 1 : -1;
-    car.yaw = dirZ > 0 ? 0 : Math.PI;
-
-    let roadX = xAxes[0];
-    let bestD = Infinity;
-    for (const ax of xAxes) {
-      const d = Math.abs(car.x - ax);
-      if (d < bestD) {
-        bestD = d;
-        roadX = ax;
-      }
-    }
-    const targetX = roadX + (dirZ > 0 ? -lane : lane);
-    car.x += (targetX - car.x) * 0.25;
-
-    const nz = car.z + dirZ * car.speed;
-
-    for (const iz of zAxes) {
-      if (Math.abs(car.z - iz) > 1.2 && Math.abs(nz - iz) <= 1.2) {
-        const atEdge = (dirZ > 0 && iz >= maxZ) || (dirZ < 0 && iz <= minZ);
-        if (atEdge || Math.random() < 0.35) {
-          const validDirs = [];
-          if (roadX < maxX) validDirs.push(Math.PI / 2);
-          if (roadX > minX) validDirs.push(-Math.PI / 2);
-          if (!atEdge) validDirs.push(car.yaw);
-          const nextYaw = validDirs[Math.floor(Math.random() * validDirs.length)];
-          if (nextYaw !== car.yaw) {
-            car.yaw = nextYaw;
-            const newDirX = Math.sin(car.yaw) >= 0 ? 1 : -1;
-            car.z = iz + (newDirX > 0 ? -lane : lane);
-            car.mesh.position.set(car.x, 0, car.z);
-            car.mesh.rotation.y = car.yaw;
-            return;
-          }
-        }
-      }
-    }
-
-    if (nz > maxZ + 7 || nz < minZ - 7 || !GTA7.canVehicleMoveTo(car, car.x, nz, 3.3)) {
-      car.yaw = car.yaw === 0 ? Math.PI : 0;
-      car.x = roadX + (-dirZ > 0 ? -lane : lane);
-    } else {
-      car.z = nz;
-    }
-  }
-
-  car.mesh.position.set(car.x, 0, car.z);
-  car.mesh.rotation.y = car.yaw;
 };
