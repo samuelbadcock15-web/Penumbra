@@ -395,6 +395,9 @@ GTA7.initWorld = function (scene) {
   if (typeof GTA7.initBlock2 === 'function') {
     GTA7.initBlock2(scene);
   }
+  if (typeof GTA7.initBlock3 === 'function') {
+    GTA7.initBlock3(scene);
+  }
 
   GTA7.bindShopUIEvents();
 };
@@ -910,6 +913,10 @@ GTA7.handleInteract = function () {
 };
 
 GTA7.getDistrictName = function (x, z) {
+  if (GTA7.Block3 && typeof GTA7.Block3.getDistrictName === 'function') {
+    const b3Name = GTA7.Block3.getDistrictName(x, z);
+    if (b3Name) return b3Name;
+  }
   if (GTA7.Block2 && typeof GTA7.Block2.getDistrictName === 'function') {
     const b2Name = GTA7.Block2.getDistrictName(x, z);
     if (b2Name) return b2Name;
