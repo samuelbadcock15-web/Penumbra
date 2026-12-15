@@ -13,6 +13,7 @@
       <div id="district-name">VICE-NEO DOWNTOWN</div>
       <div id="time-display">18:30 • SUNSET</div>
       <div id="wanted-stars">☆☆☆☆☆</div>
+      <div id="dispatch-alert" class="hidden">911 DISPATCH IN 7.0s — LEAVE AREA!</div>
       <div id="money-display">$25,000</div>
     </div>
 
@@ -21,29 +22,49 @@
         <span>HP</span>
         <div class="bar-bg"><div id="health-bar" style="width: 100%"></div></div>
       </div>
+      <div id="armor-bar-wrap">
+        <span>ARMOR</span>
+        <div class="bar-bg"><div id="armor-bar" style="width: 0%"></div></div>
+      </div>
+      <div id="weapon-info">WEAPON: FISTS</div>
       <div id="vehicle-info">ON FOOT</div>
-      <div id="prompt-banner" class="hidden">Press [E] to Interact</div>
+      <div id="prompt-banner" class="hidden">Press [R] to Interact</div>
     </div>
 
+    <!-- Safehouse Modal -->
     <div id="house-modal" class="hidden">
       <div class="modal-card">
         <h2 id="house-title">SAFEHOUSE #101</h2>
         <p id="house-status">Safe & Secure • Health Restored</p>
         <div class="modal-actions">
-          <button id="btn-sleep">Sleep (+6 Hrs / Heal)</button>
-          <button id="btn-exit-house">Exit to Street [E]</button>
+          <button id="btn-sleep">Sleep (+6 Hrs / Full Heal)</button>
+          <button id="btn-exit-house">Exit to Street [R]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ammu-Nation Gun Store Modal -->
+    <div id="gunstore-modal" class="hidden">
+      <div class="modal-card gun-card">
+        <h2>AMMU-NATION • VICE-NEO</h2>
+        <p id="gunstore-status">Select firearm or armor</p>
+        <div class="modal-actions">
+          <button data-weapon="pistol" data-cost="400">9mm Combat Pistol — $400</button>
+          <button data-weapon="shotgun" data-cost="1200">Tactical Pump Shotgun — $1,200</button>
+          <button data-weapon="rifle" data-cost="2500">M4 Carbine Rifle — $2,500</button>
+          <button data-weapon="armor" data-cost="500">Kevlar Body Armor (+100) — $500</button>
+          <button id="btn-exit-gunstore" class="secondary-btn">Leave Gun Store [R]</button>
         </div>
       </div>
     </div>
 
     <div id="controls-hint">
-      <b>WASD:</b> Move / Drive / Fly &nbsp;|&nbsp;
-      <b>Q:</b> Punch (On Foot) &nbsp;|&nbsp;
-      <b>E:</b> Enter/Exit Vehicle or House &nbsp;|&nbsp;
-      <b>Space:</b> Brake / Ascend &nbsp;|&nbsp;
-      <b>Shift:</b> Descend &nbsp;|&nbsp;
-      <b>T:</b> Cycle Time &nbsp;|&nbsp;
-      <b>C:</b> Clear Wanted
+      <b>WASD:</b> Move / Drive &nbsp;|&nbsp;
+      <b>R:</b> Enter/Exit Vehicle, House & Gun Store &nbsp;|&nbsp;
+      <b>Q:</b> Punch / Ascend (Air) &nbsp;|&nbsp;
+      <b>E:</b> Kick / Descend (Air) &nbsp;|&nbsp;
+      <b>Click / F:</b> Shoot &nbsp;|&nbsp;
+      <b>1-4:</b> Switch Weapon
     </div>
   </div>
 
