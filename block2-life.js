@@ -1,104 +1,168 @@
 window.GTA7 = window.GTA7 || {};
 
-GTA7.updateBlock2Life = function () {
+GTA7.initBlock2Life = function (scene) {
   const S = GTA7.State;
   const B2 = GTA7.Block2;
-  if (!S || !B2 || !S.player) return;
+  if (!B2) return;
 
-  const p = S.player;
+  // Spawn NCPD patrol cruisers in New Leonida County
+  const patrolSpawns = [
+    { x: -800, z: -300, yaw: 0 },
+    { x: -1400, z: 300, yaw: Math.PI / 2 },
+    { x: -2000, z: 0, yaw: Math.PI },
+    { x: -2600, z: -600, yaw: -Math.PI / 2 }
+  ];
 
-  // 1. Sync LSPD vs. NCPD jurisdiction wanted stars across the Golden Bay Bridge
-  if (typeof B2.syncJurisdiction === 'function') {
-    B2.syncJurisdiction(p);
+  patrolSpawns.forEach((sp, idx) => {
+    const mesh = GTA7.Models.createVehicleMesh('police', 0x0f172a);
+    mesh.position.set(sp.x, 0, sp.z);
+    mesh.rotation.y = sp.yaw;
+    scene.add(mesh);
+
+    const cruiser = {
+      name: `NCPD Cruiser #${idx + 1}`,
+      type: 'police',
+      jurisdiction: 'NCPD',
+      x: sp.x,
+      y: 0,
+      z: sp.z,
+      yaw: sp.yaw,
+      speed: 0,
+      maxSpeed: 1.85,
+      hp: 160,
+      maxHp: 160,
+      sirenOn: false,
+      doorsOpen: false,
+      officers: [],
+      mesh
+    };
+
+    [-1, 1].forEach((side) => {
+      const offMesh = GTA7.Models.createHumanMesh({
+        isPlayer: false,
+        jacketHex: 0x1e3a8a,
+        accentHex: 0x38bdf8,
+        skinHex: 0xe0ac69,
+        hairHex: 0x0f172a
+      });
+      offMesh.visible = false;
+      scene.add(offMesh);
+      if (S.aimTargets) S.aimTargets.push(offMesh);
+
+      const officer = {
+        x: sp.x,
+        z: sp.z,
+        yaw: sp.yaw,
+        side,
+        state: 'in_car',
+        health: 100,
+        stunTimer: 0,
+        fireCooldown: 30,
+        walkCycle: 0,
+        deathTimer: 1080,
+        fadeAlpha: 1,
+        cruiser,
+        mesh: offMesh
+      };
+      cruiser.officers.push(officer);
+      S.cops.push(officer);
+    });
+
+    S.vehicles.push(cruiser);
+  });
+
+  // Spawn Leonida Metro Transit Buses
+  for (let i = 0; i < 2; i++) {
+    const startWp = B2.metroBusRoute[i * 2];
+    const busMesh = GTA7.Models.createVehicleMesh('bus', 0x0284c7);
+    busMesh.position.set(startWp.x, 0, startWp.z);
+    scene.add(busMesh);
+
+    S.vehicles.push({
+      name: `Leonida Metro Bus #${i + 1}`,
+      type: 'bus',
+      jurisdiction: 'NCPD',
+      x: startWp.x,
+      y: 0,
+      z: startWp.z,
+      yaw: 0,
+      speed: 0.72,
+      maxSpeed: 1.25,
+      hp: 260,
+      maxHp: 260,
+      waypointIdx: (i * 2 + 1) % B2.metroBusRoute.length,
+      stopTimer: 0,
+      mesh: busMesh
+    });
   }
 
-  // 2. Inject New Leonida County Radio Stations into GTA7.Audio once
-  if (GTA7.Audio && Array.isArray(GTA7.Audio.stations) && !B2._radioRegistered) {
-    B2._radioRegistered = true;
-    GTA7.Audio.stations.push(
-      { id: 'ncpd_country', name: '104.3 NEW LEONIDA OUTLAW & SCANNER', bpm: 108, style: 'synth' },
-      { id: 'gfunk', name: '96.1 WESTSIDE G-FUNK FM', bpm: 96, style: 'club' }
-    );
-    GTA7.Audio.djLines.ncpd_country = [
-      "You're crossing the Golden Bay Bridge onto one-oh-four point three New Leonida Outlaw FM! Leave your Vice-Neo felony warrants at the county line, partner!",
-      "Sheriff's Department reminder: NCPD deputies drive green-and-white interceptors and they do not appreciate high-speed donuts outside the Royal Mirage Casino!",
-      "Fuel prices at Ron Oil just hit a record high—please refrain from crashing stolen supercars into the gas pumps!"
-    ];
-    GTA7.Audio.djLines.gfunk = [
-      "Ninety-six point one Westside G-Funk, broadcasting live from Croft Hills down to Port Leonida Harbor!",
-      "Shout out to everybody hitting the heavy bag at Iron Temple Gym and rolling out in lifted desert muscle cars!"
-    ];
+  // Spawn civilian sedans and quads across New Leonida roads
+  const sedanColors = [0xf43f5e, 0x38bdf8, 0xfacc15, 0x10b981, 0xa855f7, 0xf97316];
+  for (let i = 0; i < 16; i++) {
+    const rx = B2.roadX[i % B2.roadX.length];
+    const rz = B2.roadZ[Math.floor(i / B2.roadX.length) % B2.roadZ.length] + (i % 2 === 0 ? 60 : -60);
+    const isQuad = i % 5 === 0;
+    const vType = isQuad ? 'quad' : 'sedan';
+    const mesh = GTA7.Models.createVehicleMesh(vType, sedanColors[i % sedanColors.length]);
+    mesh.position.set(rx + 6.5, 0, rz);
+    scene.add(mesh);
+
+    S.vehicles.push({
+      name: isQuad ? 'Leonida Outland Quad' : 'Leonida Cruiser Sedan',
+      type: vType,
+      x: rx + 6.5,
+      y: 0,
+      z: rz,
+      yaw: i % 2 === 0 ? 0 : Math.PI,
+      speed: isQuad ? 0 : 0.55,
+      maxSpeed: isQuad ? 1.55 : 1.75,
+      hp: isQuad ? 95 : 130,
+      maxHp: isQuad ? 95 : 130,
+      mesh
+    });
   }
 
-  // Auto-tune to County Radio on first entry into Block 2 while driving
-  const inBlock2 = p.x <= B2.BORDER_X;
-  if (inBlock2 && !B2._enteredOnce) {
-    B2._enteredOnce = true;
-    if (p.inVehicle && GTA7.Audio && GTA7.Audio.stations) {
-      const idx = GTA7.Audio.stations.findIndex((st) => st.id === 'ncpd_country');
-      if (idx !== -1) {
-        GTA7.Audio.stationIdx = idx;
-        GTA7.Audio.updateRadioHud();
-        GTA7.Audio.speakRadioSegment('ncpd_country', true);
-      }
-    }
+  // Spawn Block 2 pedestrians
+  const jacketPalette = [0x38bdf8, 0xf43f5e, 0xfacc15, 0x10b981, 0xc084fc, 0xfb923c];
+  for (let i = 0; i < 24; i++) {
+    const px = -780 - (i % 6) * 420 + (Math.random() - 0.5) * 40;
+    const pz = -1100 + Math.floor(i / 6) * 650 + (Math.random() - 0.5) * 40;
+    const pedMesh = GTA7.Models.createHumanMesh({
+      isPlayer: false,
+      jacketHex: jacketPalette[i % jacketPalette.length],
+      accentHex: 0xffffff,
+      skinHex: i % 2 === 0 ? 0xf1c27d : 0x8d5524,
+      hairHex: 0x0f172a
+    });
+    pedMesh.position.set(px, 0, pz);
+    scene.add(pedMesh);
+    if (S.aimTargets) S.aimTargets.push(pedMesh);
+
+    S.pedestrians.push({
+      x: px,
+      z: pz,
+      yaw: Math.random() * Math.PI * 2,
+      speed: 0.14 + Math.random() * 0.06,
+      state: 'walking',
+      health: 100,
+      deathTimer: 1080,
+      fadeAlpha: 1,
+      stunTimer: 0,
+      walkCycle: Math.random() * 6,
+      turnTimer: 60 + Math.floor(Math.random() * 120),
+      mesh: pedMesh
+    });
   }
+};
 
-  // 3. Animate Elevated Monorail Sky-Train
-  const train = B2.monorailTrain;
-  if (train && train.mesh && B2.monorailRoute) {
-    const target = B2.monorailRoute[train.waypointIdx];
-    const dx = target.x - train.x;
-    const dz = target.z - train.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist < 6) {
-      train.x = target.x;
-      train.z = target.z;
-      train.waypointIdx = (train.waypointIdx + 1) % B2.monorailRoute.length;
-    } else {
-      train.yaw = Math.atan2(dx, dz);
-      train.x += Math.sin(train.yaw) * train.speed;
-      train.z += Math.cos(train.yaw) * train.speed;
-    }
-    train.mesh.position.set(train.x, train.y, train.z);
-    train.mesh.rotation.y = train.yaw;
-  }
-
-  // 4. Explosive Ron Oil Fuel Pumps
-  if (Array.isArray(B2.fuelPumps)) {
-    for (const pump of B2.fuelPumps) {
-      if (pump.exploded) continue;
-
-      const hitByBullet = S.bullets.some((b) => Math.hypot(b.x - pump.x, b.z - pump.z) < 3.5);
-      const hitByFastCar = S.vehicles.some(
-        (v) => !v.exploded && Math.abs(v.speed) > 0.55 && Math.hypot(v.x - pump.x, v.z - pump.z) < 4.5
-      );
-
-      if (hitByBullet || hitByFastCar) {
-        pump.exploded = true;
-        if (typeof GTA7.triggerExplosion === 'function') {
-          GTA7.triggerExplosion(pump.x, pump.z, 34, 240);
-        }
-        // Respawn pump after 25 seconds
-        setTimeout(() => {
-          pump.exploded = false;
-        }, 25000);
-      }
-    }
-  }
-
-  // 5. 60 FPS Distance Culling across the 10x city footprint
-  const cullDist = 950;
-  for (const ped of S.pedestrians) {
-    if (ped.state === 'faded') continue;
-    const d = Math.hypot(ped.x - p.x, ped.z - p.z);
-    ped.mesh.visible = d < cullDist;
-  }
-
+GTA7.updateBlock2Life = function () {
+  // Block 2 vehicles & pedestrians are ticked by the main street-life loops;
+  // keep quad bikes idling cleanly when unmanned
+  const S = GTA7.State;
+  if (!S || !S.vehicles) return;
   for (const v of S.vehicles) {
-    if (v.exploded || v === p.inVehicle) continue;
-    const d = Math.hypot(v.x - p.x, v.z - p.z);
-    v.mesh.visible = d < cullDist * 1.25;
+    if (v.type === 'quad' && v !== S.player.inVehicle && !v.exploded) {
+      v.speed *= 0.92;
+    }
   }
 };
