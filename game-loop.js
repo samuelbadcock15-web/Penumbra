@@ -166,6 +166,35 @@ window.GTA7 = window.GTA7 || {};
     return null;
   };
 
+  GTA7.collidesWithCops = function (x, z, radius, isVehicle = false, vehSpeed = 0, vehYaw = 0) {
+    const S = GTA7.State;
+    if (!S.cops) return false;
+
+    for (const cop of S.cops) {
+      if (cop.state !== 'combat') continue;
+      if (cop.stunTimer > 0) continue;
+      if (Math.hypot(x - cop.x, z - cop.z) < radius + 1.05) {
+        if (isVehicle && Math.abs(vehSpeed) > 0.35) {
+          cop.health -= Math.abs(vehSpeed) * 95;
+          cop.x += Math.sin(vehYaw) * 2.5;
+          cop.z += Math.cos(vehYaw) * 2.5;
+          if (cop.health <= 0) {
+            cop.state = 'injured';
+            cop.deathTimer = 1080;
+          } else {
+            cop.stunTimer = 95;
+          }
+          if (S.player.smokeConcealTimer <= 0) {
+            S.player.wantedLevel = Math.min(5, Math.max(2, S.player.wantedLevel + 1));
+          }
+          return false;
+        }
+        return true;
+      }
+    }
+    return false;
+  };
+
   GTA7.isAboveRoofHeight = function (x, z, y, clearance = 1) {
     for (const r of GTA7.State.roofs) {
       if (Math.abs(x - r.x) <= r.halfW + 1.5 && Math.abs(z - r.z) <= r.halfD + 1.5) {
@@ -407,7 +436,11 @@ window.GTA7 = window.GTA7 || {};
           const nx = p.x + Math.sin(p.yaw) * p.speed * moveDir;
           const nz = p.z + Math.cos(p.yaw) * p.speed * moveDir;
 
-          if (!GTA7.collidesWithWorld(nx, nz, 1.3, true) && !GTA7.collidesWithVehicles(nx, nz, 1.1, null)) {
+          if (
+            !GTA7.collidesWithWorld(nx, nz, 1.3, true) &&
+            !GTA7.collidesWithVehicles(nx, nz, 1.1, null) &&
+            !GTA7.collidesWithCops(nx, nz, 1.1, false)
+          ) {
             p.x = nx;
             p.z = nz;
           }
@@ -532,8 +565,12 @@ window.GTA7 = window.GTA7 || {};
           const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : 3.2;
           const hitWall = !inAir && !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true);
           const hitVeh = !inAir ? GTA7.collidesWithVehicles(nx, nz, 3.4, v) : null;
+          const hitCop =
+            !inAir && !isBoat
+              ? GTA7.collidesWithCops(nx, nz, hitRadius, true, v.speed, v.yaw)
+              : false;
 
-          if (!hitWall && !hitVeh) {
+          if (!hitWall && !hitVeh && !hitCop) {
             v.x = nx;
             v.z = nz;
             if (!inAir && !isBoat) {
