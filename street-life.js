@@ -832,22 +832,30 @@ GTA7.followRouteAI = function (veh, route, cruiseSpeed) {
   const dz = target.z - veh.z;
   const dist = Math.hypot(dx, dz);
 
-  if (dist < 3.5) {
+  if (dist < 4.5) {
     veh.x = target.x;
     veh.z = target.z;
     veh.waypointIdx = (veh.waypointIdx + 1) % route.length;
-    veh.stopTimer = 110;
+    veh.stopTimer = 60;
     return;
   }
 
   veh.yaw = Math.atan2(dx, dz);
-  veh.speed = cruiseSpeed;
-  const nx = veh.x + Math.sin(veh.yaw) * veh.speed;
-  const nz = veh.z + Math.cos(veh.yaw) * veh.speed;
+  const nx = veh.x + Math.sin(veh.yaw) * cruiseSpeed;
+  const nz = veh.z + Math.cos(veh.yaw) * cruiseSpeed;
 
-  if (GTA7.canVehicleMoveTo(veh, nx, nz, 4.2)) {
+  if (GTA7.canVehicleMoveTo(veh, nx, nz, 4.0)) {
+    veh.speed = cruiseSpeed;
     veh.x = nx;
     veh.z = nz;
+    veh.blockedFrames = 0;
+  } else {
+    veh.speed = 0;
+    veh.blockedFrames = (veh.blockedFrames || 0) + 1;
+    if (veh.blockedFrames > 120) {
+      veh.blockedFrames = 0;
+      veh.waypointIdx = (veh.waypointIdx + 1) % route.length;
+    }
   }
 
   veh.mesh.position.set(veh.x, veh.y, veh.z);
