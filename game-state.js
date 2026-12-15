@@ -22,7 +22,10 @@ GTA7.State = {
     wantedLevel: 0,
     inVehicle: null,
     insideHouse: null,
-    mesh: null
+    mesh: null,
+    walkCycle: 0,
+    punchTimer: 0,
+    punchHand: 'right'
   },
   colliders: [],
   houses: [],
@@ -41,6 +44,9 @@ window.addEventListener('keydown', (e) => {
   if (key === 'e') {
     GTA7.handleInteract();
   }
+  if (key === 'q') {
+    GTA7.triggerPunch();
+  }
   if (key === 'c') {
     GTA7.State.player.wantedLevel = 0;
   }
@@ -53,7 +59,6 @@ window.addEventListener('keyup', (e) => {
   GTA7.State.keys[e.key.toLowerCase()] = false;
 });
 
-// Optional mouse free-look (snaps back behind player when released)
 window.addEventListener('mousedown', () => {
   GTA7.State.mouse.isDown = true;
 });
