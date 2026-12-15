@@ -186,7 +186,7 @@ GTA7.initWorld = function (scene) {
     { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 76, h: 50, d: 68, color: '#dc2626', sky: false, neon: 0xf87171, interiorType: 'hospital' },
     { name: 'GTA 7 AIRBASE TERMINAL', x: 430, z: 0, w: 58, h: 38, d: 180, color: '#0f766e', sky: false, neon: 0x2dd4bf, interiorType: 'office' },
     { name: 'AMMU-NATION DOWNTOWN', x: -200, z: -134, w: 46, h: 22, d: 42, color: '#450a0a', sky: false, neon: 0xf43f5e, interiorType: 'gunstore', modal: 'gunstore' },
-    { name: 'VICE STYLE HAIR & CLOTHING', x: -200, z: 100, w: 46, h: 22, d: 42, color: '#3b0764', sky: false, neon: 0xc084fc, interiorType: 'style', modal: 'style' },
+    { name: 'VICE STYLE HAIR & CLOTHING', x: -200, z: 135, w: 46, h: 22, d: 42, color: '#3b0764', sky: false, neon: 0xc084fc, interiorType: 'style', modal: 'style' },
     { name: '24/7 SUPERMARKET', x: 0, z: -66, w: 44, h: 20, d: 40, color: '#064e3b', sky: false, neon: 0x34d399, interiorType: 'shop', modal: 'shop' },
     { name: 'SAFEHOUSE #101 (OCEAN VIEW)', x: -210, z: 200, w: 44, h: 20, d: 38, color: '#78350f', sky: false, neon: 0x4ade80, interiorType: 'house', modal: 'house' },
     { name: 'SAFEHOUSE #201 (NEON MANOR)', x: -10, z: 205, w: 44, h: 20, d: 38, color: '#0369a1', sky: false, neon: 0x4ade80, interiorType: 'house', modal: 'house' }
