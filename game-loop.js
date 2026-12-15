@@ -98,9 +98,13 @@ window.GTA7 = window.GTA7 || {};
     const p = S.player;
     const k = S.keys;
 
+    if (p.fireCooldown > 0) p.fireCooldown--;
+
     if (p.health <= 0) {
       p.health = 100;
+      p.armor = 0;
       p.wantedLevel = 0;
+      S.pendingDispatch = null;
       p.inVehicle = null;
       p.mesh.visible = true;
       p.x = 150;
@@ -109,7 +113,7 @@ window.GTA7 = window.GTA7 || {};
       p.money = Math.max(0, p.money - 1000);
     }
 
-    if (!p.insideHouse) {
+    if (!p.insideHouse && !p.insideGunStore) {
       if (!p.inVehicle) {
         if (k['a'] || k['arrowleft']) p.yaw += p.turnSpeed;
         if (k['d'] || k['arrowright']) p.yaw -= p.turnSpeed;
@@ -131,26 +135,37 @@ window.GTA7 = window.GTA7 || {};
           p.walkCycle = 0;
         }
 
-        // Articulated Limb & Punch Animation
+        // Articulated Limb, Punch (Q), Kick (E) & Gun Aim Animation
         const rig = p.mesh.userData.rig;
         if (rig) {
           const swing = moveDir !== 0 ? Math.sin(p.walkCycle) * 0.65 : 0;
           rig.leftLeg.rotation.x = swing;
           rig.rightLeg.rotation.x = -swing;
           rig.leftArm.rotation.x = -swing * 0.75;
-          rig.rightArm.rotation.x = swing * 0.75;
+          rig.rightArm.rotation.x = p.currentWeapon !== 'fists' ? -1.4 : swing * 0.75;
           rig.rightArm.rotation.z = 0;
           rig.leftArm.rotation.z = 0;
 
-          if (p.punchTimer > 0) {
-            p.punchTimer--;
-            const punchArc = Math.sin((p.punchTimer / 16) * Math.PI) * 2.15;
-            if (p.punchHand === 'right') {
-              rig.rightArm.rotation.x = -punchArc;
-              rig.rightArm.rotation.z = -0.25;
-            } else {
-              rig.leftArm.rotation.x = -punchArc;
-              rig.leftArm.rotation.z = 0.25;
+          if (rig.rightArm.userData.gunMesh) {
+            rig.rightArm.userData.gunMesh.visible = p.currentWeapon !== 'fists';
+          }
+
+          if (p.meleeTimer > 0) {
+            p.meleeTimer--;
+            if (p.meleeType === 'punch') {
+              const punchArc = Math.sin((p.meleeTimer / 15) * Math.PI) * 2.15;
+              if (p.punchHand === 'right') {
+                rig.rightArm.rotation.x = -punchArc;
+                rig.rightArm.rotation.z = -0.25;
+              } else {
+                rig.leftArm.rotation.x = -punchArc;
+                rig.leftArm.rotation.z = 0.25;
+              }
+            } else if (p.meleeType === 'kick') {
+              const kickArc = Math.sin((p.meleeTimer / 20) * Math.PI) * 1.95;
+              rig.rightLeg.rotation.x = -kickArc;
+              rig.leftArm.rotation.x = 0.6;
+              rig.rightArm.rotation.x = 0.6;
             }
           }
         }
@@ -168,7 +183,6 @@ window.GTA7 = window.GTA7 || {};
 
         if (k[' '] && !isAir) v.speed *= 0.85;
 
-        // Helicopter allows turning even while hovering in place!
         if (v.type === 'helicopter' || Math.abs(v.speed) > 0.04) {
           const turnRate = v.type === 'helicopter' ? 0.038 : isAir ? 0.025 : 0.042;
           const dir = v.type === 'helicopter' ? 1 : v.speed >= 0 ? 1 : -1;
@@ -176,17 +190,17 @@ window.GTA7 = window.GTA7 || {};
           if (k['d'] || k['arrowright']) v.yaw -= turnRate * dir;
         }
 
-        // Helicopter Vertical Takeoff & Landing (VTOL)
+        // Helicopter Flight: Q = Ascend, E = Descend
         if (v.type === 'helicopter') {
-          if (k[' ']) v.y = Math.min(280, v.y + 0.75);
-          if (k['shift'] && v.y > 0) v.y = Math.max(0, v.y - 0.75);
+          if (k['q']) v.y = Math.min(280, v.y + 0.8);
+          if (k['e'] && v.y > 0) v.y = Math.max(0, v.y - 0.8);
         }
 
-        // Fixed-Wing Plane & Fighter Jet Flight
+        // Fixed-Wing Jet & Airliner Flight: Q = Ascend, E = Descend
         if (v.type === 'plane' || v.type === 'jet') {
-          const takeoffSpeed = v.type === 'jet' ? 1.35 : 1.6;
-          if (v.speed > takeoffSpeed && k[' ']) v.y = Math.min(340, v.y + 1.05);
-          if (k['shift'] && v.y > 0) v.y = Math.max(0, v.y - 0.95);
+          const takeoffSpeed = v.type === 'jet' ? 1.2 : 1.5;
+          if (v.speed > takeoffSpeed && k['q']) v.y = Math.min(340, v.y + 1.05);
+          if (k['e'] && v.y > 0) v.y = Math.max(0, v.y - 0.95);
           if (v.speed < takeoffSpeed * 0.85 && v.y > 0) v.y = Math.max(0, v.y - 0.65);
         }
 
@@ -268,6 +282,13 @@ window.GTA7 = window.GTA7 || {};
       rCtx.stroke();
     });
 
+    // Gun Store Icon on Radar (Red Square)
+    for (const g of S.gunStores) {
+      rCtx.fillStyle = '#f43f5e';
+      rCtx.fillRect((g.doorX - p.x) * scale - 3.5, (g.doorZ - p.z) * scale - 3.5, 7, 7);
+    }
+
+    // Vehicles blips
     for (const v of S.vehicles) {
       const rx = (v.x - p.x) * scale;
       const rz = (v.z - p.z) * scale;
@@ -298,6 +319,8 @@ window.GTA7 = window.GTA7 || {};
     document.getElementById('district-name').textContent = GTA7.getDistrictName(p.x, p.z);
     document.getElementById('money-display').textContent = `$${p.money.toLocaleString()}`;
     document.getElementById('health-bar').style.width = `${(p.health / p.maxHealth) * 100}%`;
+    document.getElementById('armor-bar').style.width = `${p.armor}%`;
+    document.getElementById('weapon-info').textContent = `WEAPON: ${p.currentWeapon.toUpperCase()}`;
 
     const hrs = Math.floor(S.timeOfDay).toString().padStart(2, '0');
     const mins = Math.floor((S.timeOfDay % 1) * 60).toString().padStart(2, '0');
@@ -307,28 +330,47 @@ window.GTA7 = window.GTA7 || {};
     document.getElementById('wanted-stars').textContent =
       '★'.repeat(p.wantedLevel) + '☆'.repeat(5 - p.wantedLevel);
 
+    // 911 Witness Countdown Banner
+    const dispatchEl = document.getElementById('dispatch-alert');
+    if (S.pendingDispatch) {
+      const secs = (S.pendingDispatch.timer / 60).toFixed(1);
+      dispatchEl.textContent = `911 WITNESS CALL IN ${secs}s — LEAVE AREA!`;
+      dispatchEl.classList.remove('hidden');
+    } else {
+      dispatchEl.classList.add('hidden');
+    }
+
     if (p.inVehicle) {
       const mph = Math.round(Math.abs(p.inVehicle.speed) * 65);
       const isAir = p.inVehicle.type === 'plane' || p.inVehicle.type === 'jet' || p.inVehicle.type === 'helicopter';
-      const alt = isAir ? ` • ALT ${Math.round(p.inVehicle.y * 10)} FT` : '';
+      const alt = isAir ? ` • ALT ${Math.round(p.inVehicle.y * 10)} FT [Q/E]` : '';
       document.getElementById('vehicle-info').textContent = `${p.inVehicle.name.toUpperCase()} • ${mph} MPH${alt}`;
     } else {
       document.getElementById('vehicle-info').textContent = 'ON FOOT';
     }
 
+    // R-Key Interaction Prompt
     const banner = document.getElementById('prompt-banner');
     let promptText = '';
-    if (!p.inVehicle && !p.insideHouse) {
-      for (const h of S.houses) {
-        if (Math.hypot(p.x - h.doorX, p.z - h.doorZ) < 6) {
-          promptText = `Press [E] to Enter ${h.name}`;
+    if (!p.inVehicle && !p.insideHouse && !p.insideGunStore) {
+      for (const g of S.gunStores) {
+        if (Math.hypot(p.x - g.doorX, p.z - g.doorZ) < 6.5) {
+          promptText = `Press [R] to Enter ${g.name}`;
           break;
         }
       }
       if (!promptText) {
+        for (const h of S.houses) {
+          if (Math.hypot(p.x - h.doorX, p.z - h.doorZ) < 6) {
+            promptText = `Press [R] to Enter ${h.name}`;
+            break;
+          }
+        }
+      }
+      if (!promptText) {
         for (const v of S.vehicles) {
-          if (Math.hypot(v.x - p.x, v.z - p.z) < 12) {
-            promptText = `Press [E] to Board ${v.name}`;
+          if (Math.hypot(v.x - p.x, v.z - p.z) < 13) {
+            promptText = `Press [R] to Board ${v.name}`;
             break;
           }
         }
