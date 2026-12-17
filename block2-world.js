@@ -116,7 +116,7 @@ GTA7.initBlock2 = function (scene) {
       });
     }
 
-    if (b.modal && b.modal !== 'customs' && b.modal !== 'gas') {
+    if (b.modal) {
       const spotX = b.requiresVehicle ? b.x : b.x - b.w * 0.05;
       const spotZ = b.requiresVehicle ? b.z + b.d * 0.72 : b.z;
 
@@ -261,7 +261,7 @@ GTA7.initBlock2 = function (scene) {
     });
   }
 
-  // 8. Inject New Interactive Modals (Casino, Iron Temple Gym)
+  // 8. Inject New Interactive Modals (Casino, Iron Temple Gym, Ron Oil Gas Station)
   GTA7.injectBlock2Modals();
 };
 
@@ -271,45 +271,61 @@ GTA7.injectBlock2Modals = function () {
 
   const wrapper = document.createElement('div');
   wrapper.innerHTML = `
-<!-- Royal Mirage Casino Modal -->
-<div id="casino-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
-<div class="modal-card" style="border-color:#f43f5e;">
-<h2>🎰 THE ROYAL MIRAGE CASINO</h2>
-<p id="casino-status">Place your bet at the VIP High-Roller Table</p>
-<div class="modal-actions grid-actions">
-<button id="btn-bet-500">Roulette Red/Black ($500)</button>
-<button id="btn-bet-2500">VIP Blackjack ($2,500)</button>
-<button id="btn-jackpot-spin">Mega Slots Spin ($1,000)</button>
-<button id="btn-casino-exclude">Central Self-Exclusion Check</button>
-</div>
-<div class="modal-actions" style="margin-top:12px;">
-<button id="btn-exit-casino" class="secondary-btn">Leave Casino [R]</button>
-</div>
-</div>
-</div>
+    <!-- Royal Mirage Casino Modal -->
+    <div id="casino-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
+      <div class="modal-card" style="border-color:#f43f5e;">
+        <h2>🎰 THE ROYAL MIRAGE CASINO</h2>
+        <p id="casino-status">Place your bet at the VIP High-Roller Table</p>
+        <div class="modal-actions grid-actions">
+          <button id="btn-bet-500">Roulette Red/Black ($500)</button>
+          <button id="btn-bet-2500">VIP Blackjack ($2,500)</button>
+          <button id="btn-jackpot-spin">Mega Slots Spin ($1,000)</button>
+          <button id="btn-casino-exclude">Central Self-Exclusion Check</button>
+        </div>
+        <div class="modal-actions" style="margin-top:12px;">
+          <button id="btn-exit-casino" class="secondary-btn">Leave Casino [R]</button>
+        </div>
+      </div>
+    </div>
 
-<!-- Iron Temple Pro Gym Modal -->
-<div id="gym-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
-<div class="modal-card" style="border-color:#38bdf8;">
-<h2>🏋️ IRON TEMPLE PRO GYM</h2>
-<p id="gym-status">Train to increase Max Health, Sprint Speed & Melee Power</p>
-<div class="modal-actions grid-actions">
-<button id="btn-gym-bench">Heavy Bench Press ($100 • +20 Max HP)</button>
-<button id="btn-gym-bag">Heavy Bag Sparring ($100 • +15% Speed)</button>
-<button id="btn-gym-shake">Protein Shake & Heal ($60 • Full HP)</button>
-</div>
-<div class="modal-actions" style="margin-top:12px;">
-<button id="btn-exit-gym" class="secondary-btn">Leave Gym [R]</button>
-</div>
-</div>
-</div>
-`;
+    <!-- Iron Temple Pro Gym Modal -->
+    <div id="gym-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
+      <div class="modal-card" style="border-color:#38bdf8;">
+        <h2>🏋️ IRON TEMPLE PRO GYM</h2>
+        <p id="gym-status">Train to increase Max Health, Sprint Speed & Melee Power</p>
+        <div class="modal-actions grid-actions">
+          <button id="btn-gym-bench">Heavy Bench Press ($100 • +20 Max HP)</button>
+          <button id="btn-gym-bag">Heavy Bag Sparring ($100 • +15% Speed)</button>
+          <button id="btn-gym-shake">Protein Shake & Heal ($60 • Full HP)</button>
+        </div>
+        <div class="modal-actions" style="margin-top:12px;">
+          <button id="btn-exit-gym" class="secondary-btn">Leave Gym [R]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ron Oil Gas Station Modal -->
+    <div id="gas-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
+      <div class="modal-card" style="border-color:#facc15;">
+        <h2>⛽ RON OIL MEGA GAS & DINER</h2>
+        <p id="gas-status">Refuel, patch chassis damage, or grab road snacks</p>
+        <div class="modal-actions grid-actions">
+          <button id="btn-gas-refuel">Full Tank & Nitrous Top-Off ($120)</button>
+          <button id="btn-gas-repair">Roadside Mechanic Patch ($200)</button>
+          <button id="btn-gas-snack">Highway Coffee & Burger ($45 • +60 HP)</button>
+        </div>
+        <div class="modal-actions" style="margin-top:12px;">
+          <button id="btn-exit-gas" class="secondary-btn">Back to Road [R]</button>
+        </div>
+      </div>
+    </div>
+  `;
   hud.appendChild(wrapper);
 
   const p = GTA7.State.player;
   const closeExtra = () => {
     p.activeModal = null;
-    ['casino-modal', 'gym-modal'].forEach((id) => {
+    ['casino-modal', 'gym-modal', 'gas-modal'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
     });
@@ -394,4 +410,43 @@ GTA7.injectBlock2Modals = function () {
     st.textContent = 'Protein Shake downed! Health 100% restored!';
   });
   document.getElementById('btn-exit-gym').addEventListener('click', closeExtra);
+
+  document.getElementById('btn-gas-refuel').addEventListener('click', () => {
+    const st = document.getElementById('gas-status');
+    if (p.money < 120) { st.textContent = 'Need $120 for high-octane fuel!'; return; }
+    p.money -= 120;
+    if (p.inVehicle) {
+      p.inVehicle.maxSpeed = Math.min(3.6, p.inVehicle.maxSpeed * 1.12);
+      st.textContent = `${p.inVehicle.name} topped off with 110-Octane Racing Fuel!`;
+    } else {
+      st.textContent = 'Filled portable jerrycan! (Drive a car onto the pad for speed boost)';
+    }
+  });
+
+  document.getElementById('btn-gas-repair').addEventListener('click', () => {
+    const st = document.getElementById('gas-status');
+    if (p.money < 200) { st.textContent = 'Need $200 for mechanic service!'; return; }
+    p.money -= 200;
+    const targetVeh = p.inVehicle || GTA7.State.vehicles.find((v) => Math.hypot(v.x - p.x, v.z - p.z) < 25);
+    if (targetVeh) {
+      targetVeh.hp = targetVeh.maxHp;
+      targetVeh.onFire = false;
+      if (targetVeh.fireMesh) {
+        GTA7.State.scene.remove(targetVeh.fireMesh);
+        targetVeh.fireMesh = null;
+      }
+      st.textContent = `${targetVeh.name} patched up and engine cooled!`;
+    } else {
+      st.textContent = 'No vehicle nearby to repair!';
+    }
+  });
+
+  document.getElementById('btn-gas-snack').addEventListener('click', () => {
+    const st = document.getElementById('gas-status');
+    if (p.money < 45) { st.textContent = 'Need $45 for diner combo!'; return; }
+    p.money -= 45;
+    p.health = Math.min(p.maxHealth, p.health + 60);
+    st.textContent = 'Highway Diner Combo eaten! +60 HP!';
+  });
+  document.getElementById('btn-exit-gas').addEventListener('click', closeExtra);
 };
