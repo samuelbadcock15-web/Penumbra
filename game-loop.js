@@ -40,10 +40,10 @@ window.GTA7 = window.GTA7 || {};
   engineBadge.className = 'hidden';
   engineBadge.style.cssText = [
     'position:fixed',
-    'top:48px',
+    'top:64px',
     'left:50%',
     'transform:translateX(-50%)',
-    'max-width:calc(100vw - 440px)',
+    'max-width:calc(100vw - 460px)',
     'white-space:nowrap',
     'overflow:hidden',
     'text-overflow:ellipsis',
@@ -53,14 +53,18 @@ window.GTA7 = window.GTA7 || {};
     'font-size:12px',
     'font-weight:800',
     'letter-spacing:0.6px',
-    'background:rgba(9,15,34,0.92)',
+    'background:rgba(9,15,34,0.94)',
     'border:2px solid #4ade80',
     'color:#4ade80',
-    'z-index:30',
+    'z-index:35',
     'pointer-events:none',
-    'box-shadow:0 4px 16px rgba(0,0,0,0.5)'
+    'box-shadow:0 4px 16px rgba(0,0,0,0.55)'
   ].join(';');
   if (hud) hud.appendChild(engineBadge);
+
+  function isMobileLayout() {
+    return window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+  }
 
   // Full World Map Modal ([Tab] to toggle)
   let worldMapOpen = false;
