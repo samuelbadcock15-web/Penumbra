@@ -38,6 +38,7 @@ window.GTA7 = window.GTA7 || {};
         #armor-bar-wrap,
         #controls-hint,
         #throwable-info {
+        #gta7-nitro-hud {
           display: none !important;
         }
         #radar-canvas {
