@@ -107,7 +107,7 @@ window.GTA7 = window.GTA7 || {};
     if (!S || !p) return null;
     if (p.inVehicle && !p.inVehicle.exploded) return p.inVehicle;
     if (Array.isArray(S.vehicles)) {
-      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 20) || null;
+      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 24) || null;
     }
     return null;
   }
@@ -271,7 +271,6 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // No horizontal sheet across the bay; only top header bar and side pillars
   function decorateViceNeoGarages() {
     const S = GTA7.State;
     if (!S || !S.scene) return;
@@ -366,7 +365,9 @@ window.GTA7 = window.GTA7 || {};
       pad,
       spotX,
       spotZ,
-      radius: 3.4
+      wallX: worldX,
+      wallZ: worldZ,
+      radius: 9.5
     };
     group.userData.customsWallItem = entry;
     CustomsWalls.displays.push(entry);
@@ -404,7 +405,6 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
-  // Keep AI ambulances from driving into garage bays and getting stuck
   function protectGaragesFromAiAmbulances() {
     const S = GTA7.State;
     if (!S || !Array.isArray(S.vehicles)) return;
@@ -518,17 +518,28 @@ window.GTA7 = window.GTA7 || {};
 
     const refX = p.inVehicle ? p.inVehicle.x : p.x;
     const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-    const effRadius = p.inVehicle ? 5.6 : 3.5;
+    const refYaw = p.inVehicle ? p.inVehicle.yaw : p.yaw;
+    const lookX = Math.sin(refYaw);
+    const lookZ = Math.cos(refYaw);
 
     let best = null;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
+
     for (const d of CustomsWalls.displays) {
-      const dist = Math.hypot(refX - d.spotX, refZ - d.spotZ);
-      if (dist < effRadius && dist < bestDist) {
+      const dx = d.wallX - refX;
+      const dz = d.wallZ - refZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 18) continue;
+
+      // Favor displays in front of or beside the car/player so left and right walls both respond smoothly
+      const dot = dist > 0.01 ? (dx * lookX + dz * lookZ) / dist : 1;
+      const sideBias = dot >= -0.35 ? dist * 0.75 : dist * 1.35;
+      if (sideBias < bestScore) {
         best = d;
-        bestDist = dist;
+        bestScore = sideBias;
       }
     }
+
     return best;
   }
 
@@ -613,9 +624,9 @@ window.GTA7 = window.GTA7 || {};
 
     const refX = p.inVehicle ? p.inVehicle.x : p.x;
     const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-    const maxRange = p.inVehicle ? 9.0 : 7.0;
+    const maxRange = p.inVehicle ? 18 : 16;
 
-    if (Math.hypot(refX - entry.spotX, refZ - entry.spotZ) <= maxRange) {
+    if (Math.hypot(refX - entry.wallX, refZ - entry.wallZ) <= maxRange) {
       lockInWallPart(entry);
     } else {
       const cost = getItemCost(entry.item, p);
