@@ -1,6 +1,6 @@
 /* ==========================================================================
    garage-progression.js
-   Finite N2O, Garage Level 1-5, Strict Engine/Turbo/N2O Gate, PC/Mobile Sync
+   Hard-locked Garage Level 1-5, No Double Purchases, & All-Speed-Parts Gate
    ========================================================================== */
 (function () {
   window.GTA7 = window.GTA7 || {};
@@ -8,7 +8,6 @@
 
   const MAX_GARAGE_LEVEL = 5;
 
-  // Escalating cost to upgrade garage from current level -> next level
   const GARAGE_UPGRADE_COSTS = {
     1: 1500,   // Lv 1 -> 2
     2: 4500,   // Lv 2 -> 3
@@ -16,7 +15,7 @@
     4: 22000   // Lv 4 -> 5
   };
 
-  // All 3 engine-related parts required to max before upgrading the Garage
+  // ALL 3 speed-related parts must reach current Garage Level before leveling up Garage
   const PERF_PARTS = {
     engine: { label: 'Engine Block', basePrice: 800 },
     turbo:  { label: 'Twin Turbo',   basePrice: 650 },
@@ -26,6 +25,9 @@
   const NITRO_DRAIN_PER_SEC = 25;
   const NITRO_REFILL_COST_PER_UNIT = 1.5;
 
+  let _internalGarageUpdate = false;
+  let _buyLock = false;
+
   const isMobileViewport = () =>
     window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
@@ -34,14 +36,58 @@
     const S = G.State;
     S.player = S.player || {};
     if (typeof S.player.money !== 'number') S.player.money = 0;
-    if (typeof S.garageLevel !== 'number') S.garageLevel = 1;
     S.maxGarageLevel = MAX_GARAGE_LEVEL;
+    installGarageLevelGuard(S);
     return S;
   }
 
   function getActiveVehicle() {
     const S = getState();
     return S.player.inVehicle || S.currentVehicle || null;
+  }
+
+  function getMissingPartsForGarageLevel(veh, level) {
+    if (!veh) return ['Get inside a vehicle first'];
+    ensureVehiclePerf(veh);
+    const missing = [];
+    Object.keys(PERF_PARTS).forEach((key) => {
+      const cur = veh[key + 'Tier'] || 0;
+      if (cur < level) {
+        missing.push(`${PERF_PARTS[key].label} (${cur}/${level})`);
+      }
+    });
+    return missing;
+  }
+
+  // Prevents ANY other script in the game from bumping S.garageLevel early
+  function installGarageLevelGuard(S) {
+    if (S._gpGarageGuardInstalled) return;
+    let _val = typeof S.garageLevel === 'number' ? Math.max(1, Math.min(MAX_GARAGE_LEVEL, S.garageLevel)) : 1;
+
+    Object.defineProperty(S, 'garageLevel', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return _val;
+      },
+      set(next) {
+        const nextNum = Math.max(1, Math.min(MAX_GARAGE_LEVEL, Number(next) || 1));
+        // Always allow internal updates or downgrades
+        if (_internalGarageUpdate || nextNum <= _val) {
+          _val = nextNum;
+          return;
+        }
+        // External script tried to upgrade garage directly — enforce speed-parts gate
+        const v = S.player && S.player.inVehicle ? S.player.inVehicle : S.currentVehicle;
+        const missing = getMissingPartsForGarageLevel(v, _val);
+        if (missing.length > 0) {
+          showToast(`Blocked: Max all Lv ${_val} speed upgrades first — ${missing.join(', ')}`);
+          return;
+        }
+        _val = nextNum;
+      }
+    });
+    S._gpGarageGuardInstalled = true;
   }
 
   function showToast(msg) {
@@ -64,14 +110,14 @@
         top: isMobileViewport() ? '126px' : '18px',
         left: '50%',
         transform: 'translateX(-50%)',
-        background: 'rgba(10, 12, 18, 0.94)',
+        background: 'rgba(10, 12, 18, 0.95)',
         color: '#fff',
         padding: '10px 18px',
         borderRadius: '999px',
         fontFamily: 'system-ui, sans-serif',
         fontSize: '13px',
         fontWeight: '600',
-        border: '1px solid rgba(250, 204, 21, 0.65)',
+        border: '1px solid rgba(250, 204, 21, 0.7)',
         zIndex: '99999',
         pointerEvents: 'none',
         transition: 'opacity 0.25s ease',
@@ -84,7 +130,7 @@
     el.textContent = msg;
     el.style.opacity = '1';
     clearTimeout(el._timer);
-    el._timer = setTimeout(() => { el.style.opacity = '0'; }, 2800);
+    el._timer = setTimeout(() => { el.style.opacity = '0'; }, 3000);
   }
 
   function ensureVehiclePerf(veh) {
@@ -100,7 +146,6 @@
     }
     if (typeof veh.n2oTier !== 'number') veh.n2oTier = 0;
 
-    // Keep both property names in sync so mobile controls always show L1-L5
     veh.n2oLevel = veh.n2oTier;
 
     if (veh.n2oTier > 0) {
@@ -122,7 +167,6 @@
 
   function applyVehicleStats(veh) {
     ensureVehiclePerf(veh);
-    // Balanced top-speed curve across 5 tiers (max ~1.76x base speed at Lv 5)
     const engineBonus = 1 + veh.engineTier * 0.10;
     const turboBonus = 1 + veh.turboTier * 0.035;
     veh.maxSpeed = veh.baseMaxSpeed * engineBonus * turboBonus;
@@ -138,17 +182,6 @@
     const def = PERF_PARTS[partKey];
     if (!def) return 0;
     return Math.round(def.basePrice * Math.pow(1.65, Math.max(0, targetTier - 1)));
-  }
-
-  function getMissingPartsForGarageLevel(veh, garageLevel) {
-    const missing = [];
-    Object.keys(PERF_PARTS).forEach((key) => {
-      const cur = veh[key + 'Tier'] || 0;
-      if (cur < garageLevel) {
-        missing.push(`${PERF_PARTS[key].label} (${cur}/${garageLevel})`);
-      }
-    });
-    return missing;
   }
 
   function getNitroBarColor(pct) {
@@ -167,57 +200,70 @@
     applyVehicleStats,
     getPartPrice,
 
-    buyPerfUpgrade(veh, partKey) {
-      const S = getState();
-      const targetVeh = veh || getActiveVehicle();
-      if (!targetVeh) {
-        const msg = 'Get in a vehicle first.';
+    buyPerfUpgrade(veh, partKey, requestedTier) {
+      if (_buyLock) return { ok: false, msg: 'Processing...' };
+      _buyLock = true;
+      try {
+        const S = getState();
+        const targetVeh = veh || getActiveVehicle();
+        if (!targetVeh) {
+          const msg = 'Get in a vehicle first.';
+          showToast(msg);
+          return { ok: false, msg };
+        }
+        const def = PERF_PARTS[partKey];
+        if (!def) return { ok: false, msg: 'Unknown performance part.' };
+
+        ensureVehiclePerf(targetVeh);
+        const tierKey = partKey + 'Tier';
+        const currentTier = targetVeh[tierKey] || 0;
+
+        // Hard block against double-purchasing an already owned tier
+        if (typeof requestedTier === 'number' && currentTier >= requestedTier) {
+          const msg = `${def.label} T${requestedTier} is already installed!`;
+          showToast(msg);
+          return { ok: false, msg };
+        }
+
+        if (currentTier >= MAX_GARAGE_LEVEL) {
+          const msg = `${def.label} is already MAX Tier ${MAX_GARAGE_LEVEL}.`;
+          showToast(msg);
+          return { ok: false, msg };
+        }
+
+        if (currentTier >= S.garageLevel) {
+          const msg = `Upgrade Garage to Lv ${S.garageLevel + 1} first to unlock ${def.label} T${currentTier + 1}.`;
+          showToast(msg);
+          return { ok: false, msg };
+        }
+
+        const nextTier = currentTier + 1;
+        const price = getPartPrice(partKey, nextTier);
+        if (S.player.money < price) {
+          const msg = `Need $${price.toLocaleString()} for ${def.label} T${nextTier}.`;
+          showToast(msg);
+          return { ok: false, msg };
+        }
+
+        S.player.money -= price;
+        targetVeh[tierKey] = nextTier;
+        applyVehicleStats(targetVeh);
+
+        if (partKey === 'n2o') {
+          targetVeh.hasNitro = true;
+          targetVeh.n2oLevel = nextTier;
+          targetVeh.maxNitro = nextTier * 100;
+          targetVeh.nitroMax = targetVeh.maxNitro;
+          targetVeh.nitro = targetVeh.maxNitro;
+        }
+
+        const msg = `${def.label} upgraded to T${nextTier} (-$${price.toLocaleString()})`;
         showToast(msg);
-        return { ok: false, msg };
+        GP.refreshUI();
+        return { ok: true, msg, tier: nextTier, price };
+      } finally {
+        setTimeout(() => { _buyLock = false; }, 120);
       }
-      const def = PERF_PARTS[partKey];
-      if (!def) return { ok: false, msg: 'Unknown performance part.' };
-
-      ensureVehiclePerf(targetVeh);
-      const tierKey = partKey + 'Tier';
-      const currentTier = targetVeh[tierKey] || 0;
-
-      if (currentTier >= MAX_GARAGE_LEVEL) {
-        const msg = `${def.label} is already MAX Tier ${MAX_GARAGE_LEVEL}.`;
-        showToast(msg);
-        return { ok: false, msg };
-      }
-
-      if (currentTier >= S.garageLevel) {
-        const msg = `Upgrade Garage to Lv ${S.garageLevel + 1} first to unlock ${def.label} T${currentTier + 1}.`;
-        showToast(msg);
-        return { ok: false, msg };
-      }
-
-      const nextTier = currentTier + 1;
-      const price = getPartPrice(partKey, nextTier);
-      if (S.player.money < price) {
-        const msg = `Need $${price.toLocaleString()} for ${def.label} T${nextTier}.`;
-        showToast(msg);
-        return { ok: false, msg };
-      }
-
-      S.player.money -= price;
-      targetVeh[tierKey] = nextTier;
-      applyVehicleStats(targetVeh);
-
-      if (partKey === 'n2o') {
-        targetVeh.hasNitro = true;
-        targetVeh.n2oLevel = nextTier;
-        targetVeh.maxNitro = nextTier * 100;
-        targetVeh.nitroMax = targetVeh.maxNitro;
-        targetVeh.nitro = targetVeh.maxNitro; // Fills upgraded bottle once; no auto-refill
-      }
-
-      const msg = `${def.label} upgraded to T${nextTier} (-$${price.toLocaleString()})`;
-      showToast(msg);
-      GP.refreshUI();
-      return { ok: true, msg, tier: nextTier, price };
     },
 
     refillNitro(veh) {
@@ -265,18 +311,15 @@
       }
       const targetVeh = veh || getActiveVehicle();
       if (!targetVeh) {
-        return { ok: false, reason: 'Sit in a vehicle to verify all engine upgrades.' };
+        return { ok: false, reason: 'Sit in a vehicle to verify all speed upgrades.' };
       }
-      ensureVehiclePerf(targetVeh);
-
       const missing = getMissingPartsForGarageLevel(targetVeh, S.garageLevel);
       if (missing.length > 0) {
         return {
           ok: false,
-          reason: `Max all Lv ${S.garageLevel} parts first: ${missing.join(', ')}`
+          reason: `Max all Lv ${S.garageLevel} speed parts first: ${missing.join(', ')}`
         };
       }
-
       const cost = GARAGE_UPGRADE_COSTS[S.garageLevel] || 25000;
       if (S.player.money < cost) {
         return {
@@ -284,7 +327,6 @@
           reason: `Need $${cost.toLocaleString()} to upgrade Garage to Lv ${S.garageLevel + 1}.`
         };
       }
-
       return { ok: true, cost };
     },
 
@@ -298,7 +340,10 @@
       }
 
       S.player.money -= check.cost;
-      S.garageLevel += 1;
+      _internalGarageUpdate = true;
+      S.garageLevel = S.garageLevel + 1;
+      _internalGarageUpdate = false;
+
       const msg = `Garage upgraded to Level ${S.garageLevel}! Tier ${S.garageLevel} Engine, Turbo & N2O unlocked (-$${check.cost.toLocaleString()})`;
       showToast(msg);
       GP.refreshUI();
@@ -324,7 +369,6 @@
       if (boostHeld && !isAir && v.hasNitro && v.n2oTier > 0 && moving) {
         if (v.nitro > 0) {
           v.nitro = Math.max(0, v.nitro - NITRO_DRAIN_PER_SEC * dt);
-          // Capped boost multiplier so Lv 5 feels fast without breaking collisions
           const boostMult = 1.24 + v.n2oTier * 0.04;
           v.isBoosting = true;
           v.speed = Math.min(v.maxSpeed * boostMult, v.speed + 0.07 * dt * 60);
@@ -348,7 +392,7 @@
       GP.updateNitroHUD(v);
     },
 
-    // PC-only larger bar (#gta7-nitro-hud); hidden on mobile where #mob-nitro-web is used
+    // PC-only larger bar (#gta7-nitro-hud); never shown on mobile
     updateNitroHUD(veh) {
       let wrap = document.getElementById('gta7-nitro-hud');
       if (isMobileViewport() || !veh || !veh.hasNitro || !veh.n2oTier || veh.n2oTier <= 0) {
@@ -451,19 +495,19 @@
         const maxed = tier >= MAX_GARAGE_LEVEL;
         const price = getPartPrice(key, nextTier);
         const btnText = maxed
-          ? 'MAX'
+          ? 'MAX OWNED'
           : locked
-            ? `Locked (Garage Lv ${S.garageLevel + 1})`
-            : `T${nextTier} — $${price.toLocaleString()}`;
+            ? `OWNED (Lv ${S.garageLevel + 1} Next)`
+            : `Buy T${nextTier} — $${price.toLocaleString()}`;
         const disabled = !v || maxed || locked || S.player.money < price;
 
         return `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
             <div>
               <div style="font-weight:700;color:#fff;font-size:14px;">${def.label}</div>
-              <div style="font-size:12px;color:#9aa4b2;">Tier ${tier} / ${MAX_GARAGE_LEVEL}</div>
+              <div style="font-size:12px;color:#9aa4b2;">Installed: Tier ${tier} / ${MAX_GARAGE_LEVEL}</div>
             </div>
-            <button data-gp-part="${key}" ${disabled ? 'disabled' : ''} style="padding:7px 12px;border-radius:6px;border:none;font-weight:600;font-size:12px;cursor:${disabled ? 'not-allowed' : 'pointer'};background:${disabled ? '#2a303c' : '#00b8d9'};color:${disabled ? '#6b7280' : '#071018'};">
+            <button data-gp-part="${key}" data-gp-tier="${nextTier}" ${disabled ? 'disabled' : ''} style="padding:7px 12px;border-radius:6px;border:none;font-weight:600;font-size:12px;cursor:${disabled ? 'not-allowed' : 'pointer'};background:${disabled ? '#2a303c' : '#00b8d9'};color:${disabled ? '#94a3b8' : '#071018'};">
               ${btnText}
             </button>
           </div>
@@ -481,7 +525,7 @@
           </div>
 
           <div id="gp-feedback" style="font-size:12px;color:#fde047;min-height:16px;margin-bottom:8px;">
-            ${!v ? 'Enter a vehicle to upgrade Engine, Turbo, or N2O.' : 'Max Engine, Turbo & N2O to current Garage Lv to unlock the next level.'}
+            ${!v ? 'Enter a vehicle to upgrade Engine, Turbo, or N2O.' : 'Each tier can only be bought once. Max all 3 to upgrade Garage.'}
           </div>
 
           <div>${partRows}</div>
@@ -497,16 +541,16 @@
                 ? `Upgrade Garage to Lv ${S.garageLevel + 1} ($${nextGarageCost.toLocaleString()})`
                 : garageCheck.reason}
           </button>
-
-          <div style="margin-top:8px;font-size:11px;color:#7b8494;text-align:center;">
-            Paint, neon & spoilers stay unlocked at all garage levels.
-          </div>
         </div>
       `;
 
       modal.querySelector('#gp-close-btn').onclick = () => GP.closeUI();
       modal.querySelectorAll('[data-gp-part]').forEach((btn) => {
-        btn.onclick = () => GP.buyPerfUpgrade(getActiveVehicle(), btn.getAttribute('data-gp-part'));
+        btn.onclick = () => {
+          const part = btn.getAttribute('data-gp-part');
+          const tier = Number(btn.getAttribute('data-gp-tier'));
+          GP.buyPerfUpgrade(getActiveVehicle(), part, tier);
+        };
       });
       const refillBtn = modal.querySelector('#gp-refill-btn');
       if (refillBtn) refillBtn.onclick = () => GP.refillNitro(getActiveVehicle());
@@ -517,7 +561,10 @@
 
   G.GarageProgression = GP;
 
-  // Capture-phase intercept so NO garage button can bypass the Engine/Turbo/N2O gate
+  // Initialize guard immediately on load
+  getState();
+
+  // Capture-phase intercept so NO external garage/upgrade button can bypass this module
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('#btn-upgrade-customs, [data-action="upgrade-garage"], .upgrade-garage-btn');
     if (!btn) return;
@@ -527,7 +574,7 @@
     GP.openUI();
   }, true);
 
-  // Space = N2O Boost, U = Open/Close Garage Progression (keeps G free for grenades)
+  // Space = N2O Boost, U = Open/Close Garage Progression
   const heldKeys = new Set();
   window.addEventListener('keydown', (e) => {
     heldKeys.add(e.code);
