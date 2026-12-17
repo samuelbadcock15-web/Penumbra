@@ -220,7 +220,7 @@ GTA7.initWorld = function (scene) {
     }
   });
 
-  // Open-bay Vice Customs garage in the open plaza at (60, -145) with bay opening facing +X
+  // Open-bay Vice Customs garage at (60, -145) with bay opening facing +X (mods preview & lock in via customs-walls.js)
   const customsGroup = new THREE.Group();
   customsGroup.position.set(60, 0, -145);
   const bayW = 34;
@@ -280,15 +280,6 @@ GTA7.initWorld = function (scene) {
   customsPad.position.set(68, 0.28, -145);
   customsPad.raycast = () => {};
   scene.add(customsPad);
-
-  S.interactiveSpots.push({
-    name: 'VICE CUSTOMS TUNING BAY',
-    modal: 'customs',
-    x: 68,
-    z: -145,
-    radius: 10.5,
-    requiresVehicle: true
-  });
 
   S.player.mesh = GTA7.Models.createHumanMesh({
     isPlayer: true,
