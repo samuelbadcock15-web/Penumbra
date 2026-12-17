@@ -455,6 +455,33 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  function checkVehicleRunOverSiegeEnemies(p) {
+    if (!p || !p.inVehicle || p.inVehicle.exploded) return;
+    if (!Siege.barrierActive || Siege.breached) return;
+
+    const v = p.inVehicle;
+    const speed = Math.abs(v.speed || 0);
+    if (speed < 0.12 || Math.abs(v.y || 0) >= 4.0) return;
+
+    const vehRadius = v.type === 'tank' ? 4.8 : v.type === 'quad' ? 2.8 : 3.8;
+    const hitRadius = vehRadius + 1.6;
+    const impactDamage = v.type === 'tank' ? 250 : speed * 140;
+
+    for (const e of Siege.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(v.x - e.x, v.z - e.z) < hitRadius) {
+        e.hp -= impactDamage;
+        if (e.hp <= 0) {
+          e.alive = false;
+          if (e.mesh) {
+            e.mesh.rotation.z = Math.PI / 2;
+            e.mesh.position.set(e.x, 0.55, e.z);
+          }
+        }
+      }
+    }
+  }
+
   function updateSiegeEnemiesAndBreach(p) {
     if (!Siege.barrierActive || Siege.breached) return;
 
@@ -614,6 +641,7 @@ window.GTA7 = window.GTA7 || {};
       if (!Siege.barrierActive) {
         buildMassiveTowerAndCrew(S.scene);
       }
+      checkVehicleRunOverSiegeEnemies(p);
       updateSiegeEnemiesAndBreach(p);
       updateMarcusTacticalAI(p, S.scene);
       handleBulletsAndCombat(p, S.scene);
