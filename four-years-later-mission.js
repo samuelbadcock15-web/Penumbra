@@ -76,6 +76,18 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  function clearWantedLevel(S, p) {
+    if (S) {
+      S.wantedLevel = 0;
+      S.wanted = 0;
+      S.pendingDispatch = null;
+    }
+    if (p) {
+      p.wantedLevel = 0;
+      p.wanted = 0;
+    }
+  }
+
   function clearAnyCompanion() {
     const S = GTA7.State;
     if (!S) return;
@@ -91,6 +103,7 @@ window.GTA7 = window.GTA7 || {};
   function syncFourYearsLaterState(S, p) {
     if (!S) return;
     clearAnyCompanion();
+    clearWantedLevel(S, p);
 
     S.currentMission = 'four_years_later_royal_mirage';
     S.missionName = 'FOUR YEARS LATER — THE ROYAL MIRAGE';
@@ -289,13 +302,14 @@ window.GTA7 = window.GTA7 || {};
       Story.mUpdatedToCasino = true;
 
       showStoryBanner(
-        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. [M] → The Royal Mirage Casino',
+        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Wanted level cleared — [M] → The Royal Mirage Casino',
         true,
         '#facc15'
       );
     }
 
     if (Story.wokeUpAlone) {
+      clearWantedLevel(S, p);
       updateCrowdCheers();
       if (Story.mUpdatedToCasino) {
         syncFourYearsLaterState(S, p);
