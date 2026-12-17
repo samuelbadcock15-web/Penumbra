@@ -2153,6 +2153,9 @@ window.GTA7 = window.GTA7 || {};
       if (typeof GTA7.updateStreetLife === 'function') {
         GTA7.updateStreetLife();
       }
+      if (typeof GTA7.updateFourYearsLater === 'function') {
+        GTA7.updateFourYearsLater();
+      }
     } catch (err) {
       console.error('GTA7 sim frame error:', err);
     }
