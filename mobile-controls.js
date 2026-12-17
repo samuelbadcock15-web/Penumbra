@@ -17,10 +17,18 @@ window.GTA7 = window.GTA7 || {};
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
+        -webkit-touch-callout: none;
         display: none;
       }
 
       @media (pointer: coarse) and (max-width: 900px) {
+        html, body, #hud, #canvas-container,
+        [id*="map"]:not(#mob-btn-map):not(#mob-btn-map-close),
+        [class*="map"]:not([class*="mob-"]) {
+          user-select: none !important;
+          -webkit-user-select: none !important;
+          -webkit-touch-callout: none !important;
+        }
         #gta7-mobile-controls {
           display: block;
         }
@@ -364,7 +372,7 @@ window.GTA7 = window.GTA7 || {};
         position: fixed;
         top: 16px;
         right: 16px;
-        z-index: 9999;
+        z-index: 2147483647;
         width: 44px;
         height: 44px;
         border-radius: 50%;
@@ -379,6 +387,8 @@ window.GTA7 = window.GTA7 || {};
         justify-content: center;
         pointer-events: auto;
         touch-action: manipulation;
+        user-select: none;
+        -webkit-user-select: none;
         box-shadow: 0 4px 18px rgba(0, 0, 0, 0.7);
       }
 
@@ -443,12 +453,55 @@ window.GTA7 = window.GTA7 || {};
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
+    // Prevent text highlighting on mobile (especially on the map overlay)
+    function clearTextSelection() {
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (sel && sel.rangeCount > 0) {
+        sel.removeAllRanges();
+      }
+    }
+
+    document.addEventListener('selectionchange', () => {
+      if (isMobileViewport()) {
+        clearTextSelection();
+      }
+    });
+
+    document.addEventListener('selectstart', (e) => {
+      if (isMobileViewport()) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    function isMapOverlayVisible() {
+      if (S.player && S.player.activeModal) return true;
+      const candidates = document.querySelectorAll(
+        '#map-overlay, #map-modal, [id*="map"]:not(#mob-btn-map):not(#mob-btn-map-close):not(#radar-canvas)'
+      );
+      for (const el of candidates) {
+        if (el === root || root.contains(el)) continue;
+        const cs = window.getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        if (
+          cs.display !== 'none' &&
+          cs.visibility !== 'hidden' &&
+          parseFloat(cs.opacity || '1') > 0 &&
+          rect.width > 180 &&
+          rect.height > 180
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     const closeMapOverlay = (e) => {
       e.preventDefault();
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      if (S.player && S.player.activeModal === 'map') {
-        S.player.activeModal = null;
-      }
+      e.stopPropagation();
+      clearTextSelection();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', keyCode: 9, bubbles: true }));
+      if (S.player) S.player.activeModal = null;
       mapCloseBtn.classList.remove('show');
     };
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
@@ -561,6 +614,7 @@ window.GTA7 = window.GTA7 || {};
       canvasWrap.addEventListener('touchstart', (e) => {
         if (!isMobileViewport()) return;
         if (e.target.closest('#gta7-mobile-controls, #mob-btn-map-close')) return;
+        clearTextSelection();
         const t = e.changedTouches[0];
         lookTouchId = t.identifier;
         lookStartX = t.clientX;
@@ -572,6 +626,7 @@ window.GTA7 = window.GTA7 || {};
 
       canvasWrap.addEventListener('touchmove', (e) => {
         if (!isMobileViewport() || lookTouchId === null) return;
+        clearTextSelection();
         for (const t of e.changedTouches) {
           if (t.identifier === lookTouchId) {
             const dx = t.clientX - lastLookX;
@@ -590,6 +645,7 @@ window.GTA7 = window.GTA7 || {};
 
       const endLookOrTapFire = (e) => {
         if (!isMobileViewport()) return;
+        clearTextSelection();
         for (const t of e.changedTouches) {
           if (t.identifier === lookTouchId) {
             const wasTap = !movedDuringTouch;
@@ -769,10 +825,9 @@ window.GTA7 = window.GTA7 || {};
       const p = S.player;
       if (!p) return;
 
-      root.classList.toggle('hidden', Boolean(p.activeModal));
-
-      const mapIsOpen = p.activeModal === 'map';
-      mapCloseBtn.classList.toggle('show', isMobileViewport() && mapIsOpen);
+      const modalOpen = Boolean(p.activeModal) || isMapOverlayVisible();
+      root.classList.toggle('hidden', modalOpen);
+      mapCloseBtn.classList.toggle('show', isMobileViewport() && modalOpen);
 
       const armed = isArmed();
       qBtn.textContent = armed ? 'Q 🔥' : 'Q';
