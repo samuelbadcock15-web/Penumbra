@@ -282,39 +282,41 @@ window.GTA7 = window.GTA7 || {};
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
     const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // Walkable interior floor decks for Floors 2, 3, and 4
+    // Walkable interior floor decks for Floors 2, 3, and 4 (inset so front view stays open)
     [2, 3, 4].forEach((f) => {
       const fy = floorY(f);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(48, 1.2, 48), floorMat);
-      slab.position.set(TOWER.x, fy - 0.6, TOWER.z);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(38, 0.9, 34), floorMat);
+      slab.position.set(TOWER.x, fy - 0.45, TOWER.z - 6);
       group.add(slab);
       if (Array.isArray(S.aimTargets)) S.aimTargets.push(slab);
 
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(48.6, 0.45, 48.6), f === 4 ? goldMat : hazardMat);
-      trim.position.set(TOWER.x, fy, TOWER.z);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(38.4, 0.35, 34.4), f === 4 ? goldMat : hazardMat);
+      trim.position.set(TOWER.x, fy, TOWER.z - 6);
       trim.raycast = () => {};
       group.add(trim);
     });
 
     // Interior ramp leading up to the top floor
-    const rampLength = Math.hypot(floorY(4), 52);
-    const rampPitch = Math.atan2(floorY(4), 52);
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.8, rampLength), rampMat);
-    ramp.position.set(TOWER.x + 18, floorY(4) * 0.5 - 0.3, TOWER.z + 2);
+    const rampLength = Math.hypot(floorY(4), 46);
+    const rampPitch = Math.atan2(floorY(4), 46);
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.75, rampLength), rampMat);
+    ramp.position.set(TOWER.x + 14, floorY(4) * 0.5 - 0.3, TOWER.z + 3);
     ramp.rotation.x = rampPitch;
     group.add(ramp);
     if (Array.isArray(S.aimTargets)) S.aimTargets.push(ramp);
 
-    // Flanking outer tower wings
-    const wings = [
-      { x: TOWER.x - 36, y: 0, z: TOWER.z, w: 14, h: 48, d: 64, mat: steelMat },
-      { x: TOWER.x + 36, y: 0, z: TOWER.z, w: 14, h: 48, d: 64, mat: steelMat }
+    // Slim structural pillars instead of solid side walls creating a dark false front
+    const pillars = [
+      { x: TOWER.x - 20, z: TOWER.z + 12 },
+      { x: TOWER.x + 20, z: TOWER.z + 12 },
+      { x: TOWER.x - 20, z: TOWER.z - 22 },
+      { x: TOWER.x + 20, z: TOWER.z - 22 }
     ];
-    wings.forEach((wg) => {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(wg.w, wg.h, wg.d), wg.mat);
-      box.position.set(wg.x, wg.y + wg.h / 2, wg.z);
-      group.add(box);
-      if (Array.isArray(S.aimTargets)) S.aimTargets.push(box);
+    pillars.forEach((pil) => {
+      const colMesh = new THREE.Mesh(new THREE.BoxGeometry(2.2, floorY(4) + 6, 2.2), steelMat);
+      colMesh.position.set(pil.x, (floorY(4) + 6) / 2, pil.z);
+      group.add(colMesh);
+      if (Array.isArray(S.aimTargets)) S.aimTargets.push(colMesh);
     });
 
     // Outer defensive barricades across the front approach
@@ -326,12 +328,12 @@ window.GTA7 = window.GTA7 || {};
     barrierOffsets.forEach((ox, idx) => {
       const bx = TOWER.x + ox;
       const bz = frontZ;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.4, 1.6), steelMat);
-      bar.position.set(bx, 1.2, bz);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.9, 1.6), steelMat);
+      bar.position.set(bx, 0.95, bz);
       group.add(bar);
 
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.28, 1.7), hazardMat);
-      strip.position.set(bx, 2.15, bz);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.25, 1.7), hazardMat);
+      strip.position.set(bx, 1.75, bz);
       strip.raycast = () => {};
       group.add(strip);
 
