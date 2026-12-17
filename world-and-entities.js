@@ -220,39 +220,73 @@ GTA7.initWorld = function (scene) {
     }
   });
 
-  // Vice Customs garage positioned facing the +X tuning bay apron so cars drive straight into the open bay
-  const customsGarage = GTA7.Models.createWalkInBuilding({
-    name: 'VICE CUSTOMS GARAGE',
-    x: 135,
-    z: -200,
-    w: 36,
-    h: 18,
-    d: 36,
-    color: '#713f12',
-    sky: false,
-    neon: 0xfacc15,
-    interiorType: 'office'
+  // Open-bay Vice Customs garage in the open plaza at (60, -145) with bay opening facing +X
+  const customsGroup = new THREE.Group();
+  customsGroup.position.set(60, 0, -145);
+  const bayW = 34;
+  const bayD = 32;
+  const bayH = 14;
+  const bayWallThick = 1.6;
+  const bayWallMat = new THREE.MeshStandardMaterial({ color: 0x713f12, roughness: 0.45, metalness: 0.35 });
+  const bayTrimMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const bayFloorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.4 });
+
+  const bayFloor = new THREE.Mesh(new THREE.BoxGeometry(bayW, 0.25, bayD), bayFloorMat);
+  bayFloor.position.y = 0.14;
+  bayFloor.receiveShadow = true;
+
+  const bayBack = new THREE.Mesh(new THREE.BoxGeometry(bayWallThick, bayH, bayD), bayWallMat);
+  bayBack.position.set(-bayW / 2 + bayWallThick / 2, bayH / 2, 0);
+  bayBack.castShadow = true;
+
+  const bayNorth = new THREE.Mesh(new THREE.BoxGeometry(bayW, bayH, bayWallThick), bayWallMat);
+  bayNorth.position.set(0, bayH / 2, -bayD / 2 + bayWallThick / 2);
+  bayNorth.castShadow = true;
+
+  const baySouth = new THREE.Mesh(new THREE.BoxGeometry(bayW, bayH, bayWallThick), bayWallMat);
+  baySouth.position.set(0, bayH / 2, bayD / 2 - bayWallThick / 2);
+  baySouth.castShadow = true;
+
+  const bayRoof = new THREE.Mesh(new THREE.BoxGeometry(bayW, 1.2, bayD), bayWallMat);
+  bayRoof.position.y = bayH + 0.6;
+  bayRoof.castShadow = true;
+
+  const bayHeader = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, bayD + 0.8), bayTrimMat);
+  bayHeader.position.set(bayW / 2 - 0.8, bayH - 0.6, 0);
+
+  customsGroup.add(bayFloor, bayBack, bayNorth, baySouth, bayRoof, bayHeader);
+  scene.add(customsGroup);
+  S.aimTargets.push(customsGroup);
+
+  S.colliders.push(
+    { x: 60 - bayW / 2 + bayWallThick / 2, z: -145, halfW: bayWallThick / 2 + 0.4, halfD: bayD / 2 },
+    { x: 60, z: -145 - bayD / 2 + bayWallThick / 2, halfW: bayW / 2, halfD: bayWallThick / 2 + 0.4 },
+    { x: 60, z: -145 + bayD / 2 - bayWallThick / 2, halfW: bayW / 2, halfD: bayWallThick / 2 + 0.4 }
+  );
+  S.roofs.push({
+    x: 60,
+    z: -145,
+    halfW: bayW / 2,
+    halfD: bayD / 2,
+    topY: bayH + 1.2,
+    bottomY: bayH
   });
-  scene.add(customsGarage.group);
-  S.aimTargets.push(customsGarage.group);
-  S.colliders.push(...customsGarage.colliders);
-  if (customsGarage.roof) S.roofs.push(customsGarage.roof);
 
   const customsPad = new THREE.Mesh(
     new THREE.RingGeometry(4.5, 6.2, 32),
     new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
   );
   customsPad.rotation.x = -Math.PI / 2;
-  customsPad.position.set(158, 0.16, -200);
+  customsPad.position.set(68, 0.28, -145);
   customsPad.raycast = () => {};
   scene.add(customsPad);
 
   S.interactiveSpots.push({
     name: 'VICE CUSTOMS TUNING BAY',
     modal: 'customs',
-    x: 158,
-    z: -200,
-    radius: 11,
+    x: 68,
+    z: -145,
+    radius: 10.5,
     requiresVehicle: true
   });
 
