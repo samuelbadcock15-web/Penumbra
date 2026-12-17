@@ -942,8 +942,6 @@ window.GTA7 = window.GTA7 || {};
     }
     const S = GTA7.State;
     if (S) {
-      S.marcusMission = S.marcusMission || {};
-      S.marcusMission.active = false;
       S.marcusActive = false;
       S.marcusCompanion = null;
     }
@@ -1062,9 +1060,14 @@ window.GTA7 = window.GTA7 || {};
 
       const S = GTA7.State;
       if (S) {
+        S.wantedLevel = 0;
+        S.wanted = 0;
+        S.pendingDispatch = null;
+        S.policeRadioMessage = null;
         S.playerRetired = true;
         S.playerInjured = true;
         S.timeskipYears = 4;
+        S.homeWakeup = true;
         S.storyChapter = 'RETIRED_AT_HOME_NO_MARCUS';
         S.siegeReport = {
           deviceThreat: 'SELF-EXCLUSION RESET DEVICE',
@@ -1074,6 +1077,9 @@ window.GTA7 = window.GTA7 || {};
         };
       }
       if (p) {
+        p.wantedLevel = 0;
+        p.wanted = 0;
+        p.smokeConcealTimer = 180;
         p.retired = true;
         p.injured = true;
         p.x = 0;
@@ -1086,7 +1092,7 @@ window.GTA7 = window.GTA7 || {};
       setBlackoutState(
         true,
         'RETIRED — WAKING UP AT HOME',
-        'Injured on the job and retired from active duty, Kalean wakes up at home—without Marcus.',
+        'Injured on the job and retired from active duty, Kalean wakes up at home—alone, without Marcus.',
         1
       );
       notify1034(
