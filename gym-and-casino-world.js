@@ -208,6 +208,61 @@ window.GTA7 = window.GTA7 || {};
     });
 
     // Paste the low-stakes spot right here, inside buildCasinoInteriorAndValet(scene):
+    // Low-stakes dice table + pair of dice prop at (cx - 12, cz - 8)
+    const diceGroup = new THREE.Group();
+    diceGroup.position.set(cx - 14.5, 0, cz - 8);
+
+    const diceTable = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 5.2), feltGreen);
+    diceTable.position.y = 0.58;
+    const diceRail = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 5.4), goldMat);
+    diceRail.position.y = 1.18;
+
+    const dieMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+    const pipMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+
+    const die1 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), dieMat);
+    die1.position.set(0.35, 1.48, -0.55);
+    die1.rotation.set(0.3, 0.5, 0.2);
+
+    const die2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), dieMat);
+    die2.position.set(0.55, 1.48, 0.45);
+    die2.rotation.set(-0.25, 0.8, 0.4);
+
+    const pip1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.48), pipMat);
+    pip1.position.copy(die1.position);
+    const pip2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.48), pipMat);
+    pip2.position.copy(die2.position);
+
+    diceGroup.add(diceTable, diceRail, die1, die2, pip1, pip2);
+    scene.add(diceGroup);
+    if (Array.isArray(S.aimTargets)) S.aimTargets.push(diceGroup);
+
+    const lowPad = new THREE.Mesh(
+      new THREE.RingGeometry(1.25, 1.65, 24),
+      new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
+    );
+    lowPad.rotation.x = -Math.PI / 2;
+    lowPad.position.set(cx - 12, 0.26, cz - 8);
+    lowPad.raycast = () => {};
+    scene.add(lowPad);
+
+    registerSpot({
+      id: 'casino_low_stakes',
+      label: 'Side-Parlor Dice / Low Bet ($50 Bet)',
+      cost: 50,
+      x: cx - 12,
+      z: cz - 8,
+      radius: 4.2,
+      requiresVehicle: false,
+      action(p) {
+        if (Math.random() < 0.49) {
+          p.money += 100;
+          showToast('Nice roll! Won $100 back-room payout!', '#4ade80');
+        } else {
+          showToast('Came up short (-$50)', '#f43f5e');
+        }
+      }
+    });
     const lowPad = new THREE.Mesh(
       new THREE.RingGeometry(1.1, 1.45, 24),
       new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
