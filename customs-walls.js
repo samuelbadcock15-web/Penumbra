@@ -28,10 +28,10 @@ window.GTA7 = window.GTA7 || {};
     prevBodyHex: null,
     prevCabinHex: null,
     prevSpoilerVis: null,
+    prevSpoilerMats: null,
     prevNeonVis: null,
     ghostSpoiler: null,
     ghostNeon: null,
-    ghostRing: null,
     toastEl: null,
     toastTimer: 0,
     initialized: false
@@ -112,6 +112,44 @@ window.GTA7 = window.GTA7 || {};
     return null;
   }
 
+  function setSpoilerGhostState(veh, enabled) {
+    if (!veh || !veh.mesh || !veh.mesh.userData || !veh.mesh.userData.spoiler) return null;
+    const sp = veh.mesh.userData.spoiler;
+    if (enabled) {
+      const saved = [];
+      sp.traverse((child) => {
+        if (child.isMesh && child.material) {
+          saved.push({
+            mat: child.material,
+            transparent: child.material.transparent,
+            opacity: child.material.opacity
+          });
+          child.material.transparent = true;
+          child.material.opacity = 0.45;
+        }
+      });
+      sp.visible = true;
+      return saved;
+    }
+    return null;
+  }
+
+  function restoreSpoilerState(veh, savedMats, prevVis) {
+    if (!veh || !veh.mesh || !veh.mesh.userData || !veh.mesh.userData.spoiler) return;
+    const sp = veh.mesh.userData.spoiler;
+    if (Array.isArray(savedMats)) {
+      savedMats.forEach((entry) => {
+        if (entry && entry.mat) {
+          entry.mat.transparent = entry.transparent;
+          entry.mat.opacity = entry.opacity;
+        }
+      });
+    }
+    if (prevVis !== null && prevVis !== undefined) {
+      sp.visible = prevVis;
+    }
+  }
+
   function ensurePreviewMeshes(veh) {
     if (!veh || !veh.mesh || !window.THREE) return;
 
@@ -120,14 +158,14 @@ window.GTA7 = window.GTA7 || {};
       const ghostMat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.42
+        opacity: 0.48
       });
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 0.9), ghostMat);
-      wing.position.set(0, 3.1, -3.7);
-      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.7, 0.4), ghostMat);
-      sL.position.set(-1.1, 2.7, -3.7);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.22, 0.95), ghostMat);
+      wing.position.set(0, 2.55, -4.15);
+      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.42), ghostMat);
+      sL.position.set(-1.15, 2.15, -4.15);
       const sR = sL.clone();
-      sR.position.x = 1.1;
+      sR.position.x = 1.15;
       spGroup.add(wing, sL, sR);
       spGroup.visible = false;
       CustomsWalls.ghostSpoiler = spGroup;
@@ -147,20 +185,6 @@ window.GTA7 = window.GTA7 || {};
       CustomsWalls.ghostNeon = nMesh;
     }
 
-    if (!CustomsWalls.ghostRing) {
-      const rMat = new THREE.MeshBasicMaterial({
-        color: 0xfacc15,
-        transparent: true,
-        opacity: 0.45,
-        side: THREE.DoubleSide
-      });
-      const rMesh = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.4, 28), rMat);
-      rMesh.rotation.x = -Math.PI / 2;
-      rMesh.position.y = 0.3;
-      rMesh.visible = false;
-      CustomsWalls.ghostRing = rMesh;
-    }
-
     if (CustomsWalls.ghostSpoiler.parent !== veh.mesh) {
       if (CustomsWalls.ghostSpoiler.parent) CustomsWalls.ghostSpoiler.parent.remove(CustomsWalls.ghostSpoiler);
       veh.mesh.add(CustomsWalls.ghostSpoiler);
@@ -169,38 +193,34 @@ window.GTA7 = window.GTA7 || {};
       if (CustomsWalls.ghostNeon.parent) CustomsWalls.ghostNeon.parent.remove(CustomsWalls.ghostNeon);
       veh.mesh.add(CustomsWalls.ghostNeon);
     }
-    if (CustomsWalls.ghostRing.parent !== veh.mesh) {
-      if (CustomsWalls.ghostRing.parent) CustomsWalls.ghostRing.parent.remove(CustomsWalls.ghostRing);
-      veh.mesh.add(CustomsWalls.ghostRing);
-    }
   }
 
   function clearTransparentPreview(commitCurrent = false) {
     const veh = CustomsWalls.previewVeh;
-    if (veh && veh.mesh && veh.mesh.userData && !commitCurrent) {
-      if (CustomsWalls.prevBodyHex !== null && veh.mesh.userData.bodyMat) {
-        veh.mesh.userData.bodyMat.color.setHex(CustomsWalls.prevBodyHex);
-      }
-      if (CustomsWalls.prevCabinHex !== null && veh.mesh.userData.cabinMat) {
-        veh.mesh.userData.cabinMat.color.setHex(CustomsWalls.prevCabinHex);
-      }
-      if (CustomsWalls.prevSpoilerVis !== null && veh.mesh.userData.spoiler) {
-        veh.mesh.userData.spoiler.visible = CustomsWalls.prevSpoilerVis;
-      }
-      if (CustomsWalls.prevNeonVis !== null && veh.mesh.userData.neonGlow) {
-        veh.mesh.userData.neonGlow.visible = CustomsWalls.prevNeonVis;
+    if (veh && veh.mesh && veh.mesh.userData) {
+      restoreSpoilerState(veh, CustomsWalls.prevSpoilerMats, commitCurrent ? true : CustomsWalls.prevSpoilerVis);
+      if (!commitCurrent) {
+        if (CustomsWalls.prevBodyHex !== null && veh.mesh.userData.bodyMat) {
+          veh.mesh.userData.bodyMat.color.setHex(CustomsWalls.prevBodyHex);
+        }
+        if (CustomsWalls.prevCabinHex !== null && veh.mesh.userData.cabinMat) {
+          veh.mesh.userData.cabinMat.color.setHex(CustomsWalls.prevCabinHex);
+        }
+        if (CustomsWalls.prevNeonVis !== null && veh.mesh.userData.neonGlow) {
+          veh.mesh.userData.neonGlow.visible = CustomsWalls.prevNeonVis;
+        }
       }
     }
 
     if (CustomsWalls.ghostSpoiler) CustomsWalls.ghostSpoiler.visible = false;
     if (CustomsWalls.ghostNeon) CustomsWalls.ghostNeon.visible = false;
-    if (CustomsWalls.ghostRing) CustomsWalls.ghostRing.visible = false;
 
     CustomsWalls.activePreviewEntry = null;
     CustomsWalls.previewVeh = null;
     CustomsWalls.prevBodyHex = null;
     CustomsWalls.prevCabinHex = null;
     CustomsWalls.prevSpoilerVis = null;
+    CustomsWalls.prevSpoilerMats = null;
     CustomsWalls.prevNeonVis = null;
   }
 
@@ -229,30 +249,29 @@ window.GTA7 = window.GTA7 || {};
 
     if (CustomsWalls.ghostSpoiler) CustomsWalls.ghostSpoiler.visible = false;
     if (CustomsWalls.ghostNeon) CustomsWalls.ghostNeon.visible = false;
-    if (CustomsWalls.ghostRing) CustomsWalls.ghostRing.visible = false;
 
     if (item.kind === 'paint') {
       if (ud.bodyMat) ud.bodyMat.color.setHex(item.hex);
       if (ud.cabinMat) ud.cabinMat.color.setHex(item.hex);
-      if (CustomsWalls.ghostRing) {
-        CustomsWalls.ghostRing.material.color.setHex(item.hex);
-        CustomsWalls.ghostRing.visible = true;
-      }
     } else if (item.modKey === 'spoiler') {
-      if (CustomsWalls.ghostSpoiler) CustomsWalls.ghostSpoiler.visible = true;
+      if (ud.spoiler) {
+        if (!CustomsWalls.prevSpoilerMats) {
+          CustomsWalls.prevSpoilerMats = setSpoilerGhostState(veh, true);
+        }
+        ud.spoiler.visible = true;
+      }
+      if (CustomsWalls.ghostSpoiler) {
+        CustomsWalls.ghostSpoiler.visible = true;
+      }
     } else if (item.modKey === 'neon') {
       if (CustomsWalls.ghostNeon) {
         CustomsWalls.ghostNeon.material.color.setHex(item.color);
         CustomsWalls.ghostNeon.visible = true;
       }
-    } else {
-      if (CustomsWalls.ghostRing) {
-        CustomsWalls.ghostRing.material.color.setHex(item.color);
-        CustomsWalls.ghostRing.visible = true;
-      }
     }
   }
 
+  // No horizontal sheet across the bay; only top header bar and side pillars
   function decorateViceNeoGarages() {
     const S = GTA7.State;
     if (!S || !S.scene) return;
@@ -262,25 +281,20 @@ window.GTA7 = window.GTA7 || {};
       deco.position.set(gs.x, 0, gs.z);
 
       const neonPink = new THREE.MeshBasicMaterial({ color: 0xff2a85 });
-      const neonCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
       const darkSteel = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.25 });
 
       const topBar = new THREE.Mesh(new THREE.BoxGeometry(gs.w + 0.8, 0.55, gs.d + 0.8), neonPink);
       topBar.position.y = Math.min(gs.h, 14) + 0.35;
       topBar.raycast = () => {};
 
-      const midBar = new THREE.Mesh(new THREE.BoxGeometry(gs.w + 0.5, 0.35, gs.d + 0.5), neonCyan);
-      midBar.position.y = 7.2;
-      midBar.raycast = () => {};
-
-      [-gs.d * 0.36, gs.d * 0.36].forEach((pz) => {
+      [-gs.d * 0.44, gs.d * 0.44].forEach((pz) => {
         const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 8.5, 1.1), darkSteel);
-        pillar.position.set(gs.w * 0.44, 4.25, pz);
+        pillar.position.set(gs.w * 0.46, 4.25, pz);
         pillar.raycast = () => {};
         deco.add(pillar);
       });
 
-      deco.add(topBar, midBar);
+      deco.add(topBar);
       S.scene.add(deco);
     });
   }
@@ -388,6 +402,33 @@ window.GTA7 = window.GTA7 || {};
         buildWallPart(item, gs.x + offsetX, wallY, gs.z + halfD - wallThick - 0.16, Math.PI, 0, -1);
       });
     });
+  }
+
+  // Keep AI ambulances from driving into garage bays and getting stuck
+  function protectGaragesFromAiAmbulances() {
+    const S = GTA7.State;
+    if (!S || !Array.isArray(S.vehicles)) return;
+    const p = S.player;
+
+    for (const v of S.vehicles) {
+      if (v.type !== 'ambulance' || v.exploded || v === p?.inVehicle) continue;
+      for (const gs of GARAGE_SPOTS) {
+        const halfW = gs.w / 2 + 4;
+        const halfD = gs.d / 2 + 4;
+        if (Math.abs(v.x - gs.x) < halfW && Math.abs(v.z - gs.z) < halfD) {
+          const awayAngle = Math.atan2(v.x - gs.x, v.z - gs.z) || Math.PI / 2;
+          v.yaw = awayAngle;
+          v.speed = 0.85;
+          v.x += Math.sin(awayAngle) * 1.4;
+          v.z += Math.cos(awayAngle) * 1.4;
+          v.targetPed = null;
+          if (v.mesh) {
+            v.mesh.position.set(v.x, v.y || 0, v.z);
+            v.mesh.rotation.y = v.yaw;
+          }
+        }
+      }
+    }
   }
 
   function lockInWallPart(entry) {
@@ -525,6 +566,7 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     const p = S && S.player;
     blockCustomsPopup();
+    protectGaragesFromAiAmbulances();
     CustomsWalls.nearest = findNearestCustomsDisplay();
 
     if (CustomsWalls.toastTimer > 0) {
