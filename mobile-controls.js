@@ -566,9 +566,8 @@ window.GTA7 = window.GTA7 || {};
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
-    // Strip "[TAB] MAP" / "TAB: MAP" / "TAB MAP" from the time/daytime HUD line on mobile only
+    // Strip "[TAB] MAP" / "TAB: MAP" / "TAB MAP" from the time/daytime HUD line on both PC and mobile
     function stripTabMapHint() {
-      if (!isMobileViewport()) return;
       const hud = document.getElementById('hud') || document.body;
       const candidates = hud.querySelectorAll('span, div, small, p');
       for (const el of candidates) {
