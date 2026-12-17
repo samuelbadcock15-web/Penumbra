@@ -145,20 +145,26 @@ window.GTA7 = window.GTA7 || {};
     scene.add(benchRing);
 
     registerSpot({
-      id: 'gym_bench',
-      label: 'Lift Heavy Barbell ($100 • +20 Max HP)',
-      cost: 100,
-      x: gx - 12,
-      z: gz - 5.2,
-      radius: 3.6,
-      requiresVehicle: false,
-      action(p) {
-        p.maxHealth = Math.min(250, p.maxHealth + 20);
-        p.health = p.maxHealth;
-        WorldVenues.liftAnimTimer = 75;
-        showToast(`Lifted Heavy Barbell! Max HP is now ${p.maxHealth} (-$100)`, '#38bdf8');
-      }
-    });
+  id: 'casino_slots',
+  label: 'Mega Slots ($1,000 Spin)',
+  cost: 1000,
+  x: cx - 34.8,
+  z: cz - 2,
+  radius: 4.2,
+  requiresVehicle: false,
+  action(p) {
+    const roll = Math.random();
+    if (roll < 0.04) {
+      p.money += 15000;
+      showToast('💎 TRIPLE DIAMOND JACKPOT! Won $15,000!', '#4ade80');
+    } else if (roll < 0.20) {
+      p.money += 1800;
+      showToast('Bar / 7s hit! Won $1,800!', '#4ade80');
+    } else {
+      showToast('No match on the reels (-$1,000)', '#f43f5e');
+    }
+  }
+});
 
     // 2. Dumbbell Rack & Sparring Bag (+15% Sprint Speed)
     const rackGroup = new THREE.Group();
@@ -189,19 +195,46 @@ window.GTA7 = window.GTA7 || {};
     scene.add(bagRing);
 
     registerSpot({
-      id: 'gym_weights',
-      label: 'Lift Dumbbells & Spar ($100 • +15% Speed)',
-      cost: 100,
-      x: gx - 10.2,
-      z: gz + 9,
+      id: 'casino_valet',
+      label: 'Valet Park Vehicle ($25 • Park & Step Inside)',
+      cost: 25,
+      x: valetX,
+      z: valetZ,
+      radius: 9.5,
+      requiresVehicle: true,
+      action(p) {
+        // ...existing valet action...
+      }
+    });
+
+    // Paste the low-stakes spot right here, inside buildCasinoInteriorAndValet(scene):
+    const lowPad = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.45, 24),
+      new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
+    );
+    lowPad.rotation.x = -Math.PI / 2;
+    lowPad.position.set(cx - 12, 0.26, cz - 8);
+    lowPad.raycast = () => {};
+    scene.add(lowPad);
+
+    registerSpot({
+      id: 'casino_low_stakes',
+      label: 'Side-Parlor Dice / Low Bet ($50 Bet)',
+      cost: 50,
+      x: cx - 12,
+      z: cz - 8,
       radius: 3.6,
       requiresVehicle: false,
       action(p) {
-        p.speed = Math.min(0.85, p.speed * 1.15);
-        WorldVenues.liftAnimTimer = 65;
-        showToast('Dumbbell & Sparring Set Complete! Sprint speed boosted +15% (-$100)', '#4ade80');
+        if (Math.random() < 0.49) {
+          p.money += 100;
+          showToast('Nice roll! Won $100 back-room payout!', '#4ade80');
+        } else {
+          showToast('Came up short (-$50)', '#f43f5e');
+        }
       }
     });
+  }
 
     // 3. Protein Shake Station (Full Heal)
     const shakeRing = new THREE.Mesh(
