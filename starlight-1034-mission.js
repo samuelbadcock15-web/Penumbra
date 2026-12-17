@@ -9,13 +9,13 @@ window.GTA7 = window.GTA7 || {};
     floors: [1, 2, 3, 4]
   };
 
-  // New front-facing two-flight grand staircase leading straight in from the entrance (+Z to -Z)
-  const FRONT_STAIRS = {
-    x: TOWER.x,
-    halfW: 8.0,
-    startZ: TOWER.z + 42,
-    midZ: TOWER.z + 12,
-    endZ: TOWER.z - 18,
+  // Stairs start at the open right/side entrance (+X) and climb inward (-X) to the top floor
+  const SIDE_STAIRS = {
+    z: TOWER.z,
+    halfD: 7.5,
+    startX: TOWER.x + 28,
+    midX: TOWER.x + 6,
+    endX: TOWER.x - 16,
     lowerSteps: 18,
     upperSteps: 26
   };
@@ -171,7 +171,7 @@ window.GTA7 = window.GTA7 || {};
     for (let i = S.colliders.length - 1; i >= 0; i--) {
       const c = S.colliders[i];
       if (!c || Siege.barrierColliders.includes(c)) continue;
-      if (Math.abs((c.x || 0) - TOWER.x) < 30 && Math.abs((c.z || 0) - TOWER.z) < 46) {
+      if (Math.abs((c.x || 0) - TOWER.x) < 32 && Math.abs((c.z || 0) - TOWER.z) < 46) {
         Siege.suppressedColliders.push(c);
         S.colliders.splice(i, 1);
       }
@@ -179,7 +179,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function canWalk(x, z, r = 1.35) {
-    if (Math.abs(x - TOWER.x) < 26 && Math.abs(z - TOWER.z) < 44) {
+    if (Math.abs(x - TOWER.x) < 30 && Math.abs(z - TOWER.z) < 30) {
       return true;
     }
     if (typeof GTA7.canPedMoveTo === 'function') {
@@ -194,9 +194,9 @@ window.GTA7 = window.GTA7 || {};
   function getStairHeightAt(x, z) {
     if (!Siege.barrierActive) return null;
     if (
-      Math.abs(x - FRONT_STAIRS.x) > FRONT_STAIRS.halfW + 1.5 ||
-      z > FRONT_STAIRS.startZ + 3.0 ||
-      z < FRONT_STAIRS.endZ - 3.0
+      Math.abs(z - SIDE_STAIRS.z) > SIDE_STAIRS.halfD + 1.5 ||
+      x > SIDE_STAIRS.startX + 3.0 ||
+      x < SIDE_STAIRS.endX - 3.0
     ) {
       return null;
     }
@@ -204,13 +204,13 @@ window.GTA7 = window.GTA7 || {};
     const midY = floorY(2); // 12
     const topY = floorY(4); // 36
 
-    if (z >= FRONT_STAIRS.midZ) {
-      const span = FRONT_STAIRS.startZ - FRONT_STAIRS.midZ;
-      const t = Math.max(0, Math.min(1, (FRONT_STAIRS.startZ - z) / span));
+    if (x >= SIDE_STAIRS.midX) {
+      const span = SIDE_STAIRS.startX - SIDE_STAIRS.midX;
+      const t = Math.max(0, Math.min(1, (SIDE_STAIRS.startX - x) / span));
       return t * midY;
     } else {
-      const span = FRONT_STAIRS.midZ - FRONT_STAIRS.endZ;
-      const t = Math.max(0, Math.min(1, (FRONT_STAIRS.midZ - z) / span));
+      const span = SIDE_STAIRS.midX - SIDE_STAIRS.endX;
+      const t = Math.max(0, Math.min(1, (SIDE_STAIRS.midX - x) / span));
       return midY + t * (topY - midY);
     }
   }
@@ -224,7 +224,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const deckHalfW = 24;
-    const deckHalfD = 28;
+    const deckHalfD = 26;
     if (Math.abs(x - TOWER.x) <= deckHalfW && Math.abs(z - TOWER.z) <= deckHalfD) {
       for (let f = 4; f >= 2; f--) {
         const fy = floorY(f);
@@ -261,8 +261,8 @@ window.GTA7 = window.GTA7 || {};
       GTA7.collidesWithWorld = function (x, z, radius, ignoreRoof, altitudeY, craftHeight) {
         if (
           Siege.barrierActive &&
-          Math.abs(x - TOWER.x) < 25 &&
-          Math.abs(z - TOWER.z) < 45
+          Math.abs(x - TOWER.x) < 29 &&
+          Math.abs(z - TOWER.z) < 27
         ) {
           return false;
         }
@@ -286,112 +286,111 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Builds the new two-flight front staircase:
-  // Flight 1: Ground (y=0) -> Mid Landing (y=12) from z=+42 to z=+12
-  // Flight 2: Mid Landing (y=12) -> Top Floor (y=36) from z=+12 to z=-18
-  function buildFrontSplitStairsMesh(group, aimTargets, stepMat, midMat, topTrimMat) {
+  // Builds the two-flight staircase starting on the side entrance (+X) and climbing inward (-X)
+  function buildSideStairsMesh(group, aimTargets, stepMat, midMat, topTrimMat) {
     const midY = floorY(2);
     const topY = floorY(4);
-    const stepWidth = FRONT_STAIRS.halfW * 2;
+    const stepDepth = SIDE_STAIRS.halfD * 2;
     const treadThickness = 0.65;
 
-    // Mid-level landing deck at z = FRONT_STAIRS.midZ
+    // Mid-level landing at x = SIDE_STAIRS.midX
     const landing = new THREE.Mesh(
-      new THREE.BoxGeometry(stepWidth + 2, 0.8, 6.0),
+      new THREE.BoxGeometry(6.0, 0.8, stepDepth + 2),
       midMat
     );
-    landing.position.set(FRONT_STAIRS.x, midY - 0.4, FRONT_STAIRS.midZ);
+    landing.position.set(SIDE_STAIRS.midX, midY - 0.4, SIDE_STAIRS.z);
     group.add(landing);
     if (Array.isArray(aimTargets)) aimTargets.push(landing);
 
-    // Lower flight
-    const lowerDepth = FRONT_STAIRS.startZ - FRONT_STAIRS.midZ;
-    const lowerStepD = (lowerDepth / FRONT_STAIRS.lowerSteps) * 1.15;
-    for (let i = 0; i < FRONT_STAIRS.lowerSteps; i++) {
-      const frac = (i + 0.5) / FRONT_STAIRS.lowerSteps;
+    // Lower flight: startX -> midX (y = 0 -> 12)
+    const lowerSpan = SIDE_STAIRS.startX - SIDE_STAIRS.midX;
+    const lowerStepW = (lowerSpan / SIDE_STAIRS.lowerSteps) * 1.15;
+    for (let i = 0; i < SIDE_STAIRS.lowerSteps; i++) {
+      const frac = (i + 0.5) / SIDE_STAIRS.lowerSteps;
       const topOfStep = frac * midY;
-      const sz = FRONT_STAIRS.startZ - frac * lowerDepth;
+      const sx = SIDE_STAIRS.startX - frac * lowerSpan;
 
       const stepMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(stepWidth, treadThickness, lowerStepD),
+        new THREE.BoxGeometry(lowerStepW, treadThickness, stepDepth),
         stepMat
       );
-      stepMesh.position.set(FRONT_STAIRS.x, topOfStep - treadThickness / 2, sz);
+      stepMesh.position.set(sx, topOfStep - treadThickness / 2, SIDE_STAIRS.z);
       group.add(stepMesh);
       if (Array.isArray(aimTargets)) aimTargets.push(stepMesh);
 
       const nosing = new THREE.Mesh(
-        new THREE.BoxGeometry(stepWidth + 0.14, 0.14, Math.min(lowerStepD, 0.85)),
+        new THREE.BoxGeometry(Math.min(lowerStepW, 0.85), 0.14, stepDepth + 0.14),
         midMat
       );
-      nosing.position.set(FRONT_STAIRS.x, topOfStep + 0.04, sz);
+      nosing.position.set(sx, topOfStep + 0.04, SIDE_STAIRS.z);
       nosing.raycast = () => {};
       group.add(nosing);
     }
 
-    // Upper flight
-    const upperDepth = FRONT_STAIRS.midZ - FRONT_STAIRS.endZ;
-    const upperStepD = (upperDepth / FRONT_STAIRS.upperSteps) * 1.15;
-    for (let j = 0; j < FRONT_STAIRS.upperSteps; j++) {
-      const frac = (j + 0.5) / FRONT_STAIRS.upperSteps;
+    // Upper flight: midX -> endX (y = 12 -> 36)
+    const upperSpan = SIDE_STAIRS.midX - SIDE_STAIRS.endX;
+    const upperStepW = (upperSpan / SIDE_STAIRS.upperSteps) * 1.15;
+    for (let j = 0; j < SIDE_STAIRS.upperSteps; j++) {
+      const frac = (j + 0.5) / SIDE_STAIRS.upperSteps;
       const topOfStep = midY + frac * (topY - midY);
-      const sz = FRONT_STAIRS.midZ - frac * upperDepth;
+      const sx = SIDE_STAIRS.midX - frac * upperSpan;
 
       const stepMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(stepWidth, treadThickness, upperStepD),
+        new THREE.BoxGeometry(upperStepW, treadThickness, stepDepth),
         stepMat
       );
-      stepMesh.position.set(FRONT_STAIRS.x, topOfStep - treadThickness / 2, sz);
+      stepMesh.position.set(sx, topOfStep - treadThickness / 2, SIDE_STAIRS.z);
       group.add(stepMesh);
       if (Array.isArray(aimTargets)) aimTargets.push(stepMesh);
 
       const nosing = new THREE.Mesh(
-        new THREE.BoxGeometry(stepWidth + 0.14, 0.14, Math.min(upperStepD, 0.85)),
+        new THREE.BoxGeometry(Math.min(upperStepW, 0.85), 0.14, stepDepth + 0.14),
         topTrimMat
       );
-      nosing.position.set(FRONT_STAIRS.x, topOfStep + 0.04, sz);
+      nosing.position.set(sx, topOfStep + 0.04, SIDE_STAIRS.z);
       nosing.raycast = () => {};
       group.add(nosing);
     }
   }
 
-  // Leaves an open stairwell channel along the front-to-top staircase so walking up never hits a roof/deck
-  function buildFloorDeckWithStairGap(group, aimTargets, fy, floorMat, trimMat) {
-    const stairLeft = FRONT_STAIRS.x - FRONT_STAIRS.halfW - 1.5;
-    const stairRight = FRONT_STAIRS.x + FRONT_STAIRS.halfW + 1.5;
+  // Leaves an open stairwell gap along the +X to -X staircase so you can climb straight up
+  function buildFloorDeckWithSideStairGap(group, aimTargets, fy, floorMat, trimMat) {
+    const stairBack = SIDE_STAIRS.z - SIDE_STAIRS.halfD - 1.5;
+    const stairFront = SIDE_STAIRS.z + SIDE_STAIRS.halfD + 1.5;
     const deckLeft = TOWER.x - 24;
     const deckRight = TOWER.x + 24;
-    const deckFront = TOWER.z + 28;
-    const deckBack = TOWER.z - 28;
+    const deckFront = TOWER.z + 26;
+    const deckBack = TOWER.z - 26;
 
-    const leftWidth = Math.max(0, stairLeft - deckLeft);
-    const rightWidth = Math.max(0, deckRight - stairRight);
-    const totalD = deckFront - deckBack;
+    const backDepth = Math.max(0, stairBack - deckBack);
+    const frontDepth = Math.max(0, deckFront - stairFront);
+    const totalW = deckRight - deckLeft;
 
     const parts = [];
-    if (leftWidth > 0.5) {
+    if (backDepth > 0.5) {
       parts.push({
-        x: deckLeft + leftWidth / 2,
-        z: TOWER.z,
-        w: leftWidth,
-        d: totalD
+        x: TOWER.x,
+        z: deckBack + backDepth / 2,
+        w: totalW,
+        d: backDepth
       });
     }
-    if (rightWidth > 0.5) {
+    if (frontDepth > 0.5) {
       parts.push({
-        x: stairRight + rightWidth / 2,
-        z: TOWER.z,
-        w: rightWidth,
-        d: totalD
+        x: TOWER.x,
+        z: stairFront + frontDepth / 2,
+        w: totalW,
+        d: frontDepth
       });
     }
-    const stairSpanW = stairRight - stairLeft;
-    const topLandingD = Math.max(4, FRONT_STAIRS.endZ - 2.0 - deckBack);
+    // Top landing on the far (-X) side of the stairs
+    const stairSpanD = stairFront - stairBack;
+    const farLandingW = Math.max(4, (SIDE_STAIRS.endX - 2.0) - deckLeft);
     parts.push({
-      x: (stairLeft + stairRight) / 2,
-      z: deckBack + topLandingD / 2,
-      w: stairSpanW,
-      d: topLandingD
+      x: deckLeft + farLandingW / 2,
+      z: (stairBack + stairFront) / 2,
+      w: farLandingW,
+      d: stairSpanD
     });
 
     parts.forEach((pt) => {
@@ -405,6 +404,56 @@ window.GTA7 = window.GTA7 || {};
       trim.raycast = () => {};
       group.add(trim);
     });
+  }
+
+  // Fills in the other entrance/opening around to the front (+Z) and right side (+X outside stair opening)
+  function buildFillInWallsForExtraEntrances(group, aimTargets, wallMat, trimMat) {
+    const h = floorY(4) + 6;
+    const stairBack = SIDE_STAIRS.z - SIDE_STAIRS.halfD - 1.5;
+    const stairFront = SIDE_STAIRS.z + SIDE_STAIRS.halfD + 1.5;
+    const deckLeft = TOWER.x - 24;
+    const deckRight = TOWER.x + 24;
+    const deckFront = TOWER.z + 26;
+    const deckBack = TOWER.z - 26;
+
+    // Front wall fill-in
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(48, h, 2.0), wallMat);
+    frontWall.position.set(TOWER.x, h / 2, deckFront);
+    group.add(frontWall);
+    if (Array.isArray(aimTargets)) aimTargets.push(frontWall);
+
+    const frontBand = new THREE.Mesh(new THREE.BoxGeometry(48.4, 0.4, 2.2), trimMat);
+    frontBand.position.set(TOWER.x, h, deckFront);
+    frontBand.raycast = () => {};
+    group.add(frontBand);
+
+    // Right-side wall sections flanking the open stair entrance
+    const rightBackLen = Math.max(0, stairBack - deckBack);
+    if (rightBackLen > 0.5) {
+      const rbWall = new THREE.Mesh(new THREE.BoxGeometry(2.0, h, rightBackLen), wallMat);
+      rbWall.position.set(deckRight, h / 2, deckBack + rightBackLen / 2);
+      group.add(rbWall);
+      if (Array.isArray(aimTargets)) aimTargets.push(rbWall);
+    }
+
+    const rightFrontLen = Math.max(0, deckFront - stairFront);
+    if (rightFrontLen > 0.5) {
+      const rfWall = new THREE.Mesh(new THREE.BoxGeometry(2.0, h, rightFrontLen), wallMat);
+      rfWall.position.set(deckRight, h / 2, stairFront + rightFrontLen / 2);
+      group.add(rfWall);
+      if (Array.isArray(aimTargets)) aimTargets.push(rfWall);
+    }
+
+    // Back (-Z) and far-left (-X) perimeter walls
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(48, h, 2.0), wallMat);
+    backWall.position.set(TOWER.x, h / 2, deckBack);
+    group.add(backWall);
+    if (Array.isArray(aimTargets)) aimTargets.push(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(2.0, h, 52), wallMat);
+    leftWall.position.set(deckLeft, h / 2, TOWER.z);
+    group.add(leftWall);
+    if (Array.isArray(aimTargets)) aimTargets.push(leftWall);
   }
 
   function buildTopElevatorShaftAndSuitcase(group, aimTargets, topFloorY, shaftX, shaftZ) {
@@ -487,13 +536,13 @@ window.GTA7 = window.GTA7 || {};
         ? (opts) => GTA7.Models.createHumanMesh(opts)
         : (opts) => makeFallbackCharacterMesh(opts.jacketHex, opts.accentHex);
 
-    const frontZ = TOWER.z + 44;
+    const entryX = TOWER.x + 32;
 
     const hostageCoords = [
-      { floor: 1, x: TOWER.x - 14, z: TOWER.z + 20 },
-      { floor: 2, x: TOWER.x - 14, z: TOWER.z + 12 },
-      { floor: 3, x: TOWER.x - 14, z: TOWER.z + 4 },
-      { floor: 4, x: TOWER.x + 12, z: TOWER.z + 4 }
+      { floor: 1, x: TOWER.x + 12, z: TOWER.z - 14 },
+      { floor: 2, x: TOWER.x + 4, z: TOWER.z - 14 },
+      { floor: 3, x: TOWER.x - 4, z: TOWER.z - 14 },
+      { floor: 4, x: TOWER.x - 12, z: TOWER.z - 12 }
     ];
 
     Siege.hostages = [];
@@ -526,22 +575,22 @@ window.GTA7 = window.GTA7 || {};
     });
 
     const enemyRoster = [
-      // Floor 1 — Pistols (flanking front stairs)
-      { floor: 1, x: TOWER.x - 15, z: frontZ, isBoss: false },
-      { floor: 1, x: TOWER.x + 15, z: frontZ, isBoss: false },
-      { floor: 1, x: TOWER.x - 14, z: TOWER.z + 26, isBoss: false },
+      // Floor 1 — Pistols (by new side entrance & lobby)
+      { floor: 1, x: entryX, z: TOWER.z - 10, isBoss: false },
+      { floor: 1, x: entryX, z: TOWER.z + 10, isBoss: false },
+      { floor: 1, x: TOWER.x + 14, z: TOWER.z - 12, isBoss: false },
 
       // Floor 2 — Shotguns
-      { floor: 2, x: TOWER.x - 14, z: TOWER.z + 10, isBoss: false },
-      { floor: 2, x: TOWER.x + 14, z: TOWER.z + 10, isBoss: false },
+      { floor: 2, x: TOWER.x + 8, z: TOWER.z - 12, isBoss: false },
+      { floor: 2, x: TOWER.x + 8, z: TOWER.z + 12, isBoss: false },
 
       // Floor 3 — Rifles
-      { floor: 3, x: TOWER.x - 14, z: TOWER.z, isBoss: false },
-      { floor: 3, x: TOWER.x + 14, z: TOWER.z, isBoss: false },
+      { floor: 3, x: TOWER.x - 2, z: TOWER.z - 12, isBoss: false },
+      { floor: 3, x: TOWER.x - 2, z: TOWER.z + 12, isBoss: false },
 
       // Floor 4 (Top Floor) — Heavy + Viktor Kane with Rocket Launcher near shaft & suitcase
-      { floor: 4, x: TOWER.x + 12, z: TOWER.z - 6, isBoss: false },
-      { floor: 4, x: TOWER.x - 2, z: TOWER.z - 12, isBoss: true, name: 'Viktor Kane' }
+      { floor: 4, x: TOWER.x - 10, z: TOWER.z + 10, isBoss: false },
+      { floor: 4, x: TOWER.x - 12, z: TOWER.z - 4, isBoss: true, name: 'Viktor Kane' }
     ];
 
     Siege.enemies = [];
@@ -557,7 +606,7 @@ window.GTA7 = window.GTA7 || {};
         hairHex: 0x18181b
       });
       mesh.position.set(sp.x, ey, sp.z);
-      mesh.rotation.y = Math.PI;
+      mesh.rotation.y = Math.PI / 2;
       mesh.visible = true;
       scene.add(mesh);
       if (Array.isArray(S.aimTargets)) S.aimTargets.push(mesh);
@@ -571,7 +620,7 @@ window.GTA7 = window.GTA7 || {};
         x: sp.x,
         y: ey,
         z: sp.z,
-        yaw: Math.PI,
+        yaw: Math.PI / 2,
         hp: sp.isBoss ? 240 : cfg.hp,
         alive: true,
         fireCooldown: 25 + (i % 6) * 10,
@@ -610,54 +659,47 @@ window.GTA7 = window.GTA7 || {};
       const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
       [2, 3, 4].forEach((f) => {
-        buildFloorDeckWithStairGap(group, S.aimTargets, floorY(f), floorMat, f === 4 ? goldMat : hazardMat);
+        buildFloorDeckWithSideStairGap(
+          group,
+          S.aimTargets,
+          floorY(f),
+          floorMat,
+          f === 4 ? goldMat : hazardMat
+        );
       });
 
-      buildFrontSplitStairsMesh(group, S.aimTargets, stepMat, midMat, goldMat);
+      buildSideStairsMesh(group, S.aimTargets, stepMat, midMat, goldMat);
+      buildFillInWallsForExtraEntrances(group, S.aimTargets, steelMat, hazardMat);
 
-      const pillars = [
-        { x: TOWER.x - 24, z: TOWER.z + 26 },
-        { x: TOWER.x + 24, z: TOWER.z + 26 },
-        { x: TOWER.x - 24, z: TOWER.z - 26 },
-        { x: TOWER.x + 24, z: TOWER.z - 26 }
-      ];
-      pillars.forEach((pil) => {
-        const colMesh = new THREE.Mesh(new THREE.BoxGeometry(2.2, floorY(4) + 6, 2.2), steelMat);
-        colMesh.position.set(pil.x, (floorY(4) + 6) / 2, pil.z);
-        group.add(colMesh);
-        if (Array.isArray(S.aimTargets)) S.aimTargets.push(colMesh);
-      });
-
-      const frontZ = TOWER.z + 44;
-      const barrierOffsets = [-22, -14, 14, 22];
       Siege.barrierColliders = [];
       Siege.coverPoints = [];
 
-      barrierOffsets.forEach((ox, idx) => {
-        const bx = TOWER.x + ox;
-        const bz = frontZ;
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(6.0, 1.8, 1.5), steelMat);
+      const entryX = TOWER.x + 32;
+      [-14, 14].forEach((oz, idx) => {
+        const bx = entryX;
+        const bz = TOWER.z + oz;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.8, 6.0), steelMat);
         bar.position.set(bx, 0.9, bz);
         group.add(bar);
 
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.25, 1.6), hazardMat);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, 6.1), hazardMat);
         strip.position.set(bx, 1.65, bz);
         strip.raycast = () => {};
         group.add(strip);
 
         if (Array.isArray(S.aimTargets)) S.aimTargets.push(bar);
-        const col = { x: bx, z: bz, halfW: 3.0, halfD: 0.8 };
+        const col = { x: bx, z: bz, halfW: 0.8, halfD: 3.0 };
         Siege.barrierColliders.push(col);
         if (Array.isArray(S.colliders)) S.colliders.push(col);
 
         Siege.coverPoints.push({
-          x: bx,
-          z: bz + (idx % 2 === 0 ? 3.2 : -3.2)
+          x: bx + (idx % 2 === 0 ? 3.2 : -3.2),
+          z: bz
         });
       });
 
       suppressInteriorColliders();
-      buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), TOWER.x - 10, TOWER.z - 16);
+      buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), TOWER.x - 18, TOWER.z - 10);
 
       scene.add(group);
       Siege.towerGroup = group;
@@ -1134,7 +1176,7 @@ window.GTA7 = window.GTA7 || {};
       Siege.armed = true;
       buildMassiveTowerAndCrew(S.scene);
       notify1034(
-        '🚨 10-34: Walk straight in on the front stairs to head up to the top floor—Viktor Kane has a rocket launcher & the suitcase device!',
+        '🚨 10-34: Walk in from the side entrance onto the stairs to climb up to the top floor!',
         true,
         '#f43f5e'
       );
