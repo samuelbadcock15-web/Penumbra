@@ -297,6 +297,7 @@ GTA7.canAiVehicleMoveTo = function (veh, nx, nz, radius) {
   return true;
 };
 
+// Steers an AI emergency vehicle around buildings/obstacles toward (targetX, targetZ)
 GTA7.steerEmergencyToward = function (veh, targetX, targetZ, moveSpeed, radius = 3.2) {
   const dx = targetX - veh.x;
   const dz = targetZ - veh.z;
@@ -1102,8 +1103,6 @@ GTA7.snapToRoadLane = function (car) {
 };
 
 GTA7.updateTrafficAI = function (car) {
-  const S = GTA7.State || {};
-  const canTurnRandomly = (S.sirenTick || 0) >= 180;
   const { xAxes, zAxes } = GTA7.getLocalRoadAxes(car.x, car.z);
   const lane = GTA7.LANE_OFFSET;
   const minX = Math.min(...xAxes);
@@ -1141,7 +1140,7 @@ GTA7.updateTrafficAI = function (car) {
     for (const ix of xAxes) {
       if (Math.abs(car.x - ix) > 1.2 && Math.abs(nx - ix) <= 1.2) {
         const atEdge = (dirX > 0 && ix >= maxX) || (dirX < 0 && ix <= minX);
-        if (atEdge || (canTurnRandomly && Math.random() < 0.08)) {
+        if (atEdge || Math.random() < 0.35) {
           const validDirs = [];
           if (roadZ < maxZ) validDirs.push(0);
           if (roadZ > minZ) validDirs.push(Math.PI);
@@ -1186,7 +1185,7 @@ GTA7.updateTrafficAI = function (car) {
     for (const iz of zAxes) {
       if (Math.abs(car.z - iz) > 1.2 && Math.abs(nz - iz) <= 1.2) {
         const atEdge = (dirZ > 0 && iz >= maxZ) || (dirZ < 0 && iz <= minZ);
-        if (atEdge || (canTurnRandomly && Math.random() < 0.08)) {
+        if (atEdge || Math.random() < 0.35) {
           const validDirs = [];
           if (roadX < maxX) validDirs.push(Math.PI / 2);
           if (roadX > minX) validDirs.push(-Math.PI / 2);
