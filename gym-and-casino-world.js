@@ -145,26 +145,20 @@ window.GTA7 = window.GTA7 || {};
     scene.add(benchRing);
 
     registerSpot({
-  id: 'casino_slots',
-  label: 'Mega Slots ($1,000 Spin)',
-  cost: 1000,
-  x: cx - 34.8,
-  z: cz - 2,
-  radius: 4.2,
-  requiresVehicle: false,
-  action(p) {
-    const roll = Math.random();
-    if (roll < 0.04) {
-      p.money += 15000;
-      showToast('💎 TRIPLE DIAMOND JACKPOT! Won $15,000!', '#4ade80');
-    } else if (roll < 0.20) {
-      p.money += 1800;
-      showToast('Bar / 7s hit! Won $1,800!', '#4ade80');
-    } else {
-      showToast('No match on the reels (-$1,000)', '#f43f5e');
-    }
-  }
-});
+      id: 'gym_bench',
+      label: 'Lift Heavy Barbell ($100 • +20 Max HP)',
+      cost: 100,
+      x: gx - 12,
+      z: gz - 5.2,
+      radius: 3.6,
+      requiresVehicle: false,
+      action(p) {
+        p.maxHealth = Math.min(250, p.maxHealth + 20);
+        p.health = p.maxHealth;
+        WorldVenues.liftAnimTimer = 75;
+        showToast(`Lifted Heavy Barbell! Max HP is now ${p.maxHealth} (-$100)`, '#38bdf8');
+      }
+    });
 
     // 2. Dumbbell Rack & Sparring Bag (+15% Sprint Speed)
     const rackGroup = new THREE.Group();
@@ -172,7 +166,10 @@ window.GTA7 = window.GTA7 || {};
 
     const rackStand = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.5, 1.2), steelMat);
     rackStand.position.y = 0.75;
-    const bag = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 4.2, 14), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.6 }));
+    const bag = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.85, 0.85, 4.2, 14),
+      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.6 })
+    );
     bag.position.set(3.8, 3.2, 0);
 
     [-1.8, 0, 1.8].forEach((dx) => {
@@ -195,101 +192,19 @@ window.GTA7 = window.GTA7 || {};
     scene.add(bagRing);
 
     registerSpot({
-      id: 'casino_valet',
-      label: 'Valet Park Vehicle ($25 • Park & Step Inside)',
-      cost: 25,
-      x: valetX,
-      z: valetZ,
-      radius: 9.5,
-      requiresVehicle: true,
-      action(p) {
-        // ...existing valet action...
-      }
-    });
-
-    // Paste the low-stakes spot right here, inside buildCasinoInteriorAndValet(scene):
-    // Low-stakes dice table + pair of dice prop at (cx - 12, cz - 8)
-    const diceGroup = new THREE.Group();
-    diceGroup.position.set(cx - 14.5, 0, cz - 8);
-
-    const diceTable = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 5.2), feltGreen);
-    diceTable.position.y = 0.58;
-    const diceRail = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 5.4), goldMat);
-    diceRail.position.y = 1.18;
-
-    const dieMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
-    const pipMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
-
-    const die1 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), dieMat);
-    die1.position.set(0.35, 1.48, -0.55);
-    die1.rotation.set(0.3, 0.5, 0.2);
-
-    const die2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), dieMat);
-    die2.position.set(0.55, 1.48, 0.45);
-    die2.rotation.set(-0.25, 0.8, 0.4);
-
-    const pip1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.48), pipMat);
-    pip1.position.copy(die1.position);
-    const pip2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.48), pipMat);
-    pip2.position.copy(die2.position);
-
-    diceGroup.add(diceTable, diceRail, die1, die2, pip1, pip2);
-    scene.add(diceGroup);
-    if (Array.isArray(S.aimTargets)) S.aimTargets.push(diceGroup);
-
-    const lowPad = new THREE.Mesh(
-      new THREE.RingGeometry(1.25, 1.65, 24),
-      new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
-    );
-    lowPad.rotation.x = -Math.PI / 2;
-    lowPad.position.set(cx - 12, 0.26, cz - 8);
-    lowPad.raycast = () => {};
-    scene.add(lowPad);
-
-    registerSpot({
-      id: 'casino_low_stakes',
-      label: 'Side-Parlor Dice / Low Bet ($50 Bet)',
-      cost: 50,
-      x: cx - 12,
-      z: cz - 8,
-      radius: 4.2,
-      requiresVehicle: false,
-      action(p) {
-        if (Math.random() < 0.49) {
-          p.money += 100;
-          showToast('Nice roll! Won $100 back-room payout!', '#4ade80');
-        } else {
-          showToast('Came up short (-$50)', '#f43f5e');
-        }
-      }
-    });
-    const lowPad = new THREE.Mesh(
-      new THREE.RingGeometry(1.1, 1.45, 24),
-      new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
-    );
-    lowPad.rotation.x = -Math.PI / 2;
-    lowPad.position.set(cx - 12, 0.26, cz - 8);
-    lowPad.raycast = () => {};
-    scene.add(lowPad);
-
-    registerSpot({
-      id: 'casino_low_stakes',
-      label: 'Side-Parlor Dice / Low Bet ($50 Bet)',
-      cost: 50,
-      x: cx - 12,
-      z: cz - 8,
+      id: 'gym_weights',
+      label: 'Lift Dumbbells & Spar ($100 • +15% Speed)',
+      cost: 100,
+      x: gx - 10.2,
+      z: gz + 9,
       radius: 3.6,
       requiresVehicle: false,
       action(p) {
-        if (Math.random() < 0.49) {
-          p.money += 100;
-          showToast('Nice roll! Won $100 back-room payout!', '#4ade80');
-        } else {
-          showToast('Came up short (-$50)', '#f43f5e');
-        }
+        p.speed = Math.min(0.85, p.speed * 1.15);
+        WorldVenues.liftAnimTimer = 65;
+        showToast('Dumbbell & Sparring Set Complete! Sprint speed boosted +15% (-$100)', '#4ade80');
       }
     });
-  }
 
     // 3. Protein Shake Station (Full Heal)
     const shakeRing = new THREE.Mesh(
@@ -442,12 +357,12 @@ window.GTA7 = window.GTA7 || {};
       requiresVehicle: false,
       action(p) {
         const roll = Math.random();
-        if (roll < 0.12) {
+        if (roll < 0.04) {
           p.money += 15000;
-          showToast('TRIPLE DIAMOND JACKPOT! Won $15,000!', '#4ade80');
-        } else if (roll < 0.42) {
-          p.money += 2000;
-          showToast('Cherry win! Won $2,000!', '#4ade80');
+          showToast('💎 TRIPLE DIAMOND JACKPOT! Won $15,000!', '#4ade80');
+        } else if (roll < 0.20) {
+          p.money += 1800;
+          showToast('Bar / 7s hit! Won $1,800!', '#4ade80');
         } else {
           showToast('No match on the reels (-$1,000)', '#f43f5e');
         }
@@ -512,80 +427,8 @@ window.GTA7 = window.GTA7 || {};
         showToast('Valet parked your ride! Walk through the casino entrance (-$25)', '#facc15');
       }
     });
-  }
 
-  function populateVenues() {
-    const S = GTA7.State;
-    if (!S || !S.scene || WorldVenues.initialized) return;
-    WorldVenues.initialized = true;
-
-    stripGymAndCasinoPopups();
-    buildGymInteriorAndWeights(S.scene);
-    buildCasinoInteriorAndValet(S.scene);
-  }
-
-  function findNearestVenueSpot() {
-    const S = GTA7.State;
-    const p = S && S.player;
-    if (!p || p.isFreefalling || p.activeModal) return null;
-
-    for (const spot of WorldVenues.spots) {
-      if (spot.requiresVehicle) {
-        if (p.inVehicle && Math.hypot(p.inVehicle.x - spot.x, p.inVehicle.z - spot.z) < spot.radius) {
-          return spot;
-        }
-      } else if (!p.inVehicle) {
-        if (Math.hypot(p.x - spot.x, p.z - spot.z) < spot.radius) {
-          return spot;
-        }
-      }
-    }
-    return null;
-  }
-
-  function triggerVenueSpot(spot) {
-    const S = GTA7.State;
-    const p = S && S.player;
-    if (!p || !spot) return false;
-
-    if (p.money < spot.cost) {
-      showToast(`Need $${spot.cost.toLocaleString()} for ${spot.label}`, '#f43f5e');
-      if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
-        GTA7.Audio.playUiChime(false);
-      }
-      return true;
-    }
-
-    p.money -= spot.cost;
-    spot.action(p);
-    if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
-      GTA7.Audio.playUiChime(true);
-    }
-    return true;
-  }
-
-  function updateVenueTick() {
-    const S = GTA7.State;
-    const p = S && S.player;
-    stripGymAndCasinoPopups();
-
-    if (WorldVenues.toastTimer > 0) {
-      WorldVenues.toastTimer--;
-      if (WorldVenues.toastTimer === 0 && WorldVenues.toastEl) {
-        WorldVenues.toastEl.style.display = 'none';
-      }
-    }
-
-    if (WorldVenues.liftAnimTimer > 0) {
-      WorldVenues.liftAnimTimer--;
-      const rig = p && p.mesh && p.mesh.userData && p.mesh.userData.rig;
-      if (rig) {
-        const press = Math.abs(Math.sin(WorldVenues.liftAnimTimer * 0.25)) * 1.65;
-        rig.leftArm.rotation.x = -2.2 - press * 0.35;
-        rig.rightArm.rotation.x = -2.2 - press * 0.35;
-      }
-    }
-// 5. Low-Stakes Dice Table + Dice Prop closer to the +X casino entrance
+    // 5. Low-Stakes Dice Table + Dice Prop closer to the +X casino entrance
     const diceGroup = new THREE.Group();
     diceGroup.position.set(cx + 35.5, 0, cz - 8);
 
@@ -689,6 +532,80 @@ window.GTA7 = window.GTA7 || {};
         }
       }
     });
+  }
+
+  function populateVenues() {
+    const S = GTA7.State;
+    if (!S || !S.scene || WorldVenues.initialized) return;
+    WorldVenues.initialized = true;
+
+    stripGymAndCasinoPopups();
+    buildGymInteriorAndWeights(S.scene);
+    buildCasinoInteriorAndValet(S.scene);
+  }
+
+  function findNearestVenueSpot() {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || p.isFreefalling || p.activeModal) return null;
+
+    for (const spot of WorldVenues.spots) {
+      if (spot.requiresVehicle) {
+        if (p.inVehicle && Math.hypot(p.inVehicle.x - spot.x, p.inVehicle.z - spot.z) < spot.radius) {
+          return spot;
+        }
+      } else if (!p.inVehicle) {
+        if (Math.hypot(p.x - spot.x, p.z - spot.z) < spot.radius) {
+          return spot;
+        }
+      }
+    }
+    return null;
+  }
+
+  function triggerVenueSpot(spot) {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || !spot) return false;
+
+    if (p.money < spot.cost) {
+      showToast(`Need $${spot.cost.toLocaleString()} for ${spot.label}`, '#f43f5e');
+      if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+        GTA7.Audio.playUiChime(false);
+      }
+      return true;
+    }
+
+    p.money -= spot.cost;
+    spot.action(p);
+    if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+      GTA7.Audio.playUiChime(true);
+    }
+    return true;
+  }
+
+  function updateVenueTick() {
+    const S = GTA7.State;
+    const p = S && S.player;
+    stripGymAndCasinoPopups();
+
+    if (WorldVenues.toastTimer > 0) {
+      WorldVenues.toastTimer--;
+      if (WorldVenues.toastTimer === 0 && WorldVenues.toastEl) {
+        WorldVenues.toastEl.style.display = 'none';
+      }
+    }
+
+    if (WorldVenues.liftAnimTimer > 0) {
+      WorldVenues.liftAnimTimer--;
+      const rig = p && p.mesh && p.mesh.userData && p.mesh.userData.rig;
+      if (rig) {
+        const press = Math.abs(Math.sin(WorldVenues.liftAnimTimer * 0.25)) * 1.65;
+        rig.leftArm.rotation.x = -2.2 - press * 0.35;
+        rig.rightArm.rotation.x = -2.2 - press * 0.35;
+      }
+    }
+
     const near = findNearestVenueSpot();
     const banner = document.getElementById('prompt-banner');
     if (banner && near && p && !p.activeModal && !p.isFreefalling) {
