@@ -149,6 +149,19 @@ window.GTA7 = window.GTA7 || {};
       }
     },
 
+    selfExclusionLines: [
+      "National self-exclusion was meant to lock the doors after you lost all your winnings at the casino—yet intelligence reveals Viktor's plans to wipe clean self-exclusion records for Vice-Neo Downtown.",
+      "If you ever lost all your winnings at the casino and signed up for national self-exclusion, listen close: Viktor Kane's plot aims to wipe clean self-exclusion records across Vice-Neo Downtown and pull high-rollers back into the pit.",
+      "From the Starlight Plaza briefcase to the underground parlors, regulators warn that Viktor's plans to wipe clean self-exclusion records for Vice-Neo Downtown would erase every ban after players lost all their winnings at the casino."
+    ],
+
+    fourYearsLines: [
+      "Officer Kalean Vex, Badge four-twelve, and his partner and best friend, Officer Marcus Vance, are two hours from the end of a quiet graveyard shift cruising through the neon-lit rain of Vice-Neo Downtown. Marcus is trying to talk Kalean into placing a fifty-dollar bet on a mudder at Leonida Downs, while Kalean rolls a tarnished silver poker chip—his only lucky charm—across his knuckles, insisting he wants to get home before his wife, Maya, falls asleep.",
+      "The cruiser's radio erupts with a priority ten-thirty-four dispatch: armed terrorists led by Viktor Kane have breached Starlight Plaza Tower and strapped a titanium explosive charge to the lobby's central support column. Kalean hits the sirens, fishtails through the wet streets, and arrives three minutes ahead of SWAT. Outgunned on the marble concourse, Kalean vaults over the cruiser hood, cuts through Kane's shooters, and tackles Kane beside the ticking bomb. Kane strikes Kalean across the temple with an SMG and retreats into the stairwell. With two seconds left on the clock, Kalean grabs the briefcase, hurls it down the reinforced stairwell shaft, and dives behind the reception desk.",
+      "The blast blows out the lobby windows and brings a steel ceiling girder crashing down across Kalean's leg. Bleeding on the marble floor as Marcus kneels beside him, Kalean watches SWAT drag a handcuffed Viktor Kane past him through the smoke. Kane locks eyes with Kalean and promises they will be in touch.",
+      "Act One: House Money and the Ultimatum. Four Years Later. Kalean is hailed as a city hero, but the blast shattered his knee, ending his SWAT career and forcing him into a quiet desk role. Suffering from chronic pain and missing the adrenaline of the street, Kalean develops a severe underground gambling addiction."
+    ],
+
     djLines: {
       synth: [
         "DJ Kairo on ninety-eight point four Vice-Neo Synth FM! Neon towers lit up and the synth arps running hot.",
@@ -729,7 +742,14 @@ window.GTA7 = window.GTA7 || {};
     },
 
     pickNonRepeatingDjLine(style) {
-      const pool = this.djLines[style] || this.djLines.synth;
+      let pool;
+      if (style === 'fourYears') {
+        pool = this.fourYearsLines;
+      } else if (style === 'selfExclusion') {
+        pool = this.selfExclusionLines;
+      } else {
+        pool = this.djLines[style] || this.djLines.synth;
+      }
       if (!pool || pool.length === 0) return '';
       if (pool.length === 1) return pool[0];
 
@@ -749,11 +769,29 @@ window.GTA7 = window.GTA7 || {};
       return pool[idx];
     },
 
+    isFourYearsLaterActive() {
+      const S = GTA7.State || {};
+      const p = S.player || {};
+      return Boolean(
+        S.timeskipYears === 4 ||
+          S.fourYearsLaterStory ||
+          S.royalMirageCasino ||
+          S.currentMission === 'four_years_later_royal_mirage' ||
+          p.debtToVinny
+      );
+    },
+
     getStoryLine() {
       const S = GTA7.State || {};
       const p = S.player || {};
-      const storyObj = GTA7.Story;
+      if (this.isFourYearsLaterActive()) {
+        if (Math.random() < 0.5) {
+          return this.pickNonRepeatingDjLine('selfExclusion');
+        }
+        return this.pickNonRepeatingDjLine('fourYears');
+      }
 
+      const storyObj = GTA7.Story;
       if (storyObj) {
         const activeText =
           storyObj.currentMissionText ||
@@ -783,6 +821,17 @@ window.GTA7 = window.GTA7 || {};
       const recentBoom = Date.now() - this.lastExplosionAt < 25000;
 
       const candidates = [];
+
+      if (this.isFourYearsLaterActive()) {
+        candidates.push({
+          key: `self-exclusion-${district}`,
+          text: this.pickNonRepeatingDjLine('selfExclusion')
+        });
+        candidates.push({
+          key: `four-years-car-${district}`,
+          text: this.pickNonRepeatingDjLine('fourYears')
+        });
+      }
 
       if (recentBoom || fireCar) {
         candidates.push({
@@ -833,16 +882,21 @@ window.GTA7 = window.GTA7 || {};
       return picked.text;
     },
 
-    speakRadioSegment(style, isIntro = false) {
+    speakRadioSegment(style, isIntro = false, forceFourYears = false) {
       if (this.muted || !('speechSynthesis' in window)) return;
-      if (window.speechSynthesis.speaking) return;
+      if (window.speechSynthesis.speaking && !forceFourYears) return;
+      if (forceFourYears && window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+      }
 
       const now = Date.now();
-      if (!isIntro && now - this.lastSpokeAt < this.djCooldownMs) return;
+      if (!isIntro && !forceFourYears && now - this.lastSpokeAt < this.djCooldownMs) return;
 
       const st = this.stations[this.stationIdx];
       let line = '';
-      if (isIntro && st) {
+      if (forceFourYears) {
+        line = this.pickNonRepeatingDjLine('selfExclusion') || this.pickNonRepeatingDjLine('fourYears');
+      } else if (isIntro && st) {
         line = `Tuned to ${st.name}.`;
       } else if (style === 'story') {
         line = this.getStoryLine();
@@ -1082,12 +1136,23 @@ window.GTA7 = window.GTA7 || {};
       this.ambienceFilter.frequency.setTargetAtTime(nearSupermarket ? 120 : isNight ? 320 : 190, this.ctx.currentTime, 0.2);
       this.ambientGain.gain.setTargetAtTime(nearSupermarket ? 0.08 : 0.035, this.ctx.currentTime, 0.2);
 
+      let enteredVehicleThisTick = false;
       if (p.inVehicle !== this.prevInVehicle) {
         this.playCarDoor(Boolean(p.inVehicle));
         if (p.inVehicle) {
           this.nextBeatTime = this.ctx.currentTime + 0.02;
+          enteredVehicleThisTick = true;
         }
         this.prevInVehicle = p.inVehicle;
+      }
+
+      if (enteredVehicleThisTick && !p.activeModal && this.isFourYearsLaterActive()) {
+        const st = this.stations[this.stationIdx];
+        if (!st || st.id === 'off') {
+          this.stationIdx = 3; // 100.1 STORYLINE CHRONICLES
+          this.updateRadioHud();
+        }
+        this.speakRadioSegment('fourYears', false, true);
       }
 
       if (p.parachuteOpen && !this.prevParachute) {
