@@ -1,36 +1,80 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  const TOWER = { x: 0, z: -200, triggerRange: 105, breachRadius: 24 };
+  const TOWER = { x: 0, z: -200, triggerRange: 140, breachRadius: 28 };
 
+  // Fair weapon range caps (in world units) for Kalean
   const WEAPON_RANGES = {
-    fists: 3.6,
-    pistol: 65,
-    shotgun: 38,
-    rifle: 105,
-    sniper: 175,
-    rpg: 120
+    fists: 3.8,
+    pistol: 68,
+    shotgun: 40,
+    rifle: 110,
+    sniper: 185,
+    rpg: 130
+  };
+
+  // Distinct enemy weapon loadouts across floors
+  const FLOOR_LOADOUTS = {
+    1: {
+      name: 'GROUND LOBBY (SMG / PISTOL CREW)',
+      weapon: 'pistol',
+      hp: 85,
+      fireCooldown: 48,
+      bulletSpeed: 3.4,
+      damage: 7,
+      color: 0x334155,
+      accent: 0xf43f5e
+    },
+    2: {
+      name: 'FLOOR 2 ATRIUM (SHOTGUN BREACHERS)',
+      weapon: 'shotgun',
+      hp: 105,
+      fireCooldown: 58,
+      bulletSpeed: 3.1,
+      damage: 9,
+      pellets: 3,
+      spread: 0.16,
+      color: 0x1e293b,
+      accent: 0xf97316
+    },
+    3: {
+      name: 'FLOOR 3 OVERLOOK (RIFLE & SNIPER MARKSMEN)',
+      weapon: 'rifle',
+      hp: 120,
+      fireCooldown: 40,
+      bulletSpeed: 4.3,
+      damage: 10,
+      color: 0x0f172a,
+      accent: 0x38bdf8
+    },
+    4: {
+      name: 'TOP DECK (RPG HEAVY & VIKTOR KANE)',
+      weapon: 'rpg',
+      hp: 160,
+      fireCooldown: 55,
+      bulletSpeed: 3.6,
+      damage: 18,
+      explosive: true,
+      color: 0x7f1d1d,
+      accent: 0xfacc15
+    }
   };
 
   const Siege = {
     armed: false,
-    announced: false,
     barrierActive: false,
     breached: false,
-    barrierGroup: null,
+    towerGroup: null,
     barrierColliders: [],
     coverPoints: [],
     enemies: [],
     boss: null,
     marcus: {
-      active: false,
       x: 0,
       z: 0,
       yaw: 0,
       walkCycle: 0,
       fireCooldown: 0,
-      coverTimer: 0,
-      inCover: false,
       flankSide: 1,
       calloutCooldown: 0,
       mesh: null
@@ -77,7 +121,7 @@ window.GTA7 = window.GTA7 || {};
       el.style.borderColor = color;
       el.textContent = text;
       el.style.display = 'block';
-      Siege.bannerTimer = 320;
+      Siege.bannerTimer = 340;
     }
     const audio = GTA7.Audio;
     if (speak && (!audio || !audio.muted) && 'speechSynthesis' in window) {
@@ -102,68 +146,110 @@ window.GTA7 = window.GTA7 || {};
     return true;
   }
 
-  function buildDefensiveBarrierAndCrew(scene) {
+  function buildMassiveTowerAndCrew(scene) {
     const S = GTA7.State;
     if (!S || !scene || Siege.barrierActive) return;
     Siege.barrierActive = true;
 
     const group = new THREE.Group();
-    const barricadeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.6 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.75 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.22,
+      roughness: 0.2,
+      metalness: 0.8
+    });
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
-    const shieldMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 });
+    const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    const frontZ = TOWER.z + 36;
-    const barrierOffsets = [-12, -4, 4, 12];
+    // Massive multi-tier Starlight Plaza expansion around (0, -200)
+    const tiers = [
+      { y: 0, h: 16, w: 84, d: 84, zOff: 0 },
+      { y: 16, h: 16, w: 74, d: 74, zOff: -4 },
+      { y: 32, h: 16, w: 62, d: 62, zOff: -8 },
+      { y: 48, h: 10, w: 48, d: 48, zOff: -12 }
+    ];
+
+    tiers.forEach((t, idx) => {
+      const shell = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.h, t.d), idx % 2 === 0 ? glassMat : steelMat);
+      shell.position.set(TOWER.x, t.y + t.h / 2, TOWER.z + t.zOff);
+      group.add(shell);
+
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(t.w + 1.2, 0.9, t.d + 1.2),
+        idx === tiers.length - 1 ? goldMat : hazardMat
+      );
+      trim.position.set(TOWER.x, t.y + t.h, TOWER.z + t.zOff);
+      trim.raycast = () => {};
+      group.add(trim);
+    });
+
+    // Outer solid defensive barrier wall & barricades in front of Starlight Plaza
+    const frontZ = TOWER.z + 46;
+    const barrierOffsets = [-20, -12, -4, 4, 12, 20];
     Siege.barrierColliders = [];
     Siege.coverPoints = [];
 
     barrierOffsets.forEach((ox, idx) => {
       const bx = TOWER.x + ox;
       const bz = frontZ;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.2, 1.4), barricadeMat);
-      bar.position.set(bx, 1.1, bz);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.6, 1.8), steelMat);
+      bar.position.set(bx, 1.3, bz);
       group.add(bar);
 
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.24, 1.5), hazardMat);
-      strip.position.set(bx, 1.95, bz);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.3, 1.9), hazardMat);
+      strip.position.set(bx, 2.35, bz);
       strip.raycast = () => {};
       group.add(strip);
 
       if (Array.isArray(S.aimTargets)) S.aimTargets.push(bar);
-      const col = { x: bx, z: bz, halfW: 3.1, halfD: 0.75 };
+      const col = { x: bx, z: bz, halfW: 3.6, halfD: 0.95 };
       Siege.barrierColliders.push(col);
       if (Array.isArray(S.colliders)) S.colliders.push(col);
 
       Siege.coverPoints.push({
         x: bx,
-        z: bz + (idx % 2 === 0 ? 3.2 : -3.2),
-        occupiedBy: null
+        z: bz + (idx % 2 === 0 ? 3.6 : -3.6)
       });
     });
 
-    const chargePost = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.75, 4.5, 12), shieldMat);
-    chargePost.position.set(TOWER.x, 2.25, TOWER.z + 24);
-    group.add(chargePost);
-    if (Array.isArray(S.aimTargets)) S.aimTargets.push(chargePost);
-
     scene.add(group);
-    Siege.barrierGroup = group;
+    Siege.towerGroup = group;
 
-    const spawns = [
-      { x: TOWER.x - 10, z: frontZ - 5, hp: 90, isBoss: false },
-      { x: TOWER.x + 10, z: frontZ - 5, hp: 90, isBoss: false },
-      { x: TOWER.x - 4, z: frontZ - 11, hp: 100, isBoss: false },
-      { x: TOWER.x + 5, z: frontZ - 11, hp: 100, isBoss: false },
-      { x: TOWER.x, z: frontZ - 16, hp: 185, isBoss: true }
+    // Enemies with distinct weapons across floors
+    const enemyRoster = [
+      // Floor 1 (Lobby / Front Approach) — Pistols
+      { floor: 1, x: TOWER.x - 14, z: frontZ - 6, isBoss: false },
+      { floor: 1, x: TOWER.x + 14, z: frontZ - 6, isBoss: false },
+      { floor: 1, x: TOWER.x - 6, z: TOWER.z + 32, isBoss: false },
+      { floor: 1, x: TOWER.x + 6, z: TOWER.z + 32, isBoss: false },
+
+      // Floor 2 — Shotguns
+      { floor: 2, x: TOWER.x - 16, z: TOWER.z + 24, isBoss: false },
+      { floor: 2, x: TOWER.x + 16, z: TOWER.z + 24, isBoss: false },
+      { floor: 2, x: TOWER.x, z: TOWER.z + 20, isBoss: false },
+
+      // Floor 3 — Rifles & Marksmen
+      { floor: 3, x: TOWER.x - 18, z: TOWER.z + 12, isBoss: false },
+      { floor: 3, x: TOWER.x + 18, z: TOWER.z + 12, isBoss: false },
+      { floor: 3, x: TOWER.x - 8, z: TOWER.z + 6, isBoss: false },
+      { floor: 3, x: TOWER.x + 8, z: TOWER.z + 6, isBoss: false },
+
+      // Floor 4 — RPG Heavy + Viktor Kane
+      { floor: 4, x: TOWER.x - 10, z: TOWER.z - 2, isBoss: false },
+      { floor: 4, x: TOWER.x + 10, z: TOWER.z - 2, isBoss: false },
+      { floor: 4, x: TOWER.x, z: TOWER.z - 8, isBoss: true, name: 'Viktor Kane' }
     ];
 
     Siege.enemies = [];
     if (GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function') {
-      spawns.forEach((sp, i) => {
+      enemyRoster.forEach((sp, i) => {
+        const cfg = FLOOR_LOADOUTS[sp.floor] || FLOOR_LOADOUTS[1];
         const mesh = GTA7.Models.createHumanMesh({
           isPlayer: false,
-          jacketHex: sp.isBoss ? 0x7f1d1d : 0x1e293b,
-          accentHex: sp.isBoss ? 0xfacc15 : 0xf43f5e,
+          jacketHex: sp.isBoss ? 0x991b1b : cfg.color,
+          accentHex: sp.isBoss ? 0xfacc15 : cfg.accent,
           pantsHex: 0x090d16,
           skinHex: 0xe0ac69,
           hairHex: 0x18181b
@@ -175,15 +261,16 @@ window.GTA7 = window.GTA7 || {};
 
         const unit = {
           id: i,
-          isBoss: sp.isBoss,
+          name: sp.name || `Floor ${sp.floor} Enforcer`,
+          floor: sp.floor,
+          weapon: cfg.weapon,
+          isBoss: Boolean(sp.isBoss),
           x: sp.x,
           z: sp.z,
-          homeX: sp.x,
-          homeZ: sp.z,
           yaw: Math.PI,
-          hp: sp.hp,
+          hp: sp.isBoss ? 220 : cfg.hp,
           alive: true,
-          fireCooldown: 35 + i * 14,
+          fireCooldown: 25 + (i % 6) * 10,
           walkCycle: 0,
           mesh
         };
@@ -217,24 +304,24 @@ window.GTA7 = window.GTA7 || {};
     if (alive.length === 0) return null;
 
     if (Siege.shotOrigin) {
-      let bestShotTarget = null;
-      let bestShotDist = 38;
+      let bestShot = null;
+      let bestDist = 42;
       for (const e of alive) {
         const d = Math.hypot(e.x - Siege.shotOrigin.x, e.z - Siege.shotOrigin.z);
-        if (d < bestShotDist) {
-          bestShotDist = d;
-          bestShotTarget = e;
+        if (d < bestDist) {
+          bestDist = d;
+          bestShot = e;
         }
       }
-      if (bestShotTarget) return bestShotTarget;
+      if (bestShot) return bestShot;
     }
 
     let nearest = null;
-    let bestDist = 95;
+    let bestD = 110;
     for (const e of alive) {
       const d = Math.hypot(e.x - p.x, e.z - p.z);
-      if (d < bestDist) {
-        bestDist = d;
+      if (d < bestD) {
+        bestD = d;
         nearest = e;
       }
     }
@@ -262,30 +349,28 @@ window.GTA7 = window.GTA7 || {};
 
     const targetEnemy = pickMarcusTarget(p);
     const distToTower = Math.hypot(p.x - TOWER.x, p.z - TOWER.z);
-    const nearSiege = Siege.barrierActive && !Siege.breached && distToTower < TOWER.triggerRange + 20;
+    const nearSiege = Siege.barrierActive && !Siege.breached && distToTower < TOWER.triggerRange + 25;
 
-    let goalX = p.x + rightX * (4.2 * m.flankSide) - fwdX * 0.4;
-    let goalZ = p.z + rightZ * (4.2 * m.flankSide) - fwdZ * 0.4;
+    let goalX = p.x + rightX * (4.2 * m.flankSide);
+    let goalZ = p.z + rightZ * (4.2 * m.flankSide);
 
-    // Prevent Marcus from standing directly behind Kalean's back / aim line
     const relX = m.x - p.x;
     const relZ = m.z - p.z;
     const behindDot = -(relX * fwdX + relZ * fwdZ);
     const sideDot = Math.abs(relX * rightX + relZ * rightZ);
-    if (behindDot > 2.0 && sideDot < 3.2) {
-      m.flankSide = sideDot === 0 ? 1 : (relX * rightX + relZ * rightZ >= 0 ? 1 : -1);
-      goalX = p.x + rightX * (4.8 * m.flankSide) + fwdX * 1.2;
-      goalZ = p.z + rightZ * (4.8 * m.flankSide) + fwdZ * 1.2;
+    if (behindDot > 1.8 && sideDot < 3.2) {
+      m.flankSide = sideDot === 0 ? 1 : relX * rightX + relZ * rightZ >= 0 ? 1 : -1;
+      goalX = p.x + rightX * (4.8 * m.flankSide) + fwdX * 1.4;
+      goalZ = p.z + rightZ * (4.8 * m.flankSide) + fwdZ * 1.4;
     }
 
-    // Use nearby cover when engaging Viktor Kane's defenders
     if (nearSiege && Siege.coverPoints.length > 0) {
       let bestCover = null;
       let bestScore = Infinity;
       for (const cp of Siege.coverPoints) {
         const dPlayer = Math.hypot(cp.x - p.x, cp.z - p.z);
         const dMarcus = Math.hypot(cp.x - m.x, cp.z - m.z);
-        if (dPlayer < 24 && dMarcus < 22) {
+        if (dPlayer < 26 && dMarcus < 24) {
           const score = dMarcus * 0.6 + dPlayer * 0.4;
           if (score < bestScore) {
             bestScore = score;
@@ -296,18 +381,13 @@ window.GTA7 = window.GTA7 || {};
       if (bestCover) {
         goalX = bestCover.x;
         goalZ = bestCover.z;
-        m.inCover = true;
-      } else {
-        m.inCover = false;
       }
-    } else {
-      m.inCover = false;
     }
 
     const gdx = goalX - m.x;
     const gdz = goalZ - m.z;
     const gDist = Math.hypot(gdx, gdz);
-    const moveSpeed = Math.max(0.3, (p.speed || 0.55) * 0.95);
+    const moveSpeed = Math.max(0.32, (p.speed || 0.55) * 0.96);
 
     if (gDist > 1.35) {
       const ang = Math.atan2(gdx, gdz);
@@ -326,25 +406,24 @@ window.GTA7 = window.GTA7 || {};
     if (targetEnemy) {
       m.yaw = Math.atan2(targetEnemy.x - m.x, targetEnemy.z - m.z);
       const eDist = Math.hypot(targetEnemy.x - m.x, targetEnemy.z - m.z);
-      if (eDist < 90 && m.fireCooldown <= 0 && typeof GTA7.spawnBullet === 'function') {
-        m.fireCooldown = 26;
-        const spread = (Math.random() - 0.5) * 0.08;
+      if (eDist < 105 && m.fireCooldown <= 0 && typeof GTA7.spawnBullet === 'function') {
+        m.fireCooldown = 24;
+        const spread = (Math.random() - 0.5) * 0.07;
         GTA7.spawnBullet(
           m.x + Math.sin(m.yaw) * 1.3,
           (p.y || 0) + 3.0,
           m.z + Math.cos(m.yaw) * 1.3,
           m.yaw + spread,
-          5.6,
-          28,
+          5.8,
+          30,
           'player',
           false
         );
         if (m.calloutCooldown <= 0) {
           m.calloutCooldown = 360;
+          const cfg = FLOOR_LOADOUTS[targetEnemy.floor] || FLOOR_LOADOUTS[1];
           notify1034(
-            targetEnemy.isBoss
-              ? 'Officer Marcus Vance: Viktor Kane has eyes on us! Flanking right—keep pressure on him!'
-              : 'Officer Marcus Vance: Covering your flank—engaging Starlight Plaza shooter!',
+            `Officer Marcus Vance: Engaging ${targetEnemy.name} [${cfg.weapon.toUpperCase()}] on Floor ${targetEnemy.floor}!`,
             true,
             '#38bdf8'
           );
@@ -369,35 +448,39 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function updateSiegeEnemiesAndBreach(p, scene) {
+  function updateSiegeEnemiesAndBreach(p) {
     if (!Siege.barrierActive || Siege.breached) return;
 
-    const aliveCount = Siege.enemies.filter((e) => e.alive).length;
-    if (aliveCount === 0) {
+    const alive = Siege.enemies.filter((e) => e.alive);
+    if (alive.length === 0) {
       Siege.breached = true;
       if (GTA7.State && GTA7.State.marcusMission) {
         GTA7.State.marcusMission.active = false;
       }
       for (const col of Siege.barrierColliders) {
+        const idx = (GTA7.State.colliders || []).indexOf(col);
         if (idx !== -1) GTA7.State.colliders.splice(idx, 1);
       }
       Siege.barrierColliders = [];
-      if (typeof p.money === 'number') p.money += 1500;
+      if (typeof p.money === 'number') p.money += 2500;
       notify1034(
-        '✅ Perimeter & Viktor Kane’s crew neutralized! Lobby charge disarmed (+$1,500). Enter Starlight Plaza!',
+        '✅ Starlight Plaza cleared & Viktor Kane taken down! Lobby charge disarmed (+$2,500).',
         true,
         '#4ade80'
       );
       return;
     }
 
-    for (const e of Siege.enemies) {
-      if (!e.alive || !e.mesh) continue;
+    const distToTower = Math.hypot(p.x - TOWER.x, p.z - TOWER.z);
+    if (distToTower > TOWER.triggerRange + 45) return;
+
+    for (const e of alive) {
+      if (!e.mesh) continue;
+      const cfg = FLOOR_LOADOUTS[e.floor] || FLOOR_LOADOUTS[1];
       const distPlayer = Math.hypot(p.x - e.x, p.z - e.z);
-      if (distPlayer > TOWER.triggerRange + 25) continue;
 
       e.yaw = Math.atan2(p.x - e.x, p.z - e.z);
-      if (distPlayer > 18 && distPlayer < 65) {
+      if (distPlayer > 22 && distPlayer < 95) {
         const nx = e.x + Math.sin(e.yaw) * 0.14;
         const nz = e.z + Math.cos(e.yaw) * 0.14;
         if (canWalk(nx, nz, 1.35)) {
@@ -409,67 +492,82 @@ window.GTA7 = window.GTA7 || {};
       e.mesh.rotation.y = e.yaw;
 
       if (e.fireCooldown > 0) e.fireCooldown--;
-      if (e.fireCooldown <= 0 && distPlayer < 78 && !p.activeModal && typeof GTA7.spawnBullet === 'function') {
-        e.fireCooldown = e.isBoss ? 34 : 52;
-        const spread = (Math.random() - 0.5) * 0.14;
-        GTA7.spawnBullet(
-          e.x + Math.sin(e.yaw) * 1.3,
-          3.0,
-          e.z + Math.cos(e.yaw) * 1.3,
-          e.yaw + spread,
-          3.5,
-          e.isBoss ? 11 : 7,
-          'cop',
-          false
-        );
+      if (e.fireCooldown <= 0 && distPlayer < 95 && !p.activeModal && typeof GTA7.spawnBullet === 'function') {
+        e.fireCooldown = cfg.fireCooldown;
+        const pellets = cfg.pellets || 1;
+        const spreadBase = cfg.spread || 0.12;
+        for (let k = 0; k < pellets; k++) {
+          const ang = e.yaw + (Math.random() - 0.5) * spreadBase;
+          GTA7.spawnBullet(
+            e.x + Math.sin(ang) * 1.4,
+            3.0,
+            e.z + Math.cos(ang) * 1.4,
+            ang,
+            cfg.bulletSpeed,
+            cfg.damage,
+            'cop',
+            Boolean(cfg.explosive)
+          );
+        }
       }
     }
   }
 
-  function trimBulletsByWeaponRange() {
+  function handleBulletsAndCombat(p, scene) {
     const S = GTA7.State;
-    const p = S.player;
     if (!S || !p || !Array.isArray(S.bullets)) return;
 
     const maxR = WEAPON_RANGES[p.currentWeapon || 'fists'] || 80;
-    for (let i = S.bullets.length - 1; i >= 0; i--) {
-      const b = S.bullets[i];
-      if (!b || b.owner !== 'player') continue;
-      if (typeof b._startX !== 'number') {
-        b._startX = b.x;
-        b._startY = b.y;
-        b._startZ = b.z;
-      }
-      const traveled = Math.hypot(b.x - b._startX, b.y - b._startY, b.z - b._startZ);
-      if (traveled > maxR) {
-        if (b.mesh && S.scene) S.scene.remove(b.mesh);
-        S.bullets.splice(i, 1);
-      }
-    }
-  }
-
-  function checkPlayerHitsOnSiegeEnemies() {
-    const S = GTA7.State;
-    const p = S.player;
-    if (!S || !p || !Siege.barrierActive || Siege.breached) return;
-    if (!Array.isArray(S.bullets)) return;
 
     for (let i = S.bullets.length - 1; i >= 0; i--) {
       const b = S.bullets[i];
-      if (!b || b.owner !== 'player') continue;
+      if (!b) continue;
 
-      for (const e of Siege.enemies) {
-        if (!e.alive) continue;
-        const hitRad = b.explosive ? 14 : 2.1;
-        if (Math.hypot(b.x - e.x, b.z - e.z) < hitRad && Math.abs(b.y - 2.6) < 3.4) {
-          e.hp -= b.damage;
-          if (b.mesh && S.scene) S.scene.remove(b.mesh);
+      if (b.owner === 'player') {
+        if (typeof b._startX !== 'number') {
+          b._startX = b.x;
+          b._startY = b.y;
+          b._startZ = b.z;
+        }
+        const traveled = Math.hypot(b.x - b._startX, b.y - b._startY, b.z - b._startZ);
+        if (traveled > maxR) {
+          if (b.mesh && scene) scene.remove(b.mesh);
           S.bullets.splice(i, 1);
-          if (e.hp <= 0) {
-            e.alive = false;
-            if (e.mesh) e.mesh.visible = false;
+          continue;
+        }
+
+        if (Siege.barrierActive && !Siege.breached) {
+          let hitEnemy = false;
+          for (const e of Siege.enemies) {
+            if (!e.alive) continue;
+            const hitRad = b.explosive ? 15 : 2.3;
+            if (Math.hypot(b.x - e.x, b.z - e.z) < hitRad && Math.abs(b.y - 2.6) < 3.6) {
+              e.hp -= b.damage;
+              hitEnemy = true;
+              if (e.hp <= 0) {
+                e.alive = false;
+                if (e.mesh) e.mesh.visible = false;
+              }
+              break;
+            }
           }
-          break;
+          if (hitEnemy) {
+            if (b.mesh && scene) scene.remove(b.mesh);
+            S.bullets.splice(i, 1);
+          }
+        }
+      } else if (b.owner === 'cop' && Siege.barrierActive && !Siege.breached) {
+        const hitRad = b.explosive ? 12 : 2.0;
+        if (Math.hypot(b.x - p.x, b.z - p.z) < hitRad && !p.activeModal) {
+          let dmg = b.damage || 8;
+          if ((p.armor || 0) > 0) {
+            const absorbed = Math.min(p.armor, dmg * 0.65);
+            p.armor -= absorbed;
+            dmg -= absorbed;
+          }
+          p.health = Math.max(0, (p.health || 100) - dmg);
+          if (b.mesh && scene) scene.remove(b.mesh);
+          S.bullets.splice(i, 1);
         }
       }
     }
@@ -490,19 +588,18 @@ window.GTA7 = window.GTA7 || {};
     const pickedUp = Boolean(S.marcusMission && S.marcusMission.active === false);
     if (pickedUp && !Siege.armed) {
       Siege.armed = true;
-      buildDefensiveBarrierAndCrew(S.scene);
+      buildMassiveTowerAndCrew(S.scene);
       notify1034(
-        '🚨 PRIORITY 10-34: Viktor Kane breached Starlight Plaza (X:0, Z:-200) with a titanium charge! Break through the outer barrier!',
+        '🚨 10-34: Viktor Kane breached Starlight Plaza (X:0, Z:-200)! Multi-floor crew armed—break the barrier!',
         true,
         '#f43f5e'
       );
     }
 
     if (Siege.armed) {
-      updateSiegeEnemiesAndBreach(p, S.scene);
+      updateSiegeEnemiesAndBreach(p);
       updateMarcusTacticalAI(p, S.scene);
-      trimBulletsByWeaponRange();
-      checkPlayerHitsOnSiegeEnemies();
+      handleBulletsAndCombat(p, S.scene);
     }
   }
 
