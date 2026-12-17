@@ -76,6 +76,7 @@ window.GTA7 = window.GTA7 || {};
   const Siege = {
     armed: false,
     barrierActive: false,
+    crewSpawned: false,
     breached: false,
     deviceSecured: false,
     towerGroup: null,
@@ -212,7 +213,6 @@ window.GTA7 = window.GTA7 || {};
       return stairY;
     }
 
-    // Walkable interior floor decks for Floors 2, 3, and 4 (excluding stairwell opening)
     const deckHalfW = 22;
     const deckHalfD = 24;
     if (Math.abs(x - TOWER.x) <= deckHalfW && Math.abs(z - TOWER.z) <= deckHalfD) {
@@ -276,7 +276,6 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Individual thin treads rising cleanly up the stairwell opening
   function buildSteppedStairsMesh(group, aimTargets, stepMat, trimMat) {
     const topH = floorY(4);
     const totalDepth = STAIRS.startZ - STAIRS.endZ;
@@ -307,7 +306,6 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Builds a floor deck with a real open gap around the staircase bay so you can climb straight through
   function buildFloorDeckWithStairGap(group, aimTargets, fy, floorMat, trimMat) {
     const stairLeft = STAIRS.x - STAIRS.halfW - 1.2;
     const stairRight = STAIRS.x + STAIRS.halfW + 1.2;
@@ -337,9 +335,8 @@ window.GTA7 = window.GTA7 || {};
         d: totalD
       });
     }
-    // Landing at the top of the stairs (north/back end)
     const stairSpanW = stairRight - stairLeft;
-    const topLandingD = Math.max(4, (STAIRS.endZ - 2.0) - deckBack);
+    const topLandingD = Math.max(4, STAIRS.endZ - 2.0 - deckBack);
     parts.push({
       x: (stairLeft + stairRight) / 2,
       z: deckBack + topLandingD / 2,
@@ -409,81 +406,38 @@ window.GTA7 = window.GTA7 || {};
     Siege.deviceCoreMesh = core;
   }
 
-  function buildMassiveTowerAndCrew(scene) {
+  function makeFallbackCharacterMesh(jacketHex, accentHex) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 2.2, 0.8),
+      new THREE.MeshStandardMaterial({ color: jacketHex })
+    );
+    body.position.y = 1.6;
+    const head = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.95, 0.95),
+      new THREE.MeshStandardMaterial({ color: 0xe0ac69 })
+    );
+    head.position.y = 3.25;
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(1.36, 0.35, 0.86),
+      new THREE.MeshBasicMaterial({ color: accentHex })
+    );
+    stripe.position.y = 2.2;
+    stripe.raycast = () => {};
+    g.add(body, head, stripe);
+    return g;
+  }
+
+  function spawnCrewAndHostages(scene) {
     const S = GTA7.State;
-    if (!S || !scene || Siege.barrierActive) return;
-    Siege.barrierActive = true;
-    hookSurfaceHeightForInteriorFloors();
-    hookCollidesWithWorldForInterior();
+    if (!S || !scene || Siege.crewSpawned) return;
 
-    const group = new THREE.Group();
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.75 });
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.45,
-      metalness: 0.6
-    });
-    const stepMat = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      roughness: 0.4,
-      metalness: 0.5
-    });
-    const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
-    const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-
-    [2, 3, 4].forEach((f) => {
-      buildFloorDeckWithStairGap(group, S.aimTargets, floorY(f), floorMat, f === 4 ? goldMat : hazardMat);
-    });
-
-    buildSteppedStairsMesh(group, S.aimTargets, stepMat, goldMat);
-
-    const pillars = [
-      { x: TOWER.x - 23, z: TOWER.z + 23 },
-      { x: TOWER.x + 23, z: TOWER.z + 23 },
-      { x: TOWER.x - 23, z: TOWER.z - 23 },
-      { x: TOWER.x + 23, z: TOWER.z - 23 }
-    ];
-    pillars.forEach((pil) => {
-      const colMesh = new THREE.Mesh(new THREE.BoxGeometry(2.0, floorY(4) + 6, 2.0), steelMat);
-      colMesh.position.set(pil.x, (floorY(4) + 6) / 2, pil.z);
-      group.add(colMesh);
-      if (Array.isArray(S.aimTargets)) S.aimTargets.push(colMesh);
-    });
+    const createMesh =
+      GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function'
+        ? (opts) => GTA7.Models.createHumanMesh(opts)
+        : (opts) => makeFallbackCharacterMesh(opts.jacketHex, opts.accentHex);
 
     const frontZ = TOWER.z + 36;
-    const barrierOffsets = [-20, -12, -4, 4, 12, 20];
-    Siege.barrierColliders = [];
-    Siege.coverPoints = [];
-
-    barrierOffsets.forEach((ox, idx) => {
-      const bx = TOWER.x + ox;
-      const bz = frontZ;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.9, 1.6), steelMat);
-      bar.position.set(bx, 0.95, bz);
-      group.add(bar);
-
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.25, 1.7), hazardMat);
-      strip.position.set(bx, 1.75, bz);
-      strip.raycast = () => {};
-      group.add(strip);
-
-      if (Array.isArray(S.aimTargets)) S.aimTargets.push(bar);
-      const col = { x: bx, z: bz, halfW: 3.2, halfD: 0.85 };
-      Siege.barrierColliders.push(col);
-      if (Array.isArray(S.colliders)) S.colliders.push(col);
-
-      Siege.coverPoints.push({
-        x: bx,
-        z: bz + (idx % 2 === 0 ? 3.4 : -3.4)
-      });
-    });
-
-    suppressInteriorColliders();
-
-    buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), TOWER.x - 8, TOWER.z - 14);
-
-    scene.add(group);
-    Siege.towerGroup = group;
 
     const hostageCoords = [
       { floor: 1, x: TOWER.x - 10, z: TOWER.z + 18 },
@@ -493,88 +447,172 @@ window.GTA7 = window.GTA7 || {};
     ];
 
     Siege.hostages = [];
-    if (GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function') {
-      hostageCoords.forEach((hc, idx) => {
-        const hy = floorY(hc.floor);
-        const hMesh = GTA7.Models.createHumanMesh({
-          isPlayer: false,
-          jacketHex: 0x38bdf8,
-          accentHex: 0x4ade80,
-          pantsHex: 0x1e293b,
-          skinHex: 0xf1c27d,
-          hairHex: 0x3f2305
-        });
-        hMesh.position.set(hc.x, hy, hc.z);
-        scene.add(hMesh);
-        if (Array.isArray(S.aimTargets)) S.aimTargets.push(hMesh);
-
-        Siege.hostages.push({
-          id: idx + 1,
-          floor: hc.floor,
-          x: hc.x,
-          y: hy,
-          z: hc.z,
-          yaw: 0,
-          untied: false,
-          fleeing: false,
-          walkCycle: 0,
-          mesh: hMesh
-        });
+    hostageCoords.forEach((hc, idx) => {
+      const hy = floorY(hc.floor);
+      const hMesh = createMesh({
+        isPlayer: false,
+        jacketHex: 0x38bdf8,
+        accentHex: 0x4ade80,
+        pantsHex: 0x1e293b,
+        skinHex: 0xf1c27d,
+        hairHex: 0x3f2305
       });
-    }
+      hMesh.position.set(hc.x, hy, hc.z);
+      scene.add(hMesh);
+      if (Array.isArray(S.aimTargets)) S.aimTargets.push(hMesh);
+
+      Siege.hostages.push({
+        id: idx + 1,
+        floor: hc.floor,
+        x: hc.x,
+        y: hy,
+        z: hc.z,
+        yaw: 0,
+        untied: false,
+        fleeing: false,
+        walkCycle: 0,
+        mesh: hMesh
+      });
+    });
 
     const enemyRoster = [
+      // Floor 1 — Pistols
       { floor: 1, x: TOWER.x - 14, z: frontZ + 4, isBoss: false },
       { floor: 1, x: TOWER.x + 14, z: frontZ + 4, isBoss: false },
       { floor: 1, x: TOWER.x - 12, z: TOWER.z + 14, isBoss: false },
 
+      // Floor 2 — Shotguns
       { floor: 2, x: TOWER.x - 12, z: TOWER.z + 10, isBoss: false },
       { floor: 2, x: TOWER.x - 8, z: TOWER.z + 14, isBoss: false },
 
+      // Floor 3 — Rifles
       { floor: 3, x: TOWER.x - 12, z: TOWER.z + 2, isBoss: false },
       { floor: 3, x: TOWER.x - 8, z: TOWER.z + 4, isBoss: false },
 
+      // Floor 4 (Top Floor) — Heavy + Viktor Kane with Rocket Launcher
       { floor: 4, x: TOWER.x - 12, z: TOWER.z - 4, isBoss: false },
       { floor: 4, x: TOWER.x - 2, z: TOWER.z - 8, isBoss: true, name: 'Viktor Kane' }
     ];
 
     Siege.enemies = [];
-    if (GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function') {
-      enemyRoster.forEach((sp, i) => {
-        const cfg = FLOOR_LOADOUTS[sp.floor] || FLOOR_LOADOUTS[1];
-        const ey = floorY(sp.floor);
-        const mesh = GTA7.Models.createHumanMesh({
-          isPlayer: false,
-          jacketHex: sp.isBoss ? 0x991b1b : cfg.color,
-          accentHex: sp.isBoss ? 0xfacc15 : cfg.accent,
-          pantsHex: 0x090d16,
-          skinHex: 0xe0ac69,
-          hairHex: 0x18181b
-        });
-        mesh.position.set(sp.x, ey, sp.z);
-        mesh.rotation.y = Math.PI;
-        scene.add(mesh);
-        if (Array.isArray(S.aimTargets)) S.aimTargets.push(mesh);
-
-        const unit = {
-          id: i,
-          name: sp.name || `Floor ${sp.floor} Enforcer`,
-          floor: sp.floor,
-          weapon: cfg.weapon,
-          isBoss: Boolean(sp.isBoss),
-          x: sp.x,
-          y: ey,
-          z: sp.z,
-          yaw: Math.PI,
-          hp: sp.isBoss ? 240 : cfg.hp,
-          alive: true,
-          fireCooldown: 25 + (i % 6) * 10,
-          walkCycle: 0,
-          mesh
-        };
-        Siege.enemies.push(unit);
-        if (sp.isBoss) Siege.boss = unit;
+    enemyRoster.forEach((sp, i) => {
+      const cfg = FLOOR_LOADOUTS[sp.floor] || FLOOR_LOADOUTS[1];
+      const ey = floorY(sp.floor);
+      const mesh = createMesh({
+        isPlayer: false,
+        jacketHex: sp.isBoss ? 0x991b1b : cfg.color,
+        accentHex: sp.isBoss ? 0xfacc15 : cfg.accent,
+        pantsHex: 0x090d16,
+        skinHex: 0xe0ac69,
+        hairHex: 0x18181b
       });
+      mesh.position.set(sp.x, ey, sp.z);
+      mesh.rotation.y = Math.PI;
+      scene.add(mesh);
+      if (Array.isArray(S.aimTargets)) S.aimTargets.push(mesh);
+
+      const unit = {
+        id: i,
+        name: sp.name || `Floor ${sp.floor} Enforcer`,
+        floor: sp.floor,
+        weapon: cfg.weapon,
+        isBoss: Boolean(sp.isBoss),
+        x: sp.x,
+        y: ey,
+        z: sp.z,
+        yaw: Math.PI,
+        hp: sp.isBoss ? 240 : cfg.hp,
+        alive: true,
+        fireCooldown: 25 + (i % 6) * 10,
+        walkCycle: 0,
+        mesh
+      };
+      Siege.enemies.push(unit);
+      if (sp.isBoss) Siege.boss = unit;
+    });
+
+    Siege.crewSpawned = Siege.enemies.length > 0;
+  }
+
+  function buildMassiveTowerAndCrew(scene) {
+    const S = GTA7.State;
+    if (!S || !scene) return;
+    if (!Siege.barrierActive) {
+      Siege.barrierActive = true;
+      hookSurfaceHeightForInteriorFloors();
+      hookCollidesWithWorldForInterior();
+
+      const group = new THREE.Group();
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.75 });
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.45,
+        metalness: 0.6
+      });
+      const stepMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        roughness: 0.4,
+        metalness: 0.5
+      });
+      const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+      const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+      [2, 3, 4].forEach((f) => {
+        buildFloorDeckWithStairGap(group, S.aimTargets, floorY(f), floorMat, f === 4 ? goldMat : hazardMat);
+      });
+
+      buildSteppedStairsMesh(group, S.aimTargets, stepMat, goldMat);
+
+      const pillars = [
+        { x: TOWER.x - 23, z: TOWER.z + 23 },
+        { x: TOWER.x + 23, z: TOWER.z + 23 },
+        { x: TOWER.x - 23, z: TOWER.z - 23 },
+        { x: TOWER.x + 23, z: TOWER.z - 23 }
+      ];
+      pillars.forEach((pil) => {
+        const colMesh = new THREE.Mesh(new THREE.BoxGeometry(2.0, floorY(4) + 6, 2.0), steelMat);
+        colMesh.position.set(pil.x, (floorY(4) + 6) / 2, pil.z);
+        group.add(colMesh);
+        if (Array.isArray(S.aimTargets)) S.aimTargets.push(colMesh);
+      });
+
+      const frontZ = TOWER.z + 36;
+      const barrierOffsets = [-20, -12, -4, 4, 12, 20];
+      Siege.barrierColliders = [];
+      Siege.coverPoints = [];
+
+      barrierOffsets.forEach((ox, idx) => {
+        const bx = TOWER.x + ox;
+        const bz = frontZ;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.9, 1.6), steelMat);
+        bar.position.set(bx, 0.95, bz);
+        group.add(bar);
+
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.25, 1.7), hazardMat);
+        strip.position.set(bx, 1.75, bz);
+        strip.raycast = () => {};
+        group.add(strip);
+
+        if (Array.isArray(S.aimTargets)) S.aimTargets.push(bar);
+        const col = { x: bx, z: bz, halfW: 3.2, halfD: 0.85 };
+        Siege.barrierColliders.push(col);
+        if (Array.isArray(S.colliders)) S.colliders.push(col);
+
+        Siege.coverPoints.push({
+          x: bx,
+          z: bz + (idx % 2 === 0 ? 3.4 : -3.4)
+        });
+      });
+
+      suppressInteriorColliders();
+      buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), TOWER.x - 8, TOWER.z - 14);
+
+      scene.add(group);
+      Siege.towerGroup = group;
+    }
+
+    if (!Siege.crewSpawned) {
+      spawnCrewAndHostages(scene);
     }
   }
 
@@ -892,7 +930,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function updateSiegeEnemiesAndBreach(p) {
-    if (!Siege.barrierActive || Siege.breached) return;
+    if (!Siege.barrierActive || Siege.breached || !Siege.crewSpawned || Siege.enemies.length === 0) return;
 
     const alive = Siege.enemies.filter((e) => e.alive);
     if (alive.length === 0) {
@@ -927,6 +965,7 @@ window.GTA7 = window.GTA7 || {};
 
     for (const e of alive) {
       if (!e.mesh) continue;
+      e.mesh.visible = true;
       const cfg = FLOOR_LOADOUTS[e.floor] || FLOOR_LOADOUTS[1];
       const distPlayer = Math.hypot(p.x - e.x, p.z - e.z);
 
@@ -1048,7 +1087,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     if (Siege.armed) {
-      if (!Siege.barrierActive) {
+      if (!Siege.barrierActive || !Siege.crewSpawned) {
         buildMassiveTowerAndCrew(S.scene);
       } else {
         suppressInteriorColliders();
