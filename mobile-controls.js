@@ -37,7 +37,7 @@ window.GTA7 = window.GTA7 || {};
         #health-bar-wrap,
         #armor-bar-wrap,
         #controls-hint,
-        #throwable-info {
+        #throwable-info,
         #gta7-nitro-hud {
           display: none !important;
         }
@@ -128,7 +128,7 @@ window.GTA7 = window.GTA7 || {};
         width: 100%;
         height: 100%;
         pointer-events: none;
-        opacity: 0.8;
+        opacity: 0.88;
       }
 
       .mob-web-arrow {
@@ -300,16 +300,18 @@ window.GTA7 = window.GTA7 || {};
       #mob-engine-light-web {
         position: absolute;
         top: 54px;
-        right: 34px;
+        right: 32px;
         z-index: 4;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        border-radius: 50%;
+        min-width: 26px;
+        height: 22px;
+        padding: 0 5px;
+        border-radius: 999px;
         border: 1.5px solid #22c55e;
         background: rgba(20, 83, 45, 0.94);
         color: #dcfce7;
-        font-size: 11px;
+        font-family: monospace;
+        font-size: 10px;
+        font-weight: 900;
         line-height: 1;
         display: none;
         align-items: center;
@@ -330,7 +332,6 @@ window.GTA7 = window.GTA7 || {};
         to { transform: scale(1.12); filter: brightness(1.3); }
       }
 
-      /* Nitrous HUD bar + level label inside the webbed hub */
       #mob-nitro-web {
         position: absolute;
         top: 79px;
@@ -374,7 +375,6 @@ window.GTA7 = window.GTA7 || {};
         transition: width 0.06s linear, background 0.12s ease;
       }
 
-      /* Tappable N2O boost button — vanishes once N2O runs out */
       #mob-btn-n2o-web {
         position: absolute;
         top: 96px;
@@ -407,7 +407,6 @@ window.GTA7 = window.GTA7 || {};
         background: #0284c7;
       }
 
-      /* Emergency Siren symbol toggle button on mobile for police / ambulance */
       #mob-siren-web {
         position: absolute;
         top: 80px;
@@ -680,13 +679,14 @@ window.GTA7 = window.GTA7 || {};
           <line x1="22" y1="108" x2="174" y2="108" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
           <line x1="46" y1="56" x2="150" y2="160" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
           <line x1="150" y1="56" x2="46" y2="160" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+          <g id="mob-web-speedo-layer" style="display:none;"></g>
           <line id="mob-web-tether" x1="98" y1="108" x2="98" y2="108" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
         </svg>
         <button id="mob-btn-mute-web" title="Mute / Unmute">🔊</button>
         <button id="mob-btn-recycle-wpn" title="Cycle Weapon">♻</button>
         <button id="mob-btn-map-web" title="Map">🗺️</button>
         <button id="mob-radio-web" aria-label="Radio">📻</button>
-        <div id="mob-engine-light-web" aria-label="Engine">●</div>
+        <div id="mob-engine-light-web" aria-label="Engine Level">L0</div>
         <div id="mob-nitro-web" aria-label="Nitrous">
           <span id="mob-nitro-lvl-web">L1</span>
           <div id="mob-nitro-track-web"><div id="mob-nitro-fill-web"></div></div>
@@ -720,6 +720,9 @@ window.GTA7 = window.GTA7 || {};
 
     const S = GTA7.State;
     if (!S) return;
+
+    const isMobileViewport = () =>
+      window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
     const hpArcFill = document.getElementById('mob-hp-arc-fill');
     const shieldArcFill = document.getElementById('mob-shield-arc-fill');
@@ -760,15 +763,78 @@ window.GTA7 = window.GTA7 || {};
     const nitroFillWebEl = document.getElementById('mob-nitro-fill-web');
     const n2oWebBtn = document.getElementById('mob-btn-n2o-web');
     const sirenWebBtn = document.getElementById('mob-siren-web');
+    const speedoLayer = document.getElementById('mob-web-speedo-layer');
 
     let n2oBtnHeld = false;
 
     function getNitroColor(pct) {
-      if (pct > 72) return '#22c55e';      // green
-      if (pct > 50) return '#84cc16';      // light green
-      if (pct > 30) return '#f59e0b';      // amber
-      if (pct > 12) return '#b45309';      // dark amber
-      return '#ef4444';                    // depleted / critical
+      if (pct > 72) return '#22c55e';
+      if (pct > 50) return '#84cc16';
+      if (pct > 30) return '#f59e0b';
+      if (pct > 12) return '#b45309';
+      return '#ef4444';
+    }
+
+    function getVehicleTopMphForMobile(v) {
+      const baseMax = typeof v.baseMaxSpeed === 'number' && v.baseMaxSpeed > 0
+        ? v.baseMaxSpeed
+        : Math.min(2.4, Math.max(0.6, v.maxSpeed || 1.1));
+      const eng = Math.max(0, Math.min(5, Number(v.engineTier || 0)));
+      const tur = Math.max(0, Math.min(5, Number(v.turboTier || 0)));
+      const mult = Math.min(1.65, 1 + eng * 0.08 + tur * 0.04);
+      return Math.max(20, Math.round(baseMax * mult * 65));
+    }
+
+    // Draws speedo ticks & top-speed arc onto the webbed pad ONLY on mobile while inside a vehicle
+    function updateWebSpeedoOverlay(v, mph, topMph, accentHex) {
+      if (!speedoLayer) return;
+      if (!isMobileViewport() || !v || v.exploded) {
+        speedoLayer.style.display = 'none';
+        speedoLayer.innerHTML = '';
+        return;
+      }
+
+      speedoLayer.style.display = 'block';
+      const cx = 98;
+      const cy = 108;
+      const r = 74;
+      const startDeg = 135;
+      const sweepDeg = 270;
+      const ratio = Math.max(0, Math.min(1, mph / Math.max(1, topMph)));
+      const activeDeg = startDeg + sweepDeg * ratio;
+
+      const polar = (deg, rad) => {
+        const a = (deg * Math.PI) / 180;
+        return { x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad };
+      };
+
+      const arcPath = (d1, d2, rad) => {
+        const p1 = polar(d1, rad);
+        const p2 = polar(d2, rad);
+        const large = Math.abs(d2 - d1) > 180 ? 1 : 0;
+        return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${rad} ${rad} 0 ${large} 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+      };
+
+      let ticksSvg = '';
+      const numTicks = 6;
+      for (let i = 0; i <= numTicks; i++) {
+        const frac = i / numTicks;
+        const deg = startDeg + sweepDeg * frac;
+        const pIn = polar(deg, r - 6);
+        const pOut = polar(deg, r + 2);
+        const activeTick = frac <= ratio;
+        ticksSvg += `<line x1="${pIn.x.toFixed(1)}" y1="${pIn.y.toFixed(1)}" x2="${pOut.x.toFixed(1)}" y2="${pOut.y.toFixed(1)}" stroke="${activeTick ? accentHex : 'rgba(226,232,240,0.45)'}" stroke-width="${i % 2 === 0 ? '2' : '1.2'}" />`;
+      }
+
+      const activeArc = ratio > 0.005
+        ? `<path d="${arcPath(startDeg, activeDeg, r - 2)}" fill="none" stroke="${accentHex}" stroke-width="4" stroke-linecap="round" opacity="0.92"/>`
+        : '';
+
+      speedoLayer.innerHTML = `
+        <path d="${arcPath(startDeg, startDeg + sweepDeg, r - 2)}" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="4" stroke-linecap="round"/>
+        ${activeArc}
+        ${ticksSvg}
+      `;
     }
 
     function updateVehicleDashIndicators(p) {
@@ -778,13 +844,19 @@ window.GTA7 = window.GTA7 || {};
         n2oBtnHeld = false;
         radioWebBtn.classList.remove('show', 'muted-station');
         engineLightEl.classList.remove('show', 'on-fire');
+        engineLightEl.textContent = 'L0';
         if (nitroWebEl) nitroWebEl.classList.remove('show');
         if (n2oWebBtn) {
           n2oWebBtn.classList.remove('show', 'active');
         }
         if (sirenWebBtn) sirenWebBtn.classList.remove('show', 'active-siren');
+        updateWebSpeedoOverlay(null, 0, 100, '#22c55e');
         return;
       }
+
+      const engLv = Math.max(0, Math.min(5, Number(v.engineTier || 0)));
+      const mph = Math.round(Math.abs(v.speed || 0) * 65);
+      const topMph = getVehicleTopMphForMobile(v);
 
       radioWebBtn.classList.add('show');
       if (GTA7.Audio && Array.isArray(GTA7.Audio.stations)) {
@@ -812,7 +884,6 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      // N2O button shows when N2O has charge (> 0) and disappears as soon as it runs out
       if (n2oWebBtn) {
         const hasCharge = hasN2O && pct > 0;
         if (!hasCharge && n2oBtnHeld) {
@@ -833,13 +904,15 @@ window.GTA7 = window.GTA7 || {};
       }
 
       engineLightEl.classList.add('show');
+      engineLightEl.textContent = `L${engLv}`;
+
       if (v.onFire) {
         engineLightEl.classList.add('on-fire');
-        engineLightEl.textContent = '🔥';
         engineLightEl.style.background = 'rgba(234, 88, 12, 0.95)';
         engineLightEl.style.borderColor = '#facc15';
         engineLightEl.style.color = '#fef08a';
         engineLightEl.style.boxShadow = '0 0 12px rgba(249, 115, 22, 0.9)';
+        updateWebSpeedoOverlay(v, mph, topMph, '#f97316');
         return;
       }
 
@@ -847,41 +920,41 @@ window.GTA7 = window.GTA7 || {};
       const maxHp = v.maxHp || 130;
       const ratio = Math.max(0, Math.min(1, (typeof v.hp === 'number' ? v.hp : maxHp) / maxHp));
 
+      let accentHex = '#22c55e';
       if (ratio > 0.72) {
-        engineLightEl.textContent = '●';
+        accentHex = '#22c55e';
         engineLightEl.style.background = 'rgba(34, 197, 94, 0.95)';
         engineLightEl.style.borderColor = '#bbf7d0';
         engineLightEl.style.color = '#052e16';
         engineLightEl.style.boxShadow = '0 0 10px rgba(34, 197, 94, 0.7)';
       } else if (ratio > 0.5) {
-        engineLightEl.textContent = '◐';
+        accentHex = '#84cc16';
         engineLightEl.style.background = 'rgba(101, 163, 13, 0.94)';
         engineLightEl.style.borderColor = '#d9f99d';
         engineLightEl.style.color = '#1a2e05';
         engineLightEl.style.boxShadow = '0 0 10px rgba(132, 204, 22, 0.6)';
       } else if (ratio > 0.3) {
-        engineLightEl.textContent = '▲';
+        accentHex = '#f59e0b';
         engineLightEl.style.background = 'rgba(245, 158, 11, 0.95)';
         engineLightEl.style.borderColor = '#fef08a';
         engineLightEl.style.color = '#451a03';
         engineLightEl.style.boxShadow = '0 0 10px rgba(245, 158, 11, 0.75)';
       } else if (ratio > 0.12) {
-        engineLightEl.textContent = '▲';
+        accentHex = '#d97706';
         engineLightEl.style.background = 'rgba(146, 64, 14, 0.96)';
         engineLightEl.style.borderColor = '#fdba74';
         engineLightEl.style.color = '#ffedd5';
         engineLightEl.style.boxShadow = '0 0 10px rgba(180, 83, 9, 0.8)';
       } else {
-        engineLightEl.textContent = '●';
+        accentHex = '#ef4444';
         engineLightEl.style.background = 'rgba(220, 38, 38, 0.96)';
         engineLightEl.style.borderColor = '#fecaca';
         engineLightEl.style.color = '#ffffff';
         engineLightEl.style.boxShadow = '0 0 12px rgba(239, 68, 68, 0.9)';
       }
-    }
 
-    const isMobileViewport = () =>
-      window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+      updateWebSpeedoOverlay(v, mph, topMph, accentHex);
+    }
 
     function liftToastsAndRadioToTopOnMobile() {
       if (!isMobileViewport()) return;
