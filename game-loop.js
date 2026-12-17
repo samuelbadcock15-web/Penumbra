@@ -667,22 +667,48 @@ window.GTA7 = window.GTA7 || {};
             if (p.meleeTimer > 0) {
               p.meleeTimer--;
               if (p.meleeType === 'punch') {
-                const punchArc = Math.sin((p.meleeTimer / 15) * Math.PI) * 2.15;
-                if (p.punchHand === 'right') {
-                  rig.rightArm.rotation.x = -punchArc;
-                  rig.rightArm.rotation.z = -0.25;
+                const totalFrames = 15;
+                const progress = 1 - p.meleeTimer / totalFrames; // 0 -> 1
+                const isRight = p.punchHand === 'right';
+                const punchArm = isRight ? rig.rightArm : rig.leftArm;
+                const guardArm = isRight ? rig.leftArm : rig.rightArm;
+                const sideSign = isRight ? 1 : -1;
+
+                if (progress < 0.35) {
+                  // Pull shoulder & arm back slightly in wind-up
+                  const wind = progress / 0.35;
+                  if (rig.torso) rig.torso.rotation.y = -sideSign * 0.22 * wind;
+                  punchArm.rotation.x = -0.55 * wind;
+                  punchArm.rotation.z = -sideSign * 0.18 * wind;
                 } else {
-                  rig.leftArm.rotation.x = -punchArc;
-                  rig.leftArm.rotation.z = 0.25;
+                  // Extend straight forward at shoulder/chest height
+                  const thrust = Math.sin(((progress - 0.35) / 0.65) * Math.PI);
+                  if (rig.torso) rig.torso.rotation.y = sideSign * 0.28 * thrust;
+                  punchArm.rotation.x = -0.55 - 0.98 * thrust; // ~ -1.53 rad = straight forward
+                  punchArm.rotation.z = sideSign * 0.06 * thrust;
+                }
+
+                // Keep guard arm tucked slightly
+                guardArm.rotation.x = -0.45;
+                guardArm.rotation.z = sideSign * 0.2;
+
+                if (p.meleeTimer === 0) {
+                  if (rig.torso) rig.torso.rotation.y = 0;
+                  rig.rightArm.rotation.set(0, 0, 0);
+                  rig.leftArm.rotation.set(0, 0, 0);
                 }
               } else if (p.meleeType === 'kick') {
                 const kickArc = Math.sin((p.meleeTimer / 20) * Math.PI) * 1.95;
                 rig.rightLeg.rotation.x = -kickArc;
                 rig.leftArm.rotation.x = 0.6;
                 rig.rightArm.rotation.x = 0.6;
+                if (p.meleeTimer === 0) {
+                  rig.rightLeg.rotation.x = 0;
+                  rig.leftArm.rotation.x = 0;
+                  rig.rightArm.rotation.x = 0;
+                }
               }
             }
-          }
 
           p.mesh.position.set(p.x, p.y, p.z);
           p.mesh.rotation.y = p.yaw;
