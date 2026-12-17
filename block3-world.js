@@ -96,12 +96,24 @@ GTA7.initBlock3 = function (scene) {
   }
 
   // 4. Spawn Block 3 Buildings, Bank & Interactive Pads
+  S.allBuildings = S.allBuildings || [];
+
   B3.buildings.forEach((b) => {
     const built = GTA7.Models.createWalkInBuilding(b);
     scene.add(built.group);
     S.aimTargets.push(built.group);
     S.colliders.push(...built.colliders);
     if (built.roof) S.roofs.push(built.roof);
+
+    S.allBuildings.push({
+      name: b.name,
+      x: b.x,
+      z: b.z,
+      w: b.w,
+      d: b.d,
+      interiorType: b.interiorType || 'office',
+      modal: b.modal || null
+    });
 
     if (b.interiorType === 'bank') {
       M3.createBankFacadeProps(scene, b.x, b.z, b.w, b.d);
@@ -240,21 +252,21 @@ GTA7.injectBlock3BankModal = function () {
 
   const wrapper = document.createElement('div');
   wrapper.innerHTML = `
-    <div id="bank-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.84);display:none;align-items:center;justify-content:center;z-index:42;">
-      <div class="modal-card" style="border-color:#facc15;">
-        <h2>🏦 FIRST APEX RESERVE BANK</h2>
-        <p id="bank-status">Vault Balance: $${p.bankBalance.toLocaleString()} • Safe deposit & high-stakes vault operations</p>
-        <div class="modal-actions grid-actions">
-          <button id="btn-bank-deposit">Deposit $5,000 to Vault</button>
-          <button id="btn-bank-withdraw">Withdraw $5,000 from Vault</button>
-          <button id="btn-bank-heist">Crack Reserve Vault (+$25,000 • +3 Stars)</button>
-        </div>
-        <div class="modal-actions" style="margin-top:12px;">
-          <button id="btn-exit-bank" class="secondary-btn">Exit Bank [R]</button>
-        </div>
-      </div>
-    </div>
-  `;
+<div id="bank-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.84);display:none;align-items:center;justify-content:center;z-index:42;">
+<div class="modal-card" style="border-color:#facc15;">
+<h2>🏦 FIRST APEX RESERVE BANK</h2>
+<p id="bank-status">Vault Balance: $${p.bankBalance.toLocaleString()} • Safe deposit & high-stakes vault operations</p>
+<div class="modal-actions grid-actions">
+<button id="btn-bank-deposit">Deposit $5,000 to Vault</button>
+<button id="btn-bank-withdraw">Withdraw $5,000 from Vault</button>
+<button id="btn-bank-heist">Crack Reserve Vault (+$25,000 • +3 Stars)</button>
+</div>
+<div class="modal-actions" style="margin-top:12px;">
+<button id="btn-exit-bank" class="secondary-btn">Exit Bank [R]</button>
+</div>
+</div>
+</div>
+`;
   hud.appendChild(wrapper);
 
   const refreshBankText = (msg) => {
@@ -277,7 +289,6 @@ GTA7.injectBlock3BankModal = function () {
     setBankVisible(false);
   };
 
-  // Sync bank modal when opened via handleInteract
   if (typeof GTA7.handleInteract === 'function') {
     const prevInteract = GTA7.handleInteract;
     GTA7.handleInteract = function () {
