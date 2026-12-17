@@ -3,7 +3,6 @@ window.GTA7 = window.GTA7 || {};
 (function () {
   const TOWER = { x: 0, z: -200, triggerRange: 165, breachRadius: 28 };
 
-  // Fair weapon range caps (in world units) for Kalean
   const WEAPON_RANGES = {
     fists: 3.8,
     pistol: 68,
@@ -13,7 +12,6 @@ window.GTA7 = window.GTA7 || {};
     rpg: 130
   };
 
-  // Distinct enemy weapon loadouts across floors
   const FLOOR_LOADOUTS = {
     1: {
       name: 'FLOOR 1 LOBBY CREW',
@@ -48,12 +46,12 @@ window.GTA7 = window.GTA7 || {};
       accent: 0x38bdf8
     },
     4: {
-      name: 'FLOOR 4 HEAVY & VIKTOR KANE',
+      name: 'TOP DECK (ROCKET LAUNCHER & VIKTOR KANE)',
       weapon: 'rpg',
-      hp: 160,
-      fireCooldown: 52,
-      bulletSpeed: 3.6,
-      damage: 18,
+      hp: 240,
+      fireCooldown: 54,
+      bulletSpeed: 3.8,
+      damage: 20,
       explosive: true,
       color: 0x7f1d1d,
       accent: 0xfacc15
@@ -64,11 +62,17 @@ window.GTA7 = window.GTA7 || {};
     armed: false,
     barrierActive: false,
     breached: false,
+    deviceSecured: false,
     towerGroup: null,
     barrierColliders: [],
     coverPoints: [],
     enemies: [],
+    hostages: [],
     boss: null,
+    suitcaseMesh: null,
+    deviceCoreMesh: null,
+    sparkMesh: null,
+    sparkTimer: 0,
     marcus: {
       x: 0,
       z: 0,
@@ -121,7 +125,7 @@ window.GTA7 = window.GTA7 || {};
       el.style.borderColor = color;
       el.textContent = text;
       el.style.display = 'block';
-      Siege.bannerTimer = 340;
+      Siege.bannerTimer = 360;
     }
     const audio = GTA7.Audio;
     if (speak && (!audio || !audio.muted) && 'speechSynthesis' in window) {
@@ -146,6 +150,59 @@ window.GTA7 = window.GTA7 || {};
     return true;
   }
 
+  function buildTopElevatorShaftAndSuitcase(group, aimTargets, topY, shaftX, shaftZ) {
+    const shaftWallMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.7, metalness: 0.65 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.8 });
+    const suitcaseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.7 });
+    const deviceMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+    // Empty elevator shaft surround
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(9, 12, 1.2), shaftWallMat);
+    backWall.position.set(shaftX, topY + 6, shaftZ - 4.2);
+    group.add(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 12, 8.5), shaftWallMat);
+    leftWall.position.set(shaftX - 4.2, topY + 6, shaftZ);
+    group.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 12, 8.5), shaftWallMat);
+    rightWall.position.set(shaftX + 4.2, topY + 6, shaftZ);
+    group.add(rightWall);
+
+    // Broken elevator door stuck open halfway & tilted
+    const leftDoor = new THREE.Mesh(new THREE.BoxGeometry(3.4, 7.5, 0.5), doorMat);
+    leftDoor.position.set(shaftX - 3.1, topY + 3.75, shaftZ + 3.8);
+    leftDoor.rotation.z = 0.08;
+    group.add(leftDoor);
+
+    const rightDoor = new THREE.Mesh(new THREE.BoxGeometry(2.1, 7.5, 0.5), doorMat);
+    rightDoor.position.set(shaftX + 2.4, topY + 3.75, shaftZ + 3.8);
+    rightDoor.rotation.z = -0.14;
+    group.add(rightDoor);
+
+    // Sparking lights above the broken shaft door
+    const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), sparkMat);
+    spark.position.set(shaftX + 0.4, topY + 7.2, shaftZ + 3.9);
+    spark.raycast = () => {};
+    group.add(spark);
+    Siege.sparkMesh = spark;
+
+    // Suitcase holding the self-exclusion reset device right beside the shaft
+    const suitcase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 1.8), suitcaseMat);
+    suitcase.position.set(shaftX + 5.2, topY + 0.7, shaftZ + 2.2);
+    suitcase.rotation.y = -0.35;
+    group.add(suitcase);
+    if (Array.isArray(aimTargets)) aimTargets.push(suitcase);
+    Siege.suitcaseMesh = suitcase;
+
+    const core = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.55, 0.9), deviceMat);
+    core.position.set(shaftX + 5.2, topY + 1.55, shaftZ + 2.2);
+    core.raycast = () => {};
+    group.add(core);
+    Siege.deviceCoreMesh = core;
+  }
+
   function buildMassiveTowerAndCrew(scene) {
     const S = GTA7.State;
     if (!S || !scene || Siege.barrierActive) return;
@@ -163,7 +220,6 @@ window.GTA7 = window.GTA7 || {};
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
     const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // Flanking & upper-tier Starlight Plaza fortress structure around (0, -200)
     const decks = [
       { x: TOWER.x - 44, y: 0, z: TOWER.z, w: 18, h: 18, d: 76, mat: steelMat, trimMat: hazardMat },
       { x: TOWER.x + 44, y: 0, z: TOWER.z, w: 18, h: 18, d: 76, mat: steelMat, trimMat: hazardMat },
@@ -184,7 +240,6 @@ window.GTA7 = window.GTA7 || {};
       group.add(trim);
     });
 
-    // Outer solid defensive barricades across the front approach of Starlight Plaza
     const frontZ = TOWER.z + 44;
     const barrierOffsets = [-24, -16, -8, 8, 16, 24];
     Siege.barrierColliders = [];
@@ -213,40 +268,65 @@ window.GTA7 = window.GTA7 || {};
       });
     });
 
-    // Titanium explosive charge marker on central plaza column
-    const chargeBeacon = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 1.4, 5.2, 14),
-      new THREE.MeshBasicMaterial({ color: 0xf43f5e })
-    );
-    chargeBeacon.position.set(TOWER.x, 2.6, TOWER.z + 32);
-    chargeBeacon.raycast = () => {};
-    group.add(chargeBeacon);
+    buildTopElevatorShaftAndSuitcase(group, S.aimTargets, 0, TOWER.x - 14, TOWER.z + 6);
 
     scene.add(group);
     Siege.towerGroup = group;
 
-    // Multi-floor enemy crew with distinct weapons
+    // 1 hostage on each floor (Floors 1 to 4)
+    const hostageCoords = [
+      { floor: 1, x: TOWER.x - 6, z: TOWER.z + 36 },
+      { floor: 2, x: TOWER.x + 6, z: TOWER.z + 26 },
+      { floor: 3, x: TOWER.x - 6, z: TOWER.z + 16 },
+      { floor: 4, x: TOWER.x + 6, z: TOWER.z + 10 }
+    ];
+
+    Siege.hostages = [];
+    if (GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function') {
+      hostageCoords.forEach((hc, idx) => {
+        const hMesh = GTA7.Models.createHumanMesh({
+          isPlayer: false,
+          jacketHex: 0x38bdf8,
+          accentHex: 0x4ade80,
+          pantsHex: 0x1e293b,
+          skinHex: 0xf1c27d,
+          hairHex: 0x3f2305
+        });
+        hMesh.position.set(hc.x, 0, hc.z);
+        scene.add(hMesh);
+        if (Array.isArray(S.aimTargets)) S.aimTargets.push(hMesh);
+
+        Siege.hostages.push({
+          id: idx + 1,
+          floor: hc.floor,
+          x: hc.x,
+          z: hc.z,
+          yaw: 0,
+          untied: false,
+          fleeing: false,
+          walkCycle: 0,
+          mesh: hMesh
+        });
+      });
+    }
+
+    // Multi-floor enemy crew with distinct weapons + Viktor Kane with rocket launcher on Top Floor
     const enemyRoster = [
-      // Floor 1 — Pistols
       { floor: 1, x: TOWER.x - 16, z: frontZ + 4, isBoss: false },
       { floor: 1, x: TOWER.x + 16, z: frontZ + 4, isBoss: false },
       { floor: 1, x: TOWER.x - 10, z: TOWER.z + 34, isBoss: false },
-      { floor: 1, x: TOWER.x + 10, z: TOWER.z + 34, isBoss: false },
 
-      // Floor 2 — Shotguns
       { floor: 2, x: TOWER.x - 24, z: TOWER.z + 24, isBoss: false },
       { floor: 2, x: TOWER.x + 24, z: TOWER.z + 24, isBoss: false },
       { floor: 2, x: TOWER.x - 12, z: TOWER.z + 22, isBoss: false },
 
-      // Floor 3 — Rifles
       { floor: 3, x: TOWER.x - 28, z: TOWER.z + 10, isBoss: false },
       { floor: 3, x: TOWER.x + 28, z: TOWER.z + 10, isBoss: false },
       { floor: 3, x: TOWER.x + 12, z: TOWER.z + 14, isBoss: false },
 
-      // Floor 4 — RPG Heavy + Viktor Kane
       { floor: 4, x: TOWER.x - 18, z: TOWER.z + 2, isBoss: false },
       { floor: 4, x: TOWER.x + 18, z: TOWER.z + 2, isBoss: false },
-      { floor: 4, x: TOWER.x, z: TOWER.z + 8, isBoss: true, name: 'Viktor Kane' }
+      { floor: 4, x: TOWER.x - 6, z: TOWER.z + 6, isBoss: true, name: 'Viktor Kane' }
     ];
 
     Siege.enemies = [];
@@ -275,7 +355,7 @@ window.GTA7 = window.GTA7 || {};
           x: sp.x,
           z: sp.z,
           yaw: Math.PI,
-          hp: sp.isBoss ? 220 : cfg.hp,
+          hp: sp.isBoss ? 240 : cfg.hp,
           alive: true,
           fireCooldown: 25 + (i % 6) * 10,
           walkCycle: 0,
@@ -285,6 +365,122 @@ window.GTA7 = window.GTA7 || {};
         if (sp.isBoss) Siege.boss = unit;
       });
     }
+  }
+
+  function untieHostage(h) {
+    if (!h || h.untied) return;
+    h.untied = true;
+    h.fleeing = true;
+    if (h.mesh) {
+      h.mesh.scale.set(1.08, 1.12, 1.08);
+    }
+    notify1034(
+      `🙌 Floor ${h.floor} hostage untied! Running out of Starlight Plaza to safety!`,
+      true,
+      '#4ade80'
+    );
+  }
+
+  function bindHostageTapOrClick() {
+    if (Siege._hostageClickBound) return;
+    Siege._hostageClickBound = true;
+
+    const onPointerDown = (e) => {
+      const S = GTA7.State;
+      const p = S && S.player;
+      if (!p || !S.scene || !S.camera || !Siege.hostages.length) return;
+
+      const targetCanvas =
+        (S.scene.userData && S.scene.userData.domElement) ||
+        document.querySelector('#canvas-container canvas');
+      if (!targetCanvas) return;
+
+      const rect = targetCanvas.getBoundingClientRect();
+      const clientX = e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches && e.touches[0] ? e.touches[0].clientY : e.clientY;
+      if (typeof clientX !== 'number' || typeof clientY !== 'number') return;
+
+      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+      if (window.THREE) {
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), S.camera);
+        const meshes = Siege.hostages.filter((h) => !h.untied && h.mesh).map((h) => h.mesh);
+        const hits = raycaster.intersectObjects(meshes, true);
+        if (hits.length > 0) {
+          const hitObj = hits[0].object;
+          const matched = Siege.hostages.find((h) => {
+            if (!h.mesh || h.untied) return false;
+            let cur = hitObj;
+            while (cur) {
+              if (cur === h.mesh) return true;
+              cur = cur.parent;
+            }
+            return false;
+          });
+          if (matched && Math.hypot(p.x - matched.x, p.z - matched.z) < 22) {
+            untieHostage(matched);
+            return;
+          }
+        }
+      }
+
+      // Tap fallback near player's screen/world proximity
+      for (const h of Siege.hostages) {
+        if (!h.untied && Math.hypot(p.x - h.x, p.z - h.z) < 9.5) {
+          untieHostage(h);
+          return;
+        }
+      }
+    };
+
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+  }
+
+  function updateHostages(p, scene) {
+    for (const h of Siege.hostages) {
+      if (!h || !h.mesh) continue;
+      if (!h.untied) {
+        h.yaw += 0.015;
+        h.mesh.position.set(h.x, 0, h.z);
+        h.mesh.rotation.y = h.yaw;
+      } else if (h.fleeing) {
+        const fleeAngle = Math.atan2(h.x - TOWER.x, h.z - (TOWER.z + 65));
+        h.yaw = fleeAngle;
+        h.x += Math.sin(h.yaw) * 0.42;
+        h.z += Math.cos(h.yaw) * 0.42;
+        h.walkCycle += 0.35;
+
+        h.mesh.position.set(h.x, Math.abs(Math.sin(h.walkCycle)) * 0.25, h.z);
+        h.mesh.rotation.set(0, h.yaw, 0);
+
+        const rig = h.mesh.userData && h.mesh.userData.rig;
+        if (rig) {
+          const cheer = Math.sin(h.walkCycle) * 0.7;
+          rig.leftLeg.rotation.x = cheer;
+          rig.rightLeg.rotation.x = -cheer;
+          rig.leftArm.rotation.x = -2.35 + cheer * 0.25;
+          rig.rightArm.rotation.x = -2.35 - cheer * 0.25;
+        }
+
+        if (Math.hypot(h.x - TOWER.x, h.z - TOWER.z) > 145) {
+          h.fleeing = false;
+          if (scene) scene.remove(h.mesh);
+          h.mesh = null;
+        }
+      }
+    }
+  }
+
+  function updateSparkingShaft() {
+    if (!Siege.sparkMesh) return;
+    Siege.sparkTimer++;
+    const flicker = Siege.sparkTimer % 9 < 4;
+    Siege.sparkMesh.visible = flicker;
+    const s = 0.8 + Math.sin(Siege.sparkTimer * 0.9) * 0.45;
+    Siege.sparkMesh.scale.set(s, s, s);
+    Siege.sparkMesh.rotation.y += 0.25;
   }
 
   function ensureMarcusCompanionMesh(scene) {
@@ -488,17 +684,25 @@ window.GTA7 = window.GTA7 || {};
     const alive = Siege.enemies.filter((e) => e.alive);
     if (alive.length === 0) {
       Siege.breached = true;
+      Siege.deviceSecured = true;
       if (GTA7.State && GTA7.State.marcusMission) {
         GTA7.State.marcusMission.active = false;
+      }
+      if (GTA7.State && GTA7.State.siegeReport) {
+        GTA7.State.siegeReport.status = 'DEVICE_SECURED_KANE_DOWN';
+        GTA7.State.siegeReport.cleared = true;
+      }
+      if (Siege.deviceCoreMesh && Siege.deviceCoreMesh.material && Siege.deviceCoreMesh.material.color) {
+        Siege.deviceCoreMesh.material.color.setHex(0x4ade80);
       }
       for (const col of Siege.barrierColliders) {
         const idx = (GTA7.State.colliders || []).indexOf(col);
         if (idx !== -1) GTA7.State.colliders.splice(idx, 1);
       }
       Siege.barrierColliders = [];
-      if (typeof p.money === 'number') p.money += 2500;
+      if (typeof p.money === 'number') p.money += 3000;
       notify1034(
-        '✅ Starlight Plaza cleared & Viktor Kane taken down! Lobby charge disarmed (+$2,500).',
+        '✅ Viktor Kane & crew defeated! Self-exclusion reset device secured from the suitcase (+$3,000)!',
         true,
         '#4ade80'
       );
@@ -514,7 +718,7 @@ window.GTA7 = window.GTA7 || {};
       const distPlayer = Math.hypot(p.x - e.x, p.z - e.z);
 
       e.yaw = Math.atan2(p.x - e.x, p.z - e.z);
-      if (distPlayer > 20 && distPlayer < 105) {
+      if (distPlayer > 22 && distPlayer < 105) {
         const nx = e.x + Math.sin(e.yaw) * 0.14;
         const nz = e.z + Math.cos(e.yaw) * 0.14;
         if (canWalk(nx, nz, 1.35)) {
@@ -620,6 +824,8 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!p || !S.scene) return;
 
+    bindHostageTapOrClick();
+
     if (Siege.bannerTimer > 0) {
       Siege.bannerTimer--;
       if (Siege.bannerTimer === 0 && Siege.bannerEl) {
@@ -631,7 +837,7 @@ window.GTA7 = window.GTA7 || {};
       Siege.armed = true;
       buildMassiveTowerAndCrew(S.scene);
       notify1034(
-        '🚨 10-34: Viktor Kane breached Starlight Plaza (X:0, Z:-200)! Multi-floor crew armed—break the barrier!',
+        '🚨 10-34: Viktor Kane is at the top shaft with a rocket launcher & suitcase device! Free hostages & stop him!',
         true,
         '#f43f5e'
       );
@@ -641,6 +847,8 @@ window.GTA7 = window.GTA7 || {};
       if (!Siege.barrierActive) {
         buildMassiveTowerAndCrew(S.scene);
       }
+      updateSparkingShaft();
+      updateHostages(p, S.scene);
       checkVehicleRunOverSiegeEnemies(p);
       updateSiegeEnemiesAndBreach(p);
       updateMarcusTacticalAI(p, S.scene);
