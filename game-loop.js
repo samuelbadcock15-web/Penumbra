@@ -675,19 +675,23 @@ window.GTA7 = window.GTA7 || {};
                 const sideSign = isRight ? 1 : -1;
 
                 if (progress < 0.35) {
+                  // Shoulder back & fist chambered at chest/shoulder height
                   const wind = progress / 0.35;
-                  if (rig.torso) rig.torso.rotation.y = -sideSign * 0.22 * wind;
+                  if (rig.torso) rig.torso.rotation.y = -sideSign * 0.28 * wind;
                   punchArm.rotation.x = -0.55 * wind;
-                  punchArm.rotation.z = -sideSign * 0.18 * wind;
+                  punchArm.rotation.z = 0;
                 } else {
+                  // Straight horizontal punch forward (no upward uppercut scoop)
                   const thrust = Math.sin(((progress - 0.35) / 0.65) * Math.PI);
-                  if (rig.torso) rig.torso.rotation.y = sideSign * 0.28 * thrust;
-                  punchArm.rotation.x = -0.55 - 0.98 * thrust;
-                  punchArm.rotation.z = sideSign * 0.06 * thrust;
+                  if (rig.torso) {
+                    rig.torso.rotation.y = -sideSign * 0.28 * (1 - thrust) + sideSign * 0.22 * thrust;
+                  }
+                  punchArm.rotation.x = -0.55 - 1.02 * thrust;
+                  punchArm.rotation.z = 0;
                 }
 
-                guardArm.rotation.x = -0.45;
-                guardArm.rotation.z = sideSign * 0.2;
+                guardArm.rotation.x = -0.75;
+                guardArm.rotation.z = sideSign * 0.15;
 
                 if (p.meleeTimer === 0) {
                   if (rig.torso) rig.torso.rotation.y = 0;
@@ -706,7 +710,6 @@ window.GTA7 = window.GTA7 || {};
                 }
               }
             }
-          }
 
           p.mesh.position.set(p.x, p.y, p.z);
           p.mesh.rotation.y = p.yaw;
