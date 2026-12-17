@@ -401,10 +401,74 @@ GTA7.initWorld = function (scene) {
   GTA7.bindShopUIEvents();
 };
 
-// Helps vehicle movement slide past building corners instead of locking up
 GTA7.canVehicleMoveTo = function (x, z, radius = 1.6) {
   if (typeof GTA7.collidesWithWorld !== 'function') return true;
-  return !GTA7.collidesWithWorld(x, z, radius * 0.72, true);
+  return !GTA7.collidesWithWorld(x, z, radius * 0.65, true);
+};
+
+// Moves a vehicle along X and Z independently so hitting a building corner slides instead of snagging
+GTA7.stepVehicleWithSlide = function (veh, dx, dz, radius = 1.6) {
+  if (!veh) return;
+  const effRadius = veh.type === 'ambulance' ? radius * 0.85 : radius;
+
+  if (GTA7.canVehicleMoveTo(veh.x + dx, veh.z, effRadius)) {
+    veh.x += dx;
+  }
+  if (GTA7.canVehicleMoveTo(veh.x, veh.z + dz, effRadius)) {
+    veh.z += dz;
+  }
+
+  if (typeof GTA7.unstickVehicle === 'function') {
+    GTA7.unstickVehicle(veh, effRadius);
+  }
+
+  if (veh.mesh) {
+    veh.mesh.position.set(veh.x, veh.y || 0, veh.z);
+    veh.mesh.rotation.y = veh.yaw;
+  }
+};
+
+// Nudges a vehicle out if it is overlapping a world collider or wedged against cops
+GTA7.unstickVehicle = function (veh, radius = 1.6) {
+  const S = GTA7.State;
+  if (!veh) return;
+
+  if (typeof GTA7.collidesWithWorld === 'function' && GTA7.collidesWithWorld(veh.x, veh.z, radius * 0.65, true)) {
+    const dirs = [
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]
+    ];
+    for (const [nx, nz] of dirs) {
+      for (const step of [1.5, 3.0, 5.0]) {
+        const tx = veh.x + nx * step;
+        const tz = veh.z + nz * step;
+        if (!GTA7.collidesWithWorld(tx, tz, radius * 0.65, true)) {
+          veh.x = tx;
+          veh.z = tz;
+          return;
+        }
+      }
+    }
+  }
+
+  if (veh.type === 'ambulance' && S) {
+    const minVehGap = 5.2;
+    for (const other of S.vehicles || []) {
+      if (other === veh || other.exploded || other.type !== 'police') continue;
+      const dist = Math.hypot(veh.x - other.x, veh.z - other.z);
+      if (dist > 0.001 && dist < minVehGap) {
+        const push = (minVehGap - dist) * 0.65;
+        const nx = (veh.x - other.x) / dist;
+        const nz = (veh.z - other.z) / dist;
+        const nextX = veh.x + nx * push;
+        const nextZ = veh.z + nz * push;
+        if (GTA7.canVehicleMoveTo(nextX, nextZ, radius)) {
+          veh.x = nextX;
+          veh.z = nextZ;
+        }
+      }
+    }
+  }
 };
 
 GTA7.bindShopUIEvents = function () {
