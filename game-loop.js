@@ -370,6 +370,25 @@ window.GTA7 = window.GTA7 || {};
     return group;
   }
 
+  function updateTailAndBrakeLights(v, isBrakingOrReversing = false) {
+    if (!v || !v.mesh || !v.mesh.userData) return;
+    const lights = v.mesh.userData.tailLights;
+    if (!Array.isArray(lights) || lights.length === 0) return;
+
+    const colorHex = isBrakingOrReversing ? 0xff3b5c : 0xff1e42;
+    const scaleXY = isBrakingOrReversing ? 1.25 : 1.0;
+    const scaleZ = isBrakingOrReversing ? 1.45 : 1.0;
+
+    for (const lightMesh of lights) {
+      if (!lightMesh) continue;
+      lightMesh.visible = !v.exploded;
+      if (lightMesh.material && lightMesh.material.color) {
+        lightMesh.material.color.setHex(colorHex);
+      }
+      lightMesh.scale.set(scaleXY, scaleXY, scaleZ);
+    }
+  }
+
   let lastFrameTime = performance.now();
 
   function updateAtmosphere() {
@@ -422,6 +441,9 @@ window.GTA7 = window.GTA7 || {};
 
         const hlGroup = ensureVehicleHeadlights(v);
         hlGroup.visible = isNight && !v.exploded;
+        if (v !== (S.player && S.player.inVehicle)) {
+          updateTailAndBrakeLights(v, false);
+        }
       }
     }
   }
@@ -690,6 +712,9 @@ window.GTA7 = window.GTA7 || {};
           const canFloat = GTA7.canFloatOnWater(v.type);
           const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
           const craftHeight = v.type === 'plane' ? 9.0 : v.type === 'helicopter' || v.type === 'jet' ? 5.5 : 3.5;
+          const brakingNow = !isAir && Boolean(k[' ']);
+          const reversingNow = Boolean(k['s'] || k['arrowdown']);
+          updateTailAndBrakeLights(v, brakingNow || reversingNow);
 
           const onWaterNow = GTA7.isWaterAt(v.x, v.z) && (v.y || 0) <= 0.5;
           if (!canFloat && onWaterNow) {
@@ -725,10 +750,10 @@ window.GTA7 = window.GTA7 || {};
             const brakeDrag = isBoat ? 0.93 : isQuad ? 0.78 : 0.85;
 
             if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + accel);
-            else if (k['s'] || k['arrowdown']) v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - accel);
+            else if (reversingNow) v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - accel);
             else v.speed *= coastDrag;
 
-            if (k[' '] && !isAir) v.speed *= brakeDrag;
+            if (brakingNow) v.speed *= brakeDrag;
 
             const baseFloorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, canLandOnRoof);
             const inAir = isAir && v.y > baseFloorY + 0.2;
