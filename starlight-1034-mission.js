@@ -201,8 +201,8 @@ window.GTA7 = window.GTA7 || {};
       return null;
     }
 
-    const midY = floorY(2); // 12
-    const topY = floorY(4); // 36
+    const midY = floorY(2);
+    const topY = floorY(4);
 
     if (x >= SIDE_STAIRS.midX) {
       const span = SIDE_STAIRS.startX - SIDE_STAIRS.midX;
@@ -286,14 +286,12 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Builds the two-flight staircase starting on the side entrance (+X) and climbing inward (-X)
   function buildSideStairsMesh(group, aimTargets, stepMat, midMat, topTrimMat) {
     const midY = floorY(2);
     const topY = floorY(4);
     const stepDepth = SIDE_STAIRS.halfD * 2;
     const treadThickness = 0.65;
 
-    // Mid-level landing at x = SIDE_STAIRS.midX
     const landing = new THREE.Mesh(
       new THREE.BoxGeometry(6.0, 0.8, stepDepth + 2),
       midMat
@@ -302,7 +300,6 @@ window.GTA7 = window.GTA7 || {};
     group.add(landing);
     if (Array.isArray(aimTargets)) aimTargets.push(landing);
 
-    // Lower flight: startX -> midX (y = 0 -> 12)
     const lowerSpan = SIDE_STAIRS.startX - SIDE_STAIRS.midX;
     const lowerStepW = (lowerSpan / SIDE_STAIRS.lowerSteps) * 1.15;
     for (let i = 0; i < SIDE_STAIRS.lowerSteps; i++) {
@@ -327,7 +324,6 @@ window.GTA7 = window.GTA7 || {};
       group.add(nosing);
     }
 
-    // Upper flight: midX -> endX (y = 12 -> 36)
     const upperSpan = SIDE_STAIRS.midX - SIDE_STAIRS.endX;
     const upperStepW = (upperSpan / SIDE_STAIRS.upperSteps) * 1.15;
     for (let j = 0; j < SIDE_STAIRS.upperSteps; j++) {
@@ -353,7 +349,6 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Leaves an open stairwell gap along the +X to -X staircase so you can climb straight up
   function buildFloorDeckWithSideStairGap(group, aimTargets, fy, floorMat, trimMat) {
     const stairBack = SIDE_STAIRS.z - SIDE_STAIRS.halfD - 1.5;
     const stairFront = SIDE_STAIRS.z + SIDE_STAIRS.halfD + 1.5;
@@ -383,9 +378,8 @@ window.GTA7 = window.GTA7 || {};
         d: frontDepth
       });
     }
-    // Top landing on the far (-X) side of the stairs
     const stairSpanD = stairFront - stairBack;
-    const farLandingW = Math.max(4, (SIDE_STAIRS.endX - 2.0) - deckLeft);
+    const farLandingW = Math.max(4, SIDE_STAIRS.endX - 2.0 - deckLeft);
     parts.push({
       x: deckLeft + farLandingW / 2,
       z: (stairBack + stairFront) / 2,
@@ -406,7 +400,6 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
-  // Fills in the other entrance/opening around to the front (+Z) and right side (+X outside stair opening)
   function buildFillInWallsForExtraEntrances(group, aimTargets, wallMat, trimMat) {
     const h = floorY(4) + 6;
     const stairBack = SIDE_STAIRS.z - SIDE_STAIRS.halfD - 1.5;
@@ -416,7 +409,6 @@ window.GTA7 = window.GTA7 || {};
     const deckFront = TOWER.z + 26;
     const deckBack = TOWER.z - 26;
 
-    // Front wall fill-in
     const frontWall = new THREE.Mesh(new THREE.BoxGeometry(48, h, 2.0), wallMat);
     frontWall.position.set(TOWER.x, h / 2, deckFront);
     group.add(frontWall);
@@ -427,7 +419,6 @@ window.GTA7 = window.GTA7 || {};
     frontBand.raycast = () => {};
     group.add(frontBand);
 
-    // Right-side wall sections flanking the open stair entrance
     const rightBackLen = Math.max(0, stairBack - deckBack);
     if (rightBackLen > 0.5) {
       const rbWall = new THREE.Mesh(new THREE.BoxGeometry(2.0, h, rightBackLen), wallMat);
@@ -444,7 +435,6 @@ window.GTA7 = window.GTA7 || {};
       if (Array.isArray(aimTargets)) aimTargets.push(rfWall);
     }
 
-    // Back (-Z) and far-left (-X) perimeter walls
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(48, h, 2.0), wallMat);
     backWall.position.set(TOWER.x, h / 2, deckBack);
     group.add(backWall);
@@ -536,7 +526,7 @@ window.GTA7 = window.GTA7 || {};
         ? (opts) => GTA7.Models.createHumanMesh(opts)
         : (opts) => makeFallbackCharacterMesh(opts.jacketHex, opts.accentHex);
 
-    const entryX = TOWER.x + 32;
+    const guardX = TOWER.x + 36;
 
     const hostageCoords = [
       { floor: 1, x: TOWER.x + 12, z: TOWER.z - 14 },
@@ -575,9 +565,9 @@ window.GTA7 = window.GTA7 || {};
     });
 
     const enemyRoster = [
-      // Floor 1 — Pistols (by new side entrance & lobby)
-      { floor: 1, x: entryX, z: TOWER.z - 10, isBoss: false },
-      { floor: 1, x: entryX, z: TOWER.z + 10, isBoss: false },
+      // Floor 1 — 2 entrance guards clear of the wall + 1 lobby enforcer
+      { floor: 1, x: guardX, z: TOWER.z - 11, isBoss: false },
+      { floor: 1, x: guardX, z: TOWER.z + 11, isBoss: false },
       { floor: 1, x: TOWER.x + 14, z: TOWER.z - 12, isBoss: false },
 
       // Floor 2 — Shotguns
@@ -674,9 +664,10 @@ window.GTA7 = window.GTA7 || {};
       Siege.barrierColliders = [];
       Siege.coverPoints = [];
 
-      const entryX = TOWER.x + 32;
-      [-14, 14].forEach((oz, idx) => {
-        const bx = entryX;
+      // Car rails positioned further out in front of the wall so they aren't stuck in the wall
+      const railX = TOWER.x + 39;
+      [-15, 15].forEach((oz, idx) => {
+        const bx = railX;
         const bz = TOWER.z + oz;
         const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.8, 6.0), steelMat);
         bar.position.set(bx, 0.9, bz);
