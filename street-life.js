@@ -187,7 +187,6 @@ GTA7.damageVehicle = function (veh, amount) {
     veh.hp = veh.maxHp || (veh.type === 'tank' ? 1400 : 130);
   }
 
-  // Heavy composite armor on tanks
   const effectiveDamage = veh.type === 'tank' ? amount * 0.2 : amount;
 
   if (veh.onFire) {
@@ -262,7 +261,6 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
       GTA7.damageVehicle(v, damage * 0.85);
     }
   }
-  // Tank hull shields the driver from cars exploding underneath it
   const inTank = p.inVehicle && p.inVehicle.type === 'tank';
   if (!inTank && Math.hypot(p.x - x, p.z - z) < radius * 0.75) {
     p.health = Math.max(0, p.health - damage * 0.4);
@@ -714,7 +712,6 @@ GTA7.updateTacticalCops = function () {
     const dz = tz - off.z;
     const dist = Math.hypot(dx, dz);
 
-    // If player escaped the zone after stealing their cruiser, stand down
     if (dist > 140 && off.cruiser && off.cruiser.aiState === 'player_driven') {
       off.state = 'faded';
       off.mesh.visible = false;
