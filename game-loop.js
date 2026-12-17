@@ -1,914 +1,334 @@
-window.GTA7 = window.GTA7 || {};
+/* ==========================================================================
+   game-loop.js — Mobile/PC Input, Camera Look, Update & Render Loop
+   ========================================================================== */
 
-(function () {
-  const container = document.getElementById('canvas-container');
-  const hud = document.getElementById('hud');
+const input = {
+  forward: false,
+  backward: false,
+  turnLeft: false,
+  turnRight: false
+};
 
-  if (!window.THREE || !container) {
-    if (container) {
-      container.innerHTML = '<div style="padding:24px;color:#fff;">Three.js failed to load. Check internet connection or script order.</div>';
+let camYawOffset = 0;
+let camPitch = 0.24;
+
+function bindHold(id, key) {
+  const el = document.getElementById(id);
+  if (!el) return;
+
+  const on = (e) => {
+    e.preventDefault();
+    input[key] = true;
+    el.classList.add('pressed');
+  };
+
+  const off = (e) => {
+    e.preventDefault();
+    input[key] = false;
+    el.classList.remove('pressed');
+  };
+
+  el.addEventListener('touchstart', on, { passive: false });
+  el.addEventListener('touchend', off, { passive: false });
+  el.addEventListener('touchcancel', off, { passive: false });
+  el.addEventListener('mousedown', on);
+  window.addEventListener('mouseup', off);
+}
+
+bindHold('btnUp', 'forward');
+bindHold('btnDown', 'backward');
+bindHold('btnLeft', 'turnLeft');
+bindHold('btnRight', 'turnRight');
+
+window.addEventListener('keydown', (e) => {
+  const modalOpen = Boolean(document.getElementById('modalBackdrop')?.classList.contains('open'));
+  const rpgOpen = Boolean(
+    document.getElementById('rpgDialogueBackdrop')?.classList.contains('open') ||
+    document.getElementById('rpgDialogueBox')?.classList.contains('visible')
+  );
+
+  if (modalOpen) return;
+  if (rpgOpen) {
+    if (e.key === 'Escape' && typeof closeRpgDialogue === 'function') {
+      closeRpgDialogue();
     }
     return;
   }
 
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0f172a);
-  scene.fog = new THREE.FogExp2(0x1b1438, 0.0011);
+  if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') input.forward = true;
+  if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') input.backward = true;
+  if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') input.turnLeft = true;
+  if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') input.turnRight = true;
+  if ((e.key === 'e' || e.key === 'E' || e.key === 'Enter') && typeof triggerNearestInteraction === 'function') {
+    triggerNearestInteraction();
+  }
+});
 
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 2600);
-  GTA7.State.camera = camera;
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') input.forward = false;
+  if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') input.backward = false;
+  if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') input.turnLeft = false;
+  if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') input.turnRight = false;
+});
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
+/* ==========================================================================
+   MOBILE RIGHT LOOK PAD & CANVAS DRAG / TAP
+   ========================================================================== */
+const lookPad = document.getElementById('lookPad');
+const lookKnob = document.getElementById('lookKnob');
+let lookTouchId = null;
+let lastLookX = 0;
+let lastLookY = 0;
+
+if (lookPad) {
+  lookPad.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    lookTouchId = t.identifier;
+    lastLookX = t.clientX;
+    lastLookY = t.clientY;
+  }, { passive: false });
+
+  lookPad.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === lookTouchId) {
+        camYawOffset -= (t.clientX - lastLookX) * 0.008;
+        camPitch = Math.max(0.05, Math.min(0.75, camPitch + (t.clientY - lastLookY) * 0.006));
+        lastLookX = t.clientX;
+        lastLookY = t.clientY;
+
+        if (lookKnob) {
+          const rect = lookPad.getBoundingClientRect();
+          const rx = Math.max(-22, Math.min(22, t.clientX - (rect.left + rect.width / 2)));
+          const ry = Math.max(-22, Math.min(22, t.clientY - (rect.top + rect.height / 2)));
+          lookKnob.style.transform = `translate(${rx}px, ${ry}px)`;
+        }
+      }
+    }
+  }, { passive: false });
+
+  const endLook = () => {
+    lookTouchId = null;
+    if (lookKnob) lookKnob.style.transform = 'translate(0, 0)';
+  };
+  lookPad.addEventListener('touchend', endLook);
+  lookPad.addEventListener('touchcancel', endLook);
+}
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let dragging = false;
+let dragDist = 0;
+let pmX = 0;
+let pmY = 0;
+
+canvas.addEventListener('mousedown', (e) => {
+  dragging = true;
+  dragDist = 0;
+  pmX = e.clientX;
+  pmY = e.clientY;
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  const dx = e.clientX - pmX;
+  const dy = e.clientY - pmY;
+  dragDist += Math.hypot(dx, dy);
+  pmX = e.clientX;
+  pmY = e.clientY;
+  camYawOffset -= dx * 0.0065;
+  camPitch = Math.max(0.05, Math.min(0.75, camPitch + dy * 0.005));
+});
+
+window.addEventListener('mouseup', (e) => {
+  if (dragging && dragDist < 8 && typeof tapSelect3D === 'function') {
+    tapSelect3D(e.clientX, e.clientY);
+  }
+  dragging = false;
+});
+
+let tapStart = { x: 0, y: 0 };
+canvas.addEventListener('touchstart', (e) => {
+  const t = e.changedTouches[0];
+  tapStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+
+canvas.addEventListener('touchend', (e) => {
+  const t = e.changedTouches[0];
+  if (Math.hypot(t.clientX - tapStart.x, t.clientY - tapStart.y) < 14 && typeof tapSelect3D === 'function') {
+    tapSelect3D(t.clientX, t.clientY);
+  }
+}, { passive: true });
+
+/* ==========================================================================
+   MAIN THREE.JS ANIMATION LOOP
+   ========================================================================== */
+const clock = new THREE.Clock();
+let walkPhase = 0;
+
+function updatePlayerMovementAndPose(dt) {
+  const modalOpen = Boolean(document.getElementById('modalBackdrop')?.classList.contains('open'));
+  const dialogueOpen = Boolean(
+    document.getElementById('rpgDialogueBackdrop')?.classList.contains('open') ||
+    document.getElementById('rpgDialogueBox')?.classList.contains('visible')
+  );
+
+  const cameraLockedMode = state.kioskStage === 'lookLeft' || state.kioskStage === 'lookRight';
+  const selfieLockedMode =
+    state.selfieStage === 'lookLeft' ||
+    state.selfieStage === 'lookRight' ||
+    state.selfieStage === 'checking';
+
+  let moving = false;
+
+  if (!modalOpen && !dialogueOpen) {
+    if (selfieLockedMode) {
+      playerRig.phoneHolder.visible = true;
+      playerRig.rArmP.rotation.x = THREE.MathUtils.lerp(playerRig.rArmP.rotation.x, 1.85, dt * 10);
+      playerRig.rArmP.rotation.z = THREE.MathUtils.lerp(playerRig.rArmP.rotation.z, 0.12, dt * 10);
+      playerRig.phoneHolder.position.set(0, -0.66, -0.14);
+      playerRig.phoneHolder.rotation.x = THREE.MathUtils.lerp(playerRig.phoneHolder.rotation.x, -1.55, dt * 10);
+      playerRig.phoneHolder.rotation.y = THREE.MathUtils.lerp(playerRig.phoneHolder.rotation.y, 0.25, dt * 10);
+      playerRig.phoneHolder.scale.setScalar(THREE.MathUtils.lerp(playerRig.phoneHolder.scale.x, 1.85, dt * 10));
+
+      const targetHeadYaw =
+        state.selfieStage === 'lookLeft' ? -0.45 :
+        state.selfieStage === 'lookRight' ? 0.45 : 0;
+      playerRig.headPivot.rotation.y = THREE.MathUtils.lerp(playerRig.headPivot.rotation.y, targetHeadYaw, dt * 9);
+
+      if (typeof drawHandsetPhoneScreen === 'function') drawHandsetPhoneScreen();
+      if (typeof advanceSelfieCapture === 'function') advanceSelfieCapture(dt);
+    } else if (!cameraLockedMode) {
+      if (state.qrCodeActive) {
+        playerRig.phoneHolder.visible = true;
+        playerRig.rArmP.rotation.x = THREE.MathUtils.lerp(playerRig.rArmP.rotation.x, 1.55, dt * 10);
+        playerRig.rArmP.rotation.z = THREE.MathUtils.lerp(playerRig.rArmP.rotation.z, 0.14, dt * 10);
+        playerRig.phoneHolder.position.set(0, -0.64, -0.14);
+        playerRig.phoneHolder.rotation.x = THREE.MathUtils.lerp(playerRig.phoneHolder.rotation.x, -1.35, dt * 10);
+        if (state.qrSpinTimer <= 0) {
+          playerRig.phoneHolder.rotation.y = THREE.MathUtils.lerp(playerRig.phoneHolder.rotation.y, 0.2, dt * 10);
+        }
+        playerRig.phoneHolder.scale.setScalar(THREE.MathUtils.lerp(playerRig.phoneHolder.scale.x, 1.45, dt * 10));
+      } else {
+        playerRig.phoneHolder.visible = true;
+        playerRig.rArmP.rotation.x = THREE.MathUtils.lerp(playerRig.rArmP.rotation.x, 0.55, dt * 10);
+        playerRig.rArmP.rotation.z = THREE.MathUtils.lerp(playerRig.rArmP.rotation.z, 0, dt * 10);
+        playerRig.phoneHolder.position.set(0, -0.68, -0.1);
+        playerRig.phoneHolder.rotation.x = THREE.MathUtils.lerp(playerRig.phoneHolder.rotation.x, -0.5, dt * 10);
+        playerRig.phoneHolder.rotation.y = THREE.MathUtils.lerp(playerRig.phoneHolder.rotation.y, 0, dt * 10);
+        playerRig.phoneHolder.scale.setScalar(THREE.MathUtils.lerp(playerRig.phoneHolder.scale.x, 1.0, dt * 10));
+      }
+
+      playerRig.headPivot.rotation.y = THREE.MathUtils.lerp(playerRig.headPivot.rotation.y, 0, dt * 10);
+
+      const turnSpeed = 2.35;
+      if (input.turnLeft) player.rotation.y += turnSpeed * dt;
+      if (input.turnRight) player.rotation.y -= turnSpeed * dt;
+
+      const moveDir = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+      if (moveDir !== 0 && (state.hatGlassesLockoutTimer || 0) <= 0) {
+        moving = true;
+        if (state.seatedAtSlot) {
+          state.seatedAtSlot = null;
+          player.position.y = 0;
+        }
+
+        const speed = 6.2;
+        const totalYaw = player.rotation.y + camYawOffset;
+        const fwdX = -Math.sin(totalYaw);
+        const fwdZ = -Math.cos(totalYaw);
+
+        let nx = player.position.x + fwdX * moveDir * speed * dt;
+        let nz = player.position.z + fwdZ * moveDir * speed * dt;
+
+        nx = Math.max(-26.5, Math.min(26.5, nx));
+        nz = Math.max(-27.0, Math.min(31.2, nz));
+
+        const hittingNorthWall = (nz < 0.7 && nz > -0.7) && Math.abs(nx) > 2.55;
+        const hittingSouthFront = (nz > 19.8 && nz < 21.2) && !(
+          Math.abs(nx - (-21)) < 1.5 ||
+          Math.abs(nx - (-7)) < 1.5 ||
+          Math.abs(nx - 7) < 1.5 ||
+          Math.abs(nx - 21) < 1.5
+        );
+        const hittingSouthDividers = (nz >= 20.5) && (
+          Math.abs(nx - (-14)) < 0.65 ||
+          Math.abs(nx - 0) < 0.65 ||
+          Math.abs(nx - 14) < 0.65
+        );
+        const hittingDesk = typeof REC_X !== 'undefined' && typeof REC_Z !== 'undefined' &&
+          Math.abs(nx - REC_X) < 2.8 && Math.abs(nz - REC_Z) < 1.15;
+
+        if (!hittingNorthWall && !hittingSouthFront && !hittingSouthDividers && !hittingDesk) {
+          player.position.x = nx;
+          player.position.z = nz;
+        }
+      }
+    }
+  }
+
+  if (moving) {
+    walkPhase += dt * 11;
+    const swing = Math.sin(walkPhase) * 0.58;
+    playerRig.lLegP.rotation.x = swing;
+    playerRig.rLegP.rotation.x = -swing;
+    playerRig.lArmP.rotation.x = -swing * 0.5;
+  } else {
+    playerRig.lLegP.rotation.x *= 0.82;
+    playerRig.rLegP.rotation.x *= 0.82;
+    playerRig.lArmP.rotation.x *= 0.82;
+  }
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if ((state.hatGlassesLockoutTimer || 0) > 0) {
+    state.hatGlassesLockoutTimer = Math.max(0, state.hatGlassesLockoutTimer - dt);
+  }
+
+  updatePlayerMovementAndPose(dt);
+
+  if (typeof advanceMachineQrScan === 'function') advanceMachineQrScan(dt);
+  if (typeof advanceKioskFaceCheck === 'function') advanceKioskFaceCheck(dt);
+  if (typeof advanceDeskPcCamera === 'function') advanceDeskPcCamera(dt);
+  if (typeof updateStaffNpcDelivery === 'function') updateStaffNpcDelivery(dt);
+  if (typeof updateBuddyNpcAndRelock === 'function') updateBuddyNpcAndRelock(dt);
+  if (typeof updateWeightedMatSession === 'function') updateWeightedMatSession();
+  if (typeof update3DSlotCabinets === 'function') update3DSlotCabinets(dt);
+  if (typeof updateCoffeeMachine === 'function') updateCoffeeMachine(dt);
+
+  if (typeof doorLeft !== 'undefined' && typeof doorRight !== 'undefined') {
+    const nearDoor = Math.abs(player.position.x) < 3.4 && Math.abs(player.position.z) < 3.6;
+    const targetDoor = (state.doorsOpen || nearDoor) ? 1 : 0;
+    state.doorProgress += (targetDoor - state.doorProgress) * Math.min(1, dt * 6);
+    doorLeft.position.x = -1.45 - state.doorProgress * 2.35;
+    doorRight.position.x = 1.45 + state.doorProgress * 2.35;
+  }
+
+  const totalYaw = player.rotation.y + camYawOffset;
+  const camDist = 5.4;
+  const targetCamPos = new THREE.Vector3(
+    player.position.x + Math.sin(totalYaw) * camDist,
+    2.6 + Math.sin(camPitch) * 2.4,
+    player.position.z + Math.cos(totalYaw) * camDist
+  );
+  camera.position.lerp(targetCamPos, Math.min(1, dt * 10));
+  camera.lookAt(player.position.x, 1.65, player.position.z);
+
+  if (typeof updateProximity === 'function') updateProximity();
+  if (typeof drawMinimap === 'function') drawMinimap();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
-  container.appendChild(renderer.domElement);
+});
 
-  const radarCanvas = document.createElement('canvas');
-  radarCanvas.id = 'radar-canvas';
-  radarCanvas.width = 190;
-  radarCanvas.height = 190;
-  if (hud) hud.appendChild(radarCanvas);
-  const rCtx = radarCanvas.getContext('2d');
-
-  // Full World Map Modal ([Tab] to toggle)
-  let worldMapOpen = false;
-  const worldMapOverlay = document.createElement('div');
-  worldMapOverlay.id = 'world-map-overlay';
-  worldMapOverlay.className = 'hidden';
-  worldMapOverlay.style.cssText =
-    'position:fixed;inset:0;background:rgba(5,8,22,0.92);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:monospace;color:#f8fafc;';
-  worldMapOverlay.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;width:680px;max-width:94vw;margin-bottom:10px;">
-      <div style="font-size:18px;font-weight:bold;color:#38bdf8;letter-spacing:1px;">🗺️ VICE-NEO, LEONIDA & APEX COAST MAP</div>
-      <div style="font-size:12px;color:#94a3b8;">Press [TAB] or [ESC] to Close</div>
-    </div>
-    <canvas id="world-map-canvas" width="680" height="520" style="border:2px solid #38bdf8;border-radius:12px;background:#070c17;max-width:94vw;height:auto;"></canvas>
-    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12px;background:rgba(15,23,42,0.9);padding:8px 16px;border-radius:8px;border:1px solid #334155;">
-      <span>🔫 Ammu-Nation</span>
-      <span>✂️ Hair & Style</span>
-      <span>🔧 Customs</span>
-      <span>🛒 24/7 Shop</span>
-      <span>🏠 Safehouse</span>
-      <span>🏦 Bank</span>
-      <span style="color:#38bdf8;">🚨 Patrol</span>
-      <span style="color:#4ade80;">▲ You</span>
-    </div>
-  `;
-  document.body.appendChild(worldMapOverlay);
-  const wmCanvas = document.getElementById('world-map-canvas');
-  const wmCtx = wmCanvas.getContext('2d');
-
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      worldMapOpen = !worldMapOpen;
-      worldMapOverlay.classList.toggle('hidden', !worldMapOpen);
-      if (worldMapOpen) drawFullWorldMap();
-    } else if (e.key === 'Escape' && worldMapOpen) {
-      worldMapOpen = false;
-      worldMapOverlay.classList.add('hidden');
-    }
-  });
-
-  const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.85);
-  scene.add(hemiLight);
-
-  const sunLight = new THREE.DirectionalLight(0xffedd5, 1.45);
-  sunLight.position.set(260, 440, 210);
-  sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
-  sunLight.shadow.camera.near = 50;
-  sunLight.shadow.camera.far = 1300;
-  const d = 520;
-  sunLight.shadow.camera.left = -d;
-  sunLight.shadow.camera.right = d;
-  sunLight.shadow.camera.top = d;
-  sunLight.shadow.camera.bottom = -d;
-  scene.add(sunLight);
-
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
-
-  GTA7.collidesWithWorld = function (x, z, radius, ignoreRoof = false) {
-    // World boundary across Block 1 (+740), Block 2 (-3420), and Block 3 (-6620)
-    if (Math.abs(z) > 2420 || x > 740 || x < -6620) {
-      return true;
-    }
-
-    // Allow boats to cruise freely on open ocean west of the Block 3 shoreline
-    const p = GTA7.State.player;
-    const inDeepOcean =
-      GTA7.Block3 && typeof GTA7.Block3.COAST_X === 'number' && x < GTA7.Block3.COAST_X - 55;
-    const isDrivingBoat = p && p.inVehicle && p.inVehicle.type === 'boat';
-    if (inDeepOcean && isDrivingBoat) {
-      return false;
-    }
-
-    for (const c of GTA7.State.colliders) {
-      if (Math.abs(x - c.x) < c.halfW + radius && Math.abs(z - c.z) < c.halfD + radius) {
-        return true;
-      }
-    }
-    if (!ignoreRoof) {
-      for (const r of GTA7.State.roofs) {
-        if (Math.abs(x - r.x) < r.halfW + radius * 0.25 && Math.abs(z - r.z) < r.halfD + radius * 0.25) {
-          return true;
-        }
-      }
-    }
-    return false;
-  };
-
-  GTA7.getSurfaceHeightAt = function (x, z, currentY = 0) {
-    let bestY = 0;
-    for (const r of GTA7.State.roofs) {
-      if (Math.abs(x - r.x) <= r.halfW + 1.5 && Math.abs(z - r.z) <= r.halfD + 1.5) {
-        if (currentY >= r.topY - 8 && r.topY > bestY) {
-          bestY = r.topY;
-        }
-      }
-    }
-    return bestY;
-  };
-
-  GTA7.getAircraftSupportY = function (x, z, currentY = 0, allowRoof = true) {
-    let bestY = 0;
-    if (allowRoof) {
-      for (const r of GTA7.State.roofs) {
-        if (Math.abs(x - r.x) <= r.halfW + 2.0 && Math.abs(z - r.z) <= r.halfD + 2.0) {
-          if (currentY >= r.topY - 3.0 && r.topY > bestY) {
-            bestY = r.topY;
-          }
-        }
-      }
-    }
-    return bestY;
-  };
-
-  GTA7.collidesWithVehicles = function (x, z, radius, excludeVeh) {
-    for (const v of GTA7.State.vehicles) {
-      if (v === excludeVeh || v.exploded) continue;
-      if (Math.abs((v.y || 0) - (excludeVeh ? excludeVeh.y || 0 : 0)) > 4) continue;
-      const vRad =
-        v.type === 'tram' ? 5.5 : v.type === 'bus' || v.type === 'tank' ? 4.5 : v.type === 'quad' ? 2.4 : 3.4;
-      if (Math.hypot(x - v.x, z - v.z) < radius + vRad) {
-        return v;
-      }
-    }
-    return null;
-  };
-
-  GTA7.collidesWithCops = function (x, z, radius) {
-    const S = GTA7.State;
-    if (!S.cops) return false;
-
-    for (const cop of S.cops) {
-      if (cop.state !== 'combat') continue;
-      if (cop.stunTimer > 0) continue;
-      if (Math.hypot(x - cop.x, z - cop.z) < radius + 1.05) {
-        return true;
-      }
-    }
-    return false;
-  };
-
-  GTA7.isAboveRoofHeight = function (x, z, y, clearance = 1) {
-    for (const r of GTA7.State.roofs) {
-      if (Math.abs(x - r.x) <= r.halfW + 1.5 && Math.abs(z - r.z) <= r.halfD + 1.5) {
-        if (y >= r.topY - clearance) return true;
-      }
-    }
-    return false;
-  };
-
-  // Snap lamppost away from whichever side of the tank runs over it
-  function snapLampLikeMatchstick(lamp, tank, impactYaw, speed) {
-    const st = lamp && lamp.userData ? lamp.userData.lampState : null;
-    if (!st || st.knockedDown) return;
-
-    const fromTankX = st.x - tank.x;
-    const fromTankZ = st.z - tank.z;
-    const moveDir = speed >= 0 ? 1 : -1;
-    const fwdX = Math.sin(impactYaw) * moveDir;
-    const fwdZ = Math.cos(impactYaw) * moveDir;
-
-    // Combine side-of-tank push with forward/reverse travel direction so it tips away from the tank
-    const pushX = fromTankX + fwdX * 2.2;
-    const pushZ = fromTankZ + fwdZ * 2.2;
-    const pushAngle = Math.atan2(pushX, pushZ);
-
-    if (typeof GTA7.knockDownLamp === 'function') {
-      GTA7.knockDownLamp(lamp, pushAngle);
-    }
-    if (st.knockedDown) {
-      st.fallTimer = 14; // Fast matchstick snap
-      st.fadeTimer = 140;
-    }
-  }
-
-  function checkLampHits(x, z, radius, yaw, speed) {
-    const S = GTA7.State;
-    if (!S.streetLamps || Math.abs(speed) < 0.15) return;
-    for (const lamp of S.streetLamps) {
-      const st = lamp.userData && lamp.userData.lampState;
-      if (!st || st.knockedDown) continue;
-      if (Math.hypot(x - st.x, z - st.z) < radius + 1.4) {
-        if (typeof GTA7.knockDownLamp === 'function') {
-          GTA7.knockDownLamp(lamp, yaw);
-        }
-      }
-    }
-  }
-
-  function applyTankCrush(tank) {
-    const S = GTA7.State;
-    const p = S.player;
-    if (!tank || tank.type !== 'tank' || tank.exploded) return;
-
-    const crushRadius = 6.2;
-
-    // 1. Snap lampposts like matchsticks away from whichever side of the tank drives over them
-    if (S.streetLamps) {
-      for (const lamp of S.streetLamps) {
-        const st = lamp.userData && lamp.userData.lampState;
-        if (!st || st.knockedDown) continue;
-        if (Math.hypot(tank.x - st.x, tank.z - st.z) < 5.6) {
-          snapLampLikeMatchstick(lamp, tank, tank.yaw, tank.speed || 0.2);
-        }
-      }
-    }
-
-    // 2. Crush, ignite, and cook off non-tank vehicles underneath the tank
-    for (const target of S.vehicles) {
-      if (target === tank || target.type === 'tank' || target.exploded) continue;
-      if (Math.abs((target.y || 0) - (tank.y || 0)) > 4) continue;
-
-      const dist = Math.hypot(tank.x - target.x, tank.z - target.z);
-      if (dist < crushRadius) {
-        target.speed = 0;
-
-        if (target.mesh) {
-          target.mesh.scale.y = Math.max(0.42, (target.mesh.scale.y || 1) - 0.04);
-        }
-
-        if (typeof GTA7.damageVehicle === 'function') {
-          const crushDmg = 4.5 + Math.abs(tank.speed) * 18;
-          GTA7.damageVehicle(target, crushDmg);
-        }
-
-        if (target.onFire) {
-          target.burnTimer = Math.max(1, (target.burnTimer || 260) - 6);
-        }
-
-        if (target.type === 'police' && p.smokeConcealTimer <= 0) {
-          p.wantedLevel = Math.min(5, Math.max(2, p.wantedLevel + 1));
-        }
-      }
-    }
-
-    // 3. Crush any cops or pedestrians under the treads
-    if (S.cops) {
-      for (const cop of S.cops) {
-        if (cop.state === 'combat' && Math.hypot(tank.x - cop.x, tank.z - cop.z) < 4.6) {
-          cop.state = 'injured';
-          cop.deathTimer = 1080;
-          if (p.smokeConcealTimer <= 0) p.wantedLevel = Math.min(5, p.wantedLevel + 1);
-        }
-      }
-    }
-    if (S.pedestrians) {
-      for (const ped of S.pedestrians) {
-        if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, tank.z - ped.z) < 4.6) {
-          ped.state = 'injured';
-          ped.deathTimer = 1080;
-          GTA7.reportCrimeAt(ped.x, ped.z);
-        }
-      }
-    }
-  }
-
-  function ensureVehicleHeadlights(v) {
-    if (v.mesh.userData.headlightGroup) return v.mesh.userData.headlightGroup;
-
-    const group = new THREE.Group();
-    const frontZ =
-      v.type === 'tram' ? 8.2 : v.type === 'bus' ? 6.8 : v.type === 'tank' ? 4.6 : 3.35;
-    const heightY =
-      v.type === 'tram' || v.type === 'bus' ? 1.45 : v.type === 'tank' ? 1.75 : 1.05;
-    const spreadX = v.type === 'tank' ? 1.55 : 1.15;
-
-    const lensMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.18,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    });
-
-    [-spreadX, spreadX].forEach((offsetX) => {
-      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.18), lensMat);
-      lens.position.set(offsetX, heightY, frontZ);
-      lens.raycast = () => {};
-      group.add(lens);
-
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(2.2, 14, 12, 1, true), beamMat);
-      beam.rotation.x = -Math.PI / 2;
-      beam.position.set(offsetX, heightY - 0.35, frontZ + 7.0);
-      beam.raycast = () => {};
-      group.add(beam);
-    });
-
-    v.mesh.add(group);
-    v.mesh.userData.headlightGroup = group;
-    return group;
-  }
-
-  let lastFrameTime = performance.now();
-
-  function updateAtmosphere() {
-    const S = GTA7.State;
-    const now = performance.now();
-    const dtSeconds = Math.min(0.1, (now - lastFrameTime) / 1000);
-    lastFrameTime = now;
-
-    // 1 real-life second = 1 in-game minute
-    S.timeOfDay = (S.timeOfDay + dtSeconds / 60) % 24;
-
-    const h = S.timeOfDay;
-    const isNight = h < 6 || h >= 20;
-
-    if (h >= 6 && h < 17) {
-      scene.background.setHex(0x38bdf8);
-      scene.fog.color.setHex(0x93c5fd);
-      if (S.skyDome) S.skyDome.material.color.setHex(0x0284c7);
-      sunLight.intensity = 1.5;
-      sunLight.color.setHex(0xfffbeb);
-      hemiLight.intensity = 0.9;
-    } else if (h >= 17 && h < 20) {
-      scene.background.setHex(0x581c87);
-      scene.fog.color.setHex(0x9d174d);
-      if (S.skyDome) S.skyDome.material.color.setHex(0x4c1d95);
-      sunLight.intensity = 1.25;
-      sunLight.color.setHex(0xff7eb3);
-      hemiLight.intensity = 0.7;
-    } else {
-      scene.background.setHex(0x050816);
-      scene.fog.color.setHex(0x0b1026);
-      if (S.skyDome) S.skyDome.material.color.setHex(0x040714);
-      sunLight.intensity = 0.42;
-      sunLight.color.setHex(0x818cf8);
-      hemiLight.intensity = 0.55;
-    }
-
-    if (S.streetLamps) {
-      for (const lamp of S.streetLamps) {
-        if (lamp.userData.bulb) {
-          lamp.userData.bulb.material.color.setHex(isNight ? 0xfef08a : 0x64748b);
-        }
-      }
-    }
-
-    if (S.vehicles) {
-      for (const v of S.vehicles) {
-        if (!v || !v.mesh) continue;
-        const isGroundVehicle = ['sedan', 'police', 'ambulance', 'bus', 'tram', 'tank'].includes(v.type);
-        if (!isGroundVehicle) continue;
-
-        const hlGroup = ensureVehicleHeadlights(v);
-        hlGroup.visible = isNight && !v.exploded;
-      }
-    }
-  }
-
-  function updateUnmannedAircraft() {
-    const S = GTA7.State;
-    for (const v of S.vehicles) {
-      if (v === S.player.inVehicle || v.exploded) continue;
-      if ((v.type === 'helicopter' || v.type === 'jet' || v.type === 'plane') && v.y > 0) {
-        const allowRoof = v.type === 'jet' || v.type === 'helicopter';
-        const floorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, allowRoof);
-        v.speed *= 0.985;
-        v.x += Math.sin(v.yaw) * v.speed;
-        v.z += Math.cos(v.yaw) * v.speed;
-        v.y = Math.max(floorY, v.y - 0.75);
-        v.roll = (v.roll || 0) * 0.85;
-        v.mesh.position.set(v.x, v.y, v.z);
-        v.mesh.rotation.z = v.roll;
-      }
-    }
-  }
-
-  function updateBurningVehicles() {
-    const S = GTA7.State;
-    for (const v of S.vehicles) {
-      if (!v.onFire || v.exploded) continue;
-
-      if (!v.fireMesh) {
-        const flameMat = new THREE.MeshBasicMaterial({
-          color: 0xff5500,
-          transparent: true,
-          opacity: 0.85
-        });
-        v.fireMesh = new THREE.Mesh(new THREE.ConeGeometry(2.8, 5.5, 10), flameMat);
-        v.fireMesh.position.set(v.x, (v.y || 0) + 3.2, v.z);
-        S.scene.add(v.fireMesh);
-      }
-
-      v.burnTimer--;
-      v.fireMesh.position.set(v.x, (v.y || 0) + 3.2 + Math.sin(S.sirenTick * 0.5) * 0.4, v.z);
-      const pulse = 0.85 + Math.sin(S.sirenTick * 0.6) * 0.35;
-      v.fireMesh.scale.set(pulse, pulse, pulse);
-      v.fireMesh.material.color.setHex(S.sirenTick % 6 < 3 ? 0xff4500 : 0xfacc15);
-
-      if (v.burnTimer <= 0 && typeof GTA7.detonateVehicle === 'function') {
-        GTA7.detonateVehicle(v);
-      }
-    }
-  }
-
-  function updatePlayerAndCamera() {
-    const S = GTA7.State;
-    const p = S.player;
-    const k = S.keys;
-
-    if (p.fireCooldown > 0) p.fireCooldown--;
-
-    if (p.health <= 0) {
-      p.health = 100;
-      p.armor = 0;
-      p.wantedLevel = 0;
-      S.pendingDispatch = null;
-      p.inVehicle = null;
-      p.isFreefalling = false;
-      p.parachuteOpen = false;
-      if (p.parachuteMesh) p.parachuteMesh.visible = false;
-      p.mesh.visible = true;
-      p.mesh.rotation.x = 0;
-      p.x = 150;
-      p.y = 0;
-      p.z = -180;
-      p.money = Math.max(0, p.money - 1000);
-      if (typeof GTA7.resetPoliceAfterDeath === 'function') {
-        GTA7.resetPoliceAfterDeath();
-      }
-    }
-
-    if (!p.activeModal && !worldMapOpen) {
-      if (p.isFreefalling) {
-        if (k['a'] || k['arrowleft']) p.yaw += 0.04;
-        if (k['d'] || k['arrowright']) p.yaw -= 0.04;
-
-        let forwardGlide = p.parachuteOpen ? 0.55 : 0.45;
-        if (k['w'] || k['arrowup']) forwardGlide = p.parachuteOpen ? 1.15 : 0.75;
-        if (k['s'] || k['arrowdown']) forwardGlide = p.parachuteOpen ? 0.15 : 0.1;
-
-        p.x += Math.sin(p.yaw) * forwardGlide;
-        p.z += Math.cos(p.yaw) * forwardGlide;
-
-        if (p.parachuteOpen) {
-          p.vy = -0.32;
-          p.mesh.rotation.x = 0.12;
-        } else {
-          p.vy = Math.max(-2.4, p.vy - 0.045);
-          p.mesh.rotation.x = p.vy < -0.6 ? 1.15 : 0;
-        }
-
-        const prevY = p.y;
-        p.y += p.vy;
-        const floorY = GTA7.getSurfaceHeightAt(p.x, p.z, prevY);
-
-        if (p.y <= floorY) {
-          p.y = floorY;
-          if (!p.parachuteOpen && Math.abs(p.vy) > 1.1) {
-            p.health = Math.max(0, p.health - 75);
-          }
-          p.isFreefalling = false;
-          p.parachuteOpen = false;
-          p.vy = 0;
-          p.mesh.rotation.x = 0;
-          if (p.parachuteMesh) p.parachuteMesh.visible = false;
-        }
-
-        p.mesh.position.set(p.x, p.y, p.z);
-        p.mesh.rotation.y = p.yaw;
-      } else if (!p.inVehicle) {
-        p.mesh.rotation.x = 0;
-        if (k['a'] || k['arrowleft']) p.yaw += p.turnSpeed;
-        if (k['d'] || k['arrowright']) p.yaw -= p.turnSpeed;
-
-        let moveDir = 0;
-        if (k['w'] || k['arrowup']) moveDir += 1;
-        if (k['s'] || k['arrowdown']) moveDir -= 0.65;
-
-        if (moveDir !== 0) {
-          const nx = p.x + Math.sin(p.yaw) * p.speed * moveDir;
-          const nz = p.z + Math.cos(p.yaw) * p.speed * moveDir;
-
-          if (
-            !GTA7.collidesWithWorld(nx, nz, 1.3, true) &&
-            !GTA7.collidesWithVehicles(nx, nz, 1.1, null) &&
-            !GTA7.collidesWithCops(nx, nz, 1.1)
-          ) {
-            p.x = nx;
-            p.z = nz;
-          }
-          p.walkCycle += 0.24;
-        } else {
-          p.walkCycle = 0;
-        }
-
-        const supportY = GTA7.getSurfaceHeightAt(p.x, p.z, p.y + 1.5);
-        if (k[' '] && p.y <= supportY + 0.5) {
-          p.vy = 0.72;
-          p.y += 0.55;
-          p.isFreefalling = true;
-          p.parachuteOpen = false;
-        } else if (p.y > supportY + 0.5) {
-          p.isFreefalling = true;
-          p.parachuteOpen = false;
-          p.vy = -0.15;
-        } else {
-          p.y = supportY;
-        }
-
-        const rig = p.mesh.userData.rig;
-        if (rig) {
-          const swing = moveDir !== 0 ? Math.sin(p.walkCycle) * 0.65 : 0;
-          rig.leftLeg.rotation.x = swing;
-          rig.rightLeg.rotation.x = -swing;
-          rig.leftArm.rotation.x = -swing * 0.75;
-          rig.rightArm.rotation.x = p.currentWeapon !== 'fists' ? -1.4 : swing * 0.75;
-          rig.rightArm.rotation.z = 0;
-          rig.leftArm.rotation.z = 0;
-
-          if (rig.rightArm.userData.gunMesh) {
-            rig.rightArm.userData.gunMesh.visible = p.currentWeapon !== 'fists';
-          }
-
-          if (p.meleeTimer > 0) {
-            p.meleeTimer--;
-            if (p.meleeType === 'punch') {
-              const punchArc = Math.sin((p.meleeTimer / 15) * Math.PI) * 2.15;
-              if (p.punchHand === 'right') {
-                rig.rightArm.rotation.x = -punchArc;
-                rig.rightArm.rotation.z = -0.25;
-              } else {
-                rig.leftArm.rotation.x = -punchArc;
-                rig.leftArm.rotation.z = 0.25;
-              }
-            } else if (p.meleeType === 'kick') {
-              const kickArc = Math.sin((p.meleeTimer / 20) * Math.PI) * 1.95;
-              rig.rightLeg.rotation.x = -kickArc;
-              rig.leftArm.rotation.x = 0.6;
-              rig.rightArm.rotation.x = 0.6;
-            }
-          }
-        }
-
-        p.mesh.position.set(p.x, p.y, p.z);
-        p.mesh.rotation.y = p.yaw;
-      } else {
-        const v = p.inVehicle;
-        if (v.exploded) {
-          p.inVehicle = null;
-          p.mesh.visible = true;
-        } else {
-          const isAir = v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter';
-          const isQuad = v.type === 'quad';
-          const isBoat = v.type === 'boat';
-          const isTank = v.type === 'tank';
-          const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
-          const accel = v.type === 'jet' ? 0.065 : v.type === 'plane' ? 0.036 : isQuad ? 0.062 : 0.045;
-
-          if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + accel);
-          else if (k['s'] || k['arrowdown']) v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - accel);
-          else v.speed *= 0.97;
-
-          if (k[' '] && !isAir) v.speed *= 0.85;
-
-          const baseFloorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, canLandOnRoof);
-          const inAir = isAir && v.y > baseFloorY + 0.2;
-          let targetRoll = 0;
-
-          if (v.type === 'helicopter' || Math.abs(v.speed) > 0.04) {
-            const turnRate = v.type === 'helicopter' ? 0.038 : isAir ? 0.028 : isQuad ? 0.052 : 0.042;
-            const dir = v.type === 'helicopter' ? 1 : v.speed >= 0 ? 1 : -1;
-            if (k['a'] || k['arrowleft']) {
-              v.yaw += turnRate * dir;
-              if (inAir) targetRoll = -0.52;
-            }
-            if (k['d'] || k['arrowright']) {
-              v.yaw -= turnRate * dir;
-              if (inAir) targetRoll = 0.52;
-            }
-          }
-
-          v.roll = (v.roll || 0) + (targetRoll - (v.roll || 0)) * 0.16;
-          if (!inAir) v.roll *= 0.7;
-
-          if (v.type === 'helicopter') {
-            if (k['q']) v.y = Math.min(340, v.y + 0.85);
-            if (k['e']) v.y = Math.max(baseFloorY, v.y - 0.85);
-            else v.y = Math.max(baseFloorY, v.y);
-          } else if (v.type === 'jet') {
-            if (k['q'] && v.speed > 0.35) v.y = Math.min(380, v.y + 1.05);
-            if (k['e']) v.y = Math.max(baseFloorY, v.y - 0.95);
-            else if (v.speed < 0.85 && v.y > baseFloorY) v.y = Math.max(baseFloorY, v.y - 0.65);
-            else v.y = Math.max(baseFloorY, v.y);
-          } else if (v.type === 'plane') {
-            const takeoffSpeed = 1.3;
-            if (v.speed > takeoffSpeed && k['q']) v.y = Math.min(380, v.y + 1.1);
-            if (k['e'] && v.y > 0) v.y = Math.max(0, v.y - 0.95);
-            if (v.speed < takeoffSpeed * 0.75 && v.y > 0) v.y = Math.max(0, v.y - 0.65);
-          }
-
-          const nx = v.x + Math.sin(v.yaw) * v.speed;
-          const nz = v.z + Math.cos(v.yaw) * v.speed;
-
-          const nextFloorY = GTA7.getAircraftSupportY(nx, nz, v.y, canLandOnRoof);
-          if (canLandOnRoof && v.y >= nextFloorY - 1.5 && v.y <= nextFloorY + 2.5 && !k['q']) {
-            v.y = nextFloorY;
-          }
-
-          const clearAboveRoof = GTA7.isAboveRoofHeight(nx, nz, v.y, 0.5);
-          const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
-          const hitWall = !inAir && !clearAboveRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true);
-
-          let hitVeh = null;
-          if (!inAir) {
-            const candidateVeh = GTA7.collidesWithVehicles(nx, nz, isTank ? 4.4 : 3.4, v);
-            if (candidateVeh && (!isTank || candidateVeh.type === 'tank')) {
-              hitVeh = candidateVeh;
-            }
-          }
-
-          if (!inAir && !isBoat && !isTank && S.cops && Math.abs(v.speed) > 0.12) {
-            for (const cop of S.cops) {
-              if (cop.state !== 'combat' || cop.stunTimer > 0) continue;
-              if (Math.hypot(nx - cop.x, nz - cop.z) < hitRadius + 1.45) {
-                cop.health -= Math.abs(v.speed) * 95;
-                cop.x += Math.sin(v.yaw) * 2.6;
-                cop.z += Math.cos(v.yaw) * 2.6;
-                if (cop.health <= 0) {
-                  cop.state = 'injured';
-                  cop.deathTimer = 1080;
-                } else {
-                  cop.stunTimer = 95;
-                }
-                if (p.smokeConcealTimer <= 0) {
-                  p.wantedLevel = Math.min(5, Math.max(2, p.wantedLevel + 1));
-                }
-              }
-            }
-          }
-
-          if (!hitWall && !hitVeh) {
-            v.x = nx;
-            v.z = nz;
-            if (isTank) {
-              applyTankCrush(v);
-            } else if (!inAir && !isBoat) {
-              checkLampHits(v.x, v.z, 3.2, v.yaw, v.speed);
-            }
-          } else {
-            if (hitVeh && hitVeh.type === 'police' && Math.abs(v.speed) > 0.12) {
-              if (p.smokeConcealTimer <= 0 && p.wantedLevel < 1) {
-                p.wantedLevel = 1;
-                S.pendingDispatch = null;
-              }
-              if (typeof GTA7.damageVehicle === 'function') {
-                GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 25);
-              }
-            }
-            if (hitVeh && typeof GTA7.damageVehicle === 'function' && Math.abs(v.speed) > 0.4) {
-              GTA7.damageVehicle(v, Math.abs(v.speed) * 12);
-              GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 18);
-            }
-            if (isTank && hitVeh && hitVeh.type === 'tank') {
-              const pushAngle = Math.atan2(hitVeh.x - v.x, hitVeh.z - v.z);
-              const px = hitVeh.x + Math.sin(pushAngle) * 1.4;
-              const pz = hitVeh.z + Math.cos(pushAngle) * 1.4;
-              if (!GTA7.collidesWithWorld(px, pz, 4.5, true)) {
-                hitVeh.x = px;
-                hitVeh.z = pz;
-                hitVeh.mesh.position.set(hitVeh.x, hitVeh.y || 0, hitVeh.z);
-              }
-            }
-            v.speed *= -0.35;
-          }
-
-          if (!isBoat) v.y = v.y || 0;
-          v.mesh.position.set(v.x, v.y, v.z);
-          v.mesh.rotation.y = v.yaw;
-          if (!isBoat) v.mesh.rotation.z = v.roll;
-          p.x = v.x;
-          p.y = v.y;
-          p.z = v.z;
-          p.yaw = v.yaw;
-        }
-      }
-    }
-
-    const activeYaw = p.inVehicle ? p.inVehicle.yaw : p.yaw;
-    const camYaw = activeYaw + Math.PI + S.mouse.lookOffset;
-    const camDist = p.inVehicle
-      ? p.inVehicle.type === 'plane'
-        ? 44
-        : p.inVehicle.type === 'jet' || p.inVehicle.type === 'helicopter'
-        ? 30
-        : p.inVehicle.type === 'boat'
-        ? 23
-        : 21
-      : p.parachuteOpen
-      ? 18
-      : 11.5;
-
-    const targetX = p.x;
-    const targetY = p.y + (p.inVehicle ? 3.3 : p.parachuteOpen ? 4.5 : 3.1);
-    const targetZ = p.z;
-
-    const camX = targetX + Math.sin(camYaw) * Math.cos(S.mouse.pitch) * camDist;
-    const camY = targetY + Math.sin(S.mouse.pitch) * camDist;
-    const camZ = targetZ + Math.cos(camYaw) * Math.cos(S.mouse.pitch) * camDist;
-
-    camera.position.lerp(new THREE.Vector3(camX, Math.max(1.5, camY), camZ), 0.22);
-    camera.lookAt(
-      targetX + Math.sin(activeYaw - S.mouse.lookOffset) * 6,
-      targetY,
-      targetZ + Math.cos(activeYaw - S.mouse.lookOffset) * 6
-    );
-  }
-
-  function drawBuildingSymbol(ctx, modal, x, y, size = 11) {
-    ctx.save();
-    ctx.translate(x, y);
-
-    const badgeColors = {
-      gunstore: '#f43f5e',
-      style: '#c084fc',
-      customs: '#facc15',
-      shop: '#10b981',
-      house: '#4ade80',
-      bank: '#facc15',
-      casino: '#f43f5e',
-      gym: '#38bdf8',
-      gas: '#facc15'
-    };
-    const glyphs = {
-      gunstore: '🔫',
-      style: '✂️',
-      customs: '🔧',
-      shop: '🛒',
-      house: '🏠',
-      bank: '🏦',
-      casino: '🎰',
-      gym: '🏋️',
-      gas: '⛽'
-    };
-
-    ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = badgeColors[modal] || '#ffffff';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, size * 0.72, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.font = `${Math.round(size * 0.9)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(glyphs[modal] || '★', 0, 0.5);
-    ctx.restore();
-  }
-
-  function drawDramaticCopIcon(ctx, x, y, yaw, sirenOn, tick) {
-    ctx.save();
-    ctx.translate(x, y);
-
-    const flash = Math.floor(tick / 6) % 2 === 0;
-    const pulseRadius = 7 + Math.sin(tick * 0.35) * 3;
-
-    if (sirenOn) {
-      ctx.fillStyle = flash ? 'rgba(239, 68, 68, 0.36)' : 'rgba(56, 189, 248, 0.36)';
-      ctx.beginPath();
-      ctx.arc(0, 0, pulseRadius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.rotate(-yaw);
-
-    if (sirenOn) {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-9, -22);
-      ctx.lineTo(9, -22);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.2;
-    ctx.fillRect(-3.5, -5.5, 7, 11);
-    ctx.strokeRect(-3.5, -5.5, 7, 11);
-
-    ctx.fillStyle = flash ? '#ef4444' : '#7f1d1d';
-    ctx.fillRect(-3, -1.5, 3, 2.5);
-    ctx.fillStyle = !flash ? '#38bdf8' : '#1e3a8a';
-    ctx.fillRect(0, -1.5, 3, 2.5);
-
-    ctx.restore();
-  }
-
-  function drawRadar() {
-    if (!rCtx) return;
-    const S = GTA7.State;
-    const p = S.player;
-    const cx = radarCanvas.width / 2;
-    const cy = radarCanvas.height / 2;
-    const scale = 0.23;
-
-    rCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
-    rCtx.save();
-    rCtx.beginPath();
-    rCtx.arc(cx, cy, cx - 3, 0, Math.PI * 2);
-    rCtx.clip();
-
-    rCtx.fillStyle = '#070c17';
-    rCtx.fillRect(0, 0, radarCanvas.width, radarCanvas.height);
-
-    rCtx.translate(cx, cy);
-    rCtx.rotate(p.yaw + Math.PI);
-
-    const localAxes =
-      typeof GTA7.getLocalRoadAxes === 'function'
-        ? GTA7.getLocalRoadAxes(p.x, p.z)
-        : { xAxes: GTA7.ROAD_AXES || [-300, -100, 100, 300], zAxes: GTA7.ROAD_AXES || [-300, -100, 100, 300] };
-
-    rCtx.strokeStyle = '#334155';
-    rCtx.lineWidth = 4.5;
-
-    const minX = Math.min(...localAxes.xAxes) - 30;
-    const maxX = Math.max(...localAxes.xAxes) + 30;
-    const minZ = Math.min(...localAxes.zAxes) - 30;
-    const maxZ = Math.max(...localAxes.zAxes) + 30;
-
-    localAxes.xAxes.forEach((coord) => {
-      rCtx.beginPath();
-      rCtx.moveTo((coord - p.x) * scale, (minZ - p.z) * scale);
-      rCtx.lineTo((coord - p.x) * scale, (maxZ - p.z) * scale);
-      rCtx.stroke();
-    });
-    localAxes.zAxes.forEach((coord) => {
-      rCtx.beginPath();
-      rCtx.moveTo((minX - p.x) * scale, (coord - p.z) * scale);
-      rCtx.lineTo((maxX - p.x) * scale, (coord - p.z) * scale);
-      rCtx.stroke();
-    });
-
-    for (const v of S.vehicles) {
-      if (v.exploded) continue;
-      const rx = (v.x - p.x) * scale;
-      const rz = (v.z - p.z) * scale;
-
-      if (v.type === 'police') {
-        drawDramaticCopIcon(rCtx, rx, rz, v.yaw, v.sirenOn || p.wantedLevel > 0, S.sirenTick);
-      } else {
-        if (v.type === 'tank') rCtx.fillStyle = '#84cc16';
-        else if (v.type === 'ambulance') rCtx.fillStyle = '#f87171';
-        else if (v.type === 'tram' || v.type === 'bus') rCtx.fillStyle = '#facc15';
-        else if (v.type === 'boat') rCtx.fillStyle = '#38bdf8';
-        else if (v.type === 'quad') rCtx.fillStyle = '#fb923c';
-        else if (v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter') rCtx.fillStyle = '#c084fc';
-        else rCtx.fillStyle = '#94a3b8';
-        rCtx.fillRect(rx - 2.5, rz - 2.5, 5, 5);
-      }
-    }
-
-    for (const spot of S.interactiveSpots) {
-      const sx = (spot.x - p.x) * scale;
-      const sz = (spot.z - p.z) * scale;
-      rCtx.save();
-      rCtx.translate(sx, sz);
-      rCtx.rotate(-(p.yaw + Math.PI));
-      drawBuildingSymbol(rCtx, spot.modal, 0, 0, 12);
-      rCtx.restore();
-    }
-
-    rCtx.restore();
-
-    rCtx.strokeStyle =
-      p.wantedLevel > 0 ? (Math.floor(S.sirenTick / 6) % 2 === 0 ? '#ef4444' : '#38bdf8') : '#38bdf8';
-    rCtx.lineWidth = 2.5;
-    rCtx.beginPath();
-    rCtx.arc(cx, cy, cx - 3, 0,
+if (typeof updateHud === 'function') updateHud();
+animate();
