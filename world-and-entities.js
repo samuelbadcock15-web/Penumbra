@@ -1036,7 +1036,11 @@ GTA7.handleInteract = function () {
       }
     }
 
-    if ((closest.type === 'police' || closest.type === 'tank') && p.wantedLevel < 2) {
+    if (
+      (closest.type === 'police' || closest.type === 'tank') &&
+      !closest.isKaleanCruiser &&
+      p.wantedLevel < 2
+    ) {
       p.wantedLevel = closest.type === 'tank' ? 5 : 2;
       closest.sirenOn = true;
     }
