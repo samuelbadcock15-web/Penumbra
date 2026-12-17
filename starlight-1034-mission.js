@@ -9,12 +9,12 @@ window.GTA7 = window.GTA7 || {};
     floors: [1, 2, 3, 4]
   };
 
-  // Wide, straight staircase running along Z with zero tight corners
+  // Wide, straight staircase centered on the front (+Z) entrance
   const STAIRS = {
-    x: TOWER.x + 6,
+    x: TOWER.x,
     halfW: 7.5,
-    startZ: TOWER.z + 26,
-    endZ: TOWER.z - 24,
+    startZ: TOWER.z + 32,
+    endZ: TOWER.z - 22,
     steps: 40
   };
 
@@ -192,7 +192,6 @@ window.GTA7 = window.GTA7 || {};
       return stairY;
     }
 
-    // Wide interior floor decks for Floors 2, 3, and 4 aligned with the stair span
     const deckHalfW = 24;
     const deckHalfD = 26;
     if (Math.abs(x - TOWER.x) <= deckHalfW && Math.abs(z - TOWER.z) <= deckHalfD) {
@@ -340,7 +339,6 @@ window.GTA7 = window.GTA7 || {};
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
     const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // Walkable interior floor decks for Floors 2, 3, and 4
     [2, 3, 4].forEach((f) => {
       const fy = floorY(f);
       const slab = new THREE.Mesh(new THREE.BoxGeometry(48, 0.9, 52), floorMat);
@@ -354,10 +352,8 @@ window.GTA7 = window.GTA7 || {};
       group.add(trim);
     });
 
-    // Wide, straight stepped staircase with no tight corners
     buildSteppedStairsMesh(group, S.aimTargets, stepMat, goldMat);
 
-    // Wide-set corner pillars well outside the staircase path
     const pillars = [
       { x: TOWER.x - 24, z: TOWER.z + 24 },
       { x: TOWER.x + 24, z: TOWER.z + 24 },
@@ -371,7 +367,6 @@ window.GTA7 = window.GTA7 || {};
       if (Array.isArray(S.aimTargets)) S.aimTargets.push(colMesh);
     });
 
-    // Outer defensive barricades across the front approach
     const frontZ = TOWER.z + 36;
     const barrierOffsets = [-20, -12, -4, 4, 12, 20];
     Siege.barrierColliders = [];
@@ -406,10 +401,10 @@ window.GTA7 = window.GTA7 || {};
     Siege.towerGroup = group;
 
     const hostageCoords = [
-      { floor: 1, x: TOWER.x - 10, z: TOWER.z + 18 },
-      { floor: 2, x: TOWER.x - 10, z: TOWER.z + 12 },
-      { floor: 3, x: TOWER.x - 10, z: TOWER.z + 6 },
-      { floor: 4, x: TOWER.x + 8, z: TOWER.z + 8 }
+      { floor: 1, x: TOWER.x - 12, z: TOWER.z + 18 },
+      { floor: 2, x: TOWER.x - 12, z: TOWER.z + 12 },
+      { floor: 3, x: TOWER.x - 12, z: TOWER.z + 6 },
+      { floor: 4, x: TOWER.x + 10, z: TOWER.z + 8 }
     ];
 
     Siege.hostages = [];
@@ -444,17 +439,17 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const enemyRoster = [
-      { floor: 1, x: TOWER.x - 12, z: frontZ + 4, isBoss: false },
-      { floor: 1, x: TOWER.x + 12, z: frontZ + 4, isBoss: false },
-      { floor: 1, x: TOWER.x - 10, z: TOWER.z + 14, isBoss: false },
+      { floor: 1, x: TOWER.x - 14, z: frontZ + 4, isBoss: false },
+      { floor: 1, x: TOWER.x + 14, z: frontZ + 4, isBoss: false },
+      { floor: 1, x: TOWER.x - 12, z: TOWER.z + 14, isBoss: false },
 
-      { floor: 2, x: TOWER.x - 12, z: TOWER.z + 10, isBoss: false },
-      { floor: 2, x: TOWER.x - 8, z: TOWER.z + 14, isBoss: false },
+      { floor: 2, x: TOWER.x - 14, z: TOWER.z + 10, isBoss: false },
+      { floor: 2, x: TOWER.x + 12, z: TOWER.z + 14, isBoss: false },
 
-      { floor: 3, x: TOWER.x - 12, z: TOWER.z + 2, isBoss: false },
-      { floor: 3, x: TOWER.x - 8, z: TOWER.z + 4, isBoss: false },
+      { floor: 3, x: TOWER.x - 14, z: TOWER.z + 2, isBoss: false },
+      { floor: 3, x: TOWER.x + 12, z: TOWER.z + 4, isBoss: false },
 
-      { floor: 4, x: TOWER.x + 10, z: TOWER.z - 2, isBoss: false },
+      { floor: 4, x: TOWER.x + 12, z: TOWER.z - 2, isBoss: false },
       { floor: 4, x: TOWER.x - 2, z: TOWER.z - 2, isBoss: true, name: 'Viktor Kane' }
     ];
 
@@ -963,7 +958,7 @@ window.GTA7 = window.GTA7 || {};
       Siege.armed = true;
       buildMassiveTowerAndCrew(S.scene);
       notify1034(
-        '🚨 10-34: Walk straight up the wide stairs inside Starlight Plaza to the top floor—Viktor Kane has a rocket launcher & the suitcase device!',
+        '🚨 10-34: Walk straight up the wide stairs facing the entrance inside Starlight Plaza to the top floor!',
         true,
         '#f43f5e'
       );
