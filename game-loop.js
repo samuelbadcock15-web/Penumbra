@@ -668,27 +668,24 @@ window.GTA7 = window.GTA7 || {};
               p.meleeTimer--;
               if (p.meleeType === 'punch') {
                 const totalFrames = 15;
-                const progress = 1 - p.meleeTimer / totalFrames; // 0 -> 1
+                const progress = 1 - p.meleeTimer / totalFrames;
                 const isRight = p.punchHand === 'right';
                 const punchArm = isRight ? rig.rightArm : rig.leftArm;
                 const guardArm = isRight ? rig.leftArm : rig.rightArm;
                 const sideSign = isRight ? 1 : -1;
 
                 if (progress < 0.35) {
-                  // Pull shoulder & arm back slightly in wind-up
                   const wind = progress / 0.35;
                   if (rig.torso) rig.torso.rotation.y = -sideSign * 0.22 * wind;
                   punchArm.rotation.x = -0.55 * wind;
                   punchArm.rotation.z = -sideSign * 0.18 * wind;
                 } else {
-                  // Extend straight forward at shoulder/chest height
                   const thrust = Math.sin(((progress - 0.35) / 0.65) * Math.PI);
                   if (rig.torso) rig.torso.rotation.y = sideSign * 0.28 * thrust;
-                  punchArm.rotation.x = -0.55 - 0.98 * thrust; // ~ -1.53 rad = straight forward
+                  punchArm.rotation.x = -0.55 - 0.98 * thrust;
                   punchArm.rotation.z = sideSign * 0.06 * thrust;
                 }
 
-                // Keep guard arm tucked slightly
                 guardArm.rotation.x = -0.45;
                 guardArm.rotation.z = sideSign * 0.2;
 
@@ -709,6 +706,7 @@ window.GTA7 = window.GTA7 || {};
                 }
               }
             }
+          }
 
           p.mesh.position.set(p.x, p.y, p.z);
           p.mesh.rotation.y = p.yaw;
