@@ -9,12 +9,13 @@ window.GTA7 = window.GTA7 || {};
     floors: [1, 2, 3, 4]
   };
 
+  // Wide, straight staircase running along Z with zero tight corners
   const STAIRS = {
-    x: TOWER.x + 14,
-    halfW: 4.8,
-    startZ: TOWER.z + 25,
-    endZ: TOWER.z - 21,
-    steps: 36
+    x: TOWER.x + 6,
+    halfW: 7.5,
+    startZ: TOWER.z + 26,
+    endZ: TOWER.z - 24,
+    steps: 40
   };
 
   const WEAPON_RANGES = {
@@ -172,9 +173,9 @@ window.GTA7 = window.GTA7 || {};
   function getStairHeightAt(x, z) {
     if (!Siege.barrierActive) return null;
     if (
-      Math.abs(x - STAIRS.x) <= STAIRS.halfW + 1.2 &&
-      z <= STAIRS.startZ + 2.5 &&
-      z >= STAIRS.endZ - 2.5
+      Math.abs(x - STAIRS.x) <= STAIRS.halfW + 1.5 &&
+      z <= STAIRS.startZ + 3.0 &&
+      z >= STAIRS.endZ - 3.0
     ) {
       const span = STAIRS.startZ - STAIRS.endZ;
       const t = Math.max(0, Math.min(1, (STAIRS.startZ - z) / span));
@@ -191,17 +192,17 @@ window.GTA7 = window.GTA7 || {};
       return stairY;
     }
 
-    // Walkable interior floor decks for Floors 2, 3, and 4
-    const deckHalfW = 21;
-    const deckHalfD = 19;
-    if (Math.abs(x - TOWER.x) <= deckHalfW && Math.abs(z - (TOWER.z - 6)) <= deckHalfD) {
+    // Wide interior floor decks for Floors 2, 3, and 4 aligned with the stair span
+    const deckHalfW = 24;
+    const deckHalfD = 26;
+    if (Math.abs(x - TOWER.x) <= deckHalfW && Math.abs(z - TOWER.z) <= deckHalfD) {
       for (let f = 4; f >= 2; f--) {
         const fy = floorY(f);
-        if (currentY >= fy - 4.0 && currentY <= fy + 4.0) {
+        if (currentY >= fy - 4.5 && currentY <= fy + 4.5) {
           return fy;
         }
       }
-      if (currentY <= 1.8) {
+      if (currentY <= 2.0) {
         return 0;
       }
     }
@@ -240,7 +241,7 @@ window.GTA7 = window.GTA7 || {};
   function buildSteppedStairsMesh(group, aimTargets, stepMat, trimMat) {
     const topH = floorY(4);
     const totalDepth = STAIRS.startZ - STAIRS.endZ;
-    const stepDepth = (totalDepth / STAIRS.steps) * 1.18;
+    const stepDepth = (totalDepth / STAIRS.steps) * 1.22;
     const stepWidth = STAIRS.halfW * 2;
 
     for (let i = 0; i < STAIRS.steps; i++) {
@@ -257,9 +258,9 @@ window.GTA7 = window.GTA7 || {};
       group.add(stepMesh);
       if (Array.isArray(aimTargets)) aimTargets.push(stepMesh);
 
-      if (i % 3 === 0 || i === STAIRS.steps - 1) {
+      if (i % 4 === 0 || i === STAIRS.steps - 1) {
         const treadStrip = new THREE.Mesh(
-          new THREE.BoxGeometry(stepWidth + 0.15, 0.16, Math.min(stepDepth, 1.1)),
+          new THREE.BoxGeometry(stepWidth + 0.2, 0.16, Math.min(stepDepth, 1.2)),
           trimMat
         );
         treadStrip.position.set(STAIRS.x, topOfStep + 0.04, sz);
@@ -339,26 +340,29 @@ window.GTA7 = window.GTA7 || {};
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
     const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
+    // Walkable interior floor decks for Floors 2, 3, and 4
     [2, 3, 4].forEach((f) => {
       const fy = floorY(f);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(38, 0.9, 34), floorMat);
-      slab.position.set(TOWER.x, fy - 0.45, TOWER.z - 6);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(48, 0.9, 52), floorMat);
+      slab.position.set(TOWER.x, fy - 0.45, TOWER.z);
       group.add(slab);
       if (Array.isArray(S.aimTargets)) S.aimTargets.push(slab);
 
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(38.4, 0.35, 34.4), f === 4 ? goldMat : hazardMat);
-      trim.position.set(TOWER.x, fy, TOWER.z - 6);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(48.4, 0.35, 52.4), f === 4 ? goldMat : hazardMat);
+      trim.position.set(TOWER.x, fy, TOWER.z);
       trim.raycast = () => {};
       group.add(trim);
     });
 
+    // Wide, straight stepped staircase with no tight corners
     buildSteppedStairsMesh(group, S.aimTargets, stepMat, goldMat);
 
+    // Wide-set corner pillars well outside the staircase path
     const pillars = [
-      { x: TOWER.x - 20, z: TOWER.z + 12 },
-      { x: TOWER.x + 20, z: TOWER.z + 12 },
-      { x: TOWER.x - 20, z: TOWER.z - 22 },
-      { x: TOWER.x + 20, z: TOWER.z - 22 }
+      { x: TOWER.x - 24, z: TOWER.z + 24 },
+      { x: TOWER.x + 24, z: TOWER.z + 24 },
+      { x: TOWER.x - 24, z: TOWER.z - 24 },
+      { x: TOWER.x + 24, z: TOWER.z - 24 }
     ];
     pillars.forEach((pil) => {
       const colMesh = new THREE.Mesh(new THREE.BoxGeometry(2.2, floorY(4) + 6, 2.2), steelMat);
@@ -367,6 +371,7 @@ window.GTA7 = window.GTA7 || {};
       if (Array.isArray(S.aimTargets)) S.aimTargets.push(colMesh);
     });
 
+    // Outer defensive barricades across the front approach
     const frontZ = TOWER.z + 36;
     const barrierOffsets = [-20, -12, -4, 4, 12, 20];
     Siege.barrierColliders = [];
@@ -395,7 +400,7 @@ window.GTA7 = window.GTA7 || {};
       });
     });
 
-    buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), TOWER.x - 10, TOWER.z - 8);
+    buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), TOWER.x - 10, TOWER.z - 12);
 
     scene.add(group);
     Siege.towerGroup = group;
@@ -441,13 +446,13 @@ window.GTA7 = window.GTA7 || {};
     const enemyRoster = [
       { floor: 1, x: TOWER.x - 12, z: frontZ + 4, isBoss: false },
       { floor: 1, x: TOWER.x + 12, z: frontZ + 4, isBoss: false },
-      { floor: 1, x: TOWER.x - 4, z: TOWER.z + 16, isBoss: false },
+      { floor: 1, x: TOWER.x - 10, z: TOWER.z + 14, isBoss: false },
 
       { floor: 2, x: TOWER.x - 12, z: TOWER.z + 10, isBoss: false },
-      { floor: 2, x: TOWER.x + 8, z: TOWER.z + 14, isBoss: false },
+      { floor: 2, x: TOWER.x - 8, z: TOWER.z + 14, isBoss: false },
 
       { floor: 3, x: TOWER.x - 12, z: TOWER.z + 2, isBoss: false },
-      { floor: 3, x: TOWER.x + 8, z: TOWER.z + 4, isBoss: false },
+      { floor: 3, x: TOWER.x - 8, z: TOWER.z + 4, isBoss: false },
 
       { floor: 4, x: TOWER.x + 10, z: TOWER.z - 2, isBoss: false },
       { floor: 4, x: TOWER.x - 2, z: TOWER.z - 2, isBoss: true, name: 'Viktor Kane' }
@@ -679,17 +684,17 @@ window.GTA7 = window.GTA7 || {};
     const distToTower = Math.hypot(p.x - TOWER.x, p.z - TOWER.z);
     const nearSiege = Siege.barrierActive && !Siege.breached && distToTower < TOWER.triggerRange + 25;
 
-    let goalX = p.x + rightX * (4.2 * m.flankSide);
-    let goalZ = p.z + rightZ * (4.2 * m.flankSide);
+    let goalX = p.x + rightX * (3.6 * m.flankSide);
+    let goalZ = p.z + rightZ * (3.6 * m.flankSide);
 
     const relX = m.x - p.x;
     const relZ = m.z - p.z;
     const behindDot = -(relX * fwdX + relZ * fwdZ);
     const sideDot = Math.abs(relX * rightX + relZ * rightZ);
-    if (behindDot > 1.8 && sideDot < 3.2) {
+    if (behindDot > 1.8 && sideDot < 3.0) {
       m.flankSide = sideDot === 0 ? 1 : relX * rightX + relZ * rightZ >= 0 ? 1 : -1;
-      goalX = p.x + rightX * (4.8 * m.flankSide) + fwdX * 1.4;
-      goalZ = p.z + rightZ * (4.8 * m.flankSide) + fwdZ * 1.4;
+      goalX = p.x + rightX * (4.0 * m.flankSide) + fwdX * 1.2;
+      goalZ = p.z + rightZ * (4.0 * m.flankSide) + fwdZ * 1.2;
     }
 
     if (nearSiege && Siege.coverPoints.length > 0 && (p.y || 0) < 3) {
@@ -958,7 +963,7 @@ window.GTA7 = window.GTA7 || {};
       Siege.armed = true;
       buildMassiveTowerAndCrew(S.scene);
       notify1034(
-        '🚨 10-34: Step onto the stairs inside Starlight Plaza to climb to the top floor—Viktor Kane has a rocket launcher & the suitcase device!',
+        '🚨 10-34: Walk straight up the wide stairs inside Starlight Plaza to the top floor—Viktor Kane has a rocket launcher & the suitcase device!',
         true,
         '#f43f5e'
       );
