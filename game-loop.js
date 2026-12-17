@@ -745,9 +745,9 @@ window.GTA7 = window.GTA7 || {};
 
     camera.position.lerp(new THREE.Vector3(camX, Math.max(1.5, camY), camZ), 0.22);
     camera.lookAt(
-      targetX + Math.sin(activeYaw) * 6,
+      targetX + Math.sin(activeYaw - S.mouse.lookOffset) * 6,
       targetY,
-      targetZ + Math.cos(activeYaw) * 6
+      targetZ + Math.cos(activeYaw - S.mouse.lookOffset) * 6
     );
   }
 
