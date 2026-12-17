@@ -400,13 +400,12 @@ window.GTA7 = window.GTA7 || {};
     `;
     document.head.appendChild(style);
 
-    // 2. Build Mobile Controls DOM
+    // 2. Build Mobile Controls DOM (TYPE removed from top utility bar)
     const root = document.createElement('div');
     root.id = 'gta7-mobile-controls';
     root.innerHTML = `
       <div id="mob-utility-bar">
         <button class="mob-pill" id="mob-btn-map">🗺️ MAP</button>
-        <button class="mob-pill" id="mob-btn-throwtype">💣 TYPE</button>
         <button class="mob-pill" id="mob-btn-radio">📻 RADIO</button>
         <button class="mob-pill" id="mob-btn-horn">📣 HORN</button>
         <button class="mob-pill" id="mob-btn-mute">🔊</button>
@@ -494,7 +493,14 @@ window.GTA7 = window.GTA7 || {};
     let lastLookY = 0;
     let movedDuringTouch = false;
 
+    function ensureKeysObject() {
+      if (!S.keys || typeof S.keys !== 'object') {
+        S.keys = {};
+      }
+    }
+
     function resetJoystick() {
+      ensureKeysObject();
       joyTouchId = null;
       joyKnob.style.transform = 'translate(0px, 0px)';
       webTether.setAttribute('x2', '98');
@@ -505,21 +511,19 @@ window.GTA7 = window.GTA7 || {};
       arrowRight.classList.remove('active');
     }
 
-    // Reset all movement keys and active touch controls whenever opening/closing modals or map
     function resetAllMovementInputs() {
+      ensureKeysObject();
       joyTouchId = null;
       lookTouchId = null;
       movedDuringTouch = false;
-      if (S && S.keys) {
-        S.keys['w'] = false;
-        S.keys['s'] = false;
-        S.keys['a'] = false;
-        S.keys['d'] = false;
-        S.keys[' '] = false;
-        S.keys['q'] = false;
-        S.keys['e'] = false;
-      }
-      if (S && S.mouse) {
+      S.keys['w'] = false;
+      S.keys['s'] = false;
+      S.keys['a'] = false;
+      S.keys['d'] = false;
+      S.keys[' '] = false;
+      S.keys['q'] = false;
+      S.keys['e'] = false;
+      if (S.mouse) {
         S.mouse.lookOffset = 0;
       }
       joyKnob.style.transform = 'translate(0px, 0px)';
@@ -565,11 +569,9 @@ window.GTA7 = window.GTA7 || {};
       clearTextSelection();
       resetAllMovementInputs();
 
-      // 1. Try native key listeners first
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
 
-      // 2. If any map overlay is still visible, hide it directly
       const openMaps = getVisibleMapElements();
       for (const mapEl of openMaps) {
         mapEl.classList.remove('open', 'active', 'visible', 'show');
@@ -578,8 +580,11 @@ window.GTA7 = window.GTA7 || {};
       }
 
       if (S.player) S.player.activeModal = null;
+      if (S.mapOpen !== undefined) S.mapOpen = false;
+      if (S.isMapOpen !== undefined) S.isMapOpen = false;
       resetAllMovementInputs();
       mapCloseBtn.classList.remove('show');
+      if (window.focus) window.focus();
     };
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
     mapCloseBtn.addEventListener('click', closeMapOverlay);
@@ -596,6 +601,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     function setStrafeState(left, right, upFromStick, downFromStick) {
+      ensureKeysObject();
       S.keys['a'] = left;
       S.keys['d'] = right;
       if (upFromStick) S.keys['w'] = true;
@@ -657,7 +663,7 @@ window.GTA7 = window.GTA7 || {};
     });
     joyZone.addEventListener('touchcancel', resetJoystick);
 
-    // 4. Touch Camera Look + Tap-to-Fire on Mobile Canvas (with preventDefault to avoid long-press vibrate)
+    // 4. Touch Camera Look + Tap-to-Fire on Mobile Canvas
     const canvasWrap = document.getElementById('canvas-container');
     if (canvasWrap) {
       canvasWrap.addEventListener('touchstart', (e) => {
@@ -724,11 +730,13 @@ window.GTA7 = window.GTA7 || {};
       if (!btn) return;
       const down = (e) => {
         e.preventDefault();
+        ensureKeysObject();
         btn.classList.add('active');
         S.keys[keyName] = true;
       };
       const up = (e) => {
         e.preventDefault();
+        ensureKeysObject();
         btn.classList.remove('active');
         S.keys[keyName] = false;
       };
@@ -841,12 +849,6 @@ window.GTA7 = window.GTA7 || {};
     bindTap('mob-btn-map', () => {
       resetAllMovementInputs();
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
-    });
-    bindTap('mob-btn-throwtype', () => {
-      const types = ['frag', 'flash', 'smoke'];
-      const p = S.player;
-      const next = (types.indexOf(p.currentThrowable) + 1) % types.length;
-      p.currentThrowable = types[next];
     });
     bindTap('mob-btn-radio', () => {
       if (GTA7.Audio && typeof GTA7.Audio.cycleRadioStation === 'function') {
