@@ -1,7 +1,6 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  // Matches the area under your cursor on the map (New Leonida grid)
   const ROYAL_MIRAGE_CASINO = {
     name: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)',
     x: -1200,
@@ -12,8 +11,9 @@ window.GTA7 = window.GTA7 || {};
   const Story = {
     wokeUpAlone: false,
     initialMReached: false,
+    arrivedAtCasino: false,
     crowdSpawned: false,
-    initialMSpot: { x: 0, z: 0 },
+    initialMSpot: null,
     prevInVehicle: null,
     carRadioCooldown: 0,
     initialMBeacon: null,
@@ -204,12 +204,13 @@ window.GTA7 = window.GTA7 || {};
     }
 
     if (!Story.initialMReached) {
+      const spot = Story.initialMSpot || { x: p ? p.x || 0 : 0, z: p ? p.z || 0 : 0 };
       setMarkerTarget(
         S,
         p,
-        Story.initialMSpot.x,
-        Story.initialMSpot.z,
-        'REACH [M] TO SHIFT TO THE ROYAL MIRAGE CASINO',
+        spot.x,
+        spot.z,
+        'REACH [M] TO HEAD TO THE ROYAL MIRAGE CASINO',
         'reach_initial_m'
       );
     } else {
@@ -219,7 +220,7 @@ window.GTA7 = window.GTA7 || {};
         ROYAL_MIRAGE_CASINO.x,
         ROYAL_MIRAGE_CASINO.z,
         ROYAL_MIRAGE_CASINO.name,
-        'drive_to_royal_mirage_casino'
+        Story.arrivedAtCasino ? 'enter_royal_mirage_casino' : 'drive_to_royal_mirage_casino'
       );
     }
   }
@@ -398,28 +399,58 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function updateInitialMShift(S, p) {
-    if (Story.initialMReached) return;
+  function activateCasinoRoute(S, p, spokenMessage) {
+    Story.wokeUpAlone = true;
+    Story.initialMReached = true;
+    if (Story.initialMBeacon) {
+      Story.initialMBeacon.visible = false;
+    }
+    if (!Story.crowdSpawned && S && S.scene) {
+      spawnCheeringCrowd(S.scene, p);
+    }
+    if (!Story.casinoBeacon && S && S.scene) {
+      spawnRoyalMirageCasinoBeacon(S.scene);
+    }
+    syncFourYearsLaterState(S, p);
+    showStoryBanner(
+      spokenMessage ||
+        'Head to THE ROYAL MIRAGE CASINO [M] to face Vinny "The Clock" Moretti in the basement parlors.',
+      true,
+      '#38bdf8'
+    );
+  }
 
+  function updateInitialMShift(S, p) {
     const px = p.x || 0;
     const pz = p.z || 0;
-    const distInitial = Math.hypot(px - Story.initialMSpot.x, pz - Story.initialMSpot.z);
-    const mm = S && S.marcusMission;
-    const distRadarM =
-      mm && mm.active && typeof mm.x === 'number' && typeof mm.z === 'number'
-        ? Math.hypot(px - mm.x, pz - mm.z)
-        : Infinity;
+    const distToCasino = Math.hypot(px - ROYAL_MIRAGE_CASINO.x, pz - ROYAL_MIRAGE_CASINO.z);
 
-    if (distInitial < 14 || distRadarM < 18) {
-      Story.initialMReached = true;
-      if (Story.initialMBeacon) {
-        Story.initialMBeacon.visible = false;
+    if (!Story.initialMReached) {
+      const distInitial = Story.initialMSpot
+        ? Math.hypot(px - Story.initialMSpot.x, pz - Story.initialMSpot.z)
+        : Infinity;
+      const mm = S && S.marcusMission;
+      const distRadarM =
+        mm && mm.active && typeof mm.x === 'number' && typeof mm.z === 'number'
+          ? Math.hypot(px - mm.x, pz - mm.z)
+          : Infinity;
+
+      if (distInitial < 16 || distRadarM < 22 || distToCasino < 24) {
+        activateCasinoRoute(
+          S,
+          p,
+          'Taking you to THE ROYAL MIRAGE CASINO! Follow [M] to the basement parlors for Vinny "The Clock" Moretti.'
+        );
       }
+    }
+
+    if (Story.initialMReached && !Story.arrivedAtCasino && distToCasino < 24) {
+      Story.arrivedAtCasino = true;
       syncFourYearsLaterState(S, p);
       showStoryBanner(
-        '[M] moved to THE ROYAL MIRAGE CASINO! Head over to the basement parlors.',
+        'THE ROYAL MIRAGE CASINO: Step into the basement parlors to settle your $85,000 debt with Vinny "The Clock" Moretti.',
         true,
-        '#38bdf8'
+        '#4ade80'
       );
     }
   }
@@ -459,7 +490,7 @@ window.GTA7 = window.GTA7 || {};
       syncFourYearsLaterState(S, p);
 
       showStoryBanner(
-        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Reach [M] to shift it to The Royal Mirage Casino!',
+        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Reach [M] to head to The Royal Mirage Casino!',
         true,
         '#facc15'
       );
@@ -480,10 +511,21 @@ window.GTA7 = window.GTA7 || {};
       updateCarEntryRadioTrigger(p);
       updateInitialMShift(S, p);
       syncFourYearsLaterState(S, p);
+    } else {
+      updateInitialMShift(S, p);
     }
   }
 
   GTA7.updateFourYearsLater = tick;
+  GTA7.triggerRoyalMirageCasino = function () {
+    const S = GTA7.State;
+    const p = S && S.player;
+    activateCasinoRoute(
+      S,
+      p,
+      'Taking you to THE ROYAL MIRAGE CASINO! Follow [M] to the basement parlors.'
+    );
+  };
 
   if (typeof GTA7.updateStreetLife === 'function') {
     const origLife = GTA7.updateStreetLife;
