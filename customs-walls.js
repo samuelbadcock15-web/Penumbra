@@ -1,0 +1,436 @@
+window.GTA7 = window.GTA7 || {};
+
+(function () {
+  const CUSTOMS_CATALOG = [
+    { id: 'paint_magenta', label: 'Respray: Hot Magenta', cost: 300, kind: 'paint', hex: 0xff2a85, color: 0xff2a85, len: 1.0, h: 1.1 },
+    { id: 'paint_cyan', label: 'Respray: Electric Cyan', cost: 300, kind: 'paint', hex: 0x38bdf8, color: 0x38bdf8, len: 1.0, h: 1.1 },
+    { id: 'paint_gold', label: 'Respray: Solar Gold', cost: 300, kind: 'paint', hex: 0xfacc15, color: 0xfacc15, len: 1.0, h: 1.1 },
+    { id: 'paint_stealth', label: 'Respray: Midnight Stealth', cost: 300, kind: 'paint', hex: 0x0f172a, color: 0x64748b, len: 1.0, h: 1.1 },
+    { id: 'spoiler', label: 'Carbon GT Wing Spoiler', cost: 650, kind: 'mod', modKey: 'spoiler', color: 0x38bdf8, len: 1.8, h: 0.75 },
+    { id: 'neon', label: 'Neon Underglow Kit', cost: 500, kind: 'mod', modKey: 'neon', color: 0x22d3ee, len: 1.5, h: 0.7 },
+    { id: 'turbo', label: 'Stage-3 Twin Turbo (+35% Speed)', cost: 1500, kind: 'mod', modKey: 'turbo', color: 0xf97316, len: 1.4, h: 1.1 },
+    { id: 'repair', label: 'Full Chassis Repair', cost: 250, kind: 'mod', modKey: 'repair', color: 0x4ade80, len: 1.3, h: 1.0 },
+    { id: 'tier_up', label: 'Upgrade Garage Shop Tier', baseCost: 3500, kind: 'tier', color: 0xfacc15, len: 1.6, h: 1.1 }
+  ];
+
+  const GARAGE_SPOTS = [
+    { name: 'VICE CUSTOMS TUNING BAY', x: 60, z: -145, w: 34, d: 32, h: 14 },
+    { name: 'OUTLAW CUSTOMS & LIFT KITS', x: -1100, z: -900, w: 58, d: 54, h: 22 },
+    { name: 'DUNE RUNNER QUAD OUTPOST', x: -5320, z: 720, w: 64, d: 58, h: 22 }
+  ];
+
+  const CustomsWalls = {
+    displays: [],
+    nearest: null,
+    toastEl: null,
+    toastTimer: 0,
+    initialized: false
+  };
+
+  function ensureToast() {
+    if (CustomsWalls.toastEl) return CustomsWalls.toastEl;
+    const hud = document.getElementById('hud');
+    if (!hud) return null;
+
+    const el = document.createElement('div');
+    el.id = 'customs-wall-toast';
+    el.style.cssText = [
+      'position:fixed',
+      'bottom:92px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'background:rgba(9,15,34,0.92)',
+      'border:2px solid #facc15',
+      'color:#fef08a',
+      'padding:8px 18px',
+      'border-radius:10px',
+      'font-family:monospace',
+      'font-size:13px',
+      'font-weight:800',
+      'letter-spacing:0.6px',
+      'z-index:26',
+      'pointer-events:none',
+      'display:none',
+      'box-shadow:0 8px 24px rgba(0,0,0,0.65)'
+    ].join(';');
+    hud.appendChild(el);
+    CustomsWalls.toastEl = el;
+    return el;
+  }
+
+  function showToast(msg, border = '#facc15') {
+    const el = ensureToast();
+    if (!el) return;
+    el.style.borderColor = border;
+    el.textContent = msg;
+    el.style.display = 'block';
+    CustomsWalls.toastTimer = 150;
+  }
+
+  function getItemCost(item, player) {
+    if (item.kind === 'tier') {
+      const tier = (player && player.customsTier) || 1;
+      return (item.baseCost || 3500) * tier;
+    }
+    return item.cost || 0;
+  }
+
+  function decorateViceNeoGarages() {
+    const S = GTA7.State;
+    if (!S || !S.scene) return;
+
+    GARAGE_SPOTS.forEach((gs) => {
+      const deco = new THREE.Group();
+      deco.position.set(gs.x, 0, gs.z);
+
+      const neonPink = new THREE.MeshBasicMaterial({ color: 0xff2a85 });
+      const neonCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const darkSteel = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.25 });
+
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(gs.w + 0.8, 0.55, gs.d + 0.8), neonPink);
+      topBar.position.y = Math.min(gs.h, 14) + 0.35;
+      topBar.raycast = () => {};
+
+      const midBar = new THREE.Mesh(new THREE.BoxGeometry(gs.w + 0.5, 0.35, gs.d + 0.5), neonCyan);
+      midBar.position.y = 7.2;
+      midBar.raycast = () => {};
+
+      const bayLight = new THREE.Mesh(new THREE.BoxGeometry(gs.w * 0.55, 0.28, gs.d * 0.45), neonCyan);
+      bayLight.position.y = Math.min(gs.h - 0.5, 10.5);
+      bayLight.raycast = () => {};
+
+      [-gs.d * 0.36, gs.d * 0.36].forEach((pz) => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 8.5, 1.1), darkSteel);
+        pillar.position.set(gs.w * 0.44, 4.25, pz);
+        pillar.raycast = () => {};
+        deco.add(pillar);
+      });
+
+      deco.add(topBar, midBar, bayLight);
+      S.scene.add(deco);
+    });
+  }
+
+  function buildWallPart(item, worldX, worldY, worldZ, rotY, facingX, facingZ) {
+    const S = GTA7.State;
+    const group = new THREE.Group();
+    group.position.set(worldX, worldY, worldZ);
+    group.rotation.y = rotY;
+
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.3, metalness: 0.8 });
+    const trimMat = new THREE.MeshBasicMaterial({ color: item.color });
+    const partMat = new THREE.MeshStandardMaterial({ color: item.color, roughness: 0.25, metalness: 0.75 });
+
+    const board = new THREE.Mesh(new THREE.BoxGeometry(item.len + 0.85, item.h + 0.7, 0.26), plateMat);
+    board.castShadow = true;
+    group.add(board);
+
+    const accentStrip = new THREE.Mesh(new THREE.BoxGeometry(item.len + 1.0, 0.14, 0.32), trimMat);
+    accentStrip.position.y = -(item.h + 0.7) / 2 - 0.06;
+    group.add(accentStrip);
+
+    if (item.kind === 'paint') {
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.78, 12), partMat);
+      can.position.set(0, 0, 0.22);
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.1, 12), plateMat);
+      lid.position.set(0, 0.42, 0.22);
+      group.add(can, lid);
+    } else if (item.modKey === 'spoiler') {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(item.len * 0.85, 0.16, 0.45), partMat);
+      wing.position.set(0, 0.22, 0.26);
+      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 0.22), plateMat);
+      sL.position.set(-item.len * 0.28, 0.04, 0.24);
+      const sR = sL.clone();
+      sR.position.x = item.len * 0.28;
+      group.add(wing, sL, sR);
+    } else if (item.modKey === 'turbo') {
+      const snail = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.36, 14), partMat);
+      snail.rotation.x = Math.PI / 2;
+      snail.position.set(-0.18, 0, 0.24);
+      const intercooler = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.28), plateMat);
+      intercooler.position.set(0.28, -0.05, 0.22);
+      group.add(snail, intercooler);
+    } else {
+      const core = new THREE.Mesh(new THREE.BoxGeometry(item.len * 0.65, item.h * 0.5, 0.32), partMat);
+      core.position.set(0, 0, 0.22);
+      group.add(core);
+    }
+
+    const spotX = worldX + facingX * 2.2;
+    const spotZ = worldZ + facingZ * 2.2;
+    const pad = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1.05, 24),
+      new THREE.MeshBasicMaterial({ color: item.color, side: THREE.DoubleSide })
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(spotX, 0.28, spotZ);
+    pad.raycast = () => {};
+
+    S.scene.add(group);
+    S.scene.add(pad);
+    if (Array.isArray(S.aimTargets)) {
+      S.aimTargets.push(group);
+    }
+
+    const entry = {
+      item,
+      mesh: group,
+      pad,
+      spotX,
+      spotZ,
+      radius: 3.2
+    };
+    group.userData.customsWallItem = entry;
+    CustomsWalls.displays.push(entry);
+  }
+
+  function populateCustomsWalls() {
+    const S = GTA7.State;
+    if (!S || !S.scene || CustomsWalls.initialized) return;
+    CustomsWalls.initialized = true;
+
+    decorateViceNeoGarages();
+
+    const wallThick = 1.6;
+    GARAGE_SPOTS.forEach((gs) => {
+      const halfD = gs.d / 2;
+      const wallY = 4.5;
+      const split = Math.ceil(CUSTOMS_CATALOG.length / 2);
+      const northItems = CUSTOMS_CATALOG.slice(0, split);
+      const southItems = CUSTOMS_CATALOG.slice(split);
+
+      northItems.forEach((item, idx) => {
+        const span = gs.w - 8;
+        const offsetX =
+          northItems.length > 1 ? -span / 2 + (span / (northItems.length - 1)) * idx : 0;
+        buildWallPart(
+          item,
+          gs.x + offsetX,
+          wallY,
+          gs.z - halfD + wallThick + 0.16,
+          0,
+          0,
+          1
+        );
+      });
+
+      southItems.forEach((item, idx) => {
+        const span = gs.w - 8;
+        const offsetX =
+          southItems.length > 1 ? -span / 2 + (span / (southItems.length - 1)) * idx : 0;
+        buildWallPart(
+          item,
+          gs.x + offsetX,
+          wallY,
+          gs.z + halfD - wallThick - 0.16,
+          Math.PI,
+          0,
+          -1
+        );
+      });
+    });
+  }
+
+  function applyWallPart(entry) {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || !entry || !entry.item) return false;
+
+    p.customsTier = p.customsTier || 1;
+    const item = entry.item;
+    const cost = getItemCost(item, p);
+
+    if (p.money < cost) {
+      showToast(`Need $${cost.toLocaleString()} for ${item.label} (Cash: $${p.money.toLocaleString()})`, '#f43f5e');
+      if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+        GTA7.Audio.playUiChime(false);
+      }
+      return true;
+    }
+
+    if (item.kind === 'tier') {
+      p.money -= cost;
+      p.customsTier += 1;
+      if (p.inVehicle) {
+        p.inVehicle.maxSpeed = Math.min(4.2, p.inVehicle.maxSpeed * 1.08);
+      }
+      showToast(`Garage Upgraded to Tier ${p.customsTier}! — $${cost.toLocaleString()}`);
+      if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+        GTA7.Audio.playUiChime(true);
+      }
+      return true;
+    }
+
+    const v =
+      p.inVehicle ||
+      (Array.isArray(S.vehicles)
+        ? S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 16)
+        : null);
+
+    if (!v) {
+      showToast('Get into or stand right beside a vehicle to apply garage parts!', '#f97316');
+      return true;
+    }
+
+    p.money -= cost;
+
+    if (item.kind === 'paint') {
+      if (v.mesh && v.mesh.userData) {
+        if (v.mesh.userData.bodyMat) v.mesh.userData.bodyMat.color.setHex(item.hex);
+        if (v.mesh.userData.cabinMat) v.mesh.userData.cabinMat.color.setHex(item.hex);
+      }
+      p.wantedLevel = 0;
+      S.pendingDispatch = null;
+      showToast(`${item.label} applied & Wanted Cleared — $${cost.toLocaleString()}`);
+    } else if (item.modKey === 'spoiler') {
+      if (v.mesh && v.mesh.userData && v.mesh.userData.spoiler) {
+        v.mesh.userData.spoiler.visible = true;
+      }
+      showToast(`Carbon GT Wing Spoiler fitted to ${v.name} — $${cost.toLocaleString()}`);
+    } else if (item.modKey === 'neon') {
+      if (v.mesh && v.mesh.userData && v.mesh.userData.neonGlow) {
+        v.mesh.userData.neonGlow.visible = true;
+      }
+      showToast(`Neon Underglow fitted to ${v.name} — $${cost.toLocaleString()}`);
+    } else if (item.modKey === 'turbo') {
+      const mult = 1.35 + (p.customsTier - 1) * 0.1;
+      v.maxSpeed = Math.min(4.2, v.maxSpeed * mult);
+      showToast(`Tier ${p.customsTier} Twin Turbo fitted to ${v.name} — $${cost.toLocaleString()}`);
+    } else if (item.modKey === 'repair') {
+      p.health = p.maxHealth;
+      v.hp = v.maxHp;
+      v.onFire = false;
+      if (v.fireMesh && S.scene) {
+        S.scene.remove(v.fireMesh);
+        v.fireMesh = null;
+      }
+      showToast(`${v.name} & HP restored to 100% — $${cost.toLocaleString()}`);
+    }
+
+    if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+      GTA7.Audio.playUiChime(true);
+    }
+    return true;
+  }
+
+  function findNearestCustomsDisplay() {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || p.isFreefalling || p.activeModal) return null;
+
+    const refX = p.inVehicle ? p.inVehicle.x : p.x;
+    const refZ = p.inVehicle ? p.inVehicle.z : p.z;
+    const effRadius = p.inVehicle ? 5.2 : 3.2;
+
+    let best = null;
+    let bestDist = Infinity;
+    for (const d of CustomsWalls.displays) {
+      const dist = Math.hypot(refX - d.spotX, refZ - d.spotZ);
+      if (dist < effRadius && dist < bestDist) {
+        best = d;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
+  function updateCustomsHighlights() {
+    const S = GTA7.State;
+    const p = S && S.player;
+    CustomsWalls.nearest = findNearestCustomsDisplay();
+
+    if (CustomsWalls.toastTimer > 0) {
+      CustomsWalls.toastTimer--;
+      if (CustomsWalls.toastTimer === 0 && CustomsWalls.toastEl) {
+        CustomsWalls.toastEl.style.display = 'none';
+      }
+    }
+
+    for (const d of CustomsWalls.displays) {
+      const isNear = d === CustomsWalls.nearest;
+      const pulse = isNear ? 1.15 + Math.sin(performance.now() * 0.01) * 0.12 : 1.0;
+      d.mesh.scale.setScalar(pulse);
+    }
+
+    const banner = document.getElementById('prompt-banner');
+    if (banner && CustomsWalls.nearest && p && !p.activeModal && !p.isFreefalling) {
+      const cost = getItemCost(CustomsWalls.nearest.item, p);
+      banner.textContent = `Press [R] or Click Wall Part: ${CustomsWalls.nearest.item.label} ($${cost.toLocaleString()})`;
+      banner.classList.remove('hidden');
+    }
+  }
+
+  window.addEventListener('pointerdown', (e) => {
+    const S = GTA7.State;
+    const p = S && S.player;
+    const cam = S && S.camera;
+    if (!p || !cam || !window.THREE || p.isFreefalling || p.activeModal) return;
+    if (CustomsWalls.displays.length === 0) return;
+
+    const wrap = document.getElementById('canvas-container');
+    const canvas = wrap ? wrap.querySelector('canvas') : null;
+    const rect = canvas ? canvas.getBoundingClientRect() : null;
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), cam);
+
+    const roots = CustomsWalls.displays.map((d) => d.mesh);
+    const hits = raycaster.intersectObjects(roots, true);
+    for (const h of hits) {
+      let obj = h.object;
+      while (obj && !obj.userData?.customsWallItem) {
+        obj = obj.parent;
+      }
+      if (obj && obj.userData.customsWallItem) {
+        const entry = obj.userData.customsWallItem;
+        const refX = p.inVehicle ? p.inVehicle.x : p.x;
+        const refZ = p.inVehicle ? p.inVehicle.z : p.z;
+        const maxRange = p.inVehicle ? 7.5 : 5.5;
+        if (Math.hypot(refX - entry.spotX, refZ - entry.spotZ) <= maxRange) {
+          applyWallPart(entry);
+        } else {
+          const cost = getItemCost(entry.item, p);
+          showToast(`Pull closer to ${entry.item.label} on the wall ($${cost.toLocaleString()})`);
+        }
+        break;
+      }
+    }
+  });
+
+  if (typeof GTA7.initWorld === 'function') {
+    const origInitWorld = GTA7.initWorld;
+    GTA7.initWorld = function () {
+      const res = origInitWorld.apply(this, arguments);
+      populateCustomsWalls();
+      return res;
+    };
+  }
+
+  if (typeof GTA7.handleInteract === 'function') {
+    const origHandleInteract = GTA7.handleInteract;
+    GTA7.handleInteract = function () {
+      const nearest = findNearestCustomsDisplay();
+      if (nearest) {
+        applyWallPart(nearest);
+        return;
+      }
+      return origHandleInteract.apply(this, arguments);
+    };
+  }
+
+  if (typeof GTA7.updateStreetLife === 'function') {
+    const origUpdateStreetLife = GTA7.updateStreetLife;
+    GTA7.updateStreetLife = function () {
+      const res = origUpdateStreetLife.apply(this, arguments);
+      if (!CustomsWalls.initialized && GTA7.State && GTA7.State.scene) {
+        populateCustomsWalls();
+      }
+      updateCustomsHighlights();
+      return res;
+    };
+  }
+})();
