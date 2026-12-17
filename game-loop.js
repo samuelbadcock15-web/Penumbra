@@ -387,7 +387,7 @@ window.GTA7 = window.GTA7 || {};
     }
     if (S.pedestrians) {
       for (const ped of S.pedestrians) {
-        if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, ped.z - ped.z) < 4.6) {
+        if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, tank.z - ped.z) < 4.6) {
           ped.state = 'injured';
           ped.deathTimer = 1080;
           GTA7.reportCrimeAt(ped.x, ped.z);
@@ -779,6 +779,14 @@ window.GTA7 = window.GTA7 || {};
           if (typeof v.baseMaxSpeed !== 'number') v.baseMaxSpeed = v.maxSpeed;
           if (typeof v.engineTier !== 'number') v.engineTier = 0;
           if (typeof v.turboTier !== 'number') v.turboTier = 0;
+
+          // If your Customs wall sets v.hasNitro = true, promote n2oTier instead of wiping it!
+          if (v.hasNitro && (!v.n2oTier || v.n2oTier <= 0)) {
+            v.n2oTier = 1;
+            v.maxNitro = 100;
+            v.nitro = 100;
+          }
+
           if (typeof v.n2oTier !== 'number') v.n2oTier = v.hasNitro ? 1 : 0;
 
           if (v.n2oTier > 0) {
