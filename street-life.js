@@ -625,43 +625,39 @@ function distPointToSegment2D(px, pz, ax, az, bx, bz) {
   return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
 }
 
-// Vehicle-to-pedestrian run-over check using frame-to-frame movement segment + speed
+// Player-only vehicle-to-pedestrian run-over check (AI vehicles cannot hurt pedestrians)
 GTA7.checkVehiclePedestrianHits = function () {
   const S = GTA7.State;
   const p = S.player;
-  if (!S || !Array.isArray(S.vehicles) || !Array.isArray(S.pedestrians)) return;
+  if (!S || !p || !p.inVehicle || !Array.isArray(S.pedestrians)) return;
 
-  for (const v of S.vehicles) {
-    if (!v || v.exploded) continue;
-    const isPlayerCar = Boolean(p && p.inVehicle === v);
-    const prevX = typeof v._prevPedHitX === 'number' ? v._prevPedHitX : v.x;
-    const prevZ = typeof v._prevPedHitZ === 'number' ? v._prevPedHitZ : v.z;
-    const movedDist = Math.hypot((v.x || 0) - prevX, (v.z || 0) - prevZ);
-    v._prevPedHitX = v.x;
-    v._prevPedHitZ = v.z;
+  const v = p.inVehicle;
+  if (v.exploded || (v.y || 0) >= 4.0) return;
 
-    const speed = Math.max(Math.abs(v.speed || 0), movedDist);
-    const minSpeed = isPlayerCar ? 0.08 : 0.45;
-    if (speed <= minSpeed || (v.y || 0) >= 4.0) continue;
+  const prevX = typeof v._prevPedHitX === 'number' ? v._prevPedHitX : v.x;
+  const prevZ = typeof v._prevPedHitZ === 'number' ? v._prevPedHitZ : v.z;
+  const movedDist = Math.hypot((v.x || 0) - prevX, (v.z || 0) - prevZ);
+  v._prevPedHitX = v.x;
+  v._prevPedHitZ = v.z;
 
-    const hitRadius = v.type === 'tank' || v.type === 'bus' ? 6.5 : 5.6;
-    for (const ped of S.pedestrians) {
-      if (!ped || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
-      const d = Math.min(
-        Math.hypot((ped.x || 0) - (v.x || 0), (ped.z || 0) - (v.z || 0)),
-        distPointToSegment2D(ped.x || 0, ped.z || 0, prevX, prevZ, v.x || 0, v.z || 0)
-      );
-      if (d < hitRadius) {
-        ped.state = 'injured';
-        ped.deathTimer = 1080;
-        if (ped.mesh) {
-          ped.mesh.rotation.z = Math.PI / 2;
-          ped.mesh.position.set(ped.x, 0.55, ped.z);
-        }
-        if (isPlayerCar) {
-          GTA7.safeReportCrimeAt(ped.x, ped.z);
-        }
+  const speed = Math.max(Math.abs(v.speed || 0), movedDist);
+  if (speed <= 0.08) return;
+
+  const hitRadius = v.type === 'tank' || v.type === 'bus' ? 6.5 : 5.6;
+  for (const ped of S.pedestrians) {
+    if (!ped || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
+    const d = Math.min(
+      Math.hypot((ped.x || 0) - (v.x || 0), (ped.z || 0) - (v.z || 0)),
+      distPointToSegment2D(ped.x || 0, ped.z || 0, prevX, prevZ, v.x || 0, v.z || 0)
+    );
+    if (d < hitRadius) {
+      ped.state = 'injured';
+      ped.deathTimer = 1080;
+      if (ped.mesh) {
+        ped.mesh.rotation.z = Math.PI / 2;
+        ped.mesh.position.set(ped.x, 0.55, ped.z);
       }
+      GTA7.safeReportCrimeAt(ped.x, ped.z);
     }
   }
 };
