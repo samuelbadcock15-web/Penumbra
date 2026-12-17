@@ -260,7 +260,6 @@ window.GTA7 = window.GTA7 || {};
         transform: scale(0.9);
       }
 
-      /* Symbol-only in-vehicle radio & engine warning light set higher and clear of side arrows */
       #mob-radio-web {
         position: absolute;
         top: 54px;
@@ -328,6 +327,71 @@ window.GTA7 = window.GTA7 || {};
       @keyframes mobEngineFirePulse {
         from { transform: scale(1); filter: brightness(1); }
         to { transform: scale(1.12); filter: brightness(1.3); }
+      }
+
+      /* Nitrous bar positioned right beside/below the engine light inside the webbed hub */
+      #mob-nitro-web {
+        position: absolute;
+        top: 80px;
+        right: 26px;
+        z-index: 4;
+        width: 38px;
+        height: 6px;
+        padding: 1px;
+        border-radius: 999px;
+        border: 1px solid rgba(56, 189, 248, 0.85);
+        background: rgba(9, 15, 34, 0.92);
+        display: none;
+        align-items: center;
+        pointer-events: none;
+        box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+        overflow: hidden;
+      }
+      #mob-nitro-web.show {
+        display: flex;
+      }
+      #mob-nitro-fill-web {
+        width: 100%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #38bdf8, #f97316);
+        transition: width 0.06s linear;
+      }
+
+      /* Emergency Siren symbol toggle button on mobile for police / ambulance */
+      #mob-siren-web {
+        position: absolute;
+        top: 80px;
+        left: 26px;
+        z-index: 4;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1.5px solid rgba(248, 113, 113, 0.85);
+        background: rgba(15, 23, 42, 0.94);
+        color: #fca5a5;
+        font-size: 11px;
+        line-height: 1;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
+      }
+      #mob-siren-web.show {
+        display: flex;
+      }
+      #mob-siren-web.active-siren {
+        background: rgba(220, 38, 38, 0.95);
+        border-color: #ffffff;
+        color: #ffffff;
+        box-shadow: 0 0 12px rgba(239, 68, 68, 0.9);
+      }
+      #mob-siren-web:active,
+      #mob-siren-web.pressed {
+        transform: scale(0.9);
       }
 
       #mob-btn-jump-web {
@@ -574,6 +638,8 @@ window.GTA7 = window.GTA7 || {};
         <button id="mob-btn-map-web" title="Map">🗺️</button>
         <button id="mob-radio-web" aria-label="Radio">📻</button>
         <div id="mob-engine-light-web" aria-label="Engine">●</div>
+        <div id="mob-nitro-web" aria-label="Nitrous"><div id="mob-nitro-fill-web"></div></div>
+        <button id="mob-siren-web" aria-label="Emergency Siren" title="Toggle Siren">🚨</button>
         <div class="mob-web-arrow" id="mob-arrow-left">◄</div>
         <div class="mob-web-arrow" id="mob-arrow-right">►</div>
         <div id="mob-joy-knob"></div>
@@ -636,6 +702,9 @@ window.GTA7 = window.GTA7 || {};
 
     const radioWebBtn = document.getElementById('mob-radio-web');
     const engineLightEl = document.getElementById('mob-engine-light-web');
+    const nitroWebEl = document.getElementById('mob-nitro-web');
+    const nitroFillWebEl = document.getElementById('mob-nitro-fill-web');
+    const sirenWebBtn = document.getElementById('mob-siren-web');
 
     function updateVehicleDashIndicators(p) {
       if (!radioWebBtn || !engineLightEl) return;
@@ -643,6 +712,8 @@ window.GTA7 = window.GTA7 || {};
       if (!v) {
         radioWebBtn.classList.remove('show', 'muted-station');
         engineLightEl.classList.remove('show', 'on-fire');
+        if (nitroWebEl) nitroWebEl.classList.remove('show');
+        if (sirenWebBtn) sirenWebBtn.classList.remove('show', 'active-siren');
         return;
       }
 
@@ -651,6 +722,23 @@ window.GTA7 = window.GTA7 || {};
         const st = GTA7.Audio.stations[GTA7.Audio.stationIdx || 0];
         radioWebBtn.textContent = '📻';
         radioWebBtn.classList.toggle('muted-station', Boolean(st && st.id === 'off'));
+      }
+
+      if (nitroWebEl && nitroFillWebEl) {
+        if (v.hasNitro) {
+          const maxN = v.maxNitro || 100;
+          const pct = Math.max(0, Math.min(100, ((typeof v.nitro === 'number' ? v.nitro : maxN) / maxN) * 100));
+          nitroWebEl.classList.add('show');
+          nitroFillWebEl.style.width = `${pct}%`;
+        } else {
+          nitroWebEl.classList.remove('show');
+        }
+      }
+
+      if (sirenWebBtn) {
+        const isEmergency = v.type === 'police' || v.type === 'ambulance';
+        sirenWebBtn.classList.toggle('show', isEmergency);
+        sirenWebBtn.classList.toggle('active-siren', Boolean(isEmergency && v.sirenOn));
       }
 
       engineLightEl.classList.add('show');
@@ -972,7 +1060,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     joyZone.addEventListener('touchstart', (e) => {
-      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web, #mob-radio-web')) return;
+      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web, #mob-radio-web, #mob-siren-web')) return;
       e.preventDefault();
       if (joyTouchId === null) {
         const t = e.changedTouches[0];
@@ -1139,6 +1227,16 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
+    bindTap('mob-siren-web', () => {
+      const p = S.player;
+      if (!p || !p.inVehicle) return;
+      if (typeof GTA7.toggleEmergencySiren === 'function') {
+        GTA7.toggleEmergencySiren(p.inVehicle);
+      } else if (p.inVehicle.type === 'police' || p.inVehicle.type === 'ambulance') {
+        p.inVehicle.sirenOn = !p.inVehicle.sirenOn;
+      }
+    });
+
     let qFireInterval = null;
     const qBtn = document.getElementById('mob-btn-q');
     const startQ = (e) => {
@@ -1257,7 +1355,7 @@ window.GTA7 = window.GTA7 || {};
       if (p.inVehicle) {
         const isAir = ['plane', 'jet', 'helicopter'].includes(p.inVehicle.type);
         interactBtn.innerHTML = 'EXIT<br/>CAR';
-        jumpWebBtn.textContent = isAir ? 'TRIM' : 'BRAKE';
+        jumpWebBtn.textContent = isAir ? 'TRIM' : p.inVehicle.hasNitro ? 'N2O' : 'BRAKE';
         altUpBtn.style.display = isAir ? 'flex' : 'none';
         altDnBtn.style.display = isAir ? 'flex' : 'none';
         radioBtn.style.display = 'inline-block';
