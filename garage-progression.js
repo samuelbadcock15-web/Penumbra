@@ -458,11 +458,12 @@
 
   G.GarageProgression = GP;
 
-  // Track Shift key + G key to open Garage Progression panel
+  // Track Space key for N2O Boost + U key to open Garage Progression panel
+  // (leaves G free for Throw Grenade!)
   const heldKeys = new Set();
   window.addEventListener('keydown', (e) => {
     heldKeys.add(e.code);
-    if (e.code === 'KeyG' && !e.repeat) {
+    if (e.code === 'KeyU' && !e.repeat) {
       const modal = document.getElementById('gta7-garage-modal');
       if (modal && modal.style.display === 'flex') GP.closeUI();
       else GP.openUI();
@@ -472,13 +473,19 @@
     heldKeys.delete(e.code);
   });
 
-  // Self-running lightweight N2O loop (safe alongside your existing game-loop.js)
+  // Also hook your existing #btn-upgrade-customs button if visible
+  const existingUpgradeBtn = document.getElementById('btn-upgrade-customs');
+  if (existingUpgradeBtn) {
+    existingUpgradeBtn.addEventListener('click', () => GP.openUI());
+  }
+
+  // Self-running lightweight N2O loop
   let lastTs = performance.now();
   function tick(now) {
     const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
     lastTs = now;
     const S = getState();
-    const boostHeld = heldKeys.has('ShiftLeft') || heldKeys.has('ShiftRight') || Boolean(S.mobileNitroHeld);
+    const boostHeld = heldKeys.has('Space') || Boolean(S.mobileNitroHeld);
     GP.updateNitro(dt, boostHeld);
     requestAnimationFrame(tick);
   }
