@@ -1278,67 +1278,79 @@ GTA7.findBuildingClearWaypoint = function (veh, targetX, targetZ) {
   const colliders = (S && S.colliders) || [];
   const boxes = [...roofs, ...colliders];
 
+  const minX = Math.min(veh.x, targetX);
+  const maxX = Math.max(veh.x, targetX);
+  const minZ = Math.min(veh.z, targetZ);
+  const maxZ = Math.max(veh.z, targetZ);
+
+  let bestWaypoint = { x: targetX, z: targetZ };
+  let bestTotalDist = Math.hypot(targetX - veh.x, targetZ - veh.z);
+
   for (const b of boxes) {
     if (!b || typeof b.x !== 'number' || typeof b.z !== 'number') continue;
-    const hw = (b.halfW || (b.w ? b.w / 2 : 12)) + 5.5;
-    const hd = (b.halfD || (b.d ? b.d / 2 : 12)) + 5.5;
 
-    const minX = Math.min(veh.x, targetX);
-    const maxX = Math.max(veh.x, targetX);
-    const minZ = Math.min(veh.z, targetZ);
-    const maxZ = Math.max(veh.z, targetZ);
+    for (const pad of [7.5, 11.5]) {
+      const hw = (b.halfW || (b.w ? b.w / 2 : 12)) + pad;
+      const hd = (b.halfD || (b.d ? b.d / 2 : 12)) + pad;
 
-    const segmentNearBox =
-      maxX >= b.x - hw &&
-      minX <= b.x + hw &&
-      maxZ >= b.z - hd &&
-      minZ <= b.z + hd;
+      const nearSegment =
+        maxX >= b.x - hw &&
+        minX <= b.x + hw &&
+        maxZ >= b.z - hd &&
+        minZ <= b.z + hd;
 
-    if (!segmentNearBox) continue;
+      const insideBox =
+        Math.abs(veh.x - b.x) < hw && Math.abs(veh.z - b.z) < hd;
 
-    const corners = [
-      { x: b.x - hw, z: b.z - hd },
-      { x: b.x + hw, z: b.z - hd },
-      { x: b.x - hw, z: b.z + hd },
-      { x: b.x + hw, z: b.z + hd }
-    ];
+      if (!nearSegment && !insideBox) continue;
 
-    let bestCorner = null;
-    let bestScore = Infinity;
-    for (const c of corners) {
-      if (!GTA7.canAiVehicleMoveTo(veh, c.x, c.z, 3.2)) continue;
-      const dFromVeh = Math.hypot(c.x - veh.x, c.z - veh.z);
-      const dToTarget = Math.hypot(targetX - c.x, targetZ - c.z);
-      const score = dFromVeh + dToTarget;
-      if (score < bestScore) {
-        bestScore = score;
-        bestCorner = c;
+      const corners = [
+        { x: b.x - hw, z: b.z - hd },
+        { x: b.x + hw, z: b.z - hd },
+        { x: b.x - hw, z: b.z + hd },
+        { x: b.x + hw, z: b.z + hd }
+      ];
+
+      for (const c of corners) {
+        if (!GTA7.canAiVehicleMoveTo(veh, c.x, c.z, 3.0)) continue;
+        const d1 = Math.hypot(c.x - veh.x, c.z - veh.z);
+        const d2 = Math.hypot(targetX - c.x, targetZ - c.z);
+        if (d1 > 1.5 && d1 + d2 < bestTotalDist * 1.35) {
+          bestTotalDist = d1 + d2;
+          bestWaypoint = c;
+        }
       }
     }
-    if (bestCorner) return bestCorner;
   }
 
-  return { x: targetX, z: targetZ };
+  return bestWaypoint;
 };
 
-GTA7.steerAroundBuildings = function (veh, targetX, targetZ, moveSpeed, radius = 3.5) {
+GTA7.steerAroundBuildings = function (veh, targetX, targetZ, moveSpeed, radius = 3.2) {
   if (!veh) return false;
   const wp = GTA7.findBuildingClearWaypoint(veh, targetX, targetZ);
   const dx = wp.x - veh.x;
   const dz = wp.z - veh.z;
-  if (Math.hypot(dx, dz) < 0.01) return false;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.01) return false;
 
   const desiredYaw = Math.atan2(dx, dz);
+
+  // Fine sweep around desiredYaw + full-circle fallback angles
   const candidateAngles = [
     desiredYaw,
-    desiredYaw + 0.35,
-    desiredYaw - 0.35,
-    desiredYaw + 0.75,
-    desiredYaw - 0.75,
+    desiredYaw + 0.25,
+    desiredYaw - 0.25,
+    desiredYaw + 0.5,
+    desiredYaw - 0.5,
+    desiredYaw + 0.85,
+    desiredYaw - 0.85,
     desiredYaw + 1.25,
     desiredYaw - 1.25,
-    desiredYaw + 1.85,
-    desiredYaw - 1.85,
+    desiredYaw + 1.65,
+    desiredYaw - 1.65,
+    desiredYaw + 2.2,
+    desiredYaw - 2.2,
     desiredYaw + Math.PI
   ];
 
@@ -1353,6 +1365,26 @@ GTA7.steerAroundBuildings = function (veh, targetX, targetZ, moveSpeed, radius =
       veh._ambStuckFrames = 0;
       return true;
     }
+  }
+
+  // Wall-slide fallback: try pure X movement or pure Z movement so it glides along walls
+  const stepX = Math.sin(desiredYaw) * moveSpeed;
+  const stepZ = Math.cos(desiredYaw) * moveSpeed;
+
+  if (Math.abs(stepX) > 0.01 && GTA7.canAiVehicleMoveTo(veh, veh.x + stepX, veh.z, radius)) {
+    veh.x += stepX;
+    veh.yaw = Math.atan2(stepX, 0);
+    veh.speed = moveSpeed * 0.75;
+    veh._ambStuckFrames = 0;
+    return true;
+  }
+
+  if (Math.abs(stepZ) > 0.01 && GTA7.canAiVehicleMoveTo(veh, veh.x, veh.z + stepZ, radius)) {
+    veh.z += stepZ;
+    veh.yaw = Math.atan2(0, stepZ);
+    veh.speed = moveSpeed * 0.75;
+    veh._ambStuckFrames = 0;
+    return true;
   }
 
   veh._ambStuckFrames = (veh._ambStuckFrames || 0) + 1;
@@ -1393,9 +1425,9 @@ GTA7.updateAmbulanceAI = function (amb) {
     const dz = amb.targetPed.z - amb.z;
     const dist = Math.hypot(dx, dz);
 
-    if (dist > 12.0) {
-      const moved = GTA7.steerAroundBuildings(amb, amb.targetPed.x, amb.targetPed.z, 1.45, 3.5);
-      if (!moved && (amb._ambStuckFrames || 0) > 150) {
+    if (dist > 12.5) {
+      const moved = GTA7.steerAroundBuildings(amb, amb.targetPed.x, amb.targetPed.z, 1.35, 3.2);
+      if (!moved && (amb._ambStuckFrames || 0) > 90) {
         amb._skippedPed = amb.targetPed;
         amb.targetPed = null;
         amb._ambStuckFrames = 0;
@@ -1422,7 +1454,7 @@ GTA7.updateAmbulanceAI = function (amb) {
       amb.sirenOn = false;
     }
 
-    amb.mesh.position.set(amb.x, 0, amb.z);
+    amb.mesh.position.set(amb.x, amb.y || 0, amb.z);
     amb.mesh.rotation.y = amb.yaw || 0;
   } else {
     amb.sirenOn = false;
@@ -1431,7 +1463,6 @@ GTA7.updateAmbulanceAI = function (amb) {
     }
   }
 };
-
 GTA7.updateBullets = function () {
   const S = GTA7.State;
   const p = S && S.player;
