@@ -108,7 +108,7 @@ window.GTA7 = window.GTA7 || {};
     if (!S || !p) return null;
     if (p.inVehicle && !p.inVehicle.exploded) return p.inVehicle;
     if (Array.isArray(S.vehicles)) {
-      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 16) || null;
+      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 14) || null;
     }
     return null;
   }
@@ -179,9 +179,9 @@ window.GTA7 = window.GTA7 || {};
         opacity: 0.35,
         side: THREE.DoubleSide
       });
-      const nMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 8.6), nMat);
+      const nMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 8.2), nMat);
       nMesh.rotation.x = -Math.PI / 2;
-      nMesh.position.y = 0.25;
+      nMesh.position.y = 0.16;
       nMesh.visible = false;
       CustomsWalls.ghostNeon = nMesh;
     }
@@ -260,8 +260,7 @@ window.GTA7 = window.GTA7 || {};
           CustomsWalls.prevSpoilerMats = setSpoilerGhostState(veh, true);
         }
         ud.spoiler.visible = true;
-      }
-      if (CustomsWalls.ghostSpoiler) {
+      } else if (CustomsWalls.ghostSpoiler) {
         CustomsWalls.ghostSpoiler.visible = true;
       }
     } else if (item.modKey === 'neon') {
@@ -368,7 +367,7 @@ window.GTA7 = window.GTA7 || {};
       spotZ,
       wallX: worldX,
       wallZ: worldZ,
-      radius: 4.5
+      radius: 3.4
     };
     group.userData.customsWallItem = entry;
     CustomsWalls.displays.push(entry);
@@ -512,6 +511,7 @@ window.GTA7 = window.GTA7 || {};
     return true;
   }
 
+  // Only triggers when directly on a display's floor ring
   function findNearestCustomsDisplay() {
     const S = GTA7.State;
     const p = S && S.player;
@@ -519,7 +519,7 @@ window.GTA7 = window.GTA7 || {};
 
     const refX = p.inVehicle ? p.inVehicle.x : p.x;
     const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-    const maxDist = p.inVehicle ? 6.2 : 4.2;
+    const maxDist = p.inVehicle ? 3.5 : 2.5;
 
     let best = null;
     let bestDist = Infinity;
@@ -535,6 +535,7 @@ window.GTA7 = window.GTA7 || {};
     return best;
   }
 
+  // Only triggers when hovering directly on a wall display mesh within close range
   function raycastCustomsEntry(clientX, clientY) {
     const S = GTA7.State;
     const cam = S && S.camera;
@@ -556,7 +557,7 @@ window.GTA7 = window.GTA7 || {};
     const hits = raycaster.intersectObjects(roots, true);
     const refX = p.inVehicle ? p.inVehicle.x : p.x;
     const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-    const maxHoverRange = p.inVehicle ? 14 : 12;
+    const maxHoverRange = p.inVehicle ? 9.5 : 8.0;
 
     for (const h of hits) {
       let obj = h.object;
@@ -579,7 +580,6 @@ window.GTA7 = window.GTA7 || {};
     blockCustomsPopup();
     protectGaragesFromAiAmbulances();
 
-    // Re-validate hover against current camera/player position every frame so driving away clears stale hover
     if (CustomsWalls.lastPointer && p && !p.isFreefalling && !p.activeModal) {
       CustomsWalls.hovered = raycastCustomsEntry(CustomsWalls.lastPointer.x, CustomsWalls.lastPointer.y);
     } else {
@@ -635,7 +635,7 @@ window.GTA7 = window.GTA7 || {};
 
     const refX = p.inVehicle ? p.inVehicle.x : p.x;
     const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-    const maxRange = p.inVehicle ? 14 : 12;
+    const maxRange = p.inVehicle ? 9.5 : 8.0;
 
     if (Math.hypot(refX - entry.spotX, refZ - entry.spotZ) <= maxRange) {
       lockInWallPart(entry);
