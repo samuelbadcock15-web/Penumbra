@@ -842,7 +842,6 @@ window.GTA7 = window.GTA7 || {};
 
     const topY = floorY(4);
 
-    // Helicopter starts far out and flies dramatically in to hover above the shaft
     const heli = new THREE.Group();
     heli.position.set(SHAFT.x + 48, topY + 26, SHAFT.z - 55);
     const body = new THREE.Mesh(
@@ -869,7 +868,6 @@ window.GTA7 = window.GTA7 || {};
     scene.add(heli);
     Siege.swatHeliGroup = heli;
 
-    // Rope starts coiled near the chopper and lowers down to the top floor
     const rope = new THREE.Mesh(
       new THREE.CylinderGeometry(0.14, 0.14, 18, 8),
       new THREE.MeshBasicMaterial({ color: 0xf8fafc })
@@ -879,7 +877,6 @@ window.GTA7 = window.GTA7 || {};
     scene.add(rope);
     Siege.swatRopeMesh = rope;
 
-    // Rope man stationed by the drop line
     const ropeMan = createMesh({
       isCop: true,
       jacketHex: 0x1d4ed8,
@@ -892,7 +889,6 @@ window.GTA7 = window.GTA7 || {};
     scene.add(ropeMan);
     Siege.ropeOperatorMesh = ropeMan;
 
-    // Viktor Kane held by SWAT and handed to the rope man
     const kanePrisoner = createMesh({
       isPlayer: false,
       jacketHex: 0x991b1b,
@@ -905,7 +901,6 @@ window.GTA7 = window.GTA7 || {};
     scene.add(kanePrisoner);
     Siege.kanePrisonerMesh = kanePrisoner;
 
-    // SWAT officers advancing up the stairs with Viktor Kane
     Siege.swatUnits = [];
     for (let s = 0; s < 3; s++) {
       const swMesh = createMesh({
@@ -931,6 +926,29 @@ window.GTA7 = window.GTA7 || {};
     startHelicopterAudio();
   }
 
+  function dismissMarcusCompletely() {
+    Siege.marcus.retired = true;
+    if (Siege.marcus.mesh) {
+      Siege.marcus.mesh.visible = false;
+      const S = GTA7.State;
+      if (S && Array.isArray(S.aimTargets)) {
+        const idx = S.aimTargets.indexOf(Siege.marcus.mesh);
+        if (idx !== -1) S.aimTargets.splice(idx, 1);
+      }
+      if (S && S.scene && Siege.marcus.mesh.parent === S.scene) {
+        S.scene.remove(Siege.marcus.mesh);
+      }
+      Siege.marcus.mesh = null;
+    }
+    const S = GTA7.State;
+    if (S) {
+      S.marcusMission = S.marcusMission || {};
+      S.marcusMission.active = false;
+      S.marcusActive = false;
+      S.marcusCompanion = null;
+    }
+  }
+
   function updateHelicopterCutscene(scene, p) {
     const t = Siege.cutsceneTick;
     const topY = floorY(4);
@@ -942,7 +960,6 @@ window.GTA7 = window.GTA7 || {};
       Siege.swatHeliGroup.userData.rotor.rotation.y += 0.72;
     }
 
-    // 1. Dramatic chopper fly-in & stop overhead (t = 0..55)
     if (Siege.swatHeliGroup && t <= 55) {
       Siege.swatHeliGroup.position.x += (hoverX - Siege.swatHeliGroup.position.x) * 0.12;
       Siege.swatHeliGroup.position.y += (hoverY - Siege.swatHeliGroup.position.y) * 0.12;
@@ -956,7 +973,6 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // SWAT move up to top floor
     for (const sw of Siege.swatUnits) {
       if (!sw || !sw.mesh) continue;
       sw.mesh.position.x += (sw.goalX - sw.mesh.position.x) * 0.1;
@@ -964,7 +980,6 @@ window.GTA7 = window.GTA7 || {};
       sw.mesh.position.z += (sw.goalZ - sw.mesh.position.z) * 0.1;
     }
 
-    // 2. Rope drops down (t = 55..90)
     if (Siege.swatRopeMesh && t >= 55) {
       Siege.swatRopeMesh.visible = true;
       const targetRopeY = topY + 8.5;
@@ -974,17 +989,18 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // 3. SWAT bring Kane and hand him to the rope man (t = 65..115)
     if (Siege.kanePrisonerMesh && t >= 65 && t < 115) {
       const handoffX = SHAFT.x + 5.6;
       Siege.kanePrisonerMesh.position.x += (handoffX - Siege.kanePrisonerMesh.position.x) * 0.14;
       Siege.kanePrisonerMesh.position.z += (SHAFT.z + 2.0 - Siege.kanePrisonerMesh.position.z) * 0.14;
       if (p) {
-        Siege.kanePrisonerMesh.rotation.y = Math.atan2(p.x - Siege.kanePrisonerMesh.position.x, p.z - Siege.kanePrisonerMesh.position.z);
+        Siege.kanePrisonerMesh.rotation.y = Math.atan2(
+          p.x - Siege.kanePrisonerMesh.position.x,
+          p.z - Siege.kanePrisonerMesh.position.z
+        );
       }
     }
 
-    // 4. Kane locks eyes with Kalean and promises they will be in touch (t = 105)
     if (t === 105 && !Siege.kaneLineSpoken) {
       Siege.kaneLineSpoken = true;
       notify1034(
@@ -994,7 +1010,6 @@ window.GTA7 = window.GTA7 || {};
       );
     }
 
-    // 5. Rope takes Viktor Kane up (t = 135..185)
     if (Siege.kanePrisonerMesh && t >= 135 && t < 185) {
       Siege.kanePrisonerMesh.position.x = SHAFT.x + 5.0;
       Siege.kanePrisonerMesh.position.z = SHAFT.z + 2.0;
@@ -1004,7 +1019,6 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // 6. Cut / helicopter flies off & victory (t = 185..220)
     if (t === 185) {
       if (Siege.kanePrisonerMesh) Siege.kanePrisonerMesh.visible = false;
       if (Siege.swatRopeMesh) Siege.swatRopeMesh.visible = false;
@@ -1021,7 +1035,6 @@ window.GTA7 = window.GTA7 || {};
       Siege.swatHeliGroup.position.z -= 0.85;
     }
 
-    // 7. Steel girder falls on Kalean's leg and screen goes dark (t = 235)
     if (t === 235 && !Siege.girderSpawned) {
       Siege.girderSpawned = true;
       if (p && scene) {
@@ -1043,18 +1056,12 @@ window.GTA7 = window.GTA7 || {};
       );
     }
 
-    // 8. Wake up at home — retired, injured, and without Marcus (t = 320)
     if (t === 320 && !Siege.homeWakeupDone) {
       Siege.homeWakeupDone = true;
-      Siege.marcus.retired = true;
-      if (Siege.marcus.mesh) Siege.marcus.mesh.visible = false;
+      dismissMarcusCompletely();
 
       const S = GTA7.State;
       if (S) {
-        S.marcusMission = S.marcusMission || {};
-        S.marcusMission.active = false;
-        S.marcusActive = false;
-        S.marcusCompanion = null;
         S.playerRetired = true;
         S.playerInjured = true;
         S.timeskipYears = 4;
@@ -1079,7 +1086,7 @@ window.GTA7 = window.GTA7 || {};
       setBlackoutState(
         true,
         'RETIRED — WAKING UP AT HOME',
-        'Injured on the job and retired from active duty, Kalean wakes up at home—alone, without Marcus.',
+        'Injured on the job and retired from active duty, Kalean wakes up at home—without Marcus.',
         1
       );
       notify1034(
@@ -1090,6 +1097,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     if (t === 420) {
+      dismissMarcusCompletely();
       setBlackoutState(false);
       Siege.phase = 'RETIRED_HOME';
     }
@@ -1303,6 +1311,9 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function ensureMarcusCompanionMesh(scene) {
+    if (Siege.marcus.retired || Siege.phase === 'RETIRED_HOME' || Siege.phase === 'GIRDER_BLACKOUT') {
+      return null;
+    }
     if (Siege.marcus.mesh) return Siege.marcus.mesh;
     if (!scene) return null;
     const S = GTA7.State;
