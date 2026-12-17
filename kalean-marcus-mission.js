@@ -332,18 +332,24 @@ window.GTA7 = window.GTA7 || {};
       if (Mission.marcus && Mission.marcus.mesh) {
         const distToMarcus = Math.hypot(p.x - Mission.marcus.x, p.z - Mission.marcus.z);
         if (p.inVehicle && distToMarcus < 11) {
-          Mission.pickedUpMarcus = true;
-          Mission.wasInVehicleAfterPickup = true;
-          Mission.marcus.joined = true;
-          Mission.marcus.mesh.visible = false;
-          if (Mission.markerMesh) Mission.markerMesh.visible = false;
-          if (S.marcusMission) S.marcusMission.active = false;
-          if (typeof p.money === 'number') p.money += 500;
-          showMissionRadio(
-            'Officer Marcus Vance is in the ride! Mission 1 Complete, plus $500. Patrol Vice-Neo.',
-            true
-          );
-        } else if (p.inVehicle && Mission.started) {
+        Mission.pickedUpMarcus = true;
+        Mission.wasInVehicleAfterPickup = true;
+        Mission.marcus.joined = true;
+        Mission.marcus.mesh.visible = false;
+        if (Mission.markerMesh) Mission.markerMesh.visible = false;
+        S.marcusMission = {
+          x: 0,
+          z: -200,
+          label: '10-34: Starlight Plaza (Viktor Kane)',
+          stage: 'starlight_1034',
+          active: true
+        };
+        if (typeof p.money === 'number') p.money += 500;
+        showMissionRadio(
+          'Officer Marcus Vance is in the ride! Mission 1 Complete, plus $500. Patrol Vice-Neo.',
+          true
+        );
+      } else if (p.inVehicle && Mission.started) {
           const banner = document.getElementById('prompt-banner');
           if (banner && !p.activeModal && banner.classList.contains('hidden')) {
             banner.textContent = `Drive to Marcus Vance (${Math.round(distToMarcus)}m) • X:${MARCUS_PICKUP.x}, Z:${MARCUS_PICKUP.z}`;
