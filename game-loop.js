@@ -1040,6 +1040,7 @@ window.GTA7 = window.GTA7 || {};
     const cx = radarCanvas.width / 2;
     const cy = radarCanvas.height / 2;
     const scale = 0.23;
+    const maxRadarDist = cx - 10;
 
     rCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
     rCtx.save();
@@ -1081,8 +1082,13 @@ window.GTA7 = window.GTA7 || {};
 
     for (const v of S.vehicles) {
       if (v.exploded) continue;
-      const rx = (v.x - p.x) * scale;
-      const rz = (v.z - p.z) * scale;
+      let rx = (v.x - p.x) * scale;
+      let rz = (v.z - p.z) * scale;
+      const dRadar = Math.hypot(rx, rz);
+      if (dRadar > maxRadarDist && dRadar > 0.001) {
+        rx = (rx / dRadar) * maxRadarDist;
+        rz = (rz / dRadar) * maxRadarDist;
+      }
 
       if (v.type === 'police') {
         drawDramaticCopIcon(rCtx, rx, rz, v.yaw, v.sirenOn || p.wantedLevel > 0, S.sirenTick);
@@ -1098,9 +1104,37 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
+    const allBldgs = S.allBuildings || [];
+    for (const b of allBldgs) {
+      const alreadyDrawnSpot = S.interactiveSpots.some(
+        (sp) => sp.modal === b.modal && Math.hypot(sp.x - b.x, sp.z - b.z) < 25
+      );
+      if (alreadyDrawnSpot) continue;
+
+      let bx = (b.x - p.x) * scale;
+      let bz = (b.z - p.z) * scale;
+      const dRadar = Math.hypot(bx, bz);
+      if (dRadar > maxRadarDist && dRadar > 0.001) {
+        bx = (bx / dRadar) * maxRadarDist;
+        bz = (bz / dRadar) * maxRadarDist;
+      }
+
+      rCtx.save();
+      rCtx.translate(bx, bz);
+      rCtx.rotate(-(p.yaw + Math.PI));
+      drawBuildingSymbol(rCtx, b.modal || b.interiorType || 'office', 0, 0, 10);
+      rCtx.restore();
+    }
+
     for (const spot of S.interactiveSpots) {
-      const sx = (spot.x - p.x) * scale;
-      const sz = (spot.z - p.z) * scale;
+      let sx = (spot.x - p.x) * scale;
+      let sz = (spot.z - p.z) * scale;
+      const dRadar = Math.hypot(sx, sz);
+      if (dRadar > maxRadarDist && dRadar > 0.001) {
+        sx = (sx / dRadar) * maxRadarDist;
+        sz = (sz / dRadar) * maxRadarDist;
+      }
+
       rCtx.save();
       rCtx.translate(sx, sz);
       rCtx.rotate(-(p.yaw + Math.PI));
@@ -1267,13 +1301,13 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const chuteWarnEl = document.getElementById('chute-warning');
-const altFeet = Math.round(p.y * 10);
-if (p.isFreefalling && !p.parachuteOpen && altFeet > 100) {
-  chuteWarnEl.textContent = `⚠️ PULL CHUTE NOW! ALT ${altFeet} FT — PRESS [R]!`;
-  chuteWarnEl.classList.remove('hidden');
-} else {
-  chuteWarnEl.classList.add('hidden');
-}
+    const altFeet = Math.round(p.y * 10);
+    if (p.isFreefalling && !p.parachuteOpen && altFeet > 100) {
+      chuteWarnEl.textContent = `⚠️ PULL CHUTE NOW! ALT ${altFeet} FT — PRESS [R]!`;
+      chuteWarnEl.classList.remove('hidden');
+    } else {
+      chuteWarnEl.classList.add('hidden');
+    }
 
     if (p.inVehicle) {
       const mph = Math.round(Math.abs(p.inVehicle.speed) * 65);
