@@ -9,6 +9,7 @@ window.GTA7 = window.GTA7 || {};
     reverbNode: null,
     ambientGain: null,
     radioGain: null,
+    radioMusicGain: null,
     radioFilter: null,
     unlocked: false,
     muted: false,
@@ -37,15 +38,78 @@ window.GTA7 = window.GTA7 || {};
     // Radio state
     stations: [
       { id: 'off', name: 'RADIO OFF', bpm: 0, style: 'off' },
-      { id: 'synth', name: '98.4 VICE-NEO SYNTH FM', bpm: 118, style: 'synth' },
-      { id: 'talk', name: '102.7 WCTR-7 TALK & CHAOS', bpm: 0, style: 'talk' },
-      { id: 'pirate', name: '108.4 BASSLINE PIRATE UK', bpm: 134, style: 'pirate' },
-      { id: 'club', name: '105.9 LEONIDA NIGHTCLUB', bpm: 126, style: 'club' }
+      { id: 'synth', name: '98.4 VICE-NEO SYNTH FM', bpm: 122, style: 'synth' },
+      { id: 'pirate', name: '108.4 BASSLINE PIRATE UK', bpm: 136, style: 'pirate' },
+      { id: 'club', name: '105.9 LEONIDA NIGHTCLUB', bpm: 128, style: 'club' },
+      { id: 'talk', name: '102.7 WCTR-7 TALK & CHAOS', bpm: 0, style: 'talk' }
     ],
     stationIdx: 1,
     beatStep: 0,
     nextBeatTime: 0,
     talkTimer: 0,
+    lastSpokeAt: 0,
+    djCooldownMs: 50000,
+    recentLineIndices: {},
+
+    tunes: {
+      synth: {
+        // A minor -> F major -> C major -> G major (32 eighth-note steps)
+        bass: [
+          55, 55, 55, 55, 55, 55, 82.41, 55,
+          43.65, 43.65, 43.65, 43.65, 43.65, 43.65, 65.41, 43.65,
+          65.41, 65.41, 65.41, 65.41, 65.41, 65.41, 98.0, 65.41,
+          49.0, 49.0, 49.0, 49.0, 49.0, 49.0, 73.42, 49.0
+        ],
+        lead: [
+          440, 523.25, 659.25, 783.99, 659.25, 523.25, 440, 392.0,
+          349.23, 440, 523.25, 698.46, 659.25, 523.25, 440, 392.0,
+          523.25, 659.25, 783.99, 1046.5, 987.77, 783.99, 659.25, 587.33,
+          392.0, 493.88, 587.33, 783.99, 739.99, 587.33, 493.88, 440
+        ],
+        chordFreqs: [220, 261.63, 329.63],
+        leadType: 'sawtooth',
+        bassType: 'sawtooth',
+        kickFreq: 125
+      },
+      pirate: {
+        // Dark UK bassline / garage-grime roller (32 eighth-note steps)
+        bass: [
+          73.42, 0, 73.42, 87.31, 0, 98.0, 87.31, 73.42,
+          73.42, 0, 110.0, 98.0, 87.31, 0, 65.41, 73.42,
+          65.41, 0, 65.41, 73.42, 0, 87.31, 73.42, 65.41,
+          55.0, 0, 73.42, 87.31, 98.0, 87.31, 73.42, 65.41
+        ],
+        lead: [
+          0, 587.33, 0, 698.46, 587.33, 0, 783.99, 0,
+          0, 659.25, 0, 783.99, 880.0, 0, 783.99, 587.33,
+          0, 523.25, 0, 659.25, 523.25, 0, 587.33, 0,
+          0, 493.88, 0, 587.33, 659.25, 587.33, 523.25, 440
+        ],
+        chordFreqs: [146.83, 174.61, 220.0],
+        leadType: 'square',
+        bassType: 'square',
+        kickFreq: 148
+      },
+      club: {
+        // Uplifting night-club house anthem (32 eighth-note steps)
+        bass: [
+          65.41, 98.0, 130.81, 98.0, 65.41, 98.0, 130.81, 146.83,
+          58.27, 87.31, 116.54, 87.31, 58.27, 87.31, 116.54, 130.81,
+          49.0, 73.42, 98.0, 73.42, 49.0, 73.42, 98.0, 110.0,
+          55.0, 82.41, 110.0, 82.41, 55.0, 82.41, 110.0, 123.47
+        ],
+        lead: [
+          523.25, 0, 659.25, 783.99, 0, 659.25, 587.33, 523.25,
+          466.16, 0, 587.33, 698.46, 0, 587.33, 523.25, 466.16,
+          392.0, 0, 493.88, 587.33, 0, 493.88, 440.0, 392.0,
+          440.0, 0, 523.25, 659.25, 0, 587.33, 523.25, 493.88
+        ],
+        chordFreqs: [261.63, 329.63, 392.0],
+        leadType: 'triangle',
+        bassType: 'sawtooth',
+        kickFreq: 132
+      }
+    },
 
     djLines: {
       synth: [
@@ -106,9 +170,14 @@ window.GTA7 = window.GTA7 || {};
       this.radioFilter.type = 'lowpass';
       this.radioFilter.frequency.value = 18000;
       this.radioGain = this.ctx.createGain();
-      this.radioGain.gain.value = 0.42;
+      this.radioGain.gain.value = 0.48;
       this.radioFilter.connect(this.radioGain);
       this.radioGain.connect(this.masterGain);
+
+      this.radioMusicGain = this.ctx.createGain();
+      this.radioMusicGain.gain.value = 0.85;
+      this.radioMusicGain.connect(this.radioFilter);
+      this.radioMusicGain.connect(this.reverbSend);
 
       // 1. Multi-harmonic vehicle engine
       this.engineOsc = this.ctx.createOscillator();
@@ -487,7 +556,6 @@ window.GTA7 = window.GTA7 || {};
       const p = S.player;
       const t = this.ctx.currentTime;
 
-      // Walkie-talkie squelch static burst
       const squelch = this.ctx.createBufferSource();
       squelch.buffer = this.noiseBuffer(0.2);
       const bp = this.ctx.createBiquadFilter();
@@ -503,7 +571,6 @@ window.GTA7 = window.GTA7 || {};
       squelch.start(t);
       squelch.stop(t + 0.2);
 
-      // Dual-tone LSPD radio chirp
       const chirp = this.ctx.createOscillator();
       const cg = this.ctx.createGain();
       chirp.type = 'sine';
@@ -583,18 +650,45 @@ window.GTA7 = window.GTA7 || {};
       this.init();
       this.stationIdx = (this.stationIdx + 1) % this.stations.length;
       const st = this.stations[this.stationIdx];
+      this.beatStep = 0;
+      this.talkTimer = 0;
       this.playUiChime(st.id !== 'off');
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-      this.talkTimer = 140;
       this.updateRadioHud();
       if (st.id !== 'off' && !this.muted) {
-        this.speakRadioSegment(st.id, true);
+        this.speakRadioSegment(st.style, true);
       }
+    },
+
+    pickNonRepeatingLine(style) {
+      const pool = this.djLines[style] || this.djLines.synth;
+      if (!pool.length) return '';
+      if (pool.length === 1) return pool[0];
+
+      if (!Array.isArray(this.recentLineIndices[style])) {
+        this.recentLineIndices[style] = [];
+      }
+      const recent = this.recentLineIndices[style];
+      const maxRemember = Math.max(1, pool.length - 1);
+      const candidates = pool
+        .map((_, idx) => idx)
+        .filter((idx) => !recent.includes(idx));
+
+      const chosenIdx = candidates.length
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : (recent[recent.length - 1] + 1) % pool.length;
+
+      recent.push(chosenIdx);
+      while (recent.length > maxRemember) recent.shift();
+      return pool[chosenIdx];
     },
 
     speakRadioSegment(style, isIntro = false) {
       if (this.muted || !('speechSynthesis' in window)) return;
       if (window.speechSynthesis.speaking) return;
+
+      const now = Date.now();
+      if (!isIntro && now - this.lastSpokeAt < this.djCooldownMs) return;
 
       const S = GTA7.State;
       let line = '';
@@ -602,17 +696,125 @@ window.GTA7 = window.GTA7 || {};
         const st = this.stations[this.stationIdx];
         line = `Tuned to ${st.name}.`;
       } else if (style === 'talk' && S.player.wantedLevel >= 3) {
-        line = `Urgent LSPD dispatch bulletin: a ${S.player.wantedLevel}-star suspect is currently tear-assing through ${GTA7.getDistrictName(S.player.x, S.player.z)}!`;
+        line = `Urgent LSPD dispatch bulletin: a ${S.player.wantedLevel}-star suspect is tearing through ${GTA7.getDistrictName(S.player.x, S.player.z)}!`;
       } else {
-        const pool = this.djLines[style] || this.djLines.synth;
-        line = pool[Math.floor(Math.random() * pool.length)];
+        line = this.pickNonRepeatingLine(style);
       }
 
+      this.lastSpokeAt = now;
       const utter = new SpeechSynthesisUtterance(line);
       utter.rate = style === 'pirate' ? 1.14 : 1.02;
       utter.pitch = style === 'talk' ? 0.92 : 1.05;
       utter.volume = 0.85;
       window.speechSynthesis.speak(utter);
+    },
+
+    triggerTuneNote(t, stepDur, tune, step, ducked) {
+      // 1. Kick drum on steps 0, 8, 16, 24 (plus syncopated pickup on 14 or 22)
+      if (step % 8 === 0 || (tune.bassType === 'square' && step % 8 === 6)) {
+        const kick = this.ctx.createOscillator();
+        const kg = this.ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(tune.kickFreq, t);
+        kick.frequency.exponentialRampToValueAtTime(36, t + 0.14);
+        kg.gain.setValueAtTime(0.45 * ducked, t);
+        kg.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+        kick.connect(kg);
+        kg.connect(this.radioMusicGain);
+        kick.start(t);
+        kick.stop(t + 0.16);
+      }
+
+      // 2. Crisp snare/clap on backbeats (steps 4, 12, 20, 28)
+      if (step % 8 === 4) {
+        const snr = this.ctx.createBufferSource();
+        snr.buffer = this.noiseBuffer(0.11);
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.setValueAtTime(1650, t);
+        const sg = this.ctx.createGain();
+        sg.gain.setValueAtTime(0.2 * ducked, t);
+        sg.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        snr.connect(hp);
+        hp.connect(sg);
+        sg.connect(this.radioMusicGain);
+        snr.start(t);
+        snr.stop(t + 0.12);
+      }
+
+      // 3. Off-beat open/closed hi-hat
+      if (step % 2 === 1) {
+        const hat = this.ctx.createBufferSource();
+        hat.buffer = this.noiseBuffer(0.045);
+        const hpf = this.ctx.createBiquadFilter();
+        hpf.type = 'highpass';
+        hpf.frequency.setValueAtTime(5200, t);
+        const hg = this.ctx.createGain();
+        hg.gain.setValueAtTime((step % 4 === 3 ? 0.11 : 0.06) * ducked, t);
+        hg.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+        hat.connect(hpf);
+        hpf.connect(hg);
+        hg.connect(this.radioMusicGain);
+        hat.start(t);
+        hat.stop(t + 0.05);
+      }
+
+      // 4. Bassline
+      const bassFreq = tune.bass[step % tune.bass.length];
+      if (bassFreq > 0) {
+        const bass = this.ctx.createOscillator();
+        const bFilter = this.ctx.createBiquadFilter();
+        const bg = this.ctx.createGain();
+        bass.type = tune.bassType;
+        bass.frequency.setValueAtTime(bassFreq, t);
+        bFilter.type = 'lowpass';
+        bFilter.frequency.setValueAtTime(bassFreq * 5.5, t);
+        bFilter.frequency.exponentialRampToValueAtTime(bassFreq * 1.8, t + stepDur * 0.85);
+        bg.gain.setValueAtTime(0.22 * ducked, t);
+        bg.gain.exponentialRampToValueAtTime(0.001, t + stepDur * 0.92);
+        bass.connect(bFilter);
+        bFilter.connect(bg);
+        bg.connect(this.radioMusicGain);
+        bass.start(t);
+        bass.stop(t + stepDur * 0.94);
+      }
+
+      // 5. Melodic lead / arpeggio tune
+      const leadFreq = tune.lead[step % tune.lead.length];
+      if (leadFreq > 0) {
+        const lead = this.ctx.createOscillator();
+        const lFilter = this.ctx.createBiquadFilter();
+        const lg = this.ctx.createGain();
+        lead.type = tune.leadType;
+        lead.frequency.setValueAtTime(leadFreq, t);
+        lFilter.type = 'lowpass';
+        lFilter.frequency.setValueAtTime(2800, t);
+        lg.gain.setValueAtTime(0.13 * ducked, t);
+        lg.gain.exponentialRampToValueAtTime(0.001, t + stepDur * 0.85);
+        lead.connect(lFilter);
+        lFilter.connect(lg);
+        lg.connect(this.radioMusicGain);
+        lead.start(t);
+        lead.stop(t + stepDur * 0.88);
+      }
+
+      // 6. Warm pad chord stab at start of each bar
+      if (step % 8 === 0 && Array.isArray(tune.chordFreqs)) {
+        const barShift = Math.floor(step / 8);
+        const mult = barShift === 1 ? 0.7937 : barShift === 2 ? 1.1892 : barShift === 3 ? 0.8909 : 1.0;
+        tune.chordFreqs.forEach((cf) => {
+          const pad = this.ctx.createOscillator();
+          const pg = this.ctx.createGain();
+          pad.type = 'sine';
+          pad.frequency.setValueAtTime(cf * mult, t);
+          pg.gain.setValueAtTime(0.045 * ducked, t);
+          pg.gain.exponentialRampToValueAtTime(0.001, t + stepDur * 7.5);
+          pad.connect(pg);
+          pg.connect(this.radioMusicGain);
+          pad.start(t);
+          pad.stop(t + stepDur * 7.6);
+        });
+      }
     },
 
     scheduleRadioBeat() {
@@ -628,69 +830,20 @@ window.GTA7 = window.GTA7 || {};
       }
 
       this.talkTimer++;
-      if (this.talkTimer > 650) {
+      if (this.talkTimer > 1400) {
         this.talkTimer = 0;
         this.speakRadioSegment(st.style, false);
       }
 
-      if (st.bpm <= 0) return;
+      const tune = this.tunes[st.style];
+      if (!tune || st.bpm <= 0) return;
 
       const stepDur = 60 / st.bpm / 2;
       const ducked = 'speechSynthesis' in window && window.speechSynthesis.speaking ? 0.25 : 1.0;
 
-      while (this.nextBeatTime < this.ctx.currentTime + 0.12) {
-        const t = this.nextBeatTime;
-        const step = this.beatStep % 16;
-
-        if (step % 4 === 0) {
-          const osc = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(st.style === 'pirate' ? 148 : 122, t);
-          osc.frequency.exponentialRampToValueAtTime(38, t + 0.14);
-          g.gain.setValueAtTime(0.42 * ducked, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-          osc.connect(g);
-          g.connect(this.radioGain);
-          osc.start(t);
-          osc.stop(t + 0.15);
-        }
-
-        if (step % 4 === 2) {
-          const noise = this.ctx.createBufferSource();
-          noise.buffer = this.noiseBuffer(0.09);
-          const g = this.ctx.createGain();
-          g.gain.setValueAtTime(0.18 * ducked, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-          noise.connect(g);
-          g.connect(this.radioGain);
-          noise.start(t);
-          noise.stop(t + 0.09);
-        }
-
-        const synthNotes = [110, 110, 130.81, 146.83, 164.81, 146.83, 130.81, 98];
-        const pirateNotes = [73.42, 73.42, 87.31, 73.42, 98.0, 87.31, 65.41, 73.42];
-        const clubNotes = [130.81, 155.56, 174.61, 196.0, 174.61, 155.56, 130.81, 116.54];
-        const notePool =
-          st.style === 'pirate' ? pirateNotes : st.style === 'club' ? clubNotes : synthNotes;
-        const freq = notePool[step % notePool.length] * (step % 8 === 7 ? 2 : 1);
-
-        const bass = this.ctx.createOscillator();
-        const filter = this.ctx.createBiquadFilter();
-        const bg = this.ctx.createGain();
-        bass.type = st.style === 'pirate' ? 'square' : 'sawtooth';
-        bass.frequency.setValueAtTime(freq, t);
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(st.style === 'pirate' ? 480 : 820, t);
-        bg.gain.setValueAtTime(0.17 * ducked, t);
-        bg.gain.exponentialRampToValueAtTime(0.001, t + stepDur * 0.9);
-
-        bass.connect(filter);
-        filter.connect(bg);
-        bg.connect(this.radioGain);
-        bass.start(t);
-        bass.stop(t + stepDur * 0.92);
-
+      while (this.nextBeatTime < this.ctx.currentTime + 0.14) {
+        const step = this.beatStep % 32;
+        this.triggerTuneNote(this.nextBeatTime, stepDur, tune, step, ducked);
         this.beatStep++;
         this.nextBeatTime += stepDur;
       }
@@ -730,42 +883,35 @@ window.GTA7 = window.GTA7 || {};
       if (this.npcShoutCooldown > 0) this.npcShoutCooldown--;
       if (this.copShoutCooldown > 0) this.copShoutCooldown--;
 
-      // Dynamic Skyscraper Reverb by District
       const district = typeof GTA7.getDistrictName === 'function' ? GTA7.getDistrictName(p.x, p.z) : '';
       const targetReverb = district === 'VICE-NEO DOWNTOWN' ? 0.38 : 0.1;
       this.reverbSend.gain.setTargetAtTime(targetReverb, this.ctx.currentTime, 0.2);
 
-      // Day/Night Ambience + 24/7 Supermarket Fridge Hum
       const isNight = S.timeOfDay < 6 || S.timeOfDay >= 20;
       const nearSupermarket = Math.hypot(p.x - 0, p.z - -66) < 28;
       this.ambienceFilter.frequency.setTargetAtTime(nearSupermarket ? 120 : isNight ? 320 : 190, this.ctx.currentTime, 0.2);
       this.ambientGain.gain.setTargetAtTime(nearSupermarket ? 0.08 : 0.035, this.ctx.currentTime, 0.2);
 
-      // Car door enter/exit sound
       if (p.inVehicle !== this.prevInVehicle) {
         this.playCarDoor(Boolean(p.inVehicle));
         this.prevInVehicle = p.inVehicle;
       }
 
-      // Parachute open snap
       if (p.parachuteOpen && !this.prevParachute) {
         this.playParachuteSnap();
       }
       this.prevParachute = p.parachuteOpen;
 
-      // Weapon switch click
       if (p.currentWeapon !== this.prevWeapon) {
         this.playUiChime(true);
         this.prevWeapon = p.currentWeapon;
       }
 
-      // Money spent/earned chime
       if (this.lastMoney !== null && p.money !== this.lastMoney) {
         this.playCashRegister();
       }
       this.lastMoney = p.money;
 
-      // Engine, Turbo Blow-off, Crash & Tire Screech
       if (p.inVehicle && !p.activeModal) {
         const v = p.inVehicle;
         const absSpeed = Math.abs(v.speed);
@@ -796,7 +942,6 @@ window.GTA7 = window.GTA7 || {};
         this.prevSpeed = 0;
       }
 
-      // Freefall wind rush
       if (p.isFreefalling && !p.activeModal) {
         const windVol = p.parachuteOpen ? 0.06 : Math.min(0.24, Math.abs(p.vy) * 0.12);
         this.windGain.gain.setTargetAtTime(windVol, this.ctx.currentTime, 0.08);
@@ -804,7 +949,6 @@ window.GTA7 = window.GTA7 || {};
         this.windGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.08);
       }
 
-      // Siren sound & LSPD radio intercom callouts
       let activeSiren = p.inVehicle && p.inVehicle.sirenOn;
       if (!activeSiren && p.wantedLevel > 0) {
         for (const v of S.vehicles) {
@@ -828,7 +972,6 @@ window.GTA7 = window.GTA7 || {};
         this.sirenGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.08);
       }
 
-      // Footsteps on ground
       if (!p.inVehicle && !p.isFreefalling && !p.activeModal && p.walkCycle > 0) {
         const stepPhase = Math.floor(p.walkCycle / Math.PI);
         if (stepPhase !== this.lastStepTick) {
@@ -837,7 +980,6 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      // Wanted level chime + immediate dispatch callout on star increase
       if (p.wantedLevel !== this.lastWantedLevel) {
         this.playUiChime(p.wantedLevel > this.lastWantedLevel);
         if (p.wantedLevel > this.lastWantedLevel && p.wantedLevel > 0) {
