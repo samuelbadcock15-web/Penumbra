@@ -789,6 +789,27 @@ GTA7.Models = {
 
     root.userData.rig = { headGroup, leftArm, rightArm, leftLeg, rightLeg };
     root.userData.materials = materials;
+    root.userData.styleMats = { hairMat, jacketMat, accentMat, pantsMat, soleMat };
     return root;
   }
+};
+
+// Apply live Vice Style hair & outfit changes to the articulated player mesh
+GTA7.applyPlayerStyle = function () {
+  if (!GTA7.player || !GTA7.player.userData.styleMats) return;
+  const mats = GTA7.player.userData.styleMats;
+  if (GTA7.playerState.hairColor !== undefined) {
+    mats.hairMat.color.setHex(GTA7.playerState.hairColor);
+  }
+  const outfits = {
+    suit: { jacket: 0x0f172a, accent: 0xe2e8f0, pants: 0x111827 },
+    street: { jacket: 0xff2a85, accent: 0x38bdf8, pants: 0x1e293b },
+    tactical: { jacket: 0x3f6212, accent: 0xfacc15, pants: 0x1c1917 },
+    casual: { jacket: 0x38bdf8, accent: 0xfbbf24, pants: 0x0f172a }
+  };
+  const chosen = outfits[GTA7.playerState.outfit] || outfits.casual;
+  mats.jacketMat.color.setHex(chosen.jacket);
+  mats.accentMat.color.setHex(chosen.accent);
+  mats.pantsMat.color.setHex(chosen.pants);
+  mats.soleMat.color.setHex(chosen.accent);
 };
