@@ -566,7 +566,6 @@ window.GTA7 = window.GTA7 || {};
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
-    // Strip "[TAB] MAP" / "TAB: MAP" / "TAB MAP" from the time/daytime HUD line on both PC and mobile
     function stripTabMapHint() {
       const hud = document.getElementById('hud') || document.body;
       const candidates = hud.querySelectorAll('span, div, small, p');
@@ -628,6 +627,12 @@ window.GTA7 = window.GTA7 || {};
     function ensureKeysObject() {
       if (!S.keys || typeof S.keys !== 'object') {
         S.keys = {};
+      }
+    }
+
+    function ensureMouseObject() {
+      if (!S.mouse || typeof S.mouse !== 'object') {
+        S.mouse = {};
       }
     }
 
@@ -760,24 +765,35 @@ window.GTA7 = window.GTA7 || {};
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
     mapCloseBtn.addEventListener('click', closeMapOverlay);
 
-    // Tap-to-aim 3D world/screen projection
     const canvasWrap = document.getElementById('canvas-container');
 
-    function getAimTargetFromTap(clientX, clientY) {
+    function syncMouseToTap(clientX, clientY) {
+      ensureMouseObject();
       const rect = canvasWrap
         ? canvasWrap.getBoundingClientRect()
         : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-
       const w = rect.width || window.innerWidth;
       const h = rect.height || window.innerHeight;
       const ndcX = ((clientX - rect.left) / w) * 2 - 1;
       const ndcY = -((clientY - rect.top) / h) * 2 + 1;
 
+      S.mouse.x = clientX;
+      S.mouse.y = clientY;
+      S.mouse.clientX = clientX;
+      S.mouse.clientY = clientY;
+      S.mouse.ndcX = ndcX;
+      S.mouse.ndcY = ndcY;
+
+      return { clientX, clientY, ndcX, ndcY };
+    }
+
+    function getAimTargetFromTap(clientX, clientY) {
+      const coords = syncMouseToTap(clientX, clientY);
       const target = {
-        screenX: clientX,
-        screenY: clientY,
-        ndcX,
-        ndcY,
+        screenX: coords.clientX,
+        screenY: coords.clientY,
+        ndcX: coords.ndcX,
+        ndcY: coords.ndcY,
         worldPoint: null
       };
 
@@ -786,7 +802,7 @@ window.GTA7 = window.GTA7 || {};
 
       if (window.THREE && cam && typeof cam.getWorldDirection === 'function') {
         const raycaster = new THREE.Raycaster();
-        raycaster.setFromCamera({ x: ndcX, y: ndcY }, cam);
+        raycaster.setFromCamera({ x: coords.ndcX, y: coords.ndcY }, cam);
 
         let hitPoint = null;
         if (scene && Array.isArray(scene.children)) {
@@ -805,10 +821,7 @@ window.GTA7 = window.GTA7 || {};
         target.worldPoint = hitPoint;
       }
 
-      if (S) {
-        S.mobileAimTarget = target;
-      }
-
+      S.mobileAimTarget = target;
       return target;
     }
 
@@ -926,6 +939,7 @@ window.GTA7 = window.GTA7 || {};
         lastLookX = t.clientX;
         lastLookY = t.clientY;
         movedDuringTouch = false;
+        syncMouseToTap(t.clientX, t.clientY);
       }, { passive: false });
 
       canvasWrap.addEventListener('touchmove', (e) => {
@@ -941,8 +955,10 @@ window.GTA7 = window.GTA7 || {};
             }
             lastLookX = t.clientX;
             lastLookY = t.clientY;
+            ensureMouseObject();
             S.mouse.lookOffset -= dx * 0.008;
             S.mouse.pitch = Math.max(0.12, Math.min(1.1, S.mouse.pitch + dy * 0.005));
+            syncMouseToTap(t.clientX, t.clientY);
             break;
           }
         }
@@ -958,7 +974,9 @@ window.GTA7 = window.GTA7 || {};
             const tapX = t.clientX;
             const tapY = t.clientY;
             lookTouchId = null;
-            S.mouse.lookOffset = 0;
+            if (S.mouse) {
+              S.mouse.lookOffset = 0;
+            }
             if (wasTap && !(S.player && S.player.activeModal)) {
               fireWeaponAtTap(tapX, tapY);
             }
@@ -970,7 +988,9 @@ window.GTA7 = window.GTA7 || {};
       canvasWrap.addEventListener('touchend', endLookOrTapFire, { passive: false });
       canvasWrap.addEventListener('touchcancel', () => {
         lookTouchId = null;
-        S.mouse.lookOffset = 0;
+        if (S.mouse) {
+          S.mouse.lookOffset = 0;
+        }
       }, { passive: true });
     }
 
