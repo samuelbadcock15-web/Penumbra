@@ -184,14 +184,6 @@
     return Math.round(def.basePrice * Math.pow(1.65, Math.max(0, targetTier - 1)));
   }
 
-  function getNitroBarColor(pct) {
-    if (pct > 72) return '#22c55e'; // green
-    if (pct > 50) return '#84cc16'; // light green
-    if (pct > 30) return '#f59e0b'; // amber
-    if (pct > 12) return '#b45309'; // dark amber
-    return '#ef4444';               // red / empty
-  }
-
   const GP = {
     MAX_GARAGE_LEVEL,
     GARAGE_UPGRADE_COSTS,
@@ -392,55 +384,10 @@
       GP.updateNitroHUD(v);
     },
 
-    // PC-only larger bar (#gta7-nitro-hud); never shown on mobile
-    updateNitroHUD(veh) {
-      let wrap = document.getElementById('gta7-nitro-hud');
-      if (isMobileViewport() || !veh || !veh.hasNitro || !veh.n2oTier || veh.n2oTier <= 0) {
-        if (wrap) wrap.style.display = 'none';
-        return;
-      }
-
-      if (!wrap) {
-        wrap = document.createElement('div');
-        wrap.id = 'gta7-nitro-hud';
-        Object.assign(wrap.style, {
-          position: 'fixed',
-          right: '20px',
-          bottom: '110px',
-          width: '152px',
-          background: 'rgba(10, 12, 18, 0.82)',
-          border: '1px solid rgba(56, 189, 248, 0.55)',
-          borderRadius: '8px',
-          padding: '7px 9px',
-          fontFamily: 'system-ui, sans-serif',
-          zIndex: '9000',
-          pointerEvents: 'none',
-          userSelect: 'none'
-        });
-        wrap.innerHTML = `
-          <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#e2e8f0;margin-bottom:4px;">
-            <span id="gta7-nitro-label">N2O T1</span>
-            <span id="gta7-nitro-val">0%</span>
-          </div>
-          <div style="width:100%;height:7px;background:rgba(255,255,255,0.14);border-radius:4px;overflow:hidden;">
-            <div id="gta7-nitro-fill" style="width:0%;height:100%;background:#22c55e;transition:width 0.06s linear, background 0.12s ease;"></div>
-          </div>
-        `;
-        document.body.appendChild(wrap);
-      }
-
-      wrap.style.display = 'block';
-      const maxCap = veh.maxNitro || veh.n2oTier * 100 || 100;
-      const pct = Math.max(0, Math.min(100, Math.round(((veh.nitro || 0) / maxCap) * 100)));
-      const label = document.getElementById('gta7-nitro-label');
-      const fill = document.getElementById('gta7-nitro-fill');
-      const val = document.getElementById('gta7-nitro-val');
-      if (label) label.textContent = `N2O T${veh.n2oTier}`;
-      if (fill) {
-        fill.style.width = pct + '%';
-        fill.style.background = getNitroBarColor(pct);
-      }
-      if (val) val.textContent = pct + '%';
+    // N2O is now drawn as a curved arc inside the speedometer dial on both PC & mobile
+    updateNitroHUD() {
+      const existing = document.getElementById('gta7-nitro-hud');
+      if (existing) existing.remove();
     },
 
     openUI() {
