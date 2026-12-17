@@ -34,6 +34,30 @@ window.GTA7 = window.GTA7 || {};
   if (hud) hud.appendChild(radarCanvas);
   const rCtx = radarCanvas.getContext('2d');
 
+  // Engine Level + Top Speed Potential badge (green -> yellow -> red with vehicle health)
+  const engineBadge = document.createElement('div');
+  engineBadge.id = 'engine-status-badge';
+  engineBadge.className = 'hidden';
+  engineBadge.style.cssText = [
+    'position:fixed',
+    'top:14px',
+    'left:50%',
+    'transform:translateX(-50%)',
+    'padding:6px 14px',
+    'border-radius:999px',
+    'font-family:monospace',
+    'font-size:12px',
+    'font-weight:800',
+    'letter-spacing:0.6px',
+    'background:rgba(9,15,34,0.9)',
+    'border:2px solid #4ade80',
+    'color:#4ade80',
+    'z-index:22',
+    'pointer-events:none',
+    'box-shadow:0 4px 16px rgba(0,0,0,0.5)'
+  ].join(';');
+  if (hud) hud.appendChild(engineBadge);
+
   // Full World Map Modal ([Tab] to toggle)
   let worldMapOpen = false;
   const worldMapOverlay = document.createElement('div');
@@ -158,6 +182,31 @@ window.GTA7 = window.GTA7 || {};
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
+
+  function getVehicleTopSpeedPotential(v) {
+    if (!v) return 0;
+    const baseMax = typeof v.baseMaxSpeed === 'number' && v.baseMaxSpeed > 0
+      ? v.baseMaxSpeed
+      : Math.min(2.4, Math.max(0.6, v.maxSpeed || 1.1));
+    const clampedEngine = Math.max(0, Math.min(5, v.engineTier || 0));
+    const clampedTurbo = Math.max(0, Math.min(5, v.turboTier || 0));
+    const speedMult = Math.min(1.65, 1 + clampedEngine * 0.08 + clampedTurbo * 0.04);
+    const effectiveMaxSpeed = baseMax * speedMult;
+    return {
+      level: clampedEngine,
+      topMph: Math.round(effectiveMaxSpeed * 65),
+      effectiveMaxSpeed
+    };
+  }
+
+  function getHealthColorHex(v) {
+    const maxHp = v && v.maxHp ? v.maxHp : 100;
+    const hp = v && typeof v.hp === 'number' ? v.hp : maxHp;
+    const ratio = Math.max(0, Math.min(1, hp / maxHp));
+    if (ratio > 0.6) return '#4ade80';
+    if (ratio > 0.3) return '#facc15';
+    return '#f43f5e';
+  }
 
   GTA7.isWaterAt = function (x, z) {
     if (x >= -470 && x <= -330 && Math.abs(z) <= 1600) {
@@ -804,14 +853,30 @@ window.GTA7 = window.GTA7 || {};
             v.nitro = 0;
           }
 
+          const spaceHeld = Boolean(k[' ']);
+          const wasBoosting = Boolean(v.isBoosting);
+
+          if (typeof v.nitroEmptyGraceTimer !== 'number') v.nitroEmptyGraceTimer = 0;
+          if (v.nitroEmptyGraceTimer > 0) v.nitroEmptyGraceTimer--;
+
           const wantsNitro = Boolean(
             v.hasNitro &&
               !isAir &&
-              k[' '] &&
+              spaceHeld &&
               v.nitro > 0 &&
               (k['w'] || k['arrowup'] || Math.abs(v.speed) > 0.25)
           );
-          const brakingNow = !isAir && !wantsNitro && Boolean(k[' ']);
+
+          if (wasBoosting && v.nitro <= 0 && spaceHeld) {
+            v.nitroEmptyGraceTimer = 72;
+          }
+          v.isBoosting = wantsNitro;
+
+          if (!spaceHeld) {
+            v.nitroEmptyGraceTimer = 0;
+          }
+
+          const brakingNow = !isAir && !wantsNitro && spaceHeld && v.nitroEmptyGraceTimer <= 0;
           const reversingNow = Boolean(k['s'] || k['arrowdown']);
           updateTailAndBrakeLights(v, brakingNow || reversingNow);
 
@@ -835,7 +900,6 @@ window.GTA7 = window.GTA7 || {};
           } else {
             v.stalledInWater = false;
 
-            // Tuned 5-tier progression so max speed at Lv 5 is fast yet controllable (~1.65x base)
             const clampedEngine = Math.max(0, Math.min(5, v.engineTier || 0));
             const clampedTurbo = Math.max(0, Math.min(5, v.turboTier || 0));
             const speedMult = Math.min(1.65, 1 + clampedEngine * 0.08 + clampedTurbo * 0.04);
@@ -857,7 +921,6 @@ window.GTA7 = window.GTA7 || {};
             if (wantsNitro) {
               const boostTopSpeed = effectiveMaxSpeed * (1.22 + (v.n2oTier || 1) * 0.035);
               v.speed = Math.min(boostTopSpeed, v.speed + accel * 2.0);
-              // Drains N2O while boosting — NO auto-replenish
               v.nitro = Math.max(0, v.nitro - 1.15);
             } else {
               if (k['w'] || k['arrowup']) v.speed = Math.min(effectiveMaxSpeed, v.speed + accel);
@@ -1422,24 +1485,46 @@ window.GTA7 = window.GTA7 || {};
     }
 
     if (p.inVehicle) {
-      const mph = Math.round(Math.abs(p.inVehicle.speed) * 65);
-      const isAir = p.inVehicle.type === 'plane' || p.inVehicle.type === 'jet' || p.inVehicle.type === 'helicopter';
-      const alt = isAir ? ` • ALT ${Math.round(p.inVehicle.y * 10)} FT [Q/E]` : '';
-      const waterTag = p.inVehicle.stalledInWater ? ' • STALLED IN WATER' : '';
-      const n2oLv = p.inVehicle.n2oLevel || p.inVehicle.n2oTier || 1;
+      const veh = p.inVehicle;
+      const mph = Math.round(Math.abs(veh.speed) * 65);
+      const isAir = veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter';
+      const alt = isAir ? ` • ALT ${Math.round(veh.y * 10)} FT [Q/E]` : '';
+      const waterTag = veh.stalledInWater ? ' • STALLED IN WATER' : '';
+      const n2oLv = veh.n2oLevel || veh.n2oTier || 1;
       const nitroPct =
-        p.inVehicle.hasNitro && (p.inVehicle.maxNitro || 0) > 0
-          ? Math.round((Math.max(0, p.inVehicle.nitro || 0) / p.inVehicle.maxNitro) * 100)
+        veh.hasNitro && (veh.maxNitro || 0) > 0
+          ? Math.round((Math.max(0, veh.nitro || 0) / veh.maxNitro) * 100)
           : 0;
-      const nitroTag = p.inVehicle.hasNitro ? ` • N2O ${nitroPct}% (T${n2oLv})` : '';
-      document.getElementById('vehicle-info').textContent = `${p.inVehicle.name.toUpperCase()} • ${mph} MPH${alt}${nitroTag}${waterTag}`;
-    } else if (p.isFreefalling) {
-      const mode = p.parachuteOpen ? 'PARACHUTE GLIDING' : 'FREEFALL [R: CHUTE]';
-      document.getElementById('vehicle-info').textContent = `${mode} • ALT ${Math.round(p.y * 10)} FT`;
-    } else if (p.isSwimming) {
-      document.getElementById('vehicle-info').textContent = 'SWIMMING';
+
+      let nitroTag = '';
+      if (veh.hasNitro) {
+        if ((veh.nitroEmptyGraceTimer || 0) > 0) {
+          const flashOn = Math.floor(performance.now() / 120) % 2 === 0;
+          nitroTag = flashOn
+            ? ` • ⚠️ N2O EMPTY — DON'T BRAKE!`
+            : ` • N2O 0% (T${n2oLv})`;
+        } else {
+          nitroTag = ` • N2O ${nitroPct}% (T${n2oLv})`;
+        }
+      }
+
+      const { level: engLv, topMph } = getVehicleTopSpeedPotential(veh);
+      const hpColor = getHealthColorHex(veh);
+
+      document.getElementById('vehicle-info').textContent =
+        `${veh.name.toUpperCase()} • ${mph} MPH • ENG L(${engLv}) (${topMph})${alt}${nitroTag}${waterTag}`;
+
+      engineBadge.textContent = `⚙️ ENG L(${engLv}) (${topMph} TOP)`;
+      engineBadge.style.borderColor = hpColor;
+      engineBadge.style.color = hpColor;
+      engineBadge.classList.remove('hidden');
     } else {
-      document.getElementById('vehicle-info').textContent = 'ON FOOT';
+      document.getElementById('vehicle-info').textContent = p.isFreefalling
+        ? `${p.parachuteOpen ? 'PARACHUTE GLIDING' : 'FREEFALL [R: CHUTE]'} • ALT ${Math.round(p.y * 10)} FT`
+        : p.isSwimming
+        ? 'SWIMMING'
+        : 'ON FOOT';
+      engineBadge.classList.add('hidden');
     }
 
     const banner = document.getElementById('prompt-banner');
