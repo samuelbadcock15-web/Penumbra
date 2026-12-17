@@ -70,7 +70,6 @@ window.GTA7 = window.GTA7 || {};
           font-size: 10px !important;
           padding: 6px 12px !important;
         }
-        /* Keep radio HUD, radio messages & all toasts at the TOP on mobile */
         #radio-hud-badge,
         [id*="radio-banner"],
         [id*="radio-msg"],
@@ -209,7 +208,7 @@ window.GTA7 = window.GTA7 || {};
       #mob-btn-map-web {
         position: absolute;
         top: 38px;
-        right: 14px;
+        right: 12px;
         z-index: 4;
         height: 26px;
         padding: 0 7px;
@@ -237,9 +236,9 @@ window.GTA7 = window.GTA7 || {};
       #mob-btn-mute-web {
         position: absolute;
         top: 38px;
-        left: 16px;
+        left: 12px;
         z-index: 4;
-        width: 30px;
+        width: 28px;
         height: 26px;
         border-radius: 999px;
         border: 1.5px solid rgba(56, 189, 248, 0.85);
@@ -259,6 +258,71 @@ window.GTA7 = window.GTA7 || {};
         background: #38bdf8;
         color: #020617;
         transform: scale(0.9);
+      }
+
+      /* In-vehicle radio & engine warning light on the webbed lookpad dash */
+      #mob-radio-web {
+        position: absolute;
+        top: 66px;
+        left: 20px;
+        z-index: 4;
+        height: 26px;
+        padding: 0 8px;
+        border-radius: 999px;
+        border: 1.5px solid #38bdf8;
+        background: rgba(9, 15, 34, 0.94);
+        color: #7dd3fc;
+        font-size: 9.5px;
+        font-weight: 900;
+        letter-spacing: 0.3px;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+      }
+      #mob-radio-web.show {
+        display: flex;
+      }
+      #mob-radio-web:active,
+      #mob-radio-web.active {
+        background: #38bdf8;
+        color: #020617;
+        transform: scale(0.92);
+      }
+
+      #mob-engine-light-web {
+        position: absolute;
+        top: 66px;
+        right: 20px;
+        z-index: 4;
+        min-width: 34px;
+        height: 26px;
+        padding: 0 7px;
+        border-radius: 999px;
+        border: 1.5px solid #22c55e;
+        background: rgba(20, 83, 45, 0.92);
+        color: #dcfce7;
+        font-size: 10px;
+        font-weight: 900;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        box-shadow: 0 0 12px rgba(34, 197, 94, 0.55);
+        transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+      }
+      #mob-engine-light-web.show {
+        display: flex;
+      }
+      #mob-engine-light-web.on-fire {
+        animation: mobEngineFirePulse 0.45s infinite alternate;
+      }
+
+      @keyframes mobEngineFirePulse {
+        from { transform: scale(1); filter: brightness(1); }
+        to { transform: scale(1.1); filter: brightness(1.3); }
       }
 
       #mob-btn-jump-web {
@@ -503,6 +567,8 @@ window.GTA7 = window.GTA7 || {};
         <button id="mob-btn-mute-web" title="Mute / Unmute">🔊</button>
         <button id="mob-btn-recycle-wpn" title="Cycle Weapon">♻</button>
         <button id="mob-btn-map-web" title="Map">🗺️</button>
+        <button id="mob-radio-web" title="Cycle Radio">📻 FM</button>
+        <div id="mob-engine-light-web" title="Engine Status">● ENG</div>
         <div class="mob-web-arrow" id="mob-arrow-left">◄</div>
         <div class="mob-web-arrow" id="mob-arrow-right">►</div>
         <div id="mob-joy-knob"></div>
@@ -563,6 +629,68 @@ window.GTA7 = window.GTA7 || {};
       shieldArcFill.style.opacity = armorRatio > 0 ? '1' : '0';
     }
 
+    const radioWebBtn = document.getElementById('mob-radio-web');
+    const engineLightEl = document.getElementById('mob-engine-light-web');
+
+    function updateVehicleDashIndicators(p) {
+      if (!radioWebBtn || !engineLightEl) return;
+      const v = p && p.inVehicle && !p.inVehicle.exploded ? p.inVehicle : null;
+      if (!v) {
+        radioWebBtn.classList.remove('show');
+        engineLightEl.classList.remove('show', 'on-fire');
+        return;
+      }
+
+      radioWebBtn.classList.add('show');
+      if (GTA7.Audio && Array.isArray(GTA7.Audio.stations)) {
+        const st = GTA7.Audio.stations[GTA7.Audio.stationIdx || 0];
+        radioWebBtn.textContent = st && st.id === 'off' ? '📻 OFF' : '📻 TUNE';
+      }
+
+      engineLightEl.classList.add('show');
+      if (v.onFire) {
+        engineLightEl.classList.add('on-fire');
+        engineLightEl.textContent = '🔥 ENG';
+        engineLightEl.style.background = 'rgba(234, 88, 12, 0.95)';
+        engineLightEl.style.borderColor = '#facc15';
+        engineLightEl.style.color = '#fef08a';
+        engineLightEl.style.boxShadow = '0 0 14px rgba(249, 115, 22, 0.9)';
+        return;
+      }
+
+      engineLightEl.classList.remove('on-fire');
+      engineLightEl.textContent = '● ENG';
+      const maxHp = v.maxHp || 130;
+      const ratio = Math.max(0, Math.min(1, (typeof v.hp === 'number' ? v.hp : maxHp) / maxHp));
+
+      if (ratio > 0.72) {
+        engineLightEl.style.background = 'rgba(20, 83, 45, 0.92)';
+        engineLightEl.style.borderColor = '#22c55e';
+        engineLightEl.style.color = '#dcfce7';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(34, 197, 94, 0.55)';
+      } else if (ratio > 0.5) {
+        engineLightEl.style.background = 'rgba(63, 98, 18, 0.92)';
+        engineLightEl.style.borderColor = '#84cc16';
+        engineLightEl.style.color = '#ecfccb';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(132, 204, 22, 0.55)';
+      } else if (ratio > 0.3) {
+        engineLightEl.style.background = 'rgba(120, 53, 15, 0.92)';
+        engineLightEl.style.borderColor = '#f59e0b';
+        engineLightEl.style.color = '#fef3c7';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(245, 158, 11, 0.65)';
+      } else if (ratio > 0.12) {
+        engineLightEl.style.background = 'rgba(69, 26, 3, 0.95)';
+        engineLightEl.style.borderColor = '#b45309';
+        engineLightEl.style.color = '#fdba74';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(180, 83, 9, 0.7)';
+      } else {
+        engineLightEl.style.background = 'rgba(127, 29, 29, 0.95)';
+        engineLightEl.style.borderColor = '#ef4444';
+        engineLightEl.style.color = '#fecaca';
+        engineLightEl.style.boxShadow = '0 0 14px rgba(239, 68, 68, 0.85)';
+      }
+    }
+
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
@@ -587,32 +715,6 @@ window.GTA7 = window.GTA7 || {};
           el.style.transform = 'translateX(-50%)';
         }
       });
-
-      const hud = document.getElementById('hud') || document.body;
-      const all = hud.querySelectorAll('div, span, p');
-      for (const el of all) {
-        if (el === root || root.contains(el) || el === mapCloseBtn) continue;
-        if (el.children.length > 1) continue;
-        const idAndClass = `${el.id || ''} ${el.className || ''}`.toLowerCase();
-        const txt = (el.textContent || '').trim();
-        const looksLikeRadioMsg =
-          idAndClass.includes('radio') ||
-          idAndClass.includes('dj') ||
-          /\b(fm|synth|club|dj|station|on air)\b/i.test(txt);
-
-        if (looksLikeRadioMsg && txt.length > 0 && txt.length < 180) {
-          const rect = el.getBoundingClientRect();
-          if (rect.top > window.innerHeight * 0.45 || el.style.bottom) {
-            el.style.position = 'fixed';
-            el.style.top = '158px';
-            el.style.bottom = 'auto';
-            el.style.left = '50%';
-            el.style.right = 'auto';
-            el.style.transform = 'translateX(-50%)';
-            el.style.zIndex = '45';
-          }
-        }
-      }
     }
 
     function stripTabMapHint() {
@@ -860,7 +962,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     joyZone.addEventListener('touchstart', (e) => {
-      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web')) return;
+      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web, #mob-radio-web')) return;
       e.preventDefault();
       if (joyTouchId === null) {
         const t = e.changedTouches[0];
@@ -1021,6 +1123,12 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
+    bindTap('mob-radio-web', () => {
+      if (GTA7.Audio && typeof GTA7.Audio.cycleRadioStation === 'function') {
+        GTA7.Audio.cycleRadioStation();
+      }
+    });
+
     let qFireInterval = null;
     const qBtn = document.getElementById('mob-btn-q');
     const startQ = (e) => {
@@ -1111,6 +1219,7 @@ window.GTA7 = window.GTA7 || {};
       if (!p) return;
 
       updateCurvedVitals(p);
+      updateVehicleDashIndicators(p);
       stripTabMapHint();
       liftToastsAndRadioToTopOnMobile();
 
