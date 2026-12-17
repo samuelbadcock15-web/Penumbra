@@ -1267,12 +1267,13 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const chuteWarnEl = document.getElementById('chute-warning');
-    if (p.isFreefalling && !p.parachuteOpen && p.y < 55) {
-      chuteWarnEl.textContent = `⚠️ PULL CHUTE NOW! ALT ${Math.round(p.y * 10)} FT — PRESS [R]!`;
-      chuteWarnEl.classList.remove('hidden');
-    } else {
-      chuteWarnEl.classList.add('hidden');
-    }
+const altFeet = Math.round(p.y * 10);
+if (p.isFreefalling && !p.parachuteOpen && altFeet > 100) {
+  chuteWarnEl.textContent = `⚠️ PULL CHUTE NOW! ALT ${altFeet} FT — PRESS [R]!`;
+  chuteWarnEl.classList.remove('hidden');
+} else {
+  chuteWarnEl.classList.add('hidden');
+}
 
     if (p.inVehicle) {
       const mph = Math.round(Math.abs(p.inVehicle.speed) * 65);
