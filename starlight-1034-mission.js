@@ -164,28 +164,34 @@ window.GTA7 = window.GTA7 || {};
   function getInteriorClimbHeight(x, z, currentY = 0) {
     if (!Siege.barrierActive) return null;
 
-    // Walk-up ramp on the right/east side of the tower interior (x around +18, z from +28 down to -24)
-    const rampHalfW = 4.5;
-    const rampStartZ = TOWER.z + 28;
-    const rampEndZ = TOWER.z - 24;
+    // Walk-up ramp on the right/east side of the tower interior (x around TOWER.x + 14)
+    const rampHalfW = 4.2;
+    const rampStartZ = TOWER.z + 24;
+    const rampEndZ = TOWER.z - 20;
     const rampSpanZ = rampStartZ - rampEndZ;
 
-    if (Math.abs(x - (TOWER.x + 18)) <= rampHalfW && z <= rampStartZ + 2 && z >= rampEndZ - 2) {
+    if (Math.abs(x - (TOWER.x + 14)) <= rampHalfW && z <= rampStartZ + 1.5 && z >= rampEndZ - 1.5) {
       const t = Math.max(0, Math.min(1, (rampStartZ - z) / rampSpanZ));
-      return t * floorY(4);
+      const rampH = t * floorY(4);
+      // Only latch onto the ramp if already near ground or within 3 units of the ramp surface
+      if (currentY <= 1.2 || Math.abs(currentY - rampH) <= 3.5) {
+        return rampH;
+      }
     }
 
-    // Walkable interior floor decks for Floors 2, 3, and 4
-    const deckHalfW = 24;
-    const deckHalfD = 24;
-    if (Math.abs(x - TOWER.x) <= deckHalfW && Math.abs(z - TOWER.z) <= deckHalfD) {
+    // Walkable interior floor decks for Floors 2, 3, and 4 — only support when already near that deck height
+    const deckHalfW = 19;
+    const deckHalfD = 17;
+    if (Math.abs(x - TOWER.x) <= deckHalfW && Math.abs(z - (TOWER.z - 6)) <= deckHalfD) {
       for (let f = 4; f >= 2; f--) {
         const fy = floorY(f);
-        if (currentY >= fy - 6.5) {
+        if (currentY >= fy - 2.2 && currentY <= fy + 2.2) {
           return fy;
         }
       }
-      return 0;
+      if (currentY <= 1.2) {
+        return 0;
+      }
     }
 
     return null;
@@ -198,10 +204,6 @@ window.GTA7 = window.GTA7 || {};
     GTA7.getSurfaceHeightAt = function (x, z, currentY = 0) {
       const climbY = getInteriorClimbHeight(x, z, currentY);
       if (typeof climbY === 'number') {
-        if (typeof origGetSurface === 'function') {
-          const baseY = origGetSurface.apply(this, arguments);
-          return Math.max(baseY || 0, climbY);
-        }
         return climbY;
       }
       return typeof origGetSurface === 'function' ? origGetSurface.apply(this, arguments) : 0;
@@ -215,7 +217,6 @@ window.GTA7 = window.GTA7 || {};
     const deviceMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // Empty elevator shaft walls on Top Floor
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(9, 11, 1.2), shaftWallMat);
     backWall.position.set(shaftX, topFloorY + 5.5, shaftZ - 4.2);
     group.add(backWall);
@@ -228,7 +229,6 @@ window.GTA7 = window.GTA7 || {};
     rightWall.position.set(shaftX + 4.2, topFloorY + 5.5, shaftZ);
     group.add(rightWall);
 
-    // Broken elevator door wedged open halfway
     const leftDoor = new THREE.Mesh(new THREE.BoxGeometry(3.2, 7.2, 0.5), doorMat);
     leftDoor.position.set(shaftX - 3.3, topFloorY + 3.6, shaftZ + 3.8);
     leftDoor.rotation.z = 0.06;
@@ -239,14 +239,12 @@ window.GTA7 = window.GTA7 || {};
     rightDoor.rotation.z = -0.15;
     group.add(rightDoor);
 
-    // Sparking lights above the broken shaft door
     const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.8, 0), sparkMat);
     spark.position.set(shaftX + 0.5, topFloorY + 6.8, shaftZ + 3.9);
     spark.raycast = () => {};
     group.add(spark);
     Siege.sparkMesh = spark;
 
-    // Suitcase holding the self-exclusion reset device next to the shaft
     const suitcase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 1.8), suitcaseMat);
     suitcase.position.set(shaftX + 5.4, topFloorY + 0.7, shaftZ + 2.0);
     suitcase.rotation.y = -0.35;
@@ -296,11 +294,11 @@ window.GTA7 = window.GTA7 || {};
       group.add(trim);
     });
 
-    // Interior ramp leading up to the top floor
-    const rampLength = Math.hypot(floorY(4), 46);
-    const rampPitch = Math.atan2(floorY(4), 46);
+    // Interior ramp on the right/east side leading up to the top floor
+    const rampLength = Math.hypot(floorY(4), 44);
+    const rampPitch = Math.atan2(floorY(4), 44);
     const ramp = new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.75, rampLength), rampMat);
-    ramp.position.set(TOWER.x + 14, floorY(4) * 0.5 - 0.3, TOWER.z + 3);
+    ramp.position.set(TOWER.x + 14, floorY(4) * 0.5 - 0.3, TOWER.z + 2);
     ramp.rotation.x = rampPitch;
     group.add(ramp);
     if (Array.isArray(S.aimTargets)) S.aimTargets.push(ramp);
@@ -348,13 +346,11 @@ window.GTA7 = window.GTA7 || {};
       });
     });
 
-    // Top Floor (Floor 4) empty elevator shaft, broken door, sparking lights & suitcase device
     buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), TOWER.x - 10, TOWER.z - 8);
 
     scene.add(group);
     Siege.towerGroup = group;
 
-    // 1 hostage on each floor (Floors 1 to 4)
     const hostageCoords = [
       { floor: 1, x: TOWER.x - 10, z: TOWER.z + 18 },
       { floor: 2, x: TOWER.x - 10, z: TOWER.z + 12 },
@@ -393,22 +389,17 @@ window.GTA7 = window.GTA7 || {};
       });
     }
 
-    // Multi-floor enemy crew + Viktor Kane with rocket launcher on Top Floor
     const enemyRoster = [
-      // Floor 1 — Pistols
       { floor: 1, x: TOWER.x - 12, z: frontZ + 4, isBoss: false },
       { floor: 1, x: TOWER.x + 12, z: frontZ + 4, isBoss: false },
       { floor: 1, x: TOWER.x - 4, z: TOWER.z + 16, isBoss: false },
 
-      // Floor 2 — Shotguns
       { floor: 2, x: TOWER.x - 12, z: TOWER.z + 10, isBoss: false },
       { floor: 2, x: TOWER.x + 8, z: TOWER.z + 14, isBoss: false },
 
-      // Floor 3 — Rifles
       { floor: 3, x: TOWER.x - 12, z: TOWER.z + 2, isBoss: false },
       { floor: 3, x: TOWER.x + 8, z: TOWER.z + 4, isBoss: false },
 
-      // Floor 4 (Top Floor) — Heavy + Viktor Kane with Rocket Launcher
       { floor: 4, x: TOWER.x + 10, z: TOWER.z - 2, isBoss: false },
       { floor: 4, x: TOWER.x - 2, z: TOWER.z - 2, isBoss: true, name: 'Viktor Kane' }
     ];
