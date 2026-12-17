@@ -3,6 +3,8 @@ window.GTA7 = window.GTA7 || {};
 GTA7.State = {
   worldSize: 1600,
   timeOfDay: 18.5,
+  garageLevel: 1,
+  maxGarageLevel: 5,
   keys: {},
   mouse: {
     lookOffset: 0,
