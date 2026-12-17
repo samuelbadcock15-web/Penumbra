@@ -584,6 +584,7 @@ GTA7.Models = {
     const tl2 = tl1.clone();
     tl2.position.x = width * 0.33;
     group.add(hl1, hl2, tl1, tl2);
+    group.userData.tailLights = [tl1, tl2];
 
     if (isEmergency) {
       const redBar = new THREE.Mesh(
