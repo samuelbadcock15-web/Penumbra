@@ -70,15 +70,11 @@ window.GTA7 = window.GTA7 || {};
           font-size: 10px !important;
           padding: 6px 12px !important;
         }
-        #radio-hud-badge {
-          bottom: 48px !important;
-          left: 50% !important;
-          right: auto !important;
-          transform: translateX(-50%) !important;
-          font-size: 10px !important;
-          white-space: nowrap;
-        }
-        /* Keep messages/toasts at the TOP on mobile—never under bottom controls */
+        /* Keep radio HUD, radio messages & all toasts at the TOP on mobile */
+        #radio-hud-badge,
+        [id*="radio-banner"],
+        [id*="radio-msg"],
+        [id*="dj-line"],
         #customs-wall-toast,
         #venue-world-toast,
         #wall-shop-toast,
@@ -87,9 +83,15 @@ window.GTA7 = window.GTA7 || {};
           top: 126px !important;
           bottom: auto !important;
           left: 50% !important;
+          right: auto !important;
           transform: translateX(-50%) !important;
           max-width: 92vw !important;
           z-index: 45 !important;
+        }
+        #radio-hud-badge {
+          top: 158px !important;
+          font-size: 10px !important;
+          white-space: nowrap;
         }
       }
 
@@ -564,24 +566,53 @@ window.GTA7 = window.GTA7 || {};
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
-    function liftToastsToTopOnMobile() {
+    function liftToastsAndRadioToTopOnMobile() {
       if (!isMobileViewport()) return;
-      const toastIds = [
+
+      const fixedIds = [
+        'radio-hud-badge',
         'customs-wall-toast',
         'venue-world-toast',
         'wall-shop-toast',
         'mirage-arcade-toast',
         'mirage-full-toast'
       ];
-      toastIds.forEach((id) => {
+      fixedIds.forEach((id, idx) => {
         const el = document.getElementById(id);
         if (el) {
-          el.style.top = '126px';
+          el.style.top = `${126 + idx * 14}px`;
           el.style.bottom = 'auto';
           el.style.left = '50%';
+          el.style.right = 'auto';
           el.style.transform = 'translateX(-50%)';
         }
       });
+
+      const hud = document.getElementById('hud') || document.body;
+      const all = hud.querySelectorAll('div, span, p');
+      for (const el of all) {
+        if (el === root || root.contains(el) || el === mapCloseBtn) continue;
+        if (el.children.length > 1) continue;
+        const idAndClass = `${el.id || ''} ${el.className || ''}`.toLowerCase();
+        const txt = (el.textContent || '').trim();
+        const looksLikeRadioMsg =
+          idAndClass.includes('radio') ||
+          idAndClass.includes('dj') ||
+          /\b(fm|synth|club|dj|station|on air)\b/i.test(txt);
+
+        if (looksLikeRadioMsg && txt.length > 0 && txt.length < 180) {
+          const rect = el.getBoundingClientRect();
+          if (rect.top > window.innerHeight * 0.45 || el.style.bottom) {
+            el.style.position = 'fixed';
+            el.style.top = '158px';
+            el.style.bottom = 'auto';
+            el.style.left = '50%';
+            el.style.right = 'auto';
+            el.style.transform = 'translateX(-50%)';
+            el.style.zIndex = '45';
+          }
+        }
+      }
     }
 
     function stripTabMapHint() {
@@ -1081,7 +1112,7 @@ window.GTA7 = window.GTA7 || {};
 
       updateCurvedVitals(p);
       stripTabMapHint();
-      liftToastsToTopOnMobile();
+      liftToastsAndRadioToTopOnMobile();
 
       const mapBox = findActiveMapBox();
       const modalOpen = Boolean(p.activeModal) || Boolean(mapBox);
