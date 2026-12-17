@@ -7,7 +7,7 @@ GTA7.applyFadeOut = function (entity) {
   entity.deathTimer--;
   if (entity.deathTimer < 240) {
     entity.fadeAlpha = Math.max(0, entity.deathTimer / 240);
-    if (entity.mesh.userData.materials) {
+    if (entity.mesh && entity.mesh.userData && entity.mesh.userData.materials) {
       for (const m of entity.mesh.userData.materials) {
         m.transparent = true;
         m.opacity = entity.fadeAlpha;
@@ -16,7 +16,7 @@ GTA7.applyFadeOut = function (entity) {
   }
   if (entity.deathTimer <= 0) {
     entity.state = 'faded';
-    entity.mesh.visible = false;
+    if (entity.mesh) entity.mesh.visible = false;
   }
 };
 
@@ -66,6 +66,17 @@ GTA7.isPlayerInsideBuilding = function (p) {
     }
   }
   return false;
+};
+
+GTA7.safeReportCrimeAt = function (x, z) {
+  const S = GTA7.State;
+  if (typeof GTA7.reportCrimeAt === 'function') {
+    GTA7.reportCrimeAt(x, z);
+    return;
+  }
+  if (S && S.player && !S.pendingDispatch && (S.player.wantedLevel || 0) === 0) {
+    S.pendingDispatch = { x, z, timer: 180 };
+  }
 };
 
 GTA7.notifyPoliceRadio = function (text, durationFrames = 260) {
@@ -130,7 +141,7 @@ GTA7.ejectDriverFromVehicle = function (veh) {
   S.pedestrians.push(pedObj);
 
   if (Math.abs(veh.speed) > 0.25) {
-    GTA7.reportCrimeAt(veh.x, veh.z);
+    GTA7.safeReportCrimeAt(veh.x, veh.z);
   }
 };
 
@@ -343,7 +354,7 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
   S.scene.add(blast);
   setTimeout(() => S.scene.remove(blast), 220);
 
-  GTA7.reportCrimeAt(x, z);
+  GTA7.safeReportCrimeAt(x, z);
 
   for (const ped of S.pedestrians) {
     if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(ped.x - x, ped.z - z) < radius) {
@@ -618,33 +629,37 @@ function distPointToSegment2D(px, pz, ax, az, bx, bz) {
 GTA7.checkVehiclePedestrianHits = function () {
   const S = GTA7.State;
   const p = S.player;
-  if (!S.vehicles || !S.pedestrians) return;
+  if (!S || !Array.isArray(S.vehicles) || !Array.isArray(S.pedestrians)) return;
 
   for (const v of S.vehicles) {
     if (!v || v.exploded) continue;
-    const isPlayerCar = p && p.inVehicle === v;
+    const isPlayerCar = Boolean(p && p.inVehicle === v);
     const prevX = typeof v._prevPedHitX === 'number' ? v._prevPedHitX : v.x;
     const prevZ = typeof v._prevPedHitZ === 'number' ? v._prevPedHitZ : v.z;
-    const movedDist = Math.hypot(v.x - prevX, v.z - prevZ);
+    const movedDist = Math.hypot((v.x || 0) - prevX, (v.z || 0) - prevZ);
     v._prevPedHitX = v.x;
     v._prevPedHitZ = v.z;
 
     const speed = Math.max(Math.abs(v.speed || 0), movedDist);
-    const minSpeed = isPlayerCar ? 0.14 : 0.55;
-    if (speed <= minSpeed || (v.y || 0) >= 3.8) continue;
+    const minSpeed = isPlayerCar ? 0.08 : 0.45;
+    if (speed <= minSpeed || (v.y || 0) >= 4.0) continue;
 
-    const hitRadius = v.type === 'tank' || v.type === 'bus' ? 6.0 : 5.2;
+    const hitRadius = v.type === 'tank' || v.type === 'bus' ? 6.5 : 5.6;
     for (const ped of S.pedestrians) {
-      if (ped.state !== 'walking' && ped.state !== 'jacked') continue;
+      if (!ped || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
       const d = Math.min(
-        Math.hypot(ped.x - v.x, ped.z - v.z),
-        distPointToSegment2D(ped.x, ped.z, prevX, prevZ, v.x, v.z)
+        Math.hypot((ped.x || 0) - (v.x || 0), (ped.z || 0) - (v.z || 0)),
+        distPointToSegment2D(ped.x || 0, ped.z || 0, prevX, prevZ, v.x || 0, v.z || 0)
       );
       if (d < hitRadius) {
         ped.state = 'injured';
         ped.deathTimer = 1080;
-        if (isPlayerCar && typeof GTA7.reportCrimeAt === 'function') {
-          GTA7.reportCrimeAt(ped.x, ped.z);
+        if (ped.mesh) {
+          ped.mesh.rotation.z = Math.PI / 2;
+          ped.mesh.position.set(ped.x, 0.55, ped.z);
+        }
+        if (isPlayerCar) {
+          GTA7.safeReportCrimeAt(ped.x, ped.z);
         }
       }
     }
@@ -657,6 +672,7 @@ GTA7.updateStreetLife = function () {
   S.sirenTick++;
 
   GTA7.ensureLampCollidersRegistered();
+  GTA7.checkVehiclePedestrianHits();
 
   if (S.policeRadioMessage) {
     S.policeRadioMessage.timer--;
@@ -1348,7 +1364,7 @@ GTA7.updateBullets = function () {
             if (ped.health <= 0) {
               ped.state = 'injured';
               ped.deathTimer = 1080;
-              GTA7.reportCrimeAt(ped.x, ped.z);
+              GTA7.safeReportCrimeAt(ped.x, ped.z);
             }
             break;
           }
