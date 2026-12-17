@@ -96,7 +96,6 @@ GTA7.initWorld = function (scene) {
       };
 
       scene.add(lamp);
-      S.colliders.push(lampCollider);
       S.streetLamps.push(lamp);
       S.aimTargets.push(lamp);
     }
@@ -346,8 +345,8 @@ GTA7.initWorld = function (scene) {
   spawnVehicle('sedan', 'Banshee GT Supercar', -106.5, -140, 0, 0xff2a85, 1.85);
   spawnVehicle('sedan', 'Comet Retro Turbo', -140, -93.5, Math.PI / 2, 0x38bdf8, 1.75);
   spawnVehicle('sedan', 'Downtown Taxi', 93.5, -50, 0, 0xfacc15, 1.45);
-  spawnVehicle('police', 'LSPD Interceptor #1', -145, 6.5, Math.PI / 2, 0x0f172a, 1.9);
-  spawnVehicle('police', 'LSPD Interceptor #2', 106.5, 140, Math.PI, 0x0f172a, 1.9);
+  spawnVehicle('police', 'LSPD Interceptor #1', -100, 15, Math.PI / 2, 0x0f172a, 1.9);
+  spawnVehicle('police', 'LSPD Interceptor #2', 100, 140, Math.PI, 0x0f172a, 1.9);
   spawnVehicle('ambulance', 'All Saints EMS', 100, -165, 0, 0xf8fafc, 1.75);
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -106.5, -106.5, Math.PI / 2, 0xf59e0b, 0.85);
@@ -400,6 +399,12 @@ GTA7.initWorld = function (scene) {
   }
 
   GTA7.bindShopUIEvents();
+};
+
+// Helps vehicle movement slide past building corners instead of locking up
+GTA7.canVehicleMoveTo = function (x, z, radius = 1.6) {
+  if (typeof GTA7.collidesWithWorld !== 'function') return true;
+  return !GTA7.collidesWithWorld(x, z, radius * 0.72, true);
 };
 
 GTA7.bindShopUIEvents = function () {
