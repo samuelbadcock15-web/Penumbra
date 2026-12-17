@@ -318,9 +318,6 @@ GTA7.initWorld = function (scene) {
       maxSpeed,
       hp: maxHp,
       maxHp,
-      hasNitro: false,
-      nitro: 100,
-      maxNitro: 100,
       onFire: false,
       burnTimer: 260,
       exploded: false,
@@ -604,17 +601,10 @@ GTA7.bindShopUIEvents = function () {
         p.money -= 1500;
         v.maxSpeed = Math.min(3.4, v.maxSpeed * 1.35);
         document.getElementById('customs-status').textContent = 'Stage-3 Twin Turbo Installed! Top Speed Boosted!';
-      } else if (mod === 'nitro' && p.money >= 1200) {
-        p.money -= 1200;
-        v.hasNitro = true;
-        v.maxNitro = 100;
-        v.nitro = 100;
-        document.getElementById('customs-status').textContent = 'Twin Nitrous Tanks Installed! Hold [SPACE] to Boost!';
       } else if (mod === 'repair' && p.money >= 250) {
         p.money -= 250;
         p.health = p.maxHealth;
         v.hp = v.maxHp;
-        if (v.hasNitro) v.nitro = v.maxNitro || 100;
         v.onFire = false;
         if (v.fireMesh) {
           S.scene.remove(v.fireMesh);
