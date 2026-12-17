@@ -487,6 +487,7 @@ window.GTA7 = window.GTA7 || {};
       const p = S.player;
       const t = this.ctx.currentTime;
 
+      // Walkie-talkie squelch static burst
       const squelch = this.ctx.createBufferSource();
       squelch.buffer = this.noiseBuffer(0.2);
       const bp = this.ctx.createBiquadFilter();
@@ -502,6 +503,7 @@ window.GTA7 = window.GTA7 || {};
       squelch.start(t);
       squelch.stop(t + 0.2);
 
+      // Dual-tone LSPD radio chirp
       const chirp = this.ctx.createOscillator();
       const cg = this.ctx.createGain();
       chirp.type = 'sine';
