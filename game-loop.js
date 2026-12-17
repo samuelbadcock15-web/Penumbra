@@ -457,7 +457,7 @@ window.GTA7 = window.GTA7 || {};
       const n2oLv = Number(veh.n2oLevel ?? veh.n2oTier ?? (veh.hasNitro ? 1 : 0)) || 0;
       const hasN2O = Boolean(veh.hasNitro || n2oLv > 0);
       const maxN = Number(veh.maxNitro || (n2oLv > 0 ? n2oLv * 100 : 100)) || 100;
-      const curN = typeof veh.nitro === 'number' ? veh.nitro : (hasN2O ? maxN : 0);
+      const curN = typeof veh.nitro === 'number' ? veh.nitro : hasN2O ? maxN : 0;
       const n2oPct = hasN2O ? Math.max(0, Math.min(100, (curN / maxN) * 100)) : 0;
 
       if (hasN2O) {
@@ -1905,7 +1905,7 @@ window.GTA7 = window.GTA7 || {};
       drawMarcusMissionIcon(wmCtx, mx, my, 12);
       wmCtx.fillStyle = '#facc15';
       wmCtx.font = 'bold 10px monospace';
-      wmCtx.fillText('M • MARCUS', mx + 14, my + 3);
+      wmCtx.fillText('M • OBJECTIVE', mx + 14, my + 3);
     }
 
     const px = toMapX(p.x);
