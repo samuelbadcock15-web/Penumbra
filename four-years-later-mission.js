@@ -4,7 +4,7 @@ window.GTA7 = window.GTA7 || {};
   const HOME = {
     x: 0,
     z: 0,
-    exitRadius: 9
+    crowdRadius: 8
   };
 
   const ROYAL_MIRAGE_CASINO = {
@@ -15,15 +15,10 @@ window.GTA7 = window.GTA7 || {};
   };
 
   const Story = {
-    started: false,
+    wokeUpAlone: false,
     crowdSpawned: false,
-    crowdCheered: false,
-    marcusDeparting: false,
-    marcusLeft: false,
     mUpdatedToCasino: false,
-    tickCount: 0,
     crowdMeshes: [],
-    marcusCar: null,
     casinoBeacon: null,
     bannerEl: null,
     bannerTimer: 0
@@ -81,8 +76,22 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function initFourYearsLaterState(S, p) {
+  function clearAnyCompanion() {
+    const S = GTA7.State;
     if (!S) return;
+    S.marcusMission = S.marcusMission || {};
+    S.marcusMission.active = false;
+    S.marcusActive = false;
+    S.marcusCompanion = null;
+    if (S.marcusMesh) {
+      S.marcusMesh.visible = false;
+    }
+  }
+
+  function syncFourYearsLaterState(S, p) {
+    if (!S) return;
+    clearAnyCompanion();
+
     S.currentMission = 'four_years_later_royal_mirage';
     S.missionName = 'FOUR YEARS LATER — THE ROYAL MIRAGE';
     S.missionStage = 'head_to_royal_mirage_casino';
@@ -118,6 +127,7 @@ window.GTA7 = window.GTA7 || {};
     };
     S.fourYearsLaterStory = {
       yearsLater: 4,
+      wokeUpAlone: true,
       heroStatus: 'City Hero',
       injury: 'Shattered knee from Starlight Plaza blast',
       role: 'Quiet desk role (chronic pain & missing street adrenaline)',
@@ -143,7 +153,6 @@ window.GTA7 = window.GTA7 || {};
       };
     }
 
-    // Update any DOM element showing mission/M marker if present
     const markerEl =
       document.getElementById('mission-marker') ||
       document.getElementById('m-marker') ||
@@ -209,63 +218,6 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
-  function spawnMarcusCruiserAndDepart(scene, p) {
-    if (!scene || Story.marcusDeparting) return;
-    Story.marcusDeparting = true;
-
-    const createMesh =
-      GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function'
-        ? (opts) => GTA7.Models.createHumanMesh(opts)
-        : (opts) => makeFallbackPersonMesh(opts.jacketHex, opts.accentHex);
-
-    const baseX = p ? p.x : 0;
-    const baseY = p ? p.y || 0 : 0;
-    const baseZ = p ? p.z : 0;
-
-    // Police cruiser parked nearby for Marcus to get into and drive off
-    const cruiser = new THREE.Group();
-    cruiser.position.set(baseX + 8.5, baseY, baseZ + 6.5);
-
-    const chassis = new THREE.Mesh(
-      new THREE.BoxGeometry(3.4, 1.5, 7.2),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.75 })
-    );
-    chassis.position.y = 1.05;
-
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(3.0, 1.1, 3.6),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.5 })
-    );
-    cabin.position.set(0, 2.15, -0.3);
-
-    const lightBar = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.35, 0.7),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-    );
-    lightBar.position.set(0, 2.85, -0.2);
-    lightBar.raycast = () => {};
-
-    cruiser.add(chassis, cabin, lightBar);
-    scene.add(cruiser);
-    Story.marcusCar = cruiser;
-
-    // Ensure Marcus mesh exists and walks into his cruiser
-    let mMesh = GTA7.State && GTA7.State.marcusMesh;
-    if (!mMesh) {
-      mMesh = createMesh({
-        isCop: true,
-        jacketHex: 0x1e3a8a,
-        accentHex: 0xfacc15,
-        pantsHex: 0x172554,
-        skinHex: 0xc68642,
-        hairHex: 0x090d16
-      });
-      mMesh.position.set(baseX + 3.5, baseY, baseZ + 2.5);
-      scene.add(mMesh);
-    }
-    Story.marcusMesh = mMesh;
-  }
-
   function spawnRoyalMirageCasinoBeacon(scene) {
     if (!scene || Story.casinoBeacon) return;
 
@@ -308,57 +260,13 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function updateMarcusLeaving(S, p) {
-    if (!Story.marcusDeparting || Story.marcusLeft) return;
-
-    const car = Story.marcusCar;
-    const mMesh = Story.marcusMesh || (S && S.marcusMesh);
-
-    if (car && mMesh && Story.tickCount < 65) {
-      // Marcus walks to his police car
-      const dx = car.position.x - mMesh.position.x;
-      const dz = car.position.z - mMesh.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 1.2) {
-        mMesh.rotation.y = Math.atan2(dx, dz);
-        mMesh.position.x += (dx / dist) * 0.28;
-        mMesh.position.z += (dz / dist) * 0.28;
-      } else {
-        mMesh.visible = false;
-      }
-    } else if (car) {
-      // Marcus gets inside his police car and drives off
-      if (mMesh) mMesh.visible = false;
-      car.rotation.y = Math.PI / 2;
-      car.position.x += 0.95;
-
-      if (Story.tickCount === 65) {
-        showStoryBanner(
-          '🚓 Marcus hops into his patrol cruiser and heads out. Your [M] marker now points to THE ROYAL MIRAGE CASINO ($85,000 owed to Vinny "The Clock" Moretti)!',
-          true,
-          '#38bdf8'
-        );
-      }
-
-      if (car.position.x > (p ? p.x : 0) + 160) {
-        Story.marcusLeft = true;
-        car.visible = false;
-        if (S) {
-          S.marcusMission = S.marcusMission || {};
-          S.marcusMission.active = false;
-          S.marcusActive = false;
-        }
-      }
-    }
-  }
-
   function shouldStartFourYearsLater(S, p) {
-    if (Story.started || !p) return false;
-    const walkedOutHome = Math.hypot((p.x || 0) - HOME.x, (p.z || 0) - HOME.z) >= HOME.exitRadius;
-    const afterSiege =
-      Boolean(S && (S.homeWakeup || S.playerRetired || S.timeskipYears === 4)) ||
-      walkedOutHome;
-    return walkedOutHome && afterSiege;
+    if (Story.wokeUpAlone || !p) return false;
+    const afterSiege = Boolean(
+      S && (S.homeWakeup || S.playerRetired || S.timeskipYears === 4)
+    );
+    const movedFromOrigin = Math.hypot((p.x || 0) - HOME.x, (p.z || 0) - HOME.z) >= 2;
+    return afterSiege || movedFromOrigin;
   }
 
   function tick() {
@@ -374,27 +282,23 @@ window.GTA7 = window.GTA7 || {};
     }
 
     if (shouldStartFourYearsLater(S, p)) {
-      Story.started = true;
-      Story.tickCount = 0;
-      initFourYearsLaterState(S, p);
+      Story.wokeUpAlone = true;
+      syncFourYearsLaterState(S, p);
       spawnCheeringCrowd(S.scene, p);
-      spawnMarcusCruiserAndDepart(S.scene, p);
       spawnRoyalMirageCasinoBeacon(S.scene);
       Story.mUpdatedToCasino = true;
 
       showStoryBanner(
-        '🎉 4 YEARS LATER: City hero with a shattered knee & desk job—$85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip! [M] → The Royal Mirage Casino',
+        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. [M] → The Royal Mirage Casino',
         true,
         '#facc15'
       );
     }
 
-    if (Story.started) {
-      Story.tickCount++;
+    if (Story.wokeUpAlone) {
       updateCrowdCheers();
-      updateMarcusLeaving(S, p);
       if (Story.mUpdatedToCasino) {
-        initFourYearsLaterState(S, p);
+        syncFourYearsLaterState(S, p);
       }
     }
   }
