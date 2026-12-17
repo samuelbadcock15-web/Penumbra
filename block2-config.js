@@ -188,8 +188,15 @@ GTA7.Block2 = {
   },
 
   syncJurisdiction(player) {
-    if (!player) return;
-    const inBlock2 = player.x <= this.BORDER_X;
+    const p = player || GTA7.playerState;
+    if (!p) return;
+    const inBlock2 = p.x <= this.BORDER_X;
+    const getWanted = () => (typeof p.wantedLevel === 'number' ? p.wantedLevel : (p.wanted || 0));
+    const setWanted = (val) => {
+      if (typeof p.wantedLevel === 'number') p.wantedLevel = val;
+      if (typeof p.wanted === 'number') p.wanted = val;
+      if (typeof GTA7.updateWantedHUD === 'function') GTA7.updateWantedHUD();
+    };
 
     if (this._wasInBlock2 === undefined) {
       this._wasInBlock2 = inBlock2;
@@ -198,16 +205,16 @@ GTA7.Block2 = {
 
     if (inBlock2 !== this._wasInBlock2) {
       if (inBlock2) {
-        this.jurisdiction.lspdStars = player.wantedLevel;
-        player.wantedLevel = this.jurisdiction.lspdStars >= 4 ? 2 : this.jurisdiction.ncpdStars;
+        this.jurisdiction.lspdStars = getWanted();
+        setWanted(this.jurisdiction.lspdStars >= 4 ? 2 : this.jurisdiction.ncpdStars);
       } else {
-        this.jurisdiction.ncpdStars = player.wantedLevel;
-        player.wantedLevel = this.jurisdiction.ncpdStars >= 4 ? 2 : this.jurisdiction.lspdStars;
+        this.jurisdiction.ncpdStars = getWanted();
+        setWanted(this.jurisdiction.ncpdStars >= 4 ? 2 : this.jurisdiction.lspdStars);
       }
       this._wasInBlock2 = inBlock2;
     } else {
-      if (inBlock2) this.jurisdiction.ncpdStars = player.wantedLevel;
-      else this.jurisdiction.lspdStars = player.wantedLevel;
+      if (inBlock2) this.jurisdiction.ncpdStars = getWanted();
+      else this.jurisdiction.lspdStars = getWanted();
     }
   }
 };
