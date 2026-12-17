@@ -97,6 +97,13 @@ window.GTA7 = window.GTA7 || {};
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
+  GTA7.getAircraftCollisionSpec = function (vehType) {
+    if (vehType === 'plane') return { radius: 13.5, height: 11.0 };
+    if (vehType === 'helicopter') return { radius: 8.8, height: 6.5 };
+    if (vehType === 'jet') return { radius: 8.2, height: 6.0 };
+    return { radius: 3.4, height: 3.5 };
+  };
+
   // Water detection for Block 2 river and Block 3 ocean (excluding bridges and marina pier)
   GTA7.isWaterAt = function (x, z) {
     if (x >= -470 && x <= -330 && Math.abs(z) <= 1600) {
@@ -121,7 +128,7 @@ window.GTA7 = window.GTA7 || {};
   // Checks if a point/radius at altitude y hits any building volume (walls or roof height)
   GTA7.hitsBuildingAt3D = function (x, z, y, radius, craftHeight = 3.5) {
     const roofs = (GTA7.State && GTA7.State.roofs) || [];
-    const bottomY = y || 0;
+    const bottomY = Math.max(0, y || 0);
     const topY = bottomY + craftHeight;
 
     for (const r of roofs) {
@@ -142,7 +149,7 @@ window.GTA7 = window.GTA7 || {};
       return true;
     }
 
-    if (altitudeY > 0.5 && GTA7.hitsBuildingAt3D(x, z, altitudeY, radius, craftHeight)) {
+    if (GTA7.hitsBuildingAt3D(x, z, altitudeY, radius, craftHeight)) {
       return true;
     }
 
@@ -184,12 +191,12 @@ window.GTA7 = window.GTA7 || {};
     return bestY;
   };
 
-  GTA7.getAircraftSupportY = function (x, z, currentY = 0, allowRoof = true) {
+  GTA7.getAircraftSupportY = function (x, z, currentY = 0, allowRoof = true, radius = 4.0) {
     let bestY = 0;
     if (allowRoof) {
       for (const r of GTA7.State.roofs) {
-        if (Math.abs(x - r.x) <= r.halfW + 2.0 && Math.abs(z - r.z) <= r.halfD + 2.0) {
-          if (currentY >= r.topY - 3.0 && r.topY > bestY) {
+        if (Math.abs(x - r.x) <= r.halfW + radius * 0.5 && Math.abs(z - r.z) <= r.halfD + radius * 0.5) {
+          if (currentY >= r.topY - 2.0 && r.topY > bestY) {
             bestY = r.topY;
           }
         }
@@ -433,19 +440,26 @@ window.GTA7 = window.GTA7 || {};
     for (const v of S.vehicles) {
       if (v === S.player.inVehicle || v.exploded) continue;
       if ((v.type === 'helicopter' || v.type === 'jet' || v.type === 'plane') && v.y > 0) {
+        const spec = GTA7.getAircraftCollisionSpec(v.type);
         const allowRoof = v.type === 'jet' || v.type === 'helicopter';
-        const floorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, allowRoof);
+        const floorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, allowRoof, spec.radius);
         v.speed *= 0.985;
         const nx = v.x + Math.sin(v.yaw) * v.speed;
         const nz = v.z + Math.cos(v.yaw) * v.speed;
         const ny = Math.max(floorY, v.y - 0.75);
-        if (!GTA7.hitsBuildingAt3D(nx, nz, ny, 4.5, 6.0)) {
+
+        const canSlideX = !GTA7.hitsBuildingAt3D(nx, v.z, ny, spec.radius, spec.height);
+        const canSlideZ = !GTA7.hitsBuildingAt3D(v.x, nz, ny, spec.radius, spec.height);
+
+        if (canSlideX && canSlideZ && !GTA7.hitsBuildingAt3D(nx, nz, ny, spec.radius, spec.height)) {
           v.x = nx;
           v.z = nz;
           v.y = ny;
         } else {
-          v.speed = 0;
-          v.y = Math.max(floorY, v.y - 0.75);
+          if (canSlideX) v.x = nx;
+          if (canSlideZ) v.z = nz;
+          v.speed *= -0.25;
+          v.y = Math.max(floorY, v.y);
         }
         v.roll = (v.roll || 0) * 0.85;
         v.mesh.position.set(v.x, v.y, v.z);
@@ -691,7 +705,8 @@ window.GTA7 = window.GTA7 || {};
           const isTank = v.type === 'tank';
           const canFloat = GTA7.canFloatOnWater(v.type);
           const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
-          const craftHeight = v.type === 'plane' ? 9.0 : v.type === 'helicopter' || v.type === 'jet' ? 5.5 : 3.5;
+          const airSpec = GTA7.getAircraftCollisionSpec(v.type);
+          const craftHeight = isAir ? airSpec.height : 3.5;
 
           const onWaterNow = GTA7.isWaterAt(v.x, v.z) && (v.y || 0) <= 0.5;
           if (!canFloat && onWaterNow) {
@@ -732,7 +747,7 @@ window.GTA7 = window.GTA7 || {};
 
             if (k[' '] && !isAir) v.speed *= brakeDrag;
 
-            const baseFloorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, canLandOnRoof);
+            const baseFloorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, canLandOnRoof, airSpec.radius);
             const inAir = isAir && v.y > baseFloorY + 0.2;
             let targetRoll = 0;
 
@@ -792,13 +807,18 @@ window.GTA7 = window.GTA7 || {};
               p.z = v.z;
               p.yaw = v.yaw;
             } else {
-              const nextFloorY = GTA7.getAircraftSupportY(nx, nz, nextY, canLandOnRoof);
+              const nextFloorY = GTA7.getAircraftSupportY(nx, nz, nextY, canLandOnRoof, airSpec.radius);
               if (canLandOnRoof && nextY >= nextFloorY - 1.5 && nextY <= nextFloorY + 2.5 && !k['q']) {
                 nextY = nextFloorY;
               }
+              if (GTA7.hitsBuildingAt3D(nx, nz, nextY, isAir ? airSpec.radius : 3.2, craftHeight)) {
+                nextY = Math.max(v.y || 0, nextFloorY);
+              }
 
-              const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
-              const hitWall = GTA7.collidesWithWorld(nx, nz, hitRadius, true, nextY, craftHeight);
+              const hitRadius = isAir ? airSpec.radius : isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
+              const hitWall = GTA7.collidesWithWorld(nx, nz, hitRadius, false, nextY, craftHeight);
+              const slideX = !GTA7.collidesWithWorld(nx, v.z, hitRadius, false, nextY, craftHeight);
+              const slideZ = !GTA7.collidesWithWorld(v.x, nz, hitRadius, false, nextY, craftHeight);
 
               let hitVeh = null;
               if (!inAir) {
@@ -838,33 +858,39 @@ window.GTA7 = window.GTA7 || {};
                   checkLampHits(v.x, v.z, 3.2, v.yaw, v.speed);
                 }
               } else {
-                if (hitVeh && hitVeh.type === 'police' && Math.abs(v.speed) > 0.12) {
-                  if (p.smokeConcealTimer <= 0 && p.wantedLevel < 1) {
-                    p.wantedLevel = 1;
-                    S.pendingDispatch = null;
-                  }
-                  if (typeof GTA7.damageVehicle === 'function') {
-                    GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 25);
-                  }
-                }
-                if (hitVeh && typeof GTA7.damageVehicle === 'function' && Math.abs(v.speed) > 0.4) {
-                  GTA7.damageVehicle(v, Math.abs(v.speed) * 12);
-                  GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 18);
-                }
-                if (isTank && hitVeh && hitVeh.type === 'tank') {
-                  const pushAngle = Math.atan2(hitVeh.x - v.x, hitVeh.z - v.z);
-                  const px = hitVeh.x + Math.sin(pushAngle) * 1.4;
-                  const pz = hitVeh.z + Math.cos(pushAngle) * 1.4;
-                  if (!GTA7.collidesWithWorld(px, pz, 4.5, true, v.y, craftHeight)) {
-                    hitVeh.x = px;
-                    hitVeh.z = pz;
-                    hitVeh.mesh.position.set(hitVeh.x, hitVeh.y || 0, hitVeh.z);
-                  }
-                }
-                if (isAir) {
-                  v.speed *= 0.25;
+                if (hitWall && (slideX || slideZ)) {
+                  if (slideX) v.x = nx;
+                  if (slideZ) v.z = nz;
+                  v.speed *= 0.45;
                 } else {
-                  v.speed *= -0.35;
+                  if (hitVeh && hitVeh.type === 'police' && Math.abs(v.speed) > 0.12) {
+                    if (p.smokeConcealTimer <= 0 && p.wantedLevel < 1) {
+                      p.wantedLevel = 1;
+                      S.pendingDispatch = null;
+                    }
+                    if (typeof GTA7.damageVehicle === 'function') {
+                      GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 25);
+                    }
+                  }
+                  if (hitVeh && typeof GTA7.damageVehicle === 'function' && Math.abs(v.speed) > 0.4) {
+                    GTA7.damageVehicle(v, Math.abs(v.speed) * 12);
+                    GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 18);
+                  }
+                  if (isTank && hitVeh && hitVeh.type === 'tank') {
+                    const pushAngle = Math.atan2(hitVeh.x - v.x, hitVeh.z - v.z);
+                    const px = hitVeh.x + Math.sin(pushAngle) * 1.4;
+                    const pz = hitVeh.z + Math.cos(pushAngle) * 1.4;
+                    if (!GTA7.collidesWithWorld(px, pz, 4.5, true, v.y, craftHeight)) {
+                      hitVeh.x = px;
+                      hitVeh.z = pz;
+                      hitVeh.mesh.position.set(hitVeh.x, hitVeh.y || 0, hitVeh.z);
+                    }
+                  }
+                  if (isAir) {
+                    v.speed *= -0.15;
+                  } else {
+                    v.speed *= -0.35;
+                  }
                 }
               }
 
