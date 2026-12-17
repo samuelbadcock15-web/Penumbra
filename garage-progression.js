@@ -1,6 +1,6 @@
 /* ==========================================================================
    garage-progression.js
-   Finite N2O (no auto-refill), Garage Leveling (1-5), & Engine-Gated Upgrades
+   Finite N2O, Garage Level 1-5, Strict Engine/Turbo/N2O Gate, PC/Mobile Sync
    ========================================================================== */
 (function () {
   window.GTA7 = window.GTA7 || {};
@@ -8,7 +8,7 @@
 
   const MAX_GARAGE_LEVEL = 5;
 
-  // Escalating cost to upgrade garage from key level -> key level + 1
+  // Escalating cost to upgrade garage from current level -> next level
   const GARAGE_UPGRADE_COSTS = {
     1: 1500,   // Lv 1 -> 2
     2: 4500,   // Lv 2 -> 3
@@ -16,38 +16,44 @@
     4: 22000   // Lv 4 -> 5
   };
 
-  // Engine-related performance parts (scales by 1.65x per tier; cosmetics stay unlocked)
+  // All 3 engine-related parts required to max before upgrading the Garage
   const PERF_PARTS = {
     engine: { label: 'Engine Block', basePrice: 800 },
     turbo:  { label: 'Twin Turbo',   basePrice: 650 },
     n2o:    { label: 'N2O Kit',      basePrice: 700 }
   };
 
-  const NITRO_DRAIN_PER_SEC = 25;   // Tier 1 (100) = ~4s boost, Tier 5 (500) = ~20s
+  const NITRO_DRAIN_PER_SEC = 25;
   const NITRO_REFILL_COST_PER_UNIT = 1.5;
 
+  const isMobileViewport = () =>
+    window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+
   function getState() {
-    if (!G.State) G.State = {};
+    G.State = G.State || {};
     const S = G.State;
     S.player = S.player || {};
     if (typeof S.player.money !== 'number') S.player.money = 0;
     if (typeof S.garageLevel !== 'number') S.garageLevel = 1;
-    if (typeof S.maxGarageLevel !== 'number') S.maxGarageLevel = MAX_GARAGE_LEVEL;
+    S.maxGarageLevel = MAX_GARAGE_LEVEL;
     return S;
   }
 
   function getActiveVehicle() {
     const S = getState();
-    return S.player.inVehicle || null;
+    return S.player.inVehicle || S.currentVehicle || null;
   }
 
   function showToast(msg) {
+    const statusEl = document.getElementById('customs-status');
+    if (statusEl) statusEl.textContent = msg;
+    const fb = document.getElementById('gp-feedback');
+    if (fb) fb.textContent = msg;
+
     if (typeof G.showToast === 'function') {
       G.showToast(msg);
       return;
     }
-    const statusEl = document.getElementById('customs-status');
-    if (statusEl) statusEl.textContent = msg;
 
     let el = document.getElementById('gta7-gp-toast');
     if (!el) {
@@ -55,31 +61,30 @@
       el.id = 'gta7-gp-toast';
       Object.assign(el.style, {
         position: 'fixed',
-        top: '18px',
+        top: isMobileViewport() ? '126px' : '18px',
         left: '50%',
         transform: 'translateX(-50%)',
-        background: 'rgba(10, 12, 18, 0.92)',
+        background: 'rgba(10, 12, 18, 0.94)',
         color: '#fff',
         padding: '10px 18px',
         borderRadius: '999px',
         fontFamily: 'system-ui, sans-serif',
         fontSize: '13px',
         fontWeight: '600',
-        letterSpacing: '0.3px',
-        border: '1px solid rgba(0, 229, 255, 0.45)',
+        border: '1px solid rgba(250, 204, 21, 0.65)',
         zIndex: '99999',
         pointerEvents: 'none',
         transition: 'opacity 0.25s ease',
-        opacity: '0'
+        opacity: '0',
+        maxWidth: '92vw',
+        textAlign: 'center'
       });
       document.body.appendChild(el);
     }
     el.textContent = msg;
     el.style.opacity = '1';
     clearTimeout(el._timer);
-    el._timer = setTimeout(() => {
-      el.style.opacity = '0';
-    }, 2400);
+    el._timer = setTimeout(() => { el.style.opacity = '0'; }, 2800);
   }
 
   function ensureVehiclePerf(veh) {
@@ -88,7 +93,6 @@
     if (typeof veh.engineTier !== 'number') veh.engineTier = 0;
     if (typeof veh.turboTier !== 'number') veh.turboTier = 0;
 
-    // Preserve N2O if already installed via Customs or N2O tier
     if (veh.hasNitro && (!veh.n2oTier || veh.n2oTier <= 0)) {
       veh.n2oTier = 1;
       veh.maxNitro = 100;
@@ -96,14 +100,19 @@
     }
     if (typeof veh.n2oTier !== 'number') veh.n2oTier = 0;
 
+    // Keep both property names in sync so mobile controls always show L1-L5
+    veh.n2oLevel = veh.n2oTier;
+
     if (veh.n2oTier > 0) {
       veh.hasNitro = true;
       veh.maxNitro = veh.n2oTier * 100;
+      veh.nitroMax = veh.maxNitro;
       if (typeof veh.nitro !== 'number') veh.nitro = veh.maxNitro;
       if (veh.nitro > veh.maxNitro) veh.nitro = veh.maxNitro;
     } else {
       veh.hasNitro = false;
       veh.maxNitro = 0;
+      veh.nitroMax = 0;
       veh.nitro = 0;
     }
 
@@ -113,12 +122,15 @@
 
   function applyVehicleStats(veh) {
     ensureVehiclePerf(veh);
-    const engineBonus = 1 + veh.engineTier * 0.12;
-    const turboBonus = 1 + veh.turboTier * 0.08;
+    // Balanced top-speed curve across 5 tiers (max ~1.76x base speed at Lv 5)
+    const engineBonus = 1 + veh.engineTier * 0.10;
+    const turboBonus = 1 + veh.turboTier * 0.035;
     veh.maxSpeed = veh.baseMaxSpeed * engineBonus * turboBonus;
     if (veh.n2oTier > 0) {
       veh.hasNitro = true;
+      veh.n2oLevel = veh.n2oTier;
       veh.maxNitro = veh.n2oTier * 100;
+      veh.nitroMax = veh.maxNitro;
     }
   }
 
@@ -128,9 +140,25 @@
     return Math.round(def.basePrice * Math.pow(1.65, Math.max(0, targetTier - 1)));
   }
 
-  /* ------------------------------------------------------------------------
-     Public API
-     ------------------------------------------------------------------------ */
+  function getMissingPartsForGarageLevel(veh, garageLevel) {
+    const missing = [];
+    Object.keys(PERF_PARTS).forEach((key) => {
+      const cur = veh[key + 'Tier'] || 0;
+      if (cur < garageLevel) {
+        missing.push(`${PERF_PARTS[key].label} (${cur}/${garageLevel})`);
+      }
+    });
+    return missing;
+  }
+
+  function getNitroBarColor(pct) {
+    if (pct > 72) return '#22c55e'; // green
+    if (pct > 50) return '#84cc16'; // light green
+    if (pct > 30) return '#f59e0b'; // amber
+    if (pct > 12) return '#b45309'; // dark amber
+    return '#ef4444';               // red / empty
+  }
+
   const GP = {
     MAX_GARAGE_LEVEL,
     GARAGE_UPGRADE_COSTS,
@@ -154,14 +182,14 @@
       const tierKey = partKey + 'Tier';
       const currentTier = targetVeh[tierKey] || 0;
 
-      if (currentTier >= S.maxGarageLevel) {
-        const msg = `${def.label} is already at MAX Tier ${S.maxGarageLevel}.`;
+      if (currentTier >= MAX_GARAGE_LEVEL) {
+        const msg = `${def.label} is already MAX Tier ${MAX_GARAGE_LEVEL}.`;
         showToast(msg);
         return { ok: false, msg };
       }
 
       if (currentTier >= S.garageLevel) {
-        const msg = `Upgrade Garage to Lv ${S.garageLevel + 1} first to unlock ${def.label} Tier ${currentTier + 1}.`;
+        const msg = `Upgrade Garage to Lv ${S.garageLevel + 1} first to unlock ${def.label} T${currentTier + 1}.`;
         showToast(msg);
         return { ok: false, msg };
       }
@@ -169,7 +197,7 @@
       const nextTier = currentTier + 1;
       const price = getPartPrice(partKey, nextTier);
       if (S.player.money < price) {
-        const msg = `Need $${price.toLocaleString()} for ${def.label} Tier ${nextTier}.`;
+        const msg = `Need $${price.toLocaleString()} for ${def.label} T${nextTier}.`;
         showToast(msg);
         return { ok: false, msg };
       }
@@ -178,14 +206,15 @@
       targetVeh[tierKey] = nextTier;
       applyVehicleStats(targetVeh);
 
-      // Upgrading N2O fills the newly installed/larger bottle once; drains with no auto-refill
       if (partKey === 'n2o') {
         targetVeh.hasNitro = true;
+        targetVeh.n2oLevel = nextTier;
         targetVeh.maxNitro = nextTier * 100;
-        targetVeh.nitro = targetVeh.maxNitro;
+        targetVeh.nitroMax = targetVeh.maxNitro;
+        targetVeh.nitro = targetVeh.maxNitro; // Fills upgraded bottle once; no auto-refill
       }
 
-      const msg = `${def.label} upgraded to Tier ${nextTier} (-$${price.toLocaleString()})`;
+      const msg = `${def.label} upgraded to T${nextTier} (-$${price.toLocaleString()})`;
       showToast(msg);
       GP.refreshUI();
       return { ok: true, msg, tier: nextTier, price };
@@ -231,20 +260,20 @@
 
     canUpgradeGarage(veh) {
       const S = getState();
-      if (S.garageLevel >= S.maxGarageLevel) {
-        return { ok: false, reason: 'Garage is at MAX level.' };
+      if (S.garageLevel >= MAX_GARAGE_LEVEL) {
+        return { ok: false, reason: `Garage Maxed (Lv ${MAX_GARAGE_LEVEL})` };
       }
       const targetVeh = veh || getActiveVehicle();
       if (!targetVeh) {
-        return { ok: false, reason: 'Get in a vehicle to check Engine tier.' };
+        return { ok: false, reason: 'Sit in a vehicle to verify all engine upgrades.' };
       }
       ensureVehiclePerf(targetVeh);
 
-      // Engine must be maxed to the current garage level before advancing
-      if (targetVeh.engineTier < S.garageLevel) {
+      const missing = getMissingPartsForGarageLevel(targetVeh, S.garageLevel);
+      if (missing.length > 0) {
         return {
           ok: false,
-          reason: `Max Engine to Tier ${S.garageLevel} first (${targetVeh.engineTier}/${S.garageLevel}).`
+          reason: `Max all Lv ${S.garageLevel} parts first: ${missing.join(', ')}`
         };
       }
 
@@ -252,7 +281,7 @@
       if (S.player.money < cost) {
         return {
           ok: false,
-          reason: `Need $${cost.toLocaleString()} to upgrade Garage.`
+          reason: `Need $${cost.toLocaleString()} to upgrade Garage to Lv ${S.garageLevel + 1}.`
         };
       }
 
@@ -270,18 +299,14 @@
 
       S.player.money -= check.cost;
       S.garageLevel += 1;
-      const msg = `Garage upgraded to Level ${S.garageLevel}! (-$${check.cost.toLocaleString()})`;
+      const msg = `Garage upgraded to Level ${S.garageLevel}! Tier ${S.garageLevel} Engine, Turbo & N2O unlocked (-$${check.cost.toLocaleString()})`;
       showToast(msg);
       GP.refreshUI();
       return { ok: true, msg, level: S.garageLevel, cost: check.cost };
     },
 
-    /* ----------------------------------------------------------------------
-       Per-Frame N2O Boost & Drain (NO auto-replenish)
-       ---------------------------------------------------------------------- */
     _emptyWarnCooldown: 0,
     updateNitro(dt, boostHeld) {
-      const S = getState();
       const v = getActiveVehicle();
       if (!v) {
         GP.updateNitroHUD(null);
@@ -299,19 +324,20 @@
       if (boostHeld && !isAir && v.hasNitro && v.n2oTier > 0 && moving) {
         if (v.nitro > 0) {
           v.nitro = Math.max(0, v.nitro - NITRO_DRAIN_PER_SEC * dt);
-          const boostMult = 1.32 + v.n2oTier * 0.06;
+          // Capped boost multiplier so Lv 5 feels fast without breaking collisions
+          const boostMult = 1.24 + v.n2oTier * 0.04;
           v.isBoosting = true;
-          v.speed = Math.min(v.maxSpeed * boostMult, v.speed + 0.08 * dt * 60);
+          v.speed = Math.min(v.maxSpeed * boostMult, v.speed + 0.07 * dt * 60);
 
           if (v.nitro === 0) {
             v.isBoosting = false;
-            showToast('N2O empty! Refill at Customs or Garage.');
+            showToast('N2O empty! Refill at any Garage / Customs.');
             GP._emptyWarnCooldown = 2.0;
           }
         } else {
           v.isBoosting = false;
           if (GP._emptyWarnCooldown <= 0) {
-            showToast('N2O empty! Refill at Customs or Garage.');
+            showToast('N2O empty! Refill at any Garage / Customs.');
             GP._emptyWarnCooldown = 2.5;
           }
         }
@@ -322,17 +348,14 @@
       GP.updateNitroHUD(v);
     },
 
-    /* ----------------------------------------------------------------------
-       HUD Bar (auto-hidden when N2O not installed)
-       ---------------------------------------------------------------------- */
+    // PC-only larger bar (#gta7-nitro-hud); hidden on mobile where #mob-nitro-web is used
     updateNitroHUD(veh) {
-  let wrap = document.getElementById('gta7-nitro-hud');
-  const isMobile = window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+      let wrap = document.getElementById('gta7-nitro-hud');
+      if (isMobileViewport() || !veh || !veh.hasNitro || !veh.n2oTier || veh.n2oTier <= 0) {
+        if (wrap) wrap.style.display = 'none';
+        return;
+      }
 
-  if (isMobile || !veh || !veh.hasNitro || !veh.n2oTier || veh.n2oTier <= 0) {
-    if (wrap) wrap.style.display = 'none';
-    return;
-  }
       if (!wrap) {
         wrap = document.createElement('div');
         wrap.id = 'gta7-nitro-hud';
@@ -340,27 +363,28 @@
           position: 'fixed',
           right: '20px',
           bottom: '110px',
-          width: '140px',
-          background: 'rgba(10, 12, 18, 0.78)',
-          border: '1px solid rgba(0, 229, 255, 0.5)',
+          width: '152px',
+          background: 'rgba(10, 12, 18, 0.82)',
+          border: '1px solid rgba(56, 189, 248, 0.55)',
           borderRadius: '8px',
-          padding: '6px 8px',
+          padding: '7px 9px',
           fontFamily: 'system-ui, sans-serif',
           zIndex: '9000',
           pointerEvents: 'none',
           userSelect: 'none'
         });
         wrap.innerHTML = `
-          <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#9beeff;margin-bottom:4px;">
+          <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#e2e8f0;margin-bottom:4px;">
             <span id="gta7-nitro-label">N2O T1</span>
             <span id="gta7-nitro-val">0%</span>
           </div>
-          <div style="width:100%;height:7px;background:rgba(255,255,255,0.12);border-radius:4px;overflow:hidden;">
-            <div id="gta7-nitro-fill" style="width:0%;height:100%;background:linear-gradient(90deg,#00a2ff,#00f6ff);transition:width 0.06s linear;"></div>
+          <div style="width:100%;height:7px;background:rgba(255,255,255,0.14);border-radius:4px;overflow:hidden;">
+            <div id="gta7-nitro-fill" style="width:0%;height:100%;background:#22c55e;transition:width 0.06s linear, background 0.12s ease;"></div>
           </div>
         `;
         document.body.appendChild(wrap);
       }
+
       wrap.style.display = 'block';
       const maxCap = veh.maxNitro || veh.n2oTier * 100 || 100;
       const pct = Math.max(0, Math.min(100, Math.round(((veh.nitro || 0) / maxCap) * 100)));
@@ -370,16 +394,11 @@
       if (label) label.textContent = `N2O T${veh.n2oTier}`;
       if (fill) {
         fill.style.width = pct + '%';
-        fill.style.background = pct <= 15
-          ? 'linear-gradient(90deg,#ff3b30,#ff9500)'
-          : 'linear-gradient(90deg,#00a2ff,#00f6ff)';
+        fill.style.background = getNitroBarColor(pct);
       }
       if (val) val.textContent = pct + '%';
     },
 
-    /* ----------------------------------------------------------------------
-       Garage Upgrade Modal (Press U or call GP.openUI())
-       ---------------------------------------------------------------------- */
     openUI() {
       let modal = document.getElementById('gta7-garage-modal');
       if (!modal) {
@@ -388,7 +407,7 @@
         Object.assign(modal.style, {
           position: 'fixed',
           inset: '0',
-          background: 'rgba(0,0,0,0.65)',
+          background: 'rgba(0,0,0,0.68)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -428,23 +447,21 @@
         const def = PERF_PARTS[key];
         const tier = v ? (v[key + 'Tier'] || 0) : 0;
         const nextTier = tier + 1;
-        const locked = tier >= S.garageLevel && tier < S.maxGarageLevel;
-        const maxed = tier >= S.maxGarageLevel;
+        const locked = tier >= S.garageLevel && tier < MAX_GARAGE_LEVEL;
+        const maxed = tier >= MAX_GARAGE_LEVEL;
         const price = getPartPrice(key, nextTier);
-
         const btnText = maxed
           ? 'MAX'
           : locked
-            ? `Locked (Lv ${S.garageLevel + 1})`
-            : `Upgrade $${price.toLocaleString()}`;
-
+            ? `Locked (Garage Lv ${S.garageLevel + 1})`
+            : `T${nextTier} — $${price.toLocaleString()}`;
         const disabled = !v || maxed || locked || S.player.money < price;
 
         return `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
             <div>
               <div style="font-weight:700;color:#fff;font-size:14px;">${def.label}</div>
-              <div style="font-size:12px;color:#9aa4b2;">Tier ${tier} / ${S.maxGarageLevel}</div>
+              <div style="font-size:12px;color:#9aa4b2;">Tier ${tier} / ${MAX_GARAGE_LEVEL}</div>
             </div>
             <button data-gp-part="${key}" ${disabled ? 'disabled' : ''} style="padding:7px 12px;border-radius:6px;border:none;font-weight:600;font-size:12px;cursor:${disabled ? 'not-allowed' : 'pointer'};background:${disabled ? '#2a303c' : '#00b8d9'};color:${disabled ? '#6b7280' : '#071018'};">
               ${btnText}
@@ -455,36 +472,34 @@
 
       modal.innerHTML = `
         <div style="width:min(92vw,420px);background:#0f131b;border:1px solid rgba(0,229,255,0.35);border-radius:12px;padding:18px;color:#fff;box-shadow:0 18px 48px rgba(0,0,0,0.6);">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
             <div>
-              <div style="font-size:18px;font-weight:800;">Garage Level ${S.garageLevel} / ${S.maxGarageLevel}</div>
-              <div style="font-size:12px;color:#7ce8ff;">Cash: $${S.player.money.toLocaleString()} • ${v ? v.name : 'No Vehicle'}</div>
+              <div style="font-size:18px;font-weight:800;">Garage Level ${S.garageLevel} / ${MAX_GARAGE_LEVEL}</div>
+              <div style="font-size:12px;color:#7ce8ff;">Cash: $${S.player.money.toLocaleString()} • ${v ? (v.name || 'Vehicle') : 'No Vehicle'}</div>
             </div>
             <button id="gp-close-btn" style="background:transparent;border:1px solid rgba(255,255,255,0.2);color:#fff;border-radius:6px;padding:4px 10px;cursor:pointer;">✕</button>
           </div>
 
-          ${!v ? `<div style="padding:10px;background:rgba(255,193,7,0.12);border:1px solid rgba(255,193,7,0.35);border-radius:8px;font-size:12px;color:#ffe082;margin-bottom:10px;">Enter a vehicle to upgrade performance parts or refill N2O.</div>` : ''}
-
-          <div style="margin-bottom:12px;">
-            ${partRows}
+          <div id="gp-feedback" style="font-size:12px;color:#fde047;min-height:16px;margin-bottom:8px;">
+            ${!v ? 'Enter a vehicle to upgrade Engine, Turbo, or N2O.' : 'Max Engine, Turbo & N2O to current Garage Lv to unlock the next level.'}
           </div>
 
-          <div style="display:flex;gap:8px;margin-top:12px;">
-            <button id="gp-refill-btn" ${!v || !v.hasNitro || v.n2oTier <= 0 || refillCost <= 0 || S.player.money < refillCost ? 'disabled' : ''} style="flex:1;padding:10px;border-radius:8px;border:none;font-weight:700;font-size:13px;cursor:${!v || !v.hasNitro || v.n2oTier <= 0 || refillCost <= 0 || S.player.money < refillCost ? 'not-allowed' : 'pointer'};background:${!v || !v.hasNitro || v.n2oTier <= 0 || refillCost <= 0 || S.player.money < refillCost ? '#2a303c' : '#10b981'};color:#05140e;">
-              ${v && v.hasNitro && v.n2oTier > 0 ? (refillCost > 0 ? `Refill N2O ($${refillCost.toLocaleString()})` : 'N2O Full') : 'No N2O Installed'}
-            </button>
-          </div>
+          <div>${partRows}</div>
 
-          <button id="gp-garage-up-btn" ${!garageCheck.ok ? 'disabled' : ''} style="width:100%;margin-top:10px;padding:11px;border-radius:8px;border:none;font-weight:800;font-size:13px;cursor:${!garageCheck.ok ? 'not-allowed' : 'pointer'};background:${!garageCheck.ok ? '#2a303c' : 'linear-gradient(90deg,#f59e0b,#ef4444)'};color:${!garageCheck.ok ? '#8b95a5' : '#fff'};">
-            ${S.garageLevel >= S.maxGarageLevel
+          <button id="gp-refill-btn" ${!v || !v.hasNitro || v.n2oTier <= 0 || refillCost <= 0 || S.player.money < refillCost ? 'disabled' : ''} style="width:100%;margin-top:12px;padding:10px;border-radius:8px;border:none;font-weight:700;font-size:13px;cursor:${!v || !v.hasNitro || v.n2oTier <= 0 || refillCost <= 0 || S.player.money < refillCost ? 'not-allowed' : 'pointer'};background:${!v || !v.hasNitro || v.n2oTier <= 0 || refillCost <= 0 || S.player.money < refillCost ? '#2a303c' : '#10b981'};color:#05140e;">
+            ${v && v.hasNitro && v.n2oTier > 0 ? (refillCost > 0 ? `Refill N2O ($${refillCost.toLocaleString()})` : 'N2O Full') : 'No N2O Installed'}
+          </button>
+
+          <button id="gp-garage-up-btn" ${!garageCheck.ok ? 'disabled' : ''} style="width:100%;margin-top:8px;padding:11px;border-radius:8px;border:none;font-weight:800;font-size:12px;cursor:${!garageCheck.ok ? 'not-allowed' : 'pointer'};background:${!garageCheck.ok ? '#2a303c' : 'linear-gradient(90deg,#f59e0b,#ef4444)'};color:${!garageCheck.ok ? '#cbd5e1' : '#fff'};">
+            ${S.garageLevel >= MAX_GARAGE_LEVEL
               ? 'Garage Maxed Out'
               : garageCheck.ok
                 ? `Upgrade Garage to Lv ${S.garageLevel + 1} ($${nextGarageCost.toLocaleString()})`
                 : garageCheck.reason}
           </button>
 
-          <div style="margin-top:10px;font-size:11px;color:#7b8494;text-align:center;">
-            Cosmetics (paint, neon, spoilers) remain unlocked at all garage levels.
+          <div style="margin-top:8px;font-size:11px;color:#7b8494;text-align:center;">
+            Paint, neon & spoilers stay unlocked at all garage levels.
           </div>
         </div>
       `;
@@ -502,8 +517,17 @@
 
   G.GarageProgression = GP;
 
-  // Track Space key for N2O Boost + U key to open Garage Progression panel
-  // (leaves G free for Throw Grenade!)
+  // Capture-phase intercept so NO garage button can bypass the Engine/Turbo/N2O gate
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('#btn-upgrade-customs, [data-action="upgrade-garage"], .upgrade-garage-btn');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    GP.openUI();
+  }, true);
+
+  // Space = N2O Boost, U = Open/Close Garage Progression (keeps G free for grenades)
   const heldKeys = new Set();
   window.addEventListener('keydown', (e) => {
     heldKeys.add(e.code);
@@ -517,17 +541,6 @@
     heldKeys.delete(e.code);
   });
 
-  // Also hook existing #btn-upgrade-customs button if present
-  const existingUpgradeBtn = document.getElementById('btn-upgrade-customs');
-  if (existingUpgradeBtn) {
-    existingUpgradeBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      GP.openUI();
-    });
-  }
-
-  // Self-running lightweight N2O loop (no auto-refill)
   let lastTs = performance.now();
   function tick(now) {
     const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
