@@ -6,6 +6,7 @@ GTA7.initWorld = function (scene) {
   S.colliders = [];
   S.roofs = [];
   S.interactiveSpots = [];
+  S.allBuildings = [];
   S.vehicles = [];
   S.pedestrians = [];
   S.cops = [];
@@ -182,7 +183,7 @@ GTA7.initWorld = function (scene) {
     { name: 'STARLIGHT PLAZA', x: 0, z: -200, w: 64, h: 140, d: 64, color: '#334155', sky: true, neon: 0xff2a85, interiorType: 'office' },
     { name: 'FIB HEADQUARTERS', x: 0, z: 0, w: 72, h: 205, d: 72, color: '#0f172a', sky: true, neon: 0x38bdf8, interiorType: 'office' },
     { name: 'LSPD CENTRAL HQ', x: -200, z: 0, w: 72, h: 44, d: 64, color: '#1d4ed8', sky: false, neon: 0x60a5fa, interiorType: 'office' },
-    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 76, h: 50, d: 68, color: '#dc2626', sky: false, neon: 0xf87171, interiorType: 'hospital', modal: 'house' },
+    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 76, h: 50, d: 68, color: '#dc2626', sky: false, neon: 0xf87171, interiorType: 'hospital' },
     { name: 'GTA 7 AIRBASE TERMINAL', x: 430, z: 0, w: 58, h: 38, d: 180, color: '#0f766e', sky: false, neon: 0x2dd4bf, interiorType: 'office' },
     { name: 'AMMU-NATION DOWNTOWN', x: -200, z: -134, w: 46, h: 22, d: 42, color: '#450a0a', sky: false, neon: 0xf43f5e, interiorType: 'gunstore', modal: 'gunstore' },
     { name: 'VICE STYLE HAIR & CLOTHING', x: -200, z: 135, w: 46, h: 22, d: 42, color: '#3b0764', sky: false, neon: 0xc084fc, interiorType: 'style', modal: 'style' },
@@ -197,6 +198,16 @@ GTA7.initWorld = function (scene) {
     S.aimTargets.push(built.group);
     S.colliders.push(...built.colliders);
     if (built.roof) S.roofs.push(built.roof);
+
+    S.allBuildings.push({
+      name: b.name,
+      x: b.x,
+      z: b.z,
+      w: b.w,
+      d: b.d,
+      interiorType: b.interiorType || 'office',
+      modal: b.modal || null
+    });
 
     if (b.modal) {
       const spotX = b.x - b.w * 0.05;
@@ -220,56 +231,31 @@ GTA7.initWorld = function (scene) {
     }
   });
 
-  // Open-bay Vice Customs garage at (60, -145) with bay opening facing +X (mods preview & lock in via customs-walls.js)
-  const customsGroup = new THREE.Group();
-  customsGroup.position.set(60, 0, -145);
-  const bayW = 34;
-  const bayD = 32;
-  const bayH = 14;
-  const bayWallThick = 1.6;
-  const bayWallMat = new THREE.MeshStandardMaterial({ color: 0x713f12, roughness: 0.45, metalness: 0.35 });
-  const bayTrimMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-  const bayFloorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.4 });
+  const customsGarage = GTA7.Models.createWalkInBuilding({
+    name: 'VICE CUSTOMS GARAGE',
+    x: 135,
+    z: -200,
+    w: 36,
+    h: 18,
+    d: 36,
+    color: '#713f12',
+    sky: false,
+    neon: 0xfacc15,
+    interiorType: 'office'
+  });
+  scene.add(customsGarage.group);
+  S.aimTargets.push(customsGarage.group);
+  S.colliders.push(...customsGarage.colliders);
+  if (customsGarage.roof) S.roofs.push(customsGarage.roof);
 
-  const bayFloor = new THREE.Mesh(new THREE.BoxGeometry(bayW, 0.25, bayD), bayFloorMat);
-  bayFloor.position.y = 0.14;
-  bayFloor.receiveShadow = true;
-
-  const bayBack = new THREE.Mesh(new THREE.BoxGeometry(bayWallThick, bayH, bayD), bayWallMat);
-  bayBack.position.set(-bayW / 2 + bayWallThick / 2, bayH / 2, 0);
-  bayBack.castShadow = true;
-
-  const bayNorth = new THREE.Mesh(new THREE.BoxGeometry(bayW, bayH, bayWallThick), bayWallMat);
-  bayNorth.position.set(0, bayH / 2, -bayD / 2 + bayWallThick / 2);
-  bayNorth.castShadow = true;
-
-  const baySouth = new THREE.Mesh(new THREE.BoxGeometry(bayW, bayH, bayWallThick), bayWallMat);
-  baySouth.position.set(0, bayH / 2, bayD / 2 - bayWallThick / 2);
-  baySouth.castShadow = true;
-
-  const bayRoof = new THREE.Mesh(new THREE.BoxGeometry(bayW, 1.2, bayD), bayWallMat);
-  bayRoof.position.y = bayH + 0.6;
-  bayRoof.castShadow = true;
-
-  const bayHeader = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, bayD + 0.8), bayTrimMat);
-  bayHeader.position.set(bayW / 2 - 0.8, bayH - 0.6, 0);
-
-  customsGroup.add(bayFloor, bayBack, bayNorth, baySouth, bayRoof, bayHeader);
-  scene.add(customsGroup);
-  S.aimTargets.push(customsGroup);
-
-  S.colliders.push(
-    { x: 60 - bayW / 2 + bayWallThick / 2, z: -145, halfW: bayWallThick / 2 + 0.4, halfD: bayD / 2 },
-    { x: 60, z: -145 - bayD / 2 + bayWallThick / 2, halfW: bayW / 2, halfD: bayWallThick / 2 + 0.4 },
-    { x: 60, z: -145 + bayD / 2 - bayWallThick / 2, halfW: bayW / 2, halfD: bayWallThick / 2 + 0.4 }
-  );
-  S.roofs.push({
-    x: 60,
-    z: -145,
-    halfW: bayW / 2,
-    halfD: bayD / 2,
-    topY: bayH + 1.2,
-    bottomY: bayH
+  S.allBuildings.push({
+    name: 'VICE CUSTOMS GARAGE',
+    x: 135,
+    z: -200,
+    w: 36,
+    d: 36,
+    interiorType: 'customs',
+    modal: 'customs'
   });
 
   const customsPad = new THREE.Mesh(
@@ -277,9 +263,18 @@ GTA7.initWorld = function (scene) {
     new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
   );
   customsPad.rotation.x = -Math.PI / 2;
-  customsPad.position.set(68, 0.28, -145);
+  customsPad.position.set(100, 0.16, -200);
   customsPad.raycast = () => {};
   scene.add(customsPad);
+
+  S.interactiveSpots.push({
+    name: 'VICE CUSTOMS TUNING BAY',
+    modal: 'customs',
+    x: 100,
+    z: -200,
+    radius: 9.5,
+    requiresVehicle: true
+  });
 
   S.player.mesh = GTA7.Models.createHumanMesh({
     isPlayer: true,
@@ -498,21 +493,6 @@ GTA7.unstickVehicle = function (veh, radius = 1.6) {
 GTA7.bindShopUIEvents = function () {
   const S = GTA7.State;
   const p = S.player;
-  p.customsTier = p.customsTier || 1;
-
-  const syncCustomsUpgradeLabel = () => {
-    const upgBtn = document.getElementById('btn-upgrade-customs');
-    const stEl = document.getElementById('customs-status');
-    const nextCost = 3500 * p.customsTier;
-    if (upgBtn) {
-      upgBtn.textContent = `Upgrade Garage Shop Tier (Lv.${p.customsTier} → Lv.${p.customsTier + 1}) — $${nextCost.toLocaleString()}`;
-    }
-    if (stEl) {
-      stEl.textContent = `Shop Tier ${p.customsTier} • Turbo & Mods scale with tier`;
-    }
-  };
-
-  syncCustomsUpgradeLabel();
 
   document.getElementById('btn-sleep').addEventListener('click', () => {
     S.timeOfDay = (S.timeOfDay + 6) % 24;
@@ -619,9 +599,8 @@ GTA7.bindShopUIEvents = function () {
         document.getElementById('customs-status').textContent = 'Installed Electric Cyan Neon Underglow!';
       } else if (mod === 'turbo' && p.money >= 1500) {
         p.money -= 1500;
-        const boostMult = 1.35 + (p.customsTier - 1) * 0.1;
-        v.maxSpeed = Math.min(4.2, v.maxSpeed * boostMult);
-        document.getElementById('customs-status').textContent = `Tier ${p.customsTier} Twin Turbo Installed! Top Speed Boosted!`;
+        v.maxSpeed = Math.min(3.4, v.maxSpeed * 1.35);
+        document.getElementById('customs-status').textContent = 'Stage-3 Twin Turbo Installed! Top Speed Boosted!';
       } else if (mod === 'repair' && p.money >= 250) {
         p.money -= 250;
         p.health = p.maxHealth;
@@ -635,28 +614,6 @@ GTA7.bindShopUIEvents = function () {
       }
     });
   });
-
-  const upgradeCustomsBtn = document.getElementById('btn-upgrade-customs');
-  if (upgradeCustomsBtn) {
-    upgradeCustomsBtn.addEventListener('click', () => {
-      const cost = 3500 * p.customsTier;
-      const stEl = document.getElementById('customs-status');
-      if (p.money < cost) {
-        if (stEl) stEl.textContent = `Need $${cost.toLocaleString()} to upgrade to Tier ${p.customsTier + 1}!`;
-        return;
-      }
-      p.money -= cost;
-      p.customsTier += 1;
-      if (p.inVehicle) {
-        p.inVehicle.maxSpeed = Math.min(4.2, p.inVehicle.maxSpeed * 1.08);
-      }
-      syncCustomsUpgradeLabel();
-      if (stEl) {
-        stEl.textContent = `Upgraded to Garage Shop Tier ${p.customsTier}! Stronger turbo & tuning unlocked.`;
-      }
-    });
-  }
-
   document.getElementById('btn-exit-customs').addEventListener('click', GTA7.closeAllModals);
 
   document.querySelectorAll('#shop-modal button[data-snack]').forEach((btn) => {
