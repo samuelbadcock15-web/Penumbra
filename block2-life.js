@@ -1,129 +1,104 @@
 window.GTA7 = window.GTA7 || {};
 
-GTA7.Block2Life = {
-  built: false,
-  monorail: null,
-  metroBus: null,
-  monorailIndex: 0,
-  metroBusIndex: 0,
-  traffic: [],
+GTA7.updateBlock2Life = function () {
+  const S = GTA7.State;
+  const B2 = GTA7.Block2;
+  if (!S || !B2 || !S.player) return;
 
-  init() {
-    if (this.built || !GTA7.scene || !GTA7.Block2) return;
-    this.built = true;
+  const p = S.player;
 
-    const B2 = GTA7.Block2;
+  // 1. Sync LSPD vs. NCPD jurisdiction wanted stars across the Golden Bay Bridge
+  if (typeof B2.syncJurisdiction === 'function') {
+    B2.syncJurisdiction(p);
+  }
 
-    // 1. Elevated Monorail train
-    const monoMesh =
-      GTA7.Models && typeof GTA7.Models.createVehicleMesh === 'function'
-        ? GTA7.Models.createVehicleMesh('tram', 0x0284c7)
-        : new THREE.Mesh(
-            new THREE.BoxGeometry(5, 4.5, 28),
-            new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.25, metalness: 0.5 })
-          );
+  // 2. Inject New Leonida County Radio Stations into GTA7.Audio once
+  if (GTA7.Audio && Array.isArray(GTA7.Audio.stations) && !B2._radioRegistered) {
+    B2._radioRegistered = true;
+    GTA7.Audio.stations.push(
+      { id: 'ncpd_country', name: '104.3 NEW LEONIDA OUTLAW & SCANNER', bpm: 108, style: 'synth' },
+      { id: 'gfunk', name: '96.1 WESTSIDE G-FUNK FM', bpm: 96, style: 'club' }
+    );
+    GTA7.Audio.djLines.ncpd_country = [
+      "You're crossing the Golden Bay Bridge onto one-oh-four point three New Leonida Outlaw FM! Leave your Vice-Neo felony warrants at the county line, partner!",
+      "Sheriff's Department reminder: NCPD deputies drive green-and-white interceptors and they do not appreciate high-speed donuts outside the Royal Mirage Casino!",
+      "Fuel prices at Ron Oil just hit a record high—please refrain from crashing stolen supercars into the gas pumps!"
+    ];
+    GTA7.Audio.djLines.gfunk = [
+      "Ninety-six point one Westside G-Funk, broadcasting live from Croft Hills down to Port Leonida Harbor!",
+      "Shout out to everybody hitting the heavy bag at Iron Temple Gym and rolling out in lifted desert muscle cars!"
+    ];
+  }
 
-    const startM = B2.monorailRoute[0];
-    monoMesh.position.set(startM.x, B2.MONORAIL_Y + 0.2, startM.z);
-    GTA7.scene.add(monoMesh);
-    this.monorail = { mesh: monoMesh, speed: 58, x: startM.x, z: startM.z };
-
-    // 2. Metro Bus loop
-    const busMesh =
-      GTA7.Models && typeof GTA7.Models.createVehicleMesh === 'function'
-        ? GTA7.Models.createVehicleMesh('bus', 0xf59e0b)
-        : new THREE.Mesh(
-            new THREE.BoxGeometry(4.8, 4.2, 19),
-            new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.4 })
-          );
-
-    const startB = B2.metroBusRoute[0];
-    busMesh.position.set(startB.x, 0, startB.z);
-    GTA7.scene.add(busMesh);
-    this.metroBus = { mesh: busMesh, speed: 24, x: startB.x, z: startB.z };
-
-    // 3. Ambient Block 2 vehicles cruising the North-South roads
-    const colors = [0xff2a85, 0x38bdf8, 0xfacc15, 0x4ade80, 0xc084fc, 0xf97316];
-    B2.roadX.forEach((rx, idx) => {
-      const zPos = B2.BOUNDS.minZ + 300 + idx * 420;
-      const color = colors[idx % colors.length];
-      const vMesh =
-        GTA7.Models && typeof GTA7.Models.createVehicleMesh === 'function'
-          ? GTA7.Models.createVehicleMesh('sedan', color)
-          : new THREE.Mesh(
-              new THREE.BoxGeometry(3.6, 2.1, 7.8),
-              new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.6 })
-            );
-
-      const dir = idx % 2 === 0 ? 1 : -1;
-      vMesh.position.set(rx + dir * 5.5, 0, zPos);
-      vMesh.rotation.y = dir === 1 ? 0 : Math.PI;
-      GTA7.scene.add(vMesh);
-
-      this.traffic.push({
-        mesh: vMesh,
-        x: rx + dir * 5.5,
-        z: zPos,
-        dir,
-        speed: 18 + (idx % 3) * 6,
-        minZ: B2.BOUNDS.minZ + 80,
-        maxZ: B2.BOUNDS.maxZ - 80
-      });
-    });
-  },
-
-  update(dt) {
-    if (!this.built || !GTA7.Block2) return;
-    const B2 = GTA7.Block2;
-
-    // Update Monorail along route
-    if (this.monorail) {
-      const target = B2.monorailRoute[this.monorailIndex];
-      const dx = target.x - this.monorail.x;
-      const dz = target.z - this.monorail.z;
-      const dist = Math.hypot(dx, dz);
-
-      if (dist < 12) {
-        this.monorailIndex = (this.monorailIndex + 1) % B2.monorailRoute.length;
-      } else {
-        const step = this.monorail.speed * dt;
-        this.monorail.x += (dx / dist) * step;
-        this.monorail.z += (dz / dist) * step;
-        this.monorail.mesh.position.set(this.monorail.x, B2.MONORAIL_Y + 0.2, this.monorail.z);
-        this.monorail.mesh.rotation.y = Math.atan2(dx, dz);
+  // Auto-tune to County Radio on first entry into Block 2 while driving
+  const inBlock2 = p.x <= B2.BORDER_X;
+  if (inBlock2 && !B2._enteredOnce) {
+    B2._enteredOnce = true;
+    if (p.inVehicle && GTA7.Audio && GTA7.Audio.stations) {
+      const idx = GTA7.Audio.stations.findIndex((st) => st.id === 'ncpd_country');
+      if (idx !== -1) {
+        GTA7.Audio.stationIdx = idx;
+        GTA7.Audio.updateRadioHud();
+        GTA7.Audio.speakRadioSegment('ncpd_country', true);
       }
     }
+  }
 
-    // Update Metro Bus along route
-    if (this.metroBus) {
-      const target = B2.metroBusRoute[this.metroBusIndex];
-      const dx = target.x - this.metroBus.x;
-      const dz = target.z - this.metroBus.z;
-      const dist = Math.hypot(dx, dz);
+  // 3. Animate Elevated Monorail Sky-Train
+  const train = B2.monorailTrain;
+  if (train && train.mesh && B2.monorailRoute) {
+    const target = B2.monorailRoute[train.waypointIdx];
+    const dx = target.x - train.x;
+    const dz = target.z - train.z;
+    const dist = Math.hypot(dx, dz);
 
-      if (dist < 10) {
-        this.metroBusIndex = (this.metroBusIndex + 1) % B2.metroBusRoute.length;
-      } else {
-        const step = this.metroBus.speed * dt;
-        this.metroBus.x += (dx / dist) * step;
-        this.metroBus.z += (dz / dist) * step;
-        this.metroBus.mesh.position.set(this.metroBus.x, 0, this.metroBus.z);
-        this.metroBus.mesh.rotation.y = Math.atan2(dx, dz);
+    if (dist < 6) {
+      train.x = target.x;
+      train.z = target.z;
+      train.waypointIdx = (train.waypointIdx + 1) % B2.monorailRoute.length;
+    } else {
+      train.yaw = Math.atan2(dx, dz);
+      train.x += Math.sin(train.yaw) * train.speed;
+      train.z += Math.cos(train.yaw) * train.speed;
+    }
+    train.mesh.position.set(train.x, train.y, train.z);
+    train.mesh.rotation.y = train.yaw;
+  }
+
+  // 4. Explosive Ron Oil Fuel Pumps
+  if (Array.isArray(B2.fuelPumps)) {
+    for (const pump of B2.fuelPumps) {
+      if (pump.exploded) continue;
+
+      const hitByBullet = S.bullets.some((b) => Math.hypot(b.x - pump.x, b.z - pump.z) < 3.5);
+      const hitByFastCar = S.vehicles.some(
+        (v) => !v.exploded && Math.abs(v.speed) > 0.55 && Math.hypot(v.x - pump.x, v.z - pump.z) < 4.5
+      );
+
+      if (hitByBullet || hitByFastCar) {
+        pump.exploded = true;
+        if (typeof GTA7.triggerExplosion === 'function') {
+          GTA7.triggerExplosion(pump.x, pump.z, 34, 240);
+        }
+        // Respawn pump after 25 seconds
+        setTimeout(() => {
+          pump.exploded = false;
+        }, 25000);
       }
     }
+  }
 
-    // Update ambient Block 2 road traffic
-    for (let i = 0; i < this.traffic.length; i++) {
-      const car = this.traffic[i];
-      car.z += car.dir * car.speed * dt;
-      if (car.z > car.maxZ) car.z = car.minZ;
-      if (car.z < car.minZ) car.z = car.maxZ;
-      car.mesh.position.z = car.z;
-    }
+  // 5. 60 FPS Distance Culling across the 10x city footprint
+  const cullDist = 950;
+  for (const ped of S.pedestrians) {
+    if (ped.state === 'faded') continue;
+    const d = Math.hypot(ped.x - p.x, ped.z - p.z);
+    ped.mesh.visible = d < cullDist;
+  }
 
-    // Sync jurisdiction stars when crossing BORDER_X
-    if (typeof B2.syncJurisdiction === 'function') {
-      B2.syncJurisdiction(GTA7.playerState);
-    }
+  for (const v of S.vehicles) {
+    if (v.exploded || v === p.inVehicle) continue;
+    const d = Math.hypot(v.x - p.x, v.z - p.z);
+    v.mesh.visible = d < cullDist * 1.25;
   }
 };
