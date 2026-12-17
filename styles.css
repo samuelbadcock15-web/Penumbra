@@ -1,13 +1,10 @@
-* {
+- {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
   user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
 }
 
-html,
 body {
   background: #04060b;
   color: #ffffff;
@@ -15,7 +12,6 @@ body {
   overflow: hidden;
   width: 100vw;
   height: 100vh;
-  touch-action: none;
 }
 
 #canvas-container {
@@ -245,7 +241,6 @@ body {
   border-radius: 18px;
   padding: 28px;
   width: 490px;
-  max-width: 94vw;
   text-align: center;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
 }
@@ -322,157 +317,6 @@ body {
   transform: scale(1.02);
 }
 
-/* ==========================================================================
-   MOBILE & PC CONTROLS (LEFT CROSSHAIR D-PAD + RIGHT LOOK PAD)
-   ========================================================================== */
-.controls-layer {
-  position: fixed;
-  bottom: 16px;
-  left: 16px;
-  right: 16px;
-  z-index: 25;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  pointer-events: none;
-}
-
-.dpad-crosshair {
-  pointer-events: auto;
-  width: 146px;
-  height: 146px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
-  gap: 5px;
-  background: rgba(11, 16, 28, 0.65);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 26px;
-  padding: 8px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
-  touch-action: none;
-}
-
-.dpad-btn {
-  background: rgba(30, 41, 59, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 13px;
-  color: #f8fafc;
-  font-size: 1.1rem;
-  font-weight: 900;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  touch-action: none;
-}
-
-.dpad-btn small {
-  font-size: 0.48rem;
-  text-transform: uppercase;
-  color: #94a3b8;
-  margin-top: -2px;
-}
-
-.dpad-btn:active,
-.dpad-btn.pressed {
-  background: #f59e0b;
-  color: #1c1002;
-  border-color: #fff;
-  transform: scale(0.94);
-}
-
-.dpad-btn:active small,
-.dpad-btn.pressed small {
-  color: #1c1002;
-}
-
-.dpad-up {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.dpad-left {
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.dpad-center {
-  grid-column: 2;
-  grid-row: 2;
-  border-radius: 50%;
-  background: rgba(245, 158, 11, 0.14);
-  border: 1px dashed rgba(245, 158, 11, 0.45);
-  display: grid;
-  place-items: center;
-  font-size: 0.56rem;
-  color: #f59e0b;
-  font-weight: 800;
-}
-
-.dpad-right {
-  grid-column: 3;
-  grid-row: 2;
-}
-
-.dpad-down {
-  grid-column: 2;
-  grid-row: 3;
-}
-
-.right-touch-cluster {
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-}
-
-.look-pad {
-  width: 146px;
-  height: 146px;
-  border-radius: 26px;
-  background: radial-gradient(circle at center, rgba(245, 158, 11, 0.16), rgba(11, 16, 28, 0.78));
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(245, 158, 11, 0.42);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
-  cursor: move;
-  touch-action: none;
-}
-
-.look-pad-ring {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  border: 1px dashed rgba(245, 158, 11, 0.55);
-  display: grid;
-  place-items: center;
-}
-
-.look-pad-knob {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #f59e0b;
-  box-shadow: 0 0 14px #f59e0b;
-}
-
-.look-pad-label {
-  margin-top: 7px;
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #f59e0b;
-}
-
 #controls-hint {
   position: absolute;
   bottom: 16px;
@@ -486,23 +330,4 @@ body {
   color: #e2e8f0;
   border: 1px solid rgba(255, 255, 255, 0.15);
   white-space: nowrap;
-}
-
-@media (max-width: 820px) {
-  #controls-hint {
-    display: none;
-  }
-
-  #radar-canvas {
-    bottom: 174px;
-    left: 16px;
-    width: 124px;
-    height: 124px;
-  }
-
-  .dpad-crosshair,
-  .look-pad {
-    width: 130px;
-    height: 130px;
-  }
 }
