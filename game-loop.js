@@ -40,19 +40,23 @@ window.GTA7 = window.GTA7 || {};
   engineBadge.className = 'hidden';
   engineBadge.style.cssText = [
     'position:fixed',
-    'top:14px',
+    'top:48px',
     'left:50%',
     'transform:translateX(-50%)',
+    'max-width:calc(100vw - 440px)',
+    'white-space:nowrap',
+    'overflow:hidden',
+    'text-overflow:ellipsis',
     'padding:6px 14px',
     'border-radius:999px',
     'font-family:monospace',
     'font-size:12px',
     'font-weight:800',
     'letter-spacing:0.6px',
-    'background:rgba(9,15,34,0.9)',
+    'background:rgba(9,15,34,0.92)',
     'border:2px solid #4ade80',
     'color:#4ade80',
-    'z-index:22',
+    'z-index:30',
     'pointer-events:none',
     'box-shadow:0 4px 16px rgba(0,0,0,0.5)'
   ].join(';');
