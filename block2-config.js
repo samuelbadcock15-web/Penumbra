@@ -85,8 +85,7 @@ GTA7.Block2 = {
       color: '#7f1d1d',
       sky: false,
       neon: 0xfacc15,
-      interiorType: 'gas',
-      modal: 'gas'
+      interiorType: 'gas'
     },
     {
       name: 'NCPD COUNTY SHERIFF HQ',
