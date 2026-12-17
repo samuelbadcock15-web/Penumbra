@@ -588,7 +588,7 @@ window.GTA7 = window.GTA7 || {};
         touch-action: manipulation;
       }
 
-      #mob-btn-radio, #mob-btn-horn { display: none; }
+      #mob-btn-horn { display: none; }
 
       #mob-btn-map-close {
         position: fixed;
@@ -625,7 +625,6 @@ window.GTA7 = window.GTA7 || {};
     root.id = 'gta7-mobile-controls';
     root.innerHTML = `
       <div id="mob-utility-bar">
-        <button class="mob-pill" id="mob-btn-radio">📻 RADIO</button>
         <button class="mob-pill" id="mob-btn-horn">📣 HORN</button>
       </div>
 
@@ -794,7 +793,6 @@ window.GTA7 = window.GTA7 || {};
         ? `<path d="${arcPath(startDeg, activeDeg, r - 2)}" fill="none" stroke="${accentHex}" stroke-width="4" stroke-linecap="round" opacity="0.92"/>`
         : '';
 
-      // Inner curved N2O bar arc (top sweep from 205deg to 335deg)
       let n2oSvg = '';
       if (hasN2O) {
         const nStart = 205;
@@ -1447,11 +1445,6 @@ window.GTA7 = window.GTA7 || {};
     bindHoldKey('mob-btn-alt-up', 'q');
     bindHoldKey('mob-btn-alt-down', 'e');
 
-    bindTap('mob-btn-radio', () => {
-      if (GTA7.Audio && typeof GTA7.Audio.cycleRadioStation === 'function') {
-        GTA7.Audio.cycleRadioStation();
-      }
-    });
     bindTap('mob-btn-horn', () => {
       if (GTA7.Audio && typeof GTA7.Audio.playHorn === 'function') {
         GTA7.Audio.playHorn();
@@ -1461,7 +1454,6 @@ window.GTA7 = window.GTA7 || {};
     const interactBtn = document.getElementById('mob-btn-interact');
     const altUpBtn = document.getElementById('mob-btn-alt-up');
     const altDnBtn = document.getElementById('mob-btn-alt-down');
-    const radioBtn = document.getElementById('mob-btn-radio');
     const hornBtn = document.getElementById('mob-btn-horn');
 
     let wasModalOpen = false;
@@ -1502,21 +1494,18 @@ window.GTA7 = window.GTA7 || {};
         jumpWebBtn.textContent = isAir ? 'TRIM' : p.inVehicle.hasNitro ? 'N2O' : 'BRAKE';
         altUpBtn.style.display = isAir ? 'flex' : 'none';
         altDnBtn.style.display = isAir ? 'flex' : 'none';
-        radioBtn.style.display = 'inline-block';
         hornBtn.style.display = 'inline-block';
       } else if (p.isFreefalling) {
         interactBtn.innerHTML = p.parachuteOpen ? 'GLIDE' : 'PULL<br/>CHUTE';
         jumpWebBtn.textContent = 'DROP';
         altUpBtn.style.display = 'none';
         altDnBtn.style.display = 'none';
-        radioBtn.style.display = 'none';
         hornBtn.style.display = 'none';
       } else {
         interactBtn.innerHTML = 'USE /<br/>CAR';
         jumpWebBtn.textContent = 'JUMP';
         altUpBtn.style.display = 'none';
         altDnBtn.style.display = 'none';
-        radioBtn.style.display = 'none';
         hornBtn.style.display = 'none';
       }
     }, 120);
