@@ -1,11 +1,9 @@
-
 window.GTA7 = window.GTA7 || {};
 
 (function () {
   function initMobileControls() {
     if (document.getElementById('gta7-mobile-controls')) return;
 
-    // 1. Inject responsive mobile HUD styles (PC keeps HP & Armor bars)
     const style = document.createElement('style');
     style.id = 'gta7-mobile-styles';
     style.textContent = `
@@ -36,7 +34,6 @@ window.GTA7 = window.GTA7 || {};
         #gta7-mobile-controls {
           display: block;
         }
-        /* Hide top HP & Armor bars ONLY on mobile (PC keeps them) */
         #health-bar-wrap,
         #armor-bar-wrap,
         #controls-hint,
@@ -81,9 +78,21 @@ window.GTA7 = window.GTA7 || {};
           font-size: 10px !important;
           white-space: nowrap;
         }
+        /* Keep messages/toasts at the TOP on mobile—never under bottom controls */
+        #customs-wall-toast,
+        #venue-world-toast,
+        #wall-shop-toast,
+        #mirage-arcade-toast,
+        #mirage-full-toast {
+          top: 126px !important;
+          bottom: auto !important;
+          left: 50% !important;
+          transform: translateX(-50%) !important;
+          max-width: 92vw !important;
+          z-index: 45 !important;
+        }
       }
 
-      /* Right Hub: Left/Right Arrows + Webbing + Joystick Knob + Recycle WPN + MAP + MUTE + JUMP */
       #mob-joy-zone {
         position: fixed;
         bottom: 16px;
@@ -101,7 +110,6 @@ window.GTA7 = window.GTA7 || {};
         overflow: visible;
       }
 
-      /* Curved Top-Edge Health + Transparent Blue Shield Arc */
       #mob-joy-vitals-svg {
         position: absolute;
         inset: -10px;
@@ -121,7 +129,6 @@ window.GTA7 = window.GTA7 || {};
         opacity: 0.8;
       }
 
-      /* Left / Right arrows inside the right webbed pad */
       .mob-web-arrow {
         position: absolute;
         width: 54px;
@@ -148,10 +155,9 @@ window.GTA7 = window.GTA7 || {};
         box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
       }
 
-      #mob-arrow-left  { left: 6px;  top: 50%; margin-top: -27px; }
+      #mob-arrow-left { left: 6px; top: 50%; margin-top: -27px; }
       #mob-arrow-right { right: 6px; top: 50%; margin-top: -27px; }
 
-      /* Center Joystick Knob inside the Webbing */
       #mob-joy-knob {
         position: absolute;
         left: 50%;
@@ -170,7 +176,6 @@ window.GTA7 = window.GTA7 || {};
         pointer-events: none;
       }
 
-      /* Small Recycle Symbol Button built into the webbed pad */
       #mob-btn-recycle-wpn {
         position: absolute;
         top: 8px;
@@ -199,7 +204,6 @@ window.GTA7 = window.GTA7 || {};
         transform: translateX(-50%) scale(0.9);
       }
 
-      /* MAP button between recycle (top-center) and right arrow (►) */
       #mob-btn-map-web {
         position: absolute;
         top: 38px;
@@ -228,7 +232,6 @@ window.GTA7 = window.GTA7 || {};
         transform: scale(0.9);
       }
 
-      /* Mute/Unmute button between left arrow (◄) and recycle (top-center) */
       #mob-btn-mute-web {
         position: absolute;
         top: 38px;
@@ -256,7 +259,6 @@ window.GTA7 = window.GTA7 || {};
         transform: scale(0.9);
       }
 
-      /* JUMP button built into the bottom of the webbed pad */
       #mob-btn-jump-web {
         position: absolute;
         bottom: 6px;
@@ -286,7 +288,6 @@ window.GTA7 = window.GTA7 || {};
         filter: brightness(1.25);
       }
 
-      /* Left Cluster: Forward/Back Arrows + Q, E, USE/CAR, NADE, Altitude */
       #mob-left-cluster {
         position: fixed;
         bottom: 18px;
@@ -322,7 +323,7 @@ window.GTA7 = window.GTA7 || {};
         transform: scale(0.92);
       }
 
-      #mob-arrow-fwd  { left: 6px; bottom: 86px; }
+      #mob-arrow-fwd { left: 6px; bottom: 86px; }
       #mob-arrow-back { left: 6px; bottom: 18px; }
 
       .mob-btn {
@@ -413,7 +414,6 @@ window.GTA7 = window.GTA7 || {};
         display: none;
       }
 
-      /* Top-Center Mini Utility Bar */
       #mob-utility-bar {
         position: fixed;
         top: 12px;
@@ -438,7 +438,6 @@ window.GTA7 = window.GTA7 || {};
 
       #mob-btn-radio, #mob-btn-horn { display: none; }
 
-      /* Red X anchored to top-right of the minimap / close hint area */
       #mob-btn-map-close {
         position: fixed;
         top: 16px;
@@ -470,7 +469,6 @@ window.GTA7 = window.GTA7 || {};
     `;
     document.head.appendChild(style);
 
-    // 2. Build Mobile Controls DOM
     const root = document.createElement('div');
     root.id = 'gta7-mobile-controls';
     root.innerHTML = `
@@ -522,7 +520,6 @@ window.GTA7 = window.GTA7 || {};
     `;
     document.body.appendChild(root);
 
-    // Separate fixed X button outside #gta7-mobile-controls
     const mapCloseBtn = document.createElement('button');
     mapCloseBtn.id = 'mob-btn-map-close';
     mapCloseBtn.textContent = '✕';
@@ -567,7 +564,26 @@ window.GTA7 = window.GTA7 || {};
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
-    // Strip "[TAB] MAP" / "TAB: MAP" / "TAB MAP" from the time/daytime HUD line on mobile only
+    function liftToastsToTopOnMobile() {
+      if (!isMobileViewport()) return;
+      const toastIds = [
+        'customs-wall-toast',
+        'venue-world-toast',
+        'wall-shop-toast',
+        'mirage-arcade-toast',
+        'mirage-full-toast'
+      ];
+      toastIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.style.top = '126px';
+          el.style.bottom = 'auto';
+          el.style.left = '50%';
+          el.style.transform = 'translateX(-50%)';
+        }
+      });
+    }
+
     function stripTabMapHint() {
       if (!isMobileViewport()) return;
       const hud = document.getElementById('hud') || document.body;
@@ -619,6 +635,8 @@ window.GTA7 = window.GTA7 || {};
     const maxRadius = 56;
     let stickUpActive = false;
     let stickDownActive = false;
+    let fwdBtnHeld = false;
+    let backBtnHeld = false;
 
     let lookTouchId = null;
     let lookStartX = 0;
@@ -633,22 +651,23 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    function resetJoystick() {
+    function syncForwardBackKeys() {
       ensureKeysObject();
+      S.keys['w'] = Boolean(fwdBtnHeld || stickUpActive);
+      S.keys['s'] = Boolean(backBtnHeld || stickDownActive);
+    }
+
+    function resetJoystick() {
       joyTouchId = null;
       joyKnob.style.transform = 'translate(0px, 0px)';
       webTether.setAttribute('x2', '98');
       webTether.setAttribute('y2', '98');
+      ensureKeysObject();
       S.keys['a'] = false;
       S.keys['d'] = false;
-      if (stickUpActive) {
-        S.keys['w'] = false;
-        stickUpActive = false;
-      }
-      if (stickDownActive) {
-        S.keys['s'] = false;
-        stickDownActive = false;
-      }
+      stickUpActive = false;
+      stickDownActive = false;
+      syncForwardBackKeys();
       arrowLeft.classList.remove('active');
       arrowRight.classList.remove('active');
     }
@@ -660,6 +679,8 @@ window.GTA7 = window.GTA7 || {};
       movedDuringTouch = false;
       stickUpActive = false;
       stickDownActive = false;
+      fwdBtnHeld = false;
+      backBtnHeld = false;
       S.keys['w'] = false;
       S.keys['s'] = false;
       S.keys['a'] = false;
@@ -667,9 +688,6 @@ window.GTA7 = window.GTA7 || {};
       S.keys[' '] = false;
       S.keys['q'] = false;
       S.keys['e'] = false;
-      if (S.mouse) {
-        S.mouse.lookOffset = 0;
-      }
       joyKnob.style.transform = 'translate(0px, 0px)';
       webTether.setAttribute('x2', '98');
       webTether.setAttribute('y2', '98');
@@ -777,23 +795,9 @@ window.GTA7 = window.GTA7 || {};
       ensureKeysObject();
       S.keys['a'] = left;
       S.keys['d'] = right;
-
-      if (upFromStick) {
-        S.keys['w'] = true;
-        stickUpActive = true;
-      } else if (stickUpActive) {
-        S.keys['w'] = false;
-        stickUpActive = false;
-      }
-
-      if (downFromStick) {
-        S.keys['s'] = true;
-        stickDownActive = true;
-      } else if (stickDownActive) {
-        S.keys['s'] = false;
-        stickDownActive = false;
-      }
-
+      stickUpActive = Boolean(upFromStick);
+      stickDownActive = Boolean(downFromStick);
+      syncForwardBackKeys();
       arrowLeft.classList.toggle('active', left);
       arrowRight.classList.toggle('active', right);
     }
@@ -815,12 +819,12 @@ window.GTA7 = window.GTA7 || {};
       webTether.setAttribute('x2', String(98 + dx));
       webTether.setAttribute('y2', String(98 + dy));
 
-      const threshold = 14;
+      const threshold = 12;
       setStrafeState(
         dx < -threshold,
         dx > threshold,
-        dy < -threshold * 1.4,
-        dy > threshold * 1.4
+        dy < -threshold * 1.25,
+        dy > threshold * 1.25
       );
     }
 
@@ -851,7 +855,6 @@ window.GTA7 = window.GTA7 || {};
     });
     joyZone.addEventListener('touchcancel', resetJoystick);
 
-    // 4. Touch Camera Look + Tap-to-Fire on Mobile Canvas
     const canvasWrap = document.getElementById('canvas-container');
     if (canvasWrap) {
       canvasWrap.addEventListener('touchstart', (e) => {
@@ -896,8 +899,7 @@ window.GTA7 = window.GTA7 || {};
           if (t.identifier === lookTouchId) {
             const wasTap = !movedDuringTouch;
             lookTouchId = null;
-            S.mouse.lookOffset = 0;
-            if (wasTap && !(S.player && S.player.activeModal)) {
+            if (wasTap && !(S.player && S.player.activeModal) && !(S.player && S.player.inVehicle)) {
               fireWeaponOnce();
             }
             break;
@@ -908,11 +910,9 @@ window.GTA7 = window.GTA7 || {};
       canvasWrap.addEventListener('touchend', endLookOrTapFire, { passive: false });
       canvasWrap.addEventListener('touchcancel', () => {
         lookTouchId = null;
-        S.mouse.lookOffset = 0;
       }, { passive: true });
     }
 
-    // 5. Button Bindings
     const bindHoldKey = (id, keyName) => {
       const btn = document.getElementById(id);
       if (!btn) return;
@@ -920,13 +920,29 @@ window.GTA7 = window.GTA7 || {};
         e.preventDefault();
         ensureKeysObject();
         btn.classList.add('active');
-        S.keys[keyName] = true;
+        if (keyName === 'w') {
+          fwdBtnHeld = true;
+          syncForwardBackKeys();
+        } else if (keyName === 's') {
+          backBtnHeld = true;
+          syncForwardBackKeys();
+        } else {
+          S.keys[keyName] = true;
+        }
       };
       const up = (e) => {
         e.preventDefault();
         ensureKeysObject();
         btn.classList.remove('active');
-        S.keys[keyName] = false;
+        if (keyName === 'w') {
+          fwdBtnHeld = false;
+          syncForwardBackKeys();
+        } else if (keyName === 's') {
+          backBtnHeld = false;
+          syncForwardBackKeys();
+        } else {
+          S.keys[keyName] = false;
+        }
       };
       btn.addEventListener('touchstart', down, { passive: false });
       btn.addEventListener('touchend', up, { passive: false });
@@ -1051,7 +1067,6 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    // 6. Dynamic Context Labels & Curved Vitals
     const interactBtn = document.getElementById('mob-btn-interact');
     const altUpBtn = document.getElementById('mob-btn-alt-up');
     const altDnBtn = document.getElementById('mob-btn-alt-down');
@@ -1066,6 +1081,7 @@ window.GTA7 = window.GTA7 || {};
 
       updateCurvedVitals(p);
       stripTabMapHint();
+      liftToastsToTopOnMobile();
 
       const mapBox = findActiveMapBox();
       const modalOpen = Boolean(p.activeModal) || Boolean(mapBox);
