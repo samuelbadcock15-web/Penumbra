@@ -375,8 +375,10 @@ window.GTA7 = window.GTA7 || {};
     const aliveCount = Siege.enemies.filter((e) => e.alive).length;
     if (aliveCount === 0) {
       Siege.breached = true;
+      if (GTA7.State && GTA7.State.marcusMission) {
+        GTA7.State.marcusMission.active = false;
+      }
       for (const col of Siege.barrierColliders) {
-        const idx = (GTA7.State.colliders || []).indexOf(col);
         if (idx !== -1) GTA7.State.colliders.splice(idx, 1);
       }
       Siege.barrierColliders = [];
