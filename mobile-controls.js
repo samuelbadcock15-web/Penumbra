@@ -21,10 +21,12 @@ window.GTA7 = window.GTA7 || {};
         display: none;
       }
 
+      #gta7-mobile-controls.hidden {
+        display: none !important;
+      }
+
       @media (pointer: coarse) and (max-width: 900px) {
-        html, body, #hud, #canvas-container,
-        [id*="map"]:not(#mob-btn-map):not(#mob-btn-map-close),
-        [class*="map"]:not([class*="mob-"]) {
+        html, body, #hud, #canvas-container {
           user-select: none !important;
           -webkit-user-select: none !important;
           -webkit-touch-callout: none !important;
@@ -400,7 +402,7 @@ window.GTA7 = window.GTA7 || {};
     `;
     document.head.appendChild(style);
 
-    // 2. Build Mobile Controls DOM (TYPE removed from top utility bar)
+    // 2. Build Mobile Controls DOM
     const root = document.createElement('div');
     root.id = 'gta7-mobile-controls';
     root.innerHTML = `
@@ -473,7 +475,6 @@ window.GTA7 = window.GTA7 || {};
       }
     }, { passive: false });
 
-    // 3. Right Webbed Pad (Left/Right arrows + Joystick drag) -> drives a/d and optional w/s
     const joyZone = document.getElementById('mob-joy-zone');
     const joyKnob = document.getElementById('mob-joy-knob');
     const webTether = document.getElementById('mob-web-tether');
@@ -485,6 +486,8 @@ window.GTA7 = window.GTA7 || {};
 
     let joyTouchId = null;
     const maxRadius = 56;
+    let stickUpActive = false;
+    let stickDownActive = false;
 
     let lookTouchId = null;
     let lookStartX = 0;
@@ -507,6 +510,14 @@ window.GTA7 = window.GTA7 || {};
       webTether.setAttribute('y2', '98');
       S.keys['a'] = false;
       S.keys['d'] = false;
+      if (stickUpActive) {
+        S.keys['w'] = false;
+        stickUpActive = false;
+      }
+      if (stickDownActive) {
+        S.keys['s'] = false;
+        stickDownActive = false;
+      }
       arrowLeft.classList.remove('active');
       arrowRight.classList.remove('active');
     }
@@ -516,6 +527,8 @@ window.GTA7 = window.GTA7 || {};
       joyTouchId = null;
       lookTouchId = null;
       movedDuringTouch = false;
+      stickUpActive = false;
+      stickDownActive = false;
       S.keys['w'] = false;
       S.keys['s'] = false;
       S.keys['a'] = false;
@@ -538,9 +551,7 @@ window.GTA7 = window.GTA7 || {};
 
     function getVisibleMapElements() {
       const found = [];
-      const candidates = document.querySelectorAll(
-        '#map-overlay, #map-modal, [id*="map"]:not(#mob-btn-map):not(#mob-btn-map-close):not(#radar-canvas)'
-      );
+      const candidates = document.querySelectorAll('#map-overlay, #map-modal, .map-modal, .map-overlay');
       for (const el of candidates) {
         if (el === root || root.contains(el) || el === mapCloseBtn) continue;
         const cs = window.getComputedStyle(el);
@@ -549,8 +560,8 @@ window.GTA7 = window.GTA7 || {};
           cs.display !== 'none' &&
           cs.visibility !== 'hidden' &&
           parseFloat(cs.opacity || '1') > 0 &&
-          rect.width > 180 &&
-          rect.height > 180
+          rect.width > 120 &&
+          rect.height > 120
         ) {
           found.push(el);
         }
@@ -580,11 +591,8 @@ window.GTA7 = window.GTA7 || {};
       }
 
       if (S.player) S.player.activeModal = null;
-      if (S.mapOpen !== undefined) S.mapOpen = false;
-      if (S.isMapOpen !== undefined) S.isMapOpen = false;
       resetAllMovementInputs();
       mapCloseBtn.classList.remove('show');
-      if (window.focus) window.focus();
     };
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
     mapCloseBtn.addEventListener('click', closeMapOverlay);
@@ -604,8 +612,23 @@ window.GTA7 = window.GTA7 || {};
       ensureKeysObject();
       S.keys['a'] = left;
       S.keys['d'] = right;
-      if (upFromStick) S.keys['w'] = true;
-      if (downFromStick) S.keys['s'] = true;
+
+      if (upFromStick) {
+        S.keys['w'] = true;
+        stickUpActive = true;
+      } else if (stickUpActive) {
+        S.keys['w'] = false;
+        stickUpActive = false;
+      }
+
+      if (downFromStick) {
+        S.keys['s'] = true;
+        stickDownActive = true;
+      } else if (stickDownActive) {
+        S.keys['s'] = false;
+        stickDownActive = false;
+      }
+
       arrowLeft.classList.toggle('active', left);
       arrowRight.classList.toggle('active', right);
     }
