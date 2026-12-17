@@ -11,9 +11,9 @@ window.GTA7 = window.GTA7 || {};
 
   const STAIRS = {
     x: TOWER.x + 14,
-    halfW: 4.4,
-    startZ: TOWER.z + 24,
-    endZ: TOWER.z - 20,
+    halfW: 4.8,
+    startZ: TOWER.z + 25,
+    endZ: TOWER.z - 21,
     steps: 36
   };
 
@@ -172,9 +172,9 @@ window.GTA7 = window.GTA7 || {};
   function getStairHeightAt(x, z) {
     if (!Siege.barrierActive) return null;
     if (
-      Math.abs(x - STAIRS.x) <= STAIRS.halfW + 0.8 &&
-      z <= STAIRS.startZ + 2.0 &&
-      z >= STAIRS.endZ - 2.0
+      Math.abs(x - STAIRS.x) <= STAIRS.halfW + 1.2 &&
+      z <= STAIRS.startZ + 2.5 &&
+      z >= STAIRS.endZ - 2.5
     ) {
       const span = STAIRS.startZ - STAIRS.endZ;
       const t = Math.max(0, Math.min(1, (STAIRS.startZ - z) / span));
@@ -192,16 +192,16 @@ window.GTA7 = window.GTA7 || {};
     }
 
     // Walkable interior floor decks for Floors 2, 3, and 4
-    const deckHalfW = 19;
-    const deckHalfD = 17;
+    const deckHalfW = 21;
+    const deckHalfD = 19;
     if (Math.abs(x - TOWER.x) <= deckHalfW && Math.abs(z - (TOWER.z - 6)) <= deckHalfD) {
       for (let f = 4; f >= 2; f--) {
         const fy = floorY(f);
-        if (currentY >= fy - 3.5 && currentY <= fy + 3.5) {
+        if (currentY >= fy - 4.0 && currentY <= fy + 4.0) {
           return fy;
         }
       }
-      if (currentY <= 1.5) {
+      if (currentY <= 1.8) {
         return 0;
       }
     }
@@ -229,11 +229,7 @@ window.GTA7 = window.GTA7 || {};
       p.isFreefalling = false;
       p.parachuteOpen = false;
       p.vy = 0;
-      if (p.y < stairY) {
-        p.y = Math.min(stairY, (p.y || 0) + 1.4);
-      } else if (Math.abs((p.y || 0) - stairY) <= 2.2) {
-        p.y = stairY;
-      }
+      p.y = stairY;
       if (p.mesh) {
         p.mesh.position.y = p.y;
         p.mesh.rotation.x = 0;
@@ -343,7 +339,6 @@ window.GTA7 = window.GTA7 || {};
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
     const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // Walkable interior floor decks for Floors 2, 3, and 4
     [2, 3, 4].forEach((f) => {
       const fy = floorY(f);
       const slab = new THREE.Mesh(new THREE.BoxGeometry(38, 0.9, 34), floorMat);
@@ -357,10 +352,8 @@ window.GTA7 = window.GTA7 || {};
       group.add(trim);
     });
 
-    // Real stepped staircase that automatically lifts you up to the top floor
     buildSteppedStairsMesh(group, S.aimTargets, stepMat, goldMat);
 
-    // Slim corner/side pillars
     const pillars = [
       { x: TOWER.x - 20, z: TOWER.z + 12 },
       { x: TOWER.x + 20, z: TOWER.z + 12 },
@@ -374,7 +367,6 @@ window.GTA7 = window.GTA7 || {};
       if (Array.isArray(S.aimTargets)) S.aimTargets.push(colMesh);
     });
 
-    // Outer defensive barricades across the front approach
     const frontZ = TOWER.z + 36;
     const barrierOffsets = [-20, -12, -4, 4, 12, 20];
     Siege.barrierColliders = [];
