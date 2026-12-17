@@ -82,32 +82,11 @@ window.GTA7 = window.GTA7 || {};
   hud.appendChild(radarCanvas);
   const rCtx = radarCanvas.getContext('2d');
 
-  // Engine Level + Top Speed Potential badge (PC only — clears top bar cleanly)
+  // Engine badge kept hidden on PC (engine tier lives on the dash/speedo instead)
   const engineBadge = document.createElement('div');
   engineBadge.id = 'engine-status-badge';
   engineBadge.className = 'hidden';
-  engineBadge.style.cssText = [
-    'position:fixed',
-    'top:64px',
-    'left:50%',
-    'transform:translateX(-50%)',
-    'max-width:calc(100vw - 460px)',
-    'white-space:nowrap',
-    'overflow:hidden',
-    'text-overflow:ellipsis',
-    'padding:6px 14px',
-    'border-radius:999px',
-    'font-family:monospace',
-    'font-size:12px',
-    'font-weight:800',
-    'letter-spacing:0.6px',
-    'background:rgba(9,15,34,0.94)',
-    'border:2px solid #4ade80',
-    'color:#4ade80',
-    'z-index:35',
-    'pointer-events:none',
-    'box-shadow:0 4px 16px rgba(0,0,0,0.55)'
-  ].join(';');
+  engineBadge.style.display = 'none';
   hud.appendChild(engineBadge);
 
   // PC Webbing Control Panel + Speedo Hub (bottom-right on desktop, toggleable)
@@ -117,7 +96,7 @@ window.GTA7 = window.GTA7 || {};
   pcWebPanel.style.cssText = [
     'position:fixed',
     'right:18px',
-    'bottom:18px',
+    'bottom:46px',
     'width:184px',
     'height:184px',
     'z-index:34',
@@ -146,7 +125,7 @@ window.GTA7 = window.GTA7 || {};
   pcWebToggleBtn.style.cssText = [
     'position:fixed',
     'right:18px',
-    'bottom:208px',
+    'bottom:236px',
     'z-index:35',
     'padding:4px 9px',
     'border-radius:999px',
@@ -370,6 +349,23 @@ window.GTA7 = window.GTA7 || {};
     return '#f43f5e';
   }
 
+  function getNitroArcColor(pct) {
+    if (pct > 65) return '#38bdf8';
+    if (pct > 30) return '#22c55e';
+    if (pct > 12) return '#f59e0b';
+    return '#ef4444';
+  }
+
+  function hideOversizedExternalNitroBars() {
+    const ids = ['gta7-nitro-hud', 'nitro-hud', 'nitro-bar-wrap', 'n2o-bar-wrap', 'n2o-hud'];
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && !el.closest('#pc-web-control-panel') && !el.closest('#gta7-mobile-controls')) {
+        el.style.display = 'none';
+      }
+    });
+  }
+
   function drawWebHubDial(ctx, W, H, outerR, innerR, veh, mph, engLv, topMph, hpColor, isPcPanel) {
     if (!ctx) return;
     const cx = W / 2;
@@ -415,6 +411,7 @@ window.GTA7 = window.GTA7 || {};
       const speedRatio = Math.max(0, Math.min(1.15, mph / safeTop));
       const activeEndAng = startAng + sweepAng * Math.min(1, speedRatio);
 
+      // Speedometer outer arc
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.lineWidth = 6.5;
       ctx.lineCap = 'round';
@@ -428,12 +425,39 @@ window.GTA7 = window.GTA7 || {};
       ctx.arc(cx, cy, outerR - 7, startAng, activeEndAng);
       ctx.stroke();
 
+      // Curved N2O arc nested inside the speedometer for both PC & Mobile
+      const n2oLv = Number(veh.n2oLevel ?? veh.n2oTier ?? (veh.hasNitro ? 1 : 0)) || 0;
+      const hasN2O = Boolean(veh.hasNitro || n2oLv > 0);
+      const maxN = Number(veh.maxNitro || (n2oLv > 0 ? n2oLv * 100 : 100)) || 100;
+      const curN = typeof veh.nitro === 'number' ? veh.nitro : (hasN2O ? maxN : 0);
+      const n2oPct = hasN2O ? Math.max(0, Math.min(100, (curN / maxN) * 100)) : 0;
+
+      if (hasN2O) {
+        const n2oRadius = Math.max(innerR + 6, outerR - 15);
+        const n2oRatio = n2oPct / 100;
+        const n2oEndAng = startAng + sweepAng * n2oRatio;
+
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, n2oRadius, startAng, startAng + sweepAng);
+        ctx.stroke();
+
+        if (n2oRatio > 0.005) {
+          ctx.strokeStyle = veh.isBoosting ? '#7dd3fc' : getNitroArcColor(n2oPct);
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(cx, cy, n2oRadius, startAng, n2oEndAng);
+          ctx.stroke();
+        }
+      }
+
       const ticks = 5;
       for (let t = 0; t <= ticks; t++) {
         const ratio = t / ticks;
         const tickAng = startAng + sweepAng * ratio;
         const tickTopMph = Math.round(safeTop * ratio);
-        const r1 = outerR - 14;
+        const r1 = outerR - 11;
         const r2 = outerR - 3;
         ctx.strokeStyle = ratio <= speedRatio ? hpColor : 'rgba(226, 232, 240, 0.45)';
         ctx.lineWidth = 1.5;
@@ -444,7 +468,7 @@ window.GTA7 = window.GTA7 || {};
 
         if (t === 0 || t === ticks) {
           ctx.fillStyle = '#cbd5e1';
-          ctx.font = 'bold 9px monospace';
+          ctx.font = 'bold 8.5px monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(
@@ -455,15 +479,22 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
+      // Engine level + compact N2O readout inside speedo hub
       ctx.fillStyle = hpColor;
-      ctx.font = '800 15px monospace';
+      ctx.font = '800 14px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`L${engLv}`, cx, cy - 7);
+      ctx.fillText(`ENG L${engLv}`, cx, hasN2O ? cy - 10 : cy - 6);
 
       ctx.fillStyle = '#f8fafc';
       ctx.font = '700 10px monospace';
-      ctx.fillText(`${mph}/${topMph}`, cx, cy + 9);
+      ctx.fillText(`${mph}/${topMph}`, cx, hasN2O ? cy + 3 : cy + 9);
+
+      if (hasN2O) {
+        ctx.fillStyle = veh.isBoosting ? '#7dd3fc' : getNitroArcColor(n2oPct);
+        ctx.font = '800 9px monospace';
+        ctx.fillText(`N2O T${Math.max(1, n2oLv)} ${Math.round(n2oPct)}%`, cx, cy + 15);
+      }
     } else if (isPcPanel) {
       ctx.fillStyle = '#7dd3fc';
       ctx.font = '800 11px monospace';
@@ -1797,6 +1828,10 @@ window.GTA7 = window.GTA7 || {};
     const p = S.player;
     if (!p) return;
 
+    hideOversizedExternalNitroBars();
+    engineBadge.classList.add('hidden');
+    engineBadge.style.display = 'none';
+
     const districtLabel =
       typeof GTA7.getDistrictName === 'function' ? GTA7.getDistrictName(p.x, p.z) : 'VICE-NEO';
     setTextIfExists('district-name', districtLabel);
@@ -1868,22 +1903,22 @@ window.GTA7 = window.GTA7 || {};
         if ((veh.nitroEmptyGraceTimer || 0) > 0) {
           const flashOn = Math.floor(performance.now() / 120) % 2 === 0;
           nitroTag = flashOn
-            ? ` • ⚠️ N2O EMPTY — DON'T BRAKE!`
-            : ` • N2O 0% (T${n2oLv})`;
+            ? ` • ⚠️ N2O EMPTY`
+            : ` • N2O T${n2oLv} 0%`;
         } else {
-          nitroTag = ` • N2O ${nitroPct}% (T${n2oLv})`;
+          nitroTag = ` • N2O T${n2oLv} ${nitroPct}%`;
         }
       }
 
       const { level: engLv, topMph } = syncAndGetVehicleSpeedStats(veh);
       const hpColor = getHealthColorHex(veh);
-      const mobileEngNum = `L${engLv}`;
+      const mobileEngNum = `ENG L${engLv}`;
 
       if (lastSeenEngineTier !== null && engLv > lastSeenEngineTier) {
-        upgradeBannerText = `L${engLv} (${topMph})`;
+        upgradeBannerText = `ENG L${engLv} (${topMph})`;
         upgradeBannerTimer = 140;
       } else if (lastSeenN2oTier !== null && currentN2oLv > lastSeenN2oTier) {
-        upgradeBannerText = `T${currentN2oLv}`;
+        upgradeBannerText = `N2O T${currentN2oLv}`;
         upgradeBannerTimer = 140;
       }
       lastSeenEngineTier = engLv;
@@ -1891,7 +1926,7 @@ window.GTA7 = window.GTA7 || {};
 
       setTextIfExists(
         'vehicle-info',
-        `${(veh.name || veh.type || 'VEHICLE').toUpperCase()} • ${mph} MPH • ENG L(${engLv}) (${topMph})${alt}${nitroTag}${waterTag}`
+        `${(veh.name || veh.type || 'VEHICLE').toUpperCase()} • ${mph} MPH • ENG L${engLv} (${topMph} TOP)${alt}${nitroTag}${waterTag}`
       );
 
       const mobileDashEl =
@@ -1918,6 +1953,7 @@ window.GTA7 = window.GTA7 || {};
         if (upgradeBannerTimer > 0) {
           upgradeBannerTimer--;
           engineBadge.textContent = upgradeBannerText;
+          engineBadge.style.display = 'block';
           engineBadge.style.top = '18px';
           engineBadge.style.maxWidth = '92vw';
           engineBadge.style.borderColor = hpColor;
@@ -1925,6 +1961,7 @@ window.GTA7 = window.GTA7 || {};
           engineBadge.classList.remove('hidden');
         } else {
           engineBadge.classList.add('hidden');
+          engineBadge.style.display = 'none';
         }
 
         drawMobileWebSpeedo(veh, mph, engLv, topMph, hpColor);
@@ -1934,12 +1971,8 @@ window.GTA7 = window.GTA7 || {};
         document.querySelectorAll('.eng-tier-readout').forEach((el) => {
           el.textContent = '';
         });
-        engineBadge.style.top = '64px';
-        engineBadge.style.maxWidth = 'calc(100vw - 460px)';
-        engineBadge.textContent = `⚙️ ENG L(${engLv}) (${topMph} TOP)`;
-        engineBadge.style.borderColor = hpColor;
-        engineBadge.style.color = hpColor;
-        engineBadge.classList.remove('hidden');
+        engineBadge.classList.add('hidden');
+        engineBadge.style.display = 'none';
         updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor);
       }
     } else {
@@ -1956,6 +1989,7 @@ window.GTA7 = window.GTA7 || {};
       lastSeenN2oTier = null;
       upgradeBannerTimer = 0;
       engineBadge.classList.add('hidden');
+      engineBadge.style.display = 'none';
       mobileSpeedoCanvas.classList.add('hidden');
       document.querySelectorAll('.eng-tier-readout').forEach((el) => {
         el.textContent = '';
