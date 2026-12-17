@@ -675,23 +675,26 @@ window.GTA7 = window.GTA7 || {};
                 const sideSign = isRight ? 1 : -1;
 
                 if (progress < 0.35) {
-                  // Shoulder back & fist chambered at chest/shoulder height
+                  // Shoulder back and fist chambered at chest/shoulder height
                   const wind = progress / 0.35;
-                  if (rig.torso) rig.torso.rotation.y = -sideSign * 0.28 * wind;
-                  punchArm.rotation.x = -0.55 * wind;
+                  if (rig.torso) rig.torso.rotation.y = -sideSign * 0.32 * wind;
+                  punchArm.rotation.x = -0.62 * wind;
                   punchArm.rotation.z = 0;
                 } else {
-                  // Straight horizontal punch forward (no upward uppercut scoop)
-                  const thrust = Math.sin(((progress - 0.35) / 0.65) * Math.PI);
+                  // Snappy straight horizontal punch forward
+                  const rawThrust = (progress - 0.35) / 0.65;
+                  const thrust = rawThrust < 0.45
+                    ? rawThrust / 0.45
+                    : Math.max(0, 1 - (rawThrust - 0.45) / 0.55);
                   if (rig.torso) {
-                    rig.torso.rotation.y = -sideSign * 0.28 * (1 - thrust) + sideSign * 0.22 * thrust;
+                    rig.torso.rotation.y = -sideSign * 0.32 * (1 - thrust) + sideSign * 0.26 * thrust;
                   }
-                  punchArm.rotation.x = -0.55 - 1.02 * thrust;
+                  punchArm.rotation.x = -0.62 - 0.91 * thrust;
                   punchArm.rotation.z = 0;
                 }
 
-                guardArm.rotation.x = -0.75;
-                guardArm.rotation.z = sideSign * 0.15;
+                guardArm.rotation.x = -0.78;
+                guardArm.rotation.z = sideSign * 0.16;
 
                 if (p.meleeTimer === 0) {
                   if (rig.torso) rig.torso.rotation.y = 0;
@@ -710,6 +713,7 @@ window.GTA7 = window.GTA7 || {};
                 }
               }
             }
+          }
 
           p.mesh.position.set(p.x, p.y, p.z);
           p.mesh.rotation.y = p.yaw;
