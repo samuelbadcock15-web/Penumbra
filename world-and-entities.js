@@ -192,21 +192,12 @@ GTA7.initWorld = function (scene) {
     { name: 'SAFEHOUSE #201 (NEON MANOR)', x: -10, z: 205, w: 44, h: 20, d: 38, color: '#0369a1', sky: false, neon: 0x4ade80, interiorType: 'house', modal: 'house' }
   ];
 
-walkInBuildings.forEach((b) => {
-  const built = GTA7.Models.createWalkInBuilding(b);
-  scene.add(built.group);
-  S.aimTargets.push(built.group);
-  S.colliders.push(...built.colliders);
-  if (built.roof) S.roofs.push(built.roof);
-
-  if (b.name === 'ALL SAINTS HOSPITAL') {
-    S.hospitalBuilding = {
-      spec: b,
-      group: built.group,
-      colliders: built.colliders,
-      roof: built.roof
-    };
-  }
+  walkInBuildings.forEach((b) => {
+    const built = GTA7.Models.createWalkInBuilding(b);
+    scene.add(built.group);
+    S.aimTargets.push(built.group);
+    S.colliders.push(...built.colliders);
+    if (built.roof) S.roofs.push(built.roof);
 
     if (b.modal) {
       const spotX = b.x - b.w * 0.05;
@@ -357,7 +348,7 @@ walkInBuildings.forEach((b) => {
   spawnVehicle('sedan', 'Downtown Taxi', 93.5, -50, 0, 0xfacc15, 1.45);
   spawnVehicle('police', 'LSPD Interceptor #1', -145, 6.5, Math.PI / 2, 0x0f172a, 1.9);
   spawnVehicle('police', 'LSPD Interceptor #2', 106.5, 140, Math.PI, 0x0f172a, 1.9);
-  spawnVehicle('ambulance', 'All Saints EMS', 150, -200, -Math.PI / 2, 0xf8fafc, 1.75);
+  spawnVehicle('ambulance', 'All Saints EMS', 106.5, -200, Math.PI / 2, 0xf8fafc, 1.75);
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -106.5, -106.5, Math.PI / 2, 0xf59e0b, 0.85);
 
@@ -933,35 +924,16 @@ GTA7.handleInteract = function () {
 };
 
 GTA7.getDistrictName = function (x, z) {
-if (GTA7.Block3 && typeof GTA7.Block3.getDistrictName === 'function') {
-const b3Name = GTA7.Block3.getDistrictName(x, z);
-if (b3Name) return b3Name;
-}
-if (GTA7.Block2 && typeof GTA7.Block2.getDistrictName === 'function') {
-const b2Name = GTA7.Block2.getDistrictName(x, z);
-if (b2Name) return b2Name;
-}
-if (x > 385) return 'GTA 7 MILITARY AIRBASE';
-if (z > 140 && x < 60) return 'PALM RESIDENTIAL';
-if (x > 130 && z < -130) return 'ALL SAINTS MEDICAL';
-return 'VICE-NEO DOWNTOWN';
-};
-
-GTA7.flipHospital180 = function () {
-const S = GTA7.State;
-const hb = S && S.hospitalBuilding;
-if (!hb || !hb.group) return;
-
-hb.group.rotation.y += Math.PI;
-
-const cx = hb.spec.x;
-const cz = hb.spec.z;
-for (const c of hb.colliders) {
-c.x = cx - (c.x - cx);
-c.z = cz - (c.z - cz);
-}
-
-if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
-GTA7.Audio.playUiChime(true);
-}
+  if (GTA7.Block3 && typeof GTA7.Block3.getDistrictName === 'function') {
+    const b3Name = GTA7.Block3.getDistrictName(x, z);
+    if (b3Name) return b3Name;
+  }
+  if (GTA7.Block2 && typeof GTA7.Block2.getDistrictName === 'function') {
+    const b2Name = GTA7.Block2.getDistrictName(x, z);
+    if (b2Name) return b2Name;
+  }
+  if (x > 385) return 'GTA 7 MILITARY AIRBASE';
+  if (z > 140 && x < 60) return 'PALM RESIDENTIAL';
+  if (x > 130 && z < -130) return 'ALL SAINTS MEDICAL';
+  return 'VICE-NEO DOWNTOWN';
 };
