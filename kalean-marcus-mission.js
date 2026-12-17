@@ -45,6 +45,24 @@ window.GTA7 = window.GTA7 || {};
     return el;
   }
 
+  function speakDispatch(text) {
+    const audio = GTA7.Audio;
+    if (audio && typeof audio.ensureRunning === 'function') {
+      audio.ensureRunning();
+    }
+    if (audio && audio.muted) return;
+    if (!('speechSynthesis' in window)) return;
+
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.05;
+      u.pitch = 0.92;
+      u.volume = 0.85;
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
   function showMissionRadio(text, speak = true) {
     const el = ensureMissionBanner();
     if (el) {
@@ -52,14 +70,8 @@ window.GTA7 = window.GTA7 || {};
       el.style.display = 'block';
       Mission.bannerTimer = 300;
     }
-    if (speak && !Mission.muted && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.rate = 1.05;
-        u.pitch = 0.92;
-        window.speechSynthesis.speak(u);
-      } catch (_) {}
+    if (speak) {
+      speakDispatch(text);
     }
   }
 
@@ -81,7 +93,6 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // Spawn Kalean's patrol car parked on open grass away from roads and buildings
     if (GTA7.Models && typeof GTA7.Models.createVehicleMesh === 'function') {
       const carX = 44;
       const carZ = -145;
@@ -95,6 +106,7 @@ window.GTA7 = window.GTA7 || {};
       const cruiser = {
         type: 'police',
         name: 'LSPD Unit #412 (Kalean)',
+        isKaleanCruiser: true,
         x: carX,
         y: 0,
         z: carZ,
@@ -129,7 +141,6 @@ window.GTA7 = window.GTA7 || {};
       S.vehicles.unshift(cruiser);
     }
 
-    // Spawn Officer Marcus Vance in the first zone (east of the river/bridge)
     if (GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function') {
       const mMesh = GTA7.Models.createHumanMesh({
         isCop: true,
@@ -153,7 +164,6 @@ window.GTA7 = window.GTA7 || {};
       };
     }
 
-    // Pickup beacon ring on the ground
     if (window.THREE) {
       const beacon = new THREE.Mesh(
         new THREE.RingGeometry(2.2, 3.1, 28),
@@ -175,7 +185,7 @@ window.GTA7 = window.GTA7 || {};
   function announceMarcusPickupInVehicle() {
     Mission.started = true;
     showMissionRadio(
-      `📻 DISPATCH TO BADGE #412 (KALEAN VEX): Pick up Officer Marcus Vance at X:${MARCUS_PICKUP.x}, Z:${MARCUS_PICKUP.z} (${MARCUS_PICKUP.label}).`,
+      `DISPATCH TO BADGE #412, KALEAN VEX: Pick up Officer Marcus Vance at X ${MARCUS_PICKUP.x}, Z ${MARCUS_PICKUP.z}, ${MARCUS_PICKUP.label}.`,
       true
     );
   }
@@ -196,13 +206,11 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // Trigger dispatch & location whenever player enters ANY vehicle before picking up Marcus
     if (!Mission.pickedUpMarcus && p.inVehicle && p.inVehicle !== Mission.lastVehicle) {
       announceMarcusPickupInVehicle();
     }
     Mission.lastVehicle = p.inVehicle || null;
 
-    // Check pickup when in a vehicle (or nearby) with Marcus
     if (!Mission.pickedUpMarcus && Mission.marcus && Mission.marcus.mesh) {
       const distToMarcus = Math.hypot(p.x - Mission.marcus.x, p.z - Mission.marcus.z);
       if (p.inVehicle && distToMarcus < 11) {
@@ -212,7 +220,7 @@ window.GTA7 = window.GTA7 || {};
         if (Mission.markerMesh) Mission.markerMesh.visible = false;
         if (typeof p.money === 'number') p.money += 500;
         showMissionRadio(
-          '✅ Officer Marcus Vance is in the ride! Mission 1 Complete (+$500). Patrol Vice-Neo.',
+          'Officer Marcus Vance is in the ride! Mission 1 Complete, plus $500. Patrol Vice-Neo.',
           true
         );
       } else if (p.inVehicle && Mission.started) {
