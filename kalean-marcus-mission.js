@@ -7,7 +7,9 @@ window.GTA7 = window.GTA7 || {};
     initialized: false,
     started: false,
     pickedUpMarcus: false,
+    wasInVehicleAfterPickup: false,
     lastVehicle: null,
+    marcusCallCooldown: 0,
     marcus: null,
     markerMesh: null,
     bannerEl: null,
@@ -57,7 +59,7 @@ window.GTA7 = window.GTA7 || {};
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.rate = 1.05;
-      u.pitch = 0.92;
+      u.pitch = 0.96;
       u.volume = 0.85;
       window.speechSynthesis.speak(u);
     } catch (_) {}
@@ -72,6 +74,108 @@ window.GTA7 = window.GTA7 || {};
     }
     if (speak) {
       speakDispatch(text);
+    }
+  }
+
+  function canMarcusMoveTo(x, z, radius = 1.45) {
+    if (typeof GTA7.canPedMoveTo === 'function') {
+      return GTA7.canPedMoveTo(x, z, radius);
+    }
+    return true;
+  }
+
+  function placeMarcusNearPlayer(p) {
+    const m = Mission.marcus;
+    if (!m || !m.mesh || !p) return;
+
+    const backYaw = (p.yaw || 0) + Math.PI;
+    let sx = p.x + Math.sin(backYaw) * 3.2;
+    let sz = p.z + Math.cos(backYaw) * 3.2;
+
+    if (!canMarcusMoveTo(sx, sz, 1.45)) {
+      const sideX = p.x + Math.cos(p.yaw || 0) * 3.0;
+      const sideZ = p.z - Math.sin(p.yaw || 0) * 3.0;
+      if (canMarcusMoveTo(sideX, sideZ, 1.45)) {
+        sx = sideX;
+        sz = sideZ;
+      } else {
+        sx = p.x;
+        sz = p.z;
+      }
+    }
+
+    m.x = sx;
+    m.z = sz;
+    m.yaw = Math.atan2(p.x - m.x, p.z - m.z);
+
+    if (typeof GTA7.resolvePedWallStuck === 'function') {
+      GTA7.resolvePedWallStuck(m, 1.45);
+    }
+
+    m.mesh.visible = true;
+    m.mesh.rotation.set(0, m.yaw, 0);
+    m.mesh.position.set(m.x, p.y || 0, m.z);
+  }
+
+  function updateMarcusFollowOnFoot(p) {
+    const m = Mission.marcus;
+    if (!m || !m.mesh || !p) return;
+
+    m.mesh.visible = true;
+    m.mesh.rotation.z = 0;
+    m.mesh.position.y = p.y || 0;
+
+    if (typeof GTA7.resolvePedWallStuck === 'function') {
+      GTA7.resolvePedWallStuck(m, 1.45);
+    }
+
+    const dx = p.x - m.x;
+    const dz = p.z - m.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 0.01) {
+      m.yaw = Math.atan2(dx, dz);
+    }
+
+    const followSpeed = Math.max(0.28, (p.speed || 0.55) * 0.96);
+    if (dist > 3.8) {
+      const step = Math.min(followSpeed, dist - 3.4);
+      const nx = m.x + Math.sin(m.yaw) * step;
+      const nz = m.z + Math.cos(m.yaw) * step;
+
+      if (canMarcusMoveTo(nx, nz, 1.45)) {
+        m.x = nx;
+        m.z = nz;
+      } else {
+        const offsets = [0.6, -0.6, 1.2, -1.2];
+        for (const off of offsets) {
+          const ang = m.yaw + off;
+          const tx = m.x + Math.sin(ang) * step;
+          const tz = m.z + Math.cos(ang) * step;
+          if (canMarcusMoveTo(tx, tz, 1.45)) {
+            m.yaw = ang;
+            m.x = tx;
+            m.z = tz;
+            break;
+          }
+        }
+      }
+
+      m.walkCycle = (m.walkCycle || 0) + 0.24;
+    } else {
+      m.walkCycle = 0;
+    }
+
+    m.mesh.position.set(m.x, p.y || 0, m.z);
+    m.mesh.rotation.y = m.yaw;
+
+    const rig = m.mesh.userData && m.mesh.userData.rig;
+    if (rig) {
+      const swing = m.walkCycle > 0 ? Math.sin(m.walkCycle) * 0.55 : 0;
+      rig.leftLeg.rotation.x = swing;
+      rig.rightLeg.rotation.x = -swing;
+      rig.leftArm.rotation.x = -swing * 0.7;
+      rig.rightArm.rotation.x = swing * 0.7;
     }
   }
 
@@ -166,6 +270,8 @@ window.GTA7 = window.GTA7 || {};
         name: 'Officer Marcus Vance',
         x: MARCUS_PICKUP.x,
         z: MARCUS_PICKUP.z,
+        yaw: Math.PI / 2,
+        walkCycle: 0,
         joined: false,
         mesh: mMesh
       };
@@ -213,32 +319,65 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    if (!Mission.pickedUpMarcus && p.inVehicle && p.inVehicle !== Mission.lastVehicle) {
-      announceMarcusPickupInVehicle();
+    if (Mission.marcusCallCooldown > 0) {
+      Mission.marcusCallCooldown--;
     }
-    Mission.lastVehicle = p.inVehicle || null;
 
-    if (!Mission.pickedUpMarcus && Mission.marcus && Mission.marcus.mesh) {
-      const distToMarcus = Math.hypot(p.x - Mission.marcus.x, p.z - Mission.marcus.z);
-      if (p.inVehicle && distToMarcus < 11) {
-        Mission.pickedUpMarcus = true;
-        Mission.marcus.joined = true;
-        Mission.marcus.mesh.visible = false;
-        if (Mission.markerMesh) Mission.markerMesh.visible = false;
-        if (S.marcusMission) S.marcusMission.active = false;
-        if (typeof p.money === 'number') p.money += 500;
-        showMissionRadio(
-          'Officer Marcus Vance is in the ride! Mission 1 Complete, plus $500. Patrol Vice-Neo.',
-          true
-        );
-      } else if (p.inVehicle && Mission.started) {
-        const banner = document.getElementById('prompt-banner');
-        if (banner && !p.activeModal && banner.classList.contains('hidden')) {
-          banner.textContent = `Drive to Marcus Vance (${Math.round(distToMarcus)}m) • X:${MARCUS_PICKUP.x}, Z:${MARCUS_PICKUP.z}`;
-          banner.classList.remove('hidden');
+    if (!Mission.pickedUpMarcus) {
+      if (p.inVehicle && p.inVehicle !== Mission.lastVehicle) {
+        announceMarcusPickupInVehicle();
+      }
+      Mission.lastVehicle = p.inVehicle || null;
+
+      if (Mission.marcus && Mission.marcus.mesh) {
+        const distToMarcus = Math.hypot(p.x - Mission.marcus.x, p.z - Mission.marcus.z);
+        if (p.inVehicle && distToMarcus < 11) {
+          Mission.pickedUpMarcus = true;
+          Mission.wasInVehicleAfterPickup = true;
+          Mission.marcus.joined = true;
+          Mission.marcus.mesh.visible = false;
+          if (Mission.markerMesh) Mission.markerMesh.visible = false;
+          if (S.marcusMission) S.marcusMission.active = false;
+          if (typeof p.money === 'number') p.money += 500;
+          showMissionRadio(
+            'Officer Marcus Vance is in the ride! Mission 1 Complete, plus $500. Patrol Vice-Neo.',
+            true
+          );
+        } else if (p.inVehicle && Mission.started) {
+          const banner = document.getElementById('prompt-banner');
+          if (banner && !p.activeModal && banner.classList.contains('hidden')) {
+            banner.textContent = `Drive to Marcus Vance (${Math.round(distToMarcus)}m) • X:${MARCUS_PICKUP.x}, Z:${MARCUS_PICKUP.z}`;
+            banner.classList.remove('hidden');
+          }
         }
       }
+      return;
     }
+
+    // After Marcus has been picked up: ride in vehicle, or call out & follow on foot when exiting
+    if (p.inVehicle) {
+      Mission.wasInVehicleAfterPickup = true;
+      if (Mission.marcus && Mission.marcus.mesh) {
+        Mission.marcus.mesh.visible = false;
+        Mission.marcus.x = p.x;
+        Mission.marcus.z = p.z;
+      }
+    } else if (!p.isFreefalling && !p.activeModal) {
+      if (Mission.wasInVehicleAfterPickup) {
+        Mission.wasInVehicleAfterPickup = false;
+        placeMarcusNearPlayer(p);
+        if (Mission.marcusCallCooldown <= 0) {
+          Mission.marcusCallCooldown = 240;
+          showMissionRadio(
+            'Officer Marcus Vance: Kalean! Hold up, I got your six—following you now!',
+            true
+          );
+        }
+      }
+      updateMarcusFollowOnFoot(p);
+    }
+
+    Mission.lastVehicle = p.inVehicle || null;
   }
 
   if (typeof GTA7.initWorld === 'function') {
