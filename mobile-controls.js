@@ -4,10 +4,15 @@ window.GTA7 = window.GTA7 || {};
   function initMobileControls() {
     if (document.getElementById('gta7-mobile-controls')) return;
 
-    // 1. Inject responsive mobile HUD styles (hidden on desktop PC)
+    // 1. Inject responsive mobile HUD styles (hidden on desktop PC) + hide top HP/Armor bars everywhere
     const style = document.createElement('style');
     style.id = 'gta7-mobile-styles';
     style.textContent = `
+      #health-bar-wrap,
+      #armor-bar-wrap {
+        display: none !important;
+      }
+
       #gta7-mobile-controls {
         position: fixed;
         inset: 0;
@@ -58,11 +63,6 @@ window.GTA7 = window.GTA7 || {};
           right: 12px !important;
           gap: 4px !important;
         }
-        #health-bar-wrap, #armor-bar-wrap {
-          width: 145px !important;
-          padding: 4px 8px !important;
-        }
-        .bar-bg { width: 85px !important; height: 8px !important; }
         #weapon-info, #vehicle-info {
           font-size: 10px !important;
           padding: 4px 8px !important;
@@ -99,6 +99,18 @@ window.GTA7 = window.GTA7 || {};
         backdrop-filter: blur(6px);
         pointer-events: auto;
         touch-action: none;
+        overflow: visible;
+      }
+
+      /* Curved Top-Edge Health + Transparent Blue Shield Arc */
+      #mob-joy-vitals-svg {
+        position: absolute;
+        inset: -10px;
+        width: calc(100% + 20px);
+        height: calc(100% + 20px);
+        pointer-events: none;
+        z-index: 5;
+        overflow: visible;
       }
 
       #mob-joy-web {
@@ -469,6 +481,19 @@ window.GTA7 = window.GTA7 || {};
       </div>
 
       <div id="mob-joy-zone">
+        <svg id="mob-joy-vitals-svg" viewBox="0 0 216 216">
+          <!-- Top curve arc from 210 deg to 330 deg (radius 100 centered at 108,108) -->
+          <path id="mob-hp-arc-bg"
+            d="M 21.39 58 A 100 100 0 0 1 194.61 58"
+            fill="none" stroke="rgba(15, 23, 42, 0.72)" stroke-width="8" stroke-linecap="round" />
+          <path id="mob-hp-arc-fill"
+            d="M 21.39 58 A 100 100 0 0 1 194.61 58"
+            fill="none" stroke="#22c55e" stroke-width="7" stroke-linecap="round" />
+          <!-- Transparent blue shield overlay over health arc -->
+          <path id="mob-shield-arc-fill"
+            d="M 21.39 58 A 100 100 0 0 1 194.61 58"
+            fill="none" stroke="rgba(56, 189, 248, 0.58)" stroke-width="7" stroke-linecap="round" />
+        </svg>
         <svg id="mob-joy-web" viewBox="0 0 196 196">
           <circle cx="98" cy="98" r="68" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.55"/>
           <circle cx="98" cy="98" r="42" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.45"/>
@@ -509,6 +534,39 @@ window.GTA7 = window.GTA7 || {};
 
     const S = GTA7.State;
     if (!S) return;
+
+    const hpArcFill = document.getElementById('mob-hp-arc-fill');
+    const shieldArcFill = document.getElementById('mob-shield-arc-fill');
+    const arcTotalLen = hpArcFill && typeof hpArcFill.getTotalLength === 'function'
+      ? hpArcFill.getTotalLength()
+      : 210;
+
+    if (hpArcFill) {
+      hpArcFill.style.strokeDasharray = String(arcTotalLen);
+      hpArcFill.style.strokeDashoffset = '0';
+    }
+    if (shieldArcFill) {
+      shieldArcFill.style.strokeDasharray = String(arcTotalLen);
+      shieldArcFill.style.strokeDashoffset = String(arcTotalLen);
+    }
+
+    function updateCurvedVitals(p) {
+      if (!p || !hpArcFill || !shieldArcFill) return;
+      const rawHp = p.hp ?? p.health ?? 100;
+      const maxHp = p.maxHp ?? p.maxHealth ?? 100;
+      const hpRatio = Math.max(0, Math.min(1, maxHp > 0 ? rawHp / maxHp : 0));
+
+      const rawArmor = p.armor ?? p.shield ?? 0;
+      const maxArmor = p.maxArmor ?? p.maxShield ?? 100;
+      const armorRatio = Math.max(0, Math.min(1, maxArmor > 0 ? rawArmor / maxArmor : 0));
+
+      hpArcFill.style.strokeDashoffset = String(arcTotalLen * (1 - hpRatio));
+      hpArcFill.setAttribute('stroke', hpRatio > 0.45 ? '#22c55e' : hpRatio > 0.2 ? '#eab308' : '#ef4444');
+
+      // Transparent blue shield sits over whatever health is present
+      shieldArcFill.style.strokeDashoffset = String(arcTotalLen * (1 - armorRatio));
+      shieldArcFill.style.opacity = armorRatio > 0 ? '1' : '0';
+    }
 
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
@@ -986,7 +1044,7 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    // 6. Dynamic Context Labels (On-Foot vs Driving vs Flying vs Freefall + Armed vs Unarmed)
+    // 6. Dynamic Context Labels & Curved Vitals (On-Foot vs Driving vs Flying vs Freefall + Armed vs Unarmed)
     const interactBtn = document.getElementById('mob-btn-interact');
     const altUpBtn = document.getElementById('mob-btn-alt-up');
     const altDnBtn = document.getElementById('mob-btn-alt-down');
@@ -998,6 +1056,8 @@ window.GTA7 = window.GTA7 || {};
     setInterval(() => {
       const p = S.player;
       if (!p) return;
+
+      updateCurvedVitals(p);
 
       const mapBox = findActiveMapBox();
       const modalOpen = Boolean(p.activeModal) || Boolean(mapBox);
