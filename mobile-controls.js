@@ -4,15 +4,10 @@ window.GTA7 = window.GTA7 || {};
   function initMobileControls() {
     if (document.getElementById('gta7-mobile-controls')) return;
 
-    // 1. Inject responsive mobile HUD styles (hidden on desktop PC) + hide top HP/Armor bars everywhere
+    // 1. Inject responsive mobile HUD styles (PC keeps HP & Armor bars)
     const style = document.createElement('style');
     style.id = 'gta7-mobile-styles';
     style.textContent = `
-      #health-bar-wrap,
-      #armor-bar-wrap {
-        display: none !important;
-      }
-
       #gta7-mobile-controls {
         position: fixed;
         inset: 0;
@@ -40,6 +35,9 @@ window.GTA7 = window.GTA7 || {};
         #gta7-mobile-controls {
           display: block;
         }
+        /* Hide top HP & Armor bars ONLY on mobile (PC keeps them) */
+        #health-bar-wrap,
+        #armor-bar-wrap,
         #controls-hint,
         #throwable-info {
           display: none !important;
@@ -482,14 +480,12 @@ window.GTA7 = window.GTA7 || {};
 
       <div id="mob-joy-zone">
         <svg id="mob-joy-vitals-svg" viewBox="0 0 216 216">
-          <!-- Top curve arc from 210 deg to 330 deg (radius 100 centered at 108,108) -->
           <path id="mob-hp-arc-bg"
             d="M 21.39 58 A 100 100 0 0 1 194.61 58"
             fill="none" stroke="rgba(15, 23, 42, 0.72)" stroke-width="8" stroke-linecap="round" />
           <path id="mob-hp-arc-fill"
             d="M 21.39 58 A 100 100 0 0 1 194.61 58"
             fill="none" stroke="#22c55e" stroke-width="7" stroke-linecap="round" />
-          <!-- Transparent blue shield overlay over health arc -->
           <path id="mob-shield-arc-fill"
             d="M 21.39 58 A 100 100 0 0 1 194.61 58"
             fill="none" stroke="rgba(56, 189, 248, 0.58)" stroke-width="7" stroke-linecap="round" />
@@ -525,7 +521,7 @@ window.GTA7 = window.GTA7 || {};
     `;
     document.body.appendChild(root);
 
-    // Separate fixed X button outside #gta7-mobile-controls, positioned dynamically at top-right of the minimap/map box
+    // Separate fixed X button outside #gta7-mobile-controls
     const mapCloseBtn = document.createElement('button');
     mapCloseBtn.id = 'mob-btn-map-close';
     mapCloseBtn.textContent = '✕';
@@ -563,13 +559,32 @@ window.GTA7 = window.GTA7 || {};
       hpArcFill.style.strokeDashoffset = String(arcTotalLen * (1 - hpRatio));
       hpArcFill.setAttribute('stroke', hpRatio > 0.45 ? '#22c55e' : hpRatio > 0.2 ? '#eab308' : '#ef4444');
 
-      // Transparent blue shield sits over whatever health is present
       shieldArcFill.style.strokeDashoffset = String(arcTotalLen * (1 - armorRatio));
       shieldArcFill.style.opacity = armorRatio > 0 ? '1' : '0';
     }
 
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+
+    // Strip "[TAB] MAP" / "TAB: MAP" / "TAB MAP" from the time/daytime HUD line on mobile only
+    function stripTabMapHint() {
+      if (!isMobileViewport()) return;
+      const hud = document.getElementById('hud') || document.body;
+      const candidates = hud.querySelectorAll('span, div, small, p');
+      for (const el of candidates) {
+        if (el.children.length > 0 || el.closest('#gta7-mobile-controls')) continue;
+        const txt = el.textContent || '';
+        if (/tab/i.test(txt) && /map/i.test(txt)) {
+          const cleaned = txt
+            .replace(/\s*[•·|\-\/]?\s*(\[?\s*tab\s*\]?\s*[:\-]?\s*map)\s*/gi, ' ')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+          if (cleaned !== txt.trim()) {
+            el.textContent = cleaned;
+          }
+        }
+      }
+    }
 
     function clearTextSelection() {
       const sel = window.getSelection ? window.getSelection() : null;
@@ -933,14 +948,10 @@ window.GTA7 = window.GTA7 || {};
       btn.addEventListener('mousedown', trigger);
     };
 
-    // Left Forward / Back arrows
     bindHoldKey('mob-arrow-fwd', 'w');
     bindHoldKey('mob-arrow-back', 's');
-
-    // Jump built into webbed pad
     bindHoldKey('mob-btn-jump-web', ' ');
 
-    // Small recycle weapon-cycle button built into webbed pad
     bindTap('mob-btn-recycle-wpn', () => {
       const p = S.player;
       if (!p) return;
@@ -949,13 +960,11 @@ window.GTA7 = window.GTA7 || {};
       p.currentWeapon = list[next];
     });
 
-    // MAP button between recycle (top-center) and right arrow
     bindTap('mob-btn-map-web', () => {
       resetAllMovementInputs();
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
     });
 
-    // Mute/Unmute button between left arrow and recycle (top-center)
     bindTap('mob-btn-mute-web', () => {
       if (GTA7.Audio && typeof GTA7.Audio.toggleMute === 'function') {
         GTA7.Audio.toggleMute();
@@ -964,7 +973,6 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    // Q and E buttons: punch/kick when unarmed, fire weapon when armed
     let qFireInterval = null;
     const qBtn = document.getElementById('mob-btn-q');
     const startQ = (e) => {
@@ -1028,11 +1036,9 @@ window.GTA7 = window.GTA7 || {};
       if (typeof GTA7.throwGrenade === 'function') GTA7.throwGrenade();
     });
 
-    // Aircraft altitude buttons
     bindHoldKey('mob-btn-alt-up', 'q');
     bindHoldKey('mob-btn-alt-down', 'e');
 
-    // Utility Bar (Radio / Horn)
     bindTap('mob-btn-radio', () => {
       if (GTA7.Audio && typeof GTA7.Audio.cycleRadioStation === 'function') {
         GTA7.Audio.cycleRadioStation();
@@ -1044,7 +1050,7 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    // 6. Dynamic Context Labels & Curved Vitals (On-Foot vs Driving vs Flying vs Freefall + Armed vs Unarmed)
+    // 6. Dynamic Context Labels & Curved Vitals
     const interactBtn = document.getElementById('mob-btn-interact');
     const altUpBtn = document.getElementById('mob-btn-alt-up');
     const altDnBtn = document.getElementById('mob-btn-alt-down');
@@ -1058,6 +1064,7 @@ window.GTA7 = window.GTA7 || {};
       if (!p) return;
 
       updateCurvedVitals(p);
+      stripTabMapHint();
 
       const mapBox = findActiveMapBox();
       const modalOpen = Boolean(p.activeModal) || Boolean(mapBox);
