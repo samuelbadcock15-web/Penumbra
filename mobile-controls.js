@@ -370,19 +370,19 @@ window.GTA7 = window.GTA7 || {};
 
       #mob-btn-radio, #mob-btn-horn { display: none; }
 
-      /* Mobile Map Close (X) Button */
+      /* Red X anchored to top-right of the minimap / close hint area */
       #mob-btn-map-close {
         position: fixed;
         top: 16px;
         right: 16px;
         z-index: 2147483647;
-        width: 48px;
-        height: 48px;
+        width: 34px;
+        height: 34px;
         border-radius: 50%;
         border: 2px solid #fda4af;
         background: rgba(225, 29, 72, 0.95);
         color: #fff;
-        font-size: 22px;
+        font-size: 16px;
         font-weight: 900;
         line-height: 1;
         display: none;
@@ -393,7 +393,7 @@ window.GTA7 = window.GTA7 || {};
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
-        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.75);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
       }
 
       #mob-btn-map-close.show {
@@ -443,7 +443,7 @@ window.GTA7 = window.GTA7 || {};
     `;
     document.body.appendChild(root);
 
-    // Separate fixed X button outside #gta7-mobile-controls so it stays visible when modals hide the HUD controls
+    // Separate fixed X button outside #gta7-mobile-controls, positioned dynamically at top-right of the minimap/map box
     const mapCloseBtn = document.createElement('button');
     mapCloseBtn.id = 'mob-btn-map-close';
     mapCloseBtn.textContent = '✕';
@@ -549,29 +549,51 @@ window.GTA7 = window.GTA7 || {};
       jumpWebBtn.classList.remove('active');
     }
 
-    function getVisibleMapElements() {
-      const found = [];
-      const candidates = document.querySelectorAll('#map-overlay, #map-modal, .map-modal, .map-overlay');
-      for (const el of candidates) {
-        if (el === root || root.contains(el) || el === mapCloseBtn) continue;
+    function findActiveMapBox() {
+      // Look for any visible element that contains "tab" or "esc" to close, or is a visible map container/canvas
+      const allEls = document.querySelectorAll('div, section, aside, canvas');
+      for (const el of allEls) {
+        if (el === root || root.contains(el) || el === mapCloseBtn || el.id === 'radar-canvas') continue;
         const cs = window.getComputedStyle(el);
         const rect = el.getBoundingClientRect();
         if (
-          cs.display !== 'none' &&
-          cs.visibility !== 'hidden' &&
-          parseFloat(cs.opacity || '1') > 0 &&
-          rect.width > 120 &&
-          rect.height > 120
+          cs.display === 'none' ||
+          cs.visibility === 'hidden' ||
+          parseFloat(cs.opacity || '1') <= 0 ||
+          rect.width < 120 ||
+          rect.height < 120
         ) {
-          found.push(el);
+          continue;
+        }
+        const txt = (el.textContent || '').toLowerCase();
+        const idOrClass = `${el.id || ''} ${el.className || ''}`.toLowerCase();
+        if (
+          (txt.includes('tab') && txt.includes('close')) ||
+          (txt.includes('esc') && txt.includes('close')) ||
+          idOrClass.includes('minimap') ||
+          idOrClass.includes('map-modal') ||
+          idOrClass.includes('map-overlay')
+        ) {
+          return { el, rect };
         }
       }
-      return found;
+      return null;
     }
 
-    function isMapOverlayVisible() {
-      if (S.player && S.player.activeModal) return true;
-      return getVisibleMapElements().length > 0;
+    function positionCloseBtnAtMinimapTopRight() {
+      const box = findActiveMapBox();
+      if (!box) {
+        mapCloseBtn.style.top = '16px';
+        mapCloseBtn.style.right = '16px';
+        mapCloseBtn.style.left = 'auto';
+        return;
+      }
+      // Place red X right at the top-right corner of the minimap / map box
+      const topPos = Math.max(8, Math.round(box.rect.top - 8));
+      const rightPos = Math.max(8, Math.round(window.innerWidth - box.rect.right - 8));
+      mapCloseBtn.style.top = `${topPos}px`;
+      mapCloseBtn.style.right = `${rightPos}px`;
+      mapCloseBtn.style.left = 'auto';
     }
 
     const closeMapOverlay = (e) => {
@@ -582,13 +604,6 @@ window.GTA7 = window.GTA7 || {};
 
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
-
-      const openMaps = getVisibleMapElements();
-      for (const mapEl of openMaps) {
-        mapEl.classList.remove('open', 'active', 'visible', 'show');
-        mapEl.classList.add('hidden');
-        mapEl.style.display = 'none';
-      }
 
       if (S.player) S.player.activeModal = null;
       resetAllMovementInputs();
@@ -904,14 +919,22 @@ window.GTA7 = window.GTA7 || {};
       const p = S.player;
       if (!p) return;
 
-      const modalOpen = Boolean(p.activeModal) || isMapOverlayVisible();
+      const mapBox = findActiveMapBox();
+      const modalOpen = Boolean(p.activeModal) || Boolean(mapBox);
+
       if (modalOpen !== wasModalOpen) {
         wasModalOpen = modalOpen;
         resetAllMovementInputs();
       }
 
       root.classList.toggle('hidden', modalOpen);
-      mapCloseBtn.classList.toggle('show', isMobileViewport() && modalOpen);
+
+      if (isMobileViewport() && modalOpen) {
+        positionCloseBtnAtMinimapTopRight();
+        mapCloseBtn.classList.add('show');
+      } else {
+        mapCloseBtn.classList.remove('show');
+      }
 
       const armed = isArmed();
       qBtn.textContent = armed ? 'Q 🔥' : 'Q';
