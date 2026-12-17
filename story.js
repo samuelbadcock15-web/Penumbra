@@ -179,7 +179,7 @@ GTA7.initStoryTab = function () {
   // 2. Add the "STORY" Tab Button on the Main HUD
   const tabBtn = document.createElement('button');
   tabBtn.id = 'story-tab-btn';
-  tabBtn.textContent = '📖 STORY [J]';
+  tabBtn.textContent = '📖';
   const hud = document.getElementById('hud');
   (hud || document.body).appendChild(tabBtn);
 
