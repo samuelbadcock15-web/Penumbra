@@ -1,12 +1,6 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  const HOME = {
-    x: 0,
-    z: 0,
-    crowdRadius: 8
-  };
-
   const ROYAL_MIRAGE_CASINO = {
     name: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)',
     x: 260,
@@ -17,7 +11,7 @@ window.GTA7 = window.GTA7 || {};
   const Story = {
     wokeUpAlone: false,
     crowdSpawned: false,
-    mUpdatedToCasino: false,
+    crowdAnchor: { x: 0, y: 0, z: 0 },
     prevInVehicle: null,
     carRadioCooldown: 0,
     crowdMeshes: [],
@@ -83,18 +77,17 @@ window.GTA7 = window.GTA7 || {};
       S.wantedLevel = 0;
       S.wanted = 0;
       S.pendingDispatch = null;
+      S.policeRadioMessage = null;
     }
     if (p) {
       p.wantedLevel = 0;
       p.wanted = 0;
+      p.smokeConcealTimer = Math.max(p.smokeConcealTimer || 0, 120);
     }
   }
 
-  function clearAnyCompanion() {
-    const S = GTA7.State;
+  function clearMarcusCompanion(S) {
     if (!S) return;
-    S.marcusMission = S.marcusMission || {};
-    S.marcusMission.active = false;
     S.marcusActive = false;
     S.marcusCompanion = null;
     if (S.marcusMesh) {
@@ -102,52 +95,25 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function triggerCarRadioChatter(p) {
-    if (!p || !p.inVehicle || p.activeModal) return;
-    if (Story.carRadioCooldown > 0) return;
-
-    const audio = GTA7.Audio;
-    if (!audio) return;
-
-    if (typeof audio.ensureRunning === 'function') {
-      audio.ensureRunning();
-    }
-    if (Array.isArray(audio.stations) && typeof audio.stationIdx === 'number') {
-      const st = audio.stations[audio.stationIdx];
-      if (!st || st.id === 'off') {
-        audio.stationIdx = 3; // 100.1 STORYLINE CHRONICLES
-        if (typeof audio.updateRadioHud === 'function') {
-          audio.updateRadioHud();
-        }
-      }
-    }
-    if (typeof audio.speakRadioSegment === 'function') {
-      audio.speakRadioSegment('fourYears', false, true);
-      Story.carRadioCooldown = 250;
-    }
-  }
-
-  function updateCarEntryRadioTrigger(p) {
-    if (!p) return;
-    if (Story.carRadioCooldown > 0) {
-      Story.carRadioCooldown--;
-    }
-    const currentVeh = p.inVehicle || null;
-    if (currentVeh && currentVeh !== Story.prevInVehicle) {
-      triggerCarRadioChatter(p);
-    }
-    Story.prevInVehicle = currentVeh;
-  }
-
   function syncFourYearsLaterState(S, p) {
     if (!S) return;
-    clearAnyCompanion();
+    clearMarcusCompanion(S);
     clearWantedLevel(S, p);
 
     S.currentMission = 'four_years_later_royal_mirage';
     S.missionName = 'FOUR YEARS LATER — THE ROYAL MIRAGE';
     S.missionStage = 'head_to_royal_mirage_casino';
     S.missionMarker = 'M';
+
+    // Keep marcusMission active pointing to The Royal Mirage Casino so radar/map 'M' leads there
+    S.marcusMission = {
+      active: true,
+      stage: 'royal_mirage_casino',
+      x: ROYAL_MIRAGE_CASINO.x,
+      z: ROYAL_MIRAGE_CASINO.z,
+      label: ROYAL_MIRAGE_CASINO.name
+    };
+
     S.activeObjective = {
       id: 'four_years_later',
       marker: 'M',
@@ -214,6 +180,43 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  function triggerCarRadioChatter(p) {
+    if (!p || !p.inVehicle || p.activeModal) return;
+    if (Story.carRadioCooldown > 0) return;
+
+    const audio = GTA7.Audio;
+    if (!audio) return;
+
+    if (typeof audio.ensureRunning === 'function') {
+      audio.ensureRunning();
+    }
+    if (Array.isArray(audio.stations) && typeof audio.stationIdx === 'number') {
+      const st = audio.stations[audio.stationIdx];
+      if (!st || st.id === 'off') {
+        audio.stationIdx = 3;
+        if (typeof audio.updateRadioHud === 'function') {
+          audio.updateRadioHud();
+        }
+      }
+    }
+    if (typeof audio.speakRadioSegment === 'function') {
+      audio.speakRadioSegment('fourYears', false, true);
+      Story.carRadioCooldown = 250;
+    }
+  }
+
+  function updateCarEntryRadioTrigger(p) {
+    if (!p) return;
+    if (Story.carRadioCooldown > 0) {
+      Story.carRadioCooldown--;
+    }
+    const currentVeh = p.inVehicle || null;
+    if (currentVeh && currentVeh !== Story.prevInVehicle) {
+      triggerCarRadioChatter(p);
+    }
+    Story.prevInVehicle = currentVeh;
+  }
+
   function makeFallbackPersonMesh(jacketHex, accentHex) {
     const g = new THREE.Group();
     const body = new THREE.Mesh(
@@ -245,13 +248,18 @@ window.GTA7 = window.GTA7 || {};
         ? (opts) => GTA7.Models.createHumanMesh(opts)
         : (opts) => makeFallbackPersonMesh(opts.jacketHex, opts.accentHex);
 
+    const ax = p && typeof p.x === 'number' ? p.x : 0;
+    const ay = p && typeof p.y === 'number' ? p.y : 0;
+    const az = p && typeof p.z === 'number' ? p.z : 0;
+    Story.crowdAnchor = { x: ax, y: ay, z: az };
+
     const offsets = [
-      { x: -6, z: 7, jacket: 0x38bdf8, accent: 0xfacc15 },
-      { x: -3, z: 9, jacket: 0xf43f5e, accent: 0x4ade80 },
-      { x: 3, z: 9, jacket: 0xa855f7, accent: 0xfacc15 },
-      { x: 6, z: 7, jacket: 0x22c55e, accent: 0x38bdf8 },
-      { x: -8, z: 4, jacket: 0xf97316, accent: 0xf8fafc },
-      { x: 8, z: 4, jacket: 0x06b6d4, accent: 0xf43f5e }
+      { x: -5, z: 5, jacket: 0x38bdf8, accent: 0xfacc15 },
+      { x: -2.5, z: 6.5, jacket: 0xf43f5e, accent: 0x4ade80 },
+      { x: 2.5, z: 6.5, jacket: 0xa855f7, accent: 0xfacc15 },
+      { x: 5, z: 5, jacket: 0x22c55e, accent: 0x38bdf8 },
+      { x: -6.5, z: 2.5, jacket: 0xf97316, accent: 0xf8fafc },
+      { x: 6.5, z: 2.5, jacket: 0x06b6d4, accent: 0xf43f5e }
     ];
 
     Story.crowdMeshes = [];
@@ -264,9 +272,13 @@ window.GTA7 = window.GTA7 || {};
         skinHex: 0xe0ac69,
         hairHex: 0x18181b
       });
-      m.position.set((p ? p.x : 0) + o.x, p ? p.y || 0 : 0, (p ? p.z : 0) + o.z);
+      const baseX = ax + o.x;
+      const baseZ = az + o.z;
+      const baseY = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(baseX, baseZ, ay) : ay;
+      m.position.set(baseX, baseY, baseZ);
+      m.rotation.y = Math.atan2(ax - baseX, az - baseZ);
       scene.add(m);
-      Story.crowdMeshes.push({ mesh: m, phase: idx * 0.9 });
+      Story.crowdMeshes.push({ mesh: m, baseX, baseY, baseZ, phase: idx * 0.9 });
     });
   }
 
@@ -300,7 +312,7 @@ window.GTA7 = window.GTA7 || {};
     for (const c of Story.crowdMeshes) {
       if (!c || !c.mesh) continue;
       c.phase += 0.28;
-      c.mesh.position.y += Math.abs(Math.sin(c.phase)) * 0.08;
+      c.mesh.position.set(c.baseX, c.baseY + Math.abs(Math.sin(c.phase)) * 0.35, c.baseZ);
       const rig = c.mesh.userData && c.mesh.userData.rig;
       if (rig) {
         const wave = Math.sin(c.phase) * 0.85;
@@ -314,11 +326,13 @@ window.GTA7 = window.GTA7 || {};
 
   function shouldStartFourYearsLater(S, p) {
     if (Story.wokeUpAlone || !p) return false;
-    const afterSiege = Boolean(
-      S && (S.homeWakeup || S.playerRetired || S.timeskipYears === 4)
+    return Boolean(
+      S &&
+        (S.homeWakeup ||
+          S.playerRetired ||
+          S.timeskipYears === 4 ||
+          S.storyChapter === 'RETIRED_AT_HOME_NO_MARCUS')
     );
-    const movedFromOrigin = Math.hypot((p.x || 0) - HOME.x, (p.z || 0) - HOME.z) >= 2;
-    return afterSiege || movedFromOrigin;
   }
 
   function tick() {
@@ -339,7 +353,6 @@ window.GTA7 = window.GTA7 || {};
       syncFourYearsLaterState(S, p);
       spawnCheeringCrowd(S.scene, p);
       spawnRoyalMirageCasinoBeacon(S.scene);
-      Story.mUpdatedToCasino = true;
 
       showStoryBanner(
         '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Wanted level cleared — [M] → The Royal Mirage Casino',
@@ -350,11 +363,15 @@ window.GTA7 = window.GTA7 || {};
 
     if (Story.wokeUpAlone) {
       clearWantedLevel(S, p);
+      if (!Story.crowdSpawned) {
+        spawnCheeringCrowd(S.scene, p);
+      }
+      if (!Story.casinoBeacon) {
+        spawnRoyalMirageCasinoBeacon(S.scene);
+      }
       updateCrowdCheers();
       updateCarEntryRadioTrigger(p);
-      if (Story.mUpdatedToCasino) {
-        syncFourYearsLaterState(S, p);
-      }
+      syncFourYearsLaterState(S, p);
     }
   }
 
