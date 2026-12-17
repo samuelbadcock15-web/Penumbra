@@ -566,9 +566,8 @@ window.GTA7 = window.GTA7 || {};
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
-    // Strip "[TAB] MAP" / "TAB: MAP" / "TAB MAP" from the time/daytime HUD line on mobile only
+    // Strip "[TAB] MAP" / "TAB: MAP" / "TAB MAP" from the time/daytime HUD line on both PC and mobile
     function stripTabMapHint() {
-      if (!isMobileViewport()) return;
       const hud = document.getElementById('hud') || document.body;
       const candidates = hud.querySelectorAll('span, div, small, p');
       for (const el of candidates) {
@@ -761,6 +760,69 @@ window.GTA7 = window.GTA7 || {};
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
     mapCloseBtn.addEventListener('click', closeMapOverlay);
 
+    // Tap-to-aim 3D world/screen projection
+    const canvasWrap = document.getElementById('canvas-container');
+
+    function getAimTargetFromTap(clientX, clientY) {
+      const rect = canvasWrap
+        ? canvasWrap.getBoundingClientRect()
+        : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+
+      const w = rect.width || window.innerWidth;
+      const h = rect.height || window.innerHeight;
+      const ndcX = ((clientX - rect.left) / w) * 2 - 1;
+      const ndcY = -((clientY - rect.top) / h) * 2 + 1;
+
+      const target = {
+        screenX: clientX,
+        screenY: clientY,
+        ndcX,
+        ndcY,
+        worldPoint: null
+      };
+
+      const cam = (S && S.camera) || (window.GTA7 && window.GTA7.camera);
+      const scene = (S && S.scene) || (window.GTA7 && window.GTA7.scene);
+
+      if (window.THREE && cam && typeof cam.getWorldDirection === 'function') {
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera({ x: ndcX, y: ndcY }, cam);
+
+        let hitPoint = null;
+        if (scene && Array.isArray(scene.children)) {
+          const hits = raycaster.intersectObjects(scene.children, true);
+          const validHit = hits.find((hItem) => hItem.distance > 1.2);
+          if (validHit) {
+            hitPoint = validHit.point.clone();
+          }
+        }
+
+        if (!hitPoint) {
+          hitPoint = new THREE.Vector3();
+          raycaster.ray.at(60, hitPoint);
+        }
+
+        target.worldPoint = hitPoint;
+      }
+
+      if (S) {
+        S.mobileAimTarget = target;
+      }
+
+      return target;
+    }
+
+    function fireWeaponAtTap(clientX, clientY) {
+      if (typeof GTA7.firePlayerWeapon !== 'function') return;
+
+      if (typeof clientX === 'number' && typeof clientY === 'number') {
+        const aim = getAimTargetFromTap(clientX, clientY);
+        GTA7.firePlayerWeapon(aim.worldPoint || aim);
+      } else {
+        GTA7.firePlayerWeapon(null);
+      }
+    }
+
     function fireWeaponOnce() {
       if (typeof GTA7.firePlayerWeapon === 'function') {
         GTA7.firePlayerWeapon(null);
@@ -850,8 +912,7 @@ window.GTA7 = window.GTA7 || {};
     });
     joyZone.addEventListener('touchcancel', resetJoystick);
 
-    // 4. Touch Camera Look + Tap-to-Fire on Mobile Canvas
-    const canvasWrap = document.getElementById('canvas-container');
+    // 4. Touch Camera Look + Tap-to-Fire at Tapped Coordinates on Mobile Canvas
     if (canvasWrap) {
       canvasWrap.addEventListener('touchstart', (e) => {
         if (!isMobileViewport()) return;
@@ -894,10 +955,12 @@ window.GTA7 = window.GTA7 || {};
         for (const t of e.changedTouches) {
           if (t.identifier === lookTouchId) {
             const wasTap = !movedDuringTouch;
+            const tapX = t.clientX;
+            const tapY = t.clientY;
             lookTouchId = null;
             S.mouse.lookOffset = 0;
             if (wasTap && !(S.player && S.player.activeModal)) {
-              fireWeaponOnce();
+              fireWeaponAtTap(tapX, tapY);
             }
             break;
           }
