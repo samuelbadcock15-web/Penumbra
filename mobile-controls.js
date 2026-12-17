@@ -332,6 +332,35 @@ window.GTA7 = window.GTA7 || {};
         to { transform: scale(1.12); filter: brightness(1.3); }
       }
 
+      #mob-n2o-level-web {
+        position: absolute;
+        top: 52px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 5;
+        min-width: 26px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        border: 1.5px solid #38bdf8;
+        background: rgba(9, 15, 34, 0.94);
+        color: #7dd3fc;
+        font-family: monospace;
+        font-size: 9px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: 0.3px;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+        transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+      }
+      #mob-n2o-level-web.show {
+        display: flex;
+      }
+
       #mob-siren-web {
         position: absolute;
         top: 80px;
@@ -365,50 +394,6 @@ window.GTA7 = window.GTA7 || {};
       #mob-siren-web:active,
       #mob-siren-web.pressed {
         transform: scale(0.9);
-      }
-
-      #mob-veh-hp-web {
-        position: absolute;
-        bottom: 44px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 4;
-        min-width: 58px;
-        padding: 2px 5px;
-        border-radius: 7px;
-        border: 1px solid rgba(56, 189, 248, 0.75);
-        background: rgba(9, 15, 34, 0.94);
-        display: none;
-        flex-direction: column;
-        gap: 2px;
-        pointer-events: none;
-        box-shadow: 0 0 8px rgba(0, 0, 0, 0.55);
-      }
-      #mob-veh-hp-web.show {
-        display: flex;
-      }
-      #mob-veh-hp-text {
-        font-family: monospace;
-        font-size: 8px;
-        font-weight: 900;
-        line-height: 1;
-        text-align: center;
-        color: #dcfce7;
-        white-space: nowrap;
-      }
-      #mob-veh-hp-track {
-        width: 100%;
-        height: 4px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.14);
-        overflow: hidden;
-      }
-      #mob-veh-hp-fill {
-        width: 100%;
-        height: 100%;
-        border-radius: 999px;
-        background: #22c55e;
-        transition: width 0.08s linear, background 0.12s ease;
       }
 
       #mob-btn-jump-web {
@@ -588,7 +573,7 @@ window.GTA7 = window.GTA7 || {};
         touch-action: manipulation;
       }
 
-      #mob-btn-radio, #mob-btn-horn { display: none; }
+      #mob-btn-horn { display: none; }
 
       #mob-btn-map-close {
         position: fixed;
@@ -625,7 +610,6 @@ window.GTA7 = window.GTA7 || {};
     root.id = 'gta7-mobile-controls';
     root.innerHTML = `
       <div id="mob-utility-bar">
-        <button class="mob-pill" id="mob-btn-radio">📻 RADIO</button>
         <button class="mob-pill" id="mob-btn-horn">📣 HORN</button>
       </div>
 
@@ -655,15 +639,12 @@ window.GTA7 = window.GTA7 || {};
         <button id="mob-btn-recycle-wpn" title="Cycle Weapon">♻</button>
         <button id="mob-btn-map-web" title="Map">🗺️</button>
         <button id="mob-radio-web" aria-label="Radio">📻</button>
+        <div id="mob-n2o-level-web" aria-label="N2O Level">N0</div>
         <div id="mob-engine-light-web" aria-label="Engine Level">L0</div>
         <button id="mob-siren-web" aria-label="Emergency Siren" title="Toggle Siren">🚨</button>
         <div class="mob-web-arrow" id="mob-arrow-left">◄</div>
         <div class="mob-web-arrow" id="mob-arrow-right">►</div>
         <div id="mob-joy-knob"></div>
-        <div id="mob-veh-hp-web" aria-label="Vehicle Health">
-          <span id="mob-veh-hp-text">100%</span>
-          <div id="mob-veh-hp-track"><div id="mob-veh-hp-fill"></div></div>
-        </div>
         <button id="mob-btn-jump-web">JUMP</button>
       </div>
 
@@ -725,12 +706,10 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const radioWebBtn = document.getElementById('mob-radio-web');
+    const n2oLevelEl = document.getElementById('mob-n2o-level-web');
     const engineLightEl = document.getElementById('mob-engine-light-web');
     const sirenWebBtn = document.getElementById('mob-siren-web');
     const speedoLayer = document.getElementById('mob-web-speedo-layer');
-    const vehHpWebEl = document.getElementById('mob-veh-hp-web');
-    const vehHpTextEl = document.getElementById('mob-veh-hp-text');
-    const vehHpFillEl = document.getElementById('mob-veh-hp-fill');
 
     function getNitroColor(pct) {
       if (pct > 72) return '#22c55e';
@@ -794,7 +773,6 @@ window.GTA7 = window.GTA7 || {};
         ? `<path d="${arcPath(startDeg, activeDeg, r - 2)}" fill="none" stroke="${accentHex}" stroke-width="4" stroke-linecap="round" opacity="0.92"/>`
         : '';
 
-      // Inner curved N2O bar arc (top sweep from 205deg to 335deg)
       let n2oSvg = '';
       if (hasN2O) {
         const nStart = 205;
@@ -826,8 +804,11 @@ window.GTA7 = window.GTA7 || {};
         radioWebBtn.classList.remove('show', 'muted-station');
         engineLightEl.classList.remove('show', 'on-fire');
         engineLightEl.textContent = 'L0';
+        if (n2oLevelEl) {
+          n2oLevelEl.classList.remove('show');
+          n2oLevelEl.textContent = 'N0';
+        }
         if (sirenWebBtn) sirenWebBtn.classList.remove('show', 'active-siren');
-        if (vehHpWebEl) vehHpWebEl.classList.remove('show');
         updateWebSpeedoOverlay(null, 0, 100, '#22c55e', false, 0);
         return;
       }
@@ -843,17 +824,32 @@ window.GTA7 = window.GTA7 || {};
         radioWebBtn.classList.toggle('muted-station', Boolean(st && st.id === 'off'));
       }
 
-      const n2oLevel = Number(
+      const rawN2oLevel = Number(
         v.n2oLevel ?? v.n2oTier ?? v.nitroTier ?? v.nitroLevel ?? (v.hasNitro ? 1 : 0)
       ) || 0;
       const hasN2O = Boolean(
-        v.hasNitro || v.hasN2o || v.n2oInstalled || v.nitroInstalled || n2oLevel > 0
+        v.hasNitro || v.hasN2o || v.n2oInstalled || v.nitroInstalled || rawN2oLevel > 0
       );
-      const maxN = Number(v.maxNitro || v.nitroMax || (n2oLevel > 0 ? n2oLevel * 100 : 100)) || 100;
+      const n2oLv = hasN2O ? Math.max(1, Math.min(5, rawN2oLevel || 1)) : 0;
+      const maxN = Number(v.maxNitro || v.nitroMax || (n2oLv > 0 ? n2oLv * 100 : 100)) || 100;
       const curN = typeof v.nitro === 'number'
         ? v.nitro
         : (typeof v.n2o === 'number' ? v.n2o : (hasN2O ? maxN : 0));
       const pct = hasN2O ? Math.max(0, Math.min(100, (curN / maxN) * 100)) : 0;
+
+      if (n2oLevelEl) {
+        if (hasN2O) {
+          const nColor = getNitroColor(pct);
+          n2oLevelEl.classList.add('show');
+          n2oLevelEl.textContent = `N${n2oLv}`;
+          n2oLevelEl.style.borderColor = nColor;
+          n2oLevelEl.style.color = nColor;
+          n2oLevelEl.style.boxShadow = `0 0 8px ${nColor}88`;
+        } else {
+          n2oLevelEl.classList.remove('show');
+          n2oLevelEl.textContent = 'N0';
+        }
+      }
 
       if (sirenWebBtn) {
         const isEmergency = v.type === 'police' || v.type === 'ambulance';
@@ -864,20 +860,6 @@ window.GTA7 = window.GTA7 || {};
       const maxHp = v.maxHp || 130;
       const curHp = typeof v.hp === 'number' ? v.hp : maxHp;
       const ratio = Math.max(0, Math.min(1, curHp / maxHp));
-      const hpPct = Math.round(ratio * 100);
-
-      if (vehHpWebEl && vehHpTextEl && vehHpFillEl) {
-        vehHpWebEl.classList.add('show');
-        vehHpTextEl.textContent = v.onFire ? 'FIRE' : `${hpPct}%`;
-        vehHpFillEl.style.width = `${hpPct}%`;
-        vehHpFillEl.style.background = v.onFire
-          ? '#f97316'
-          : ratio > 0.5
-            ? '#22c55e'
-            : ratio > 0.25
-              ? '#f59e0b'
-              : '#ef4444';
-      }
 
       engineLightEl.classList.add('show');
       engineLightEl.textContent = `L${engLv}`;
@@ -1447,11 +1429,6 @@ window.GTA7 = window.GTA7 || {};
     bindHoldKey('mob-btn-alt-up', 'q');
     bindHoldKey('mob-btn-alt-down', 'e');
 
-    bindTap('mob-btn-radio', () => {
-      if (GTA7.Audio && typeof GTA7.Audio.cycleRadioStation === 'function') {
-        GTA7.Audio.cycleRadioStation();
-      }
-    });
     bindTap('mob-btn-horn', () => {
       if (GTA7.Audio && typeof GTA7.Audio.playHorn === 'function') {
         GTA7.Audio.playHorn();
@@ -1461,7 +1438,6 @@ window.GTA7 = window.GTA7 || {};
     const interactBtn = document.getElementById('mob-btn-interact');
     const altUpBtn = document.getElementById('mob-btn-alt-up');
     const altDnBtn = document.getElementById('mob-btn-alt-down');
-    const radioBtn = document.getElementById('mob-btn-radio');
     const hornBtn = document.getElementById('mob-btn-horn');
 
     let wasModalOpen = false;
@@ -1502,21 +1478,18 @@ window.GTA7 = window.GTA7 || {};
         jumpWebBtn.textContent = isAir ? 'TRIM' : p.inVehicle.hasNitro ? 'N2O' : 'BRAKE';
         altUpBtn.style.display = isAir ? 'flex' : 'none';
         altDnBtn.style.display = isAir ? 'flex' : 'none';
-        radioBtn.style.display = 'inline-block';
         hornBtn.style.display = 'inline-block';
       } else if (p.isFreefalling) {
         interactBtn.innerHTML = p.parachuteOpen ? 'GLIDE' : 'PULL<br/>CHUTE';
         jumpWebBtn.textContent = 'DROP';
         altUpBtn.style.display = 'none';
         altDnBtn.style.display = 'none';
-        radioBtn.style.display = 'none';
         hornBtn.style.display = 'none';
       } else {
         interactBtn.innerHTML = 'USE /<br/>CAR';
         jumpWebBtn.textContent = 'JUMP';
         altUpBtn.style.display = 'none';
         altDnBtn.style.display = 'none';
-        radioBtn.style.display = 'none';
         hornBtn.style.display = 'none';
       }
     }, 120);
