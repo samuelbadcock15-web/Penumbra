@@ -400,8 +400,17 @@ window.GTA7 = window.GTA7 || {};
 
   function updateInitialMShift(S, p) {
     if (Story.initialMReached) return;
-    const dist = Math.hypot((p.x || 0) - Story.initialMSpot.x, (p.z || 0) - Story.initialMSpot.z);
-    if (dist < 11) {
+
+    const px = p.x || 0;
+    const pz = p.z || 0;
+    const distInitial = Math.hypot(px - Story.initialMSpot.x, pz - Story.initialMSpot.z);
+    const mm = S && S.marcusMission;
+    const distRadarM =
+      mm && mm.active && typeof mm.x === 'number' && typeof mm.z === 'number'
+        ? Math.hypot(px - mm.x, pz - mm.z)
+        : Infinity;
+
+    if (distInitial < 14 || distRadarM < 18) {
       Story.initialMReached = true;
       if (Story.initialMBeacon) {
         Story.initialMBeacon.visible = false;
@@ -423,6 +432,7 @@ window.GTA7 = window.GTA7 || {};
           S.playerRetired ||
           S.timeskipYears === 4 ||
           S.fourYearsLater ||
+          (S.siegeReport && S.siegeReport.cleared) ||
           S.storyChapter === 'RETIRED_AT_HOME_NO_MARCUS')) ||
         p.retired
     );
@@ -449,7 +459,7 @@ window.GTA7 = window.GTA7 || {};
       syncFourYearsLaterState(S, p);
 
       showStoryBanner(
-        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Reach [M] right ahead to shift it to The Royal Mirage Casino!',
+        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Reach [M] to shift it to The Royal Mirage Casino!',
         true,
         '#facc15'
       );
