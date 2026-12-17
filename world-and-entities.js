@@ -182,7 +182,7 @@ GTA7.initWorld = function (scene) {
     { name: 'STARLIGHT PLAZA', x: 0, z: -200, w: 64, h: 140, d: 64, color: '#334155', sky: true, neon: 0xff2a85, interiorType: 'office' },
     { name: 'FIB HEADQUARTERS', x: 0, z: 0, w: 72, h: 205, d: 72, color: '#0f172a', sky: true, neon: 0x38bdf8, interiorType: 'office' },
     { name: 'LSPD CENTRAL HQ', x: -200, z: 0, w: 72, h: 44, d: 64, color: '#1d4ed8', sky: false, neon: 0x60a5fa, interiorType: 'office' },
-    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 76, h: 50, d: 68, color: '#dc2626', sky: false, neon: 0xf87171, interiorType: 'hospital' },
+    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 76, h: 50, d: 68, color: '#dc2626', sky: false, neon: 0xf87171, interiorType: 'hospital', modal: 'house' },
     { name: 'GTA 7 AIRBASE TERMINAL', x: 430, z: 0, w: 58, h: 38, d: 180, color: '#0f766e', sky: false, neon: 0x2dd4bf, interiorType: 'office' },
     { name: 'AMMU-NATION DOWNTOWN', x: -200, z: -134, w: 46, h: 22, d: 42, color: '#450a0a', sky: false, neon: 0xf43f5e, interiorType: 'gunstore', modal: 'gunstore' },
     { name: 'VICE STYLE HAIR & CLOTHING', x: -200, z: 135, w: 46, h: 22, d: 42, color: '#3b0764', sky: false, neon: 0xc084fc, interiorType: 'style', modal: 'style' },
@@ -220,6 +220,7 @@ GTA7.initWorld = function (scene) {
     }
   });
 
+  // Vice Customs garage positioned facing the +X tuning bay apron so cars drive straight into the open bay
   const customsGarage = GTA7.Models.createWalkInBuilding({
     name: 'VICE CUSTOMS GARAGE',
     x: 135,
@@ -242,16 +243,16 @@ GTA7.initWorld = function (scene) {
     new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
   );
   customsPad.rotation.x = -Math.PI / 2;
-  customsPad.position.set(100, 0.16, -200);
+  customsPad.position.set(158, 0.16, -200);
   customsPad.raycast = () => {};
   scene.add(customsPad);
 
   S.interactiveSpots.push({
     name: 'VICE CUSTOMS TUNING BAY',
     modal: 'customs',
-    x: 100,
+    x: 158,
     z: -200,
-    radius: 9.5,
+    radius: 11,
     requiresVehicle: true
   });
 
@@ -406,7 +407,6 @@ GTA7.canVehicleMoveTo = function (x, z, radius = 1.6) {
   return !GTA7.collidesWithWorld(x, z, radius * 0.65, true);
 };
 
-// Moves a vehicle along X and Z independently so hitting a building corner slides instead of snagging
 GTA7.stepVehicleWithSlide = function (veh, dx, dz, radius = 1.6) {
   if (!veh) return;
   const effRadius = veh.type === 'ambulance' ? radius * 0.85 : radius;
@@ -428,7 +428,6 @@ GTA7.stepVehicleWithSlide = function (veh, dx, dz, radius = 1.6) {
   }
 };
 
-// Nudges a vehicle out if it is overlapping a world collider or wedged against cops
 GTA7.unstickVehicle = function (veh, radius = 1.6) {
   const S = GTA7.State;
   if (!veh) return;
@@ -474,6 +473,21 @@ GTA7.unstickVehicle = function (veh, radius = 1.6) {
 GTA7.bindShopUIEvents = function () {
   const S = GTA7.State;
   const p = S.player;
+  p.customsTier = p.customsTier || 1;
+
+  const syncCustomsUpgradeLabel = () => {
+    const upgBtn = document.getElementById('btn-upgrade-customs');
+    const stEl = document.getElementById('customs-status');
+    const nextCost = 3500 * p.customsTier;
+    if (upgBtn) {
+      upgBtn.textContent = `Upgrade Garage Shop Tier (Lv.${p.customsTier} → Lv.${p.customsTier + 1}) — $${nextCost.toLocaleString()}`;
+    }
+    if (stEl) {
+      stEl.textContent = `Shop Tier ${p.customsTier} • Turbo & Mods scale with tier`;
+    }
+  };
+
+  syncCustomsUpgradeLabel();
 
   document.getElementById('btn-sleep').addEventListener('click', () => {
     S.timeOfDay = (S.timeOfDay + 6) % 24;
@@ -580,8 +594,9 @@ GTA7.bindShopUIEvents = function () {
         document.getElementById('customs-status').textContent = 'Installed Electric Cyan Neon Underglow!';
       } else if (mod === 'turbo' && p.money >= 1500) {
         p.money -= 1500;
-        v.maxSpeed = Math.min(3.4, v.maxSpeed * 1.35);
-        document.getElementById('customs-status').textContent = 'Stage-3 Twin Turbo Installed! Top Speed Boosted!';
+        const boostMult = 1.35 + (p.customsTier - 1) * 0.1;
+        v.maxSpeed = Math.min(4.2, v.maxSpeed * boostMult);
+        document.getElementById('customs-status').textContent = `Tier ${p.customsTier} Twin Turbo Installed! Top Speed Boosted!`;
       } else if (mod === 'repair' && p.money >= 250) {
         p.money -= 250;
         p.health = p.maxHealth;
@@ -595,6 +610,28 @@ GTA7.bindShopUIEvents = function () {
       }
     });
   });
+
+  const upgradeCustomsBtn = document.getElementById('btn-upgrade-customs');
+  if (upgradeCustomsBtn) {
+    upgradeCustomsBtn.addEventListener('click', () => {
+      const cost = 3500 * p.customsTier;
+      const stEl = document.getElementById('customs-status');
+      if (p.money < cost) {
+        if (stEl) stEl.textContent = `Need $${cost.toLocaleString()} to upgrade to Tier ${p.customsTier + 1}!`;
+        return;
+      }
+      p.money -= cost;
+      p.customsTier += 1;
+      if (p.inVehicle) {
+        p.inVehicle.maxSpeed = Math.min(4.2, p.inVehicle.maxSpeed * 1.08);
+      }
+      syncCustomsUpgradeLabel();
+      if (stEl) {
+        stEl.textContent = `Upgraded to Garage Shop Tier ${p.customsTier}! Stronger turbo & tuning unlocked.`;
+      }
+    });
+  }
+
   document.getElementById('btn-exit-customs').addEventListener('click', GTA7.closeAllModals);
 
   document.querySelectorAll('#shop-modal button[data-snack]').forEach((btn) => {
