@@ -2,6 +2,11 @@ window.GTA7 = window.GTA7 || {};
 
 (function () {
   const MARCUS_PICKUP = { x: -165, z: -55, label: 'Near LSPD Central HQ (Vice-Neo)' };
+  const ROYAL_MIRAGE_CASINO = {
+    x: 260,
+    z: -340,
+    label: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)'
+  };
 
   const Mission = {
     initialized: false,
@@ -15,6 +20,42 @@ window.GTA7 = window.GTA7 || {};
     bannerEl: null,
     bannerTimer: 0
   };
+
+  function isFourYearsLaterRetired(S, p) {
+    return Boolean(
+      (S &&
+        (S.homeWakeup ||
+          S.playerRetired ||
+          S.timeskipYears === 4 ||
+          S.fourYearsLater ||
+          S.currentMission === 'four_years_later_royal_mirage' ||
+          S.storyChapter === 'RETIRED_AT_HOME_NO_MARCUS')) ||
+        (p && p.retired)
+    );
+  }
+
+  function hideMarcusAndLockCasino(S) {
+    if (Mission.marcus && Mission.marcus.mesh) {
+      Mission.marcus.mesh.visible = false;
+    }
+    if (Mission.markerMesh) {
+      Mission.markerMesh.visible = false;
+    }
+    if (S) {
+      S.marcusActive = false;
+      S.marcusCompanion = null;
+      if (S.marcusMesh) {
+        S.marcusMesh.visible = false;
+      }
+      S.marcusMission = {
+        x: ROYAL_MIRAGE_CASINO.x,
+        z: ROYAL_MIRAGE_CASINO.z,
+        label: ROYAL_MIRAGE_CASINO.label,
+        stage: 'royal_mirage_casino',
+        active: true
+      };
+    }
+  }
 
   function ensureMissionBanner() {
     if (Mission.bannerEl) return Mission.bannerEl;
@@ -319,6 +360,12 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
+    if (isFourYearsLaterRetired(S, p)) {
+      hideMarcusAndLockCasino(S);
+      Mission.lastVehicle = p.inVehicle || null;
+      return;
+    }
+
     if (Mission.marcusCallCooldown > 0) {
       Mission.marcusCallCooldown--;
     }
@@ -332,29 +379,29 @@ window.GTA7 = window.GTA7 || {};
       if (Mission.marcus && Mission.marcus.mesh) {
         const distToMarcus = Math.hypot(p.x - Mission.marcus.x, p.z - Mission.marcus.z);
         if (p.inVehicle && distToMarcus < 11) {
-        Mission.pickedUpMarcus = true;
-        Mission.wasInVehicleAfterPickup = true;
-        Mission.marcus.joined = true;
-        Mission.marcus.mesh.visible = false;
-        if (Mission.markerMesh) Mission.markerMesh.visible = false;
-        S.marcusMission = {
-          x: 0,
-          z: -200,
-          label: '10-34: Starlight Plaza (Viktor Kane)',
-          stage: 'starlight_1034',
-          active: true
-        };
-        S.siegeReport = {
-          deviceThreat: 'SELF-EXCLUSION RESET DEVICE',
-          status: 'ACTIVE_BREACH',
-          cleared: false
-        };
-        if (typeof p.money === 'number') p.money += 500;
-        showMissionRadio(
-          'Officer Marcus Vance is in the ride! Plus $500. Radio alert: Kane’s crew has hostages and plans to plant a device at Starlight Plaza to reset city-wide self-exclusion records!',
-          true
-        );
-      } else if (p.inVehicle && Mission.started) {
+          Mission.pickedUpMarcus = true;
+          Mission.wasInVehicleAfterPickup = true;
+          Mission.marcus.joined = true;
+          Mission.marcus.mesh.visible = false;
+          if (Mission.markerMesh) Mission.markerMesh.visible = false;
+          S.marcusMission = {
+            x: 0,
+            z: -200,
+            label: '10-34: Starlight Plaza (Viktor Kane)',
+            stage: 'starlight_1034',
+            active: true
+          };
+          S.siegeReport = {
+            deviceThreat: 'SELF-EXCLUSION RESET DEVICE',
+            status: 'ACTIVE_BREACH',
+            cleared: false
+          };
+          if (typeof p.money === 'number') p.money += 500;
+          showMissionRadio(
+            'Officer Marcus Vance is in the ride! Plus $500. Radio alert: Kane’s crew has hostages and plans to plant a device at Starlight Plaza to reset city-wide self-exclusion records!',
+            true
+          );
+        } else if (p.inVehicle && Mission.started) {
           const banner = document.getElementById('prompt-banner');
           if (banner && !p.activeModal && banner.classList.contains('hidden')) {
             banner.textContent = `Drive to Marcus Vance (${Math.round(distToMarcus)}m) • X:${MARCUS_PICKUP.x}, Z:${MARCUS_PICKUP.z}`;
