@@ -344,9 +344,14 @@ window.GTA7 = window.GTA7 || {};
           stage: 'starlight_1034',
           active: true
         };
+        S.siegeReport = {
+          deviceThreat: 'SELF-EXCLUSION RESET DEVICE',
+          status: 'ACTIVE_BREACH',
+          cleared: false
+        };
         if (typeof p.money === 'number') p.money += 500;
         showMissionRadio(
-          'Officer Marcus Vance is in the ride! Mission 1 Complete, plus $500. Patrol Vice-Neo.',
+          'Officer Marcus Vance is in the ride! Plus $500. Radio alert: Kane’s crew has hostages and plans to plant a device at Starlight Plaza to reset city-wide self-exclusion records!',
           true
         );
       } else if (p.inVehicle && Mission.started) {
