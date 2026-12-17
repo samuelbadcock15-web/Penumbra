@@ -28,6 +28,7 @@ window.GTA7 = window.GTA7 || {};
           user-select: none !important;
           -webkit-user-select: none !important;
           -webkit-touch-callout: none !important;
+          touch-action: none !important;
         }
         #gta7-mobile-controls {
           display: block;
@@ -373,13 +374,13 @@ window.GTA7 = window.GTA7 || {};
         top: 16px;
         right: 16px;
         z-index: 2147483647;
-        width: 44px;
-        height: 44px;
+        width: 48px;
+        height: 48px;
         border-radius: 50%;
         border: 2px solid #fda4af;
-        background: rgba(225, 29, 72, 0.92);
+        background: rgba(225, 29, 72, 0.95);
         color: #fff;
-        font-size: 20px;
+        font-size: 22px;
         font-weight: 900;
         line-height: 1;
         display: none;
@@ -389,7 +390,8 @@ window.GTA7 = window.GTA7 || {};
         touch-action: manipulation;
         user-select: none;
         -webkit-user-select: none;
-        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.7);
+        -webkit-touch-callout: none;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.75);
       }
 
       #mob-btn-map-close.show {
@@ -453,7 +455,6 @@ window.GTA7 = window.GTA7 || {};
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
-    // Prevent text highlighting on mobile (especially on the map overlay)
     function clearTextSelection() {
       const sel = window.getSelection ? window.getSelection() : null;
       if (sel && sel.rangeCount > 0) {
@@ -473,13 +474,13 @@ window.GTA7 = window.GTA7 || {};
       }
     }, { passive: false });
 
-    function isMapOverlayVisible() {
-      if (S.player && S.player.activeModal) return true;
+    function getVisibleMapElements() {
+      const found = [];
       const candidates = document.querySelectorAll(
         '#map-overlay, #map-modal, [id*="map"]:not(#mob-btn-map):not(#mob-btn-map-close):not(#radar-canvas)'
       );
       for (const el of candidates) {
-        if (el === root || root.contains(el)) continue;
+        if (el === root || root.contains(el) || el === mapCloseBtn) continue;
         const cs = window.getComputedStyle(el);
         const rect = el.getBoundingClientRect();
         if (
@@ -489,18 +490,34 @@ window.GTA7 = window.GTA7 || {};
           rect.width > 180 &&
           rect.height > 180
         ) {
-          return true;
+          found.push(el);
         }
       }
-      return false;
+      return found;
+    }
+
+    function isMapOverlayVisible() {
+      if (S.player && S.player.activeModal) return true;
+      return getVisibleMapElements().length > 0;
     }
 
     const closeMapOverlay = (e) => {
       e.preventDefault();
       e.stopPropagation();
       clearTextSelection();
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', keyCode: 9, bubbles: true }));
+
+      // 1. Try native key listeners first
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
+
+      // 2. If any map overlay is still visible, hide it directly
+      const openMaps = getVisibleMapElements();
+      for (const mapEl of openMaps) {
+        mapEl.classList.remove('open', 'active', 'visible', 'show');
+        mapEl.classList.add('hidden');
+        mapEl.style.display = 'none';
+      }
+
       if (S.player) S.player.activeModal = null;
       mapCloseBtn.classList.remove('show');
     };
@@ -601,7 +618,7 @@ window.GTA7 = window.GTA7 || {};
     });
     joyZone.addEventListener('touchcancel', resetJoystick);
 
-    // 4. Touch Camera Look + Tap-to-Fire on Mobile Canvas
+    // 4. Touch Camera Look + Tap-to-Fire on Mobile Canvas (with preventDefault to avoid long-press vibrate)
     let lookTouchId = null;
     let lookStartX = 0;
     let lookStartY = 0;
@@ -614,6 +631,7 @@ window.GTA7 = window.GTA7 || {};
       canvasWrap.addEventListener('touchstart', (e) => {
         if (!isMobileViewport()) return;
         if (e.target.closest('#gta7-mobile-controls, #mob-btn-map-close')) return;
+        e.preventDefault();
         clearTextSelection();
         const t = e.changedTouches[0];
         lookTouchId = t.identifier;
@@ -622,10 +640,11 @@ window.GTA7 = window.GTA7 || {};
         lastLookX = t.clientX;
         lastLookY = t.clientY;
         movedDuringTouch = false;
-      }, { passive: true });
+      }, { passive: false });
 
       canvasWrap.addEventListener('touchmove', (e) => {
         if (!isMobileViewport() || lookTouchId === null) return;
+        e.preventDefault();
         clearTextSelection();
         for (const t of e.changedTouches) {
           if (t.identifier === lookTouchId) {
@@ -641,10 +660,11 @@ window.GTA7 = window.GTA7 || {};
             break;
           }
         }
-      }, { passive: true });
+      }, { passive: false });
 
       const endLookOrTapFire = (e) => {
         if (!isMobileViewport()) return;
+        e.preventDefault();
         clearTextSelection();
         for (const t of e.changedTouches) {
           if (t.identifier === lookTouchId) {
@@ -659,7 +679,7 @@ window.GTA7 = window.GTA7 || {};
         }
       };
 
-      canvasWrap.addEventListener('touchend', endLookOrTapFire, { passive: true });
+      canvasWrap.addEventListener('touchend', endLookOrTapFire, { passive: false });
       canvasWrap.addEventListener('touchcancel', () => {
         lookTouchId = null;
         S.mouse.lookOffset = 0;
@@ -787,7 +807,7 @@ window.GTA7 = window.GTA7 || {};
 
     // Utility Bar
     bindTap('mob-btn-map', () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
     });
     bindTap('mob-btn-throwtype', () => {
       const types = ['frag', 'flash', 'smoke'];
