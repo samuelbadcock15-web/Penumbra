@@ -9,13 +9,13 @@ window.GTA7 = window.GTA7 || {};
     floors: [1, 2, 3, 4]
   };
 
-  // Wide, straight staircase centered on the front (+Z) entrance
+  // Straight staircase rising as you walk forward (-Z) into the building
   const STAIRS = {
-    x: TOWER.x,
-    halfW: 7.5,
-    startZ: TOWER.z + 32,
-    endZ: TOWER.z - 22,
-    steps: 40
+    x: TOWER.x - 8,
+    halfW: 6.5,
+    startZ: TOWER.z + 22,
+    endZ: TOWER.z - 18,
+    steps: 32
   };
 
   const WEAPON_RANGES = {
@@ -237,35 +237,34 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  // Individual stepped treads (thin steps, not a solid block wall)
   function buildSteppedStairsMesh(group, aimTargets, stepMat, trimMat) {
     const topH = floorY(4);
     const totalDepth = STAIRS.startZ - STAIRS.endZ;
-    const stepDepth = (totalDepth / STAIRS.steps) * 1.22;
+    const stepDepth = (totalDepth / STAIRS.steps) * 1.15;
     const stepWidth = STAIRS.halfW * 2;
+    const treadThickness = 0.65;
 
     for (let i = 0; i < STAIRS.steps; i++) {
       const frac = (i + 0.5) / STAIRS.steps;
       const topOfStep = frac * topH;
       const sz = STAIRS.startZ - frac * totalDepth;
-      const riserH = Math.max(0.45, topOfStep + 0.4);
 
       const stepMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(stepWidth, riserH, stepDepth),
+        new THREE.BoxGeometry(stepWidth, treadThickness, stepDepth),
         stepMat
       );
-      stepMesh.position.set(STAIRS.x, topOfStep - riserH / 2, sz);
+      stepMesh.position.set(STAIRS.x, topOfStep - treadThickness / 2, sz);
       group.add(stepMesh);
       if (Array.isArray(aimTargets)) aimTargets.push(stepMesh);
 
-      if (i % 4 === 0 || i === STAIRS.steps - 1) {
-        const treadStrip = new THREE.Mesh(
-          new THREE.BoxGeometry(stepWidth + 0.2, 0.16, Math.min(stepDepth, 1.2)),
-          trimMat
-        );
-        treadStrip.position.set(STAIRS.x, topOfStep + 0.04, sz);
-        treadStrip.raycast = () => {};
-        group.add(treadStrip);
-      }
+      const treadStrip = new THREE.Mesh(
+        new THREE.BoxGeometry(stepWidth + 0.12, 0.14, Math.min(stepDepth, 0.9)),
+        trimMat
+      );
+      treadStrip.position.set(STAIRS.x, topOfStep + 0.04, sz);
+      treadStrip.raycast = () => {};
+      group.add(treadStrip);
     }
   }
 
@@ -332,9 +331,9 @@ window.GTA7 = window.GTA7 || {};
       metalness: 0.6
     });
     const stepMat = new THREE.MeshStandardMaterial({
-      color: 0x475569,
-      roughness: 0.45,
-      metalness: 0.55
+      color: 0x64748b,
+      roughness: 0.4,
+      metalness: 0.5
     });
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
     const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
@@ -395,15 +394,15 @@ window.GTA7 = window.GTA7 || {};
       });
     });
 
-    buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), TOWER.x - 10, TOWER.z - 12);
+    buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), TOWER.x + 8, TOWER.z - 12);
 
     scene.add(group);
     Siege.towerGroup = group;
 
     const hostageCoords = [
-      { floor: 1, x: TOWER.x - 12, z: TOWER.z + 18 },
-      { floor: 2, x: TOWER.x - 12, z: TOWER.z + 12 },
-      { floor: 3, x: TOWER.x - 12, z: TOWER.z + 6 },
+      { floor: 1, x: TOWER.x + 10, z: TOWER.z + 18 },
+      { floor: 2, x: TOWER.x + 10, z: TOWER.z + 12 },
+      { floor: 3, x: TOWER.x + 10, z: TOWER.z + 6 },
       { floor: 4, x: TOWER.x + 10, z: TOWER.z + 8 }
     ];
 
@@ -441,16 +440,16 @@ window.GTA7 = window.GTA7 || {};
     const enemyRoster = [
       { floor: 1, x: TOWER.x - 14, z: frontZ + 4, isBoss: false },
       { floor: 1, x: TOWER.x + 14, z: frontZ + 4, isBoss: false },
-      { floor: 1, x: TOWER.x - 12, z: TOWER.z + 14, isBoss: false },
+      { floor: 1, x: TOWER.x + 12, z: TOWER.z + 14, isBoss: false },
 
-      { floor: 2, x: TOWER.x - 14, z: TOWER.z + 10, isBoss: false },
-      { floor: 2, x: TOWER.x + 12, z: TOWER.z + 14, isBoss: false },
+      { floor: 2, x: TOWER.x + 12, z: TOWER.z + 10, isBoss: false },
+      { floor: 2, x: TOWER.x + 8, z: TOWER.z + 14, isBoss: false },
 
-      { floor: 3, x: TOWER.x - 14, z: TOWER.z + 2, isBoss: false },
-      { floor: 3, x: TOWER.x + 12, z: TOWER.z + 4, isBoss: false },
+      { floor: 3, x: TOWER.x + 12, z: TOWER.z + 2, isBoss: false },
+      { floor: 3, x: TOWER.x + 8, z: TOWER.z + 4, isBoss: false },
 
-      { floor: 4, x: TOWER.x + 12, z: TOWER.z - 2, isBoss: false },
-      { floor: 4, x: TOWER.x - 2, z: TOWER.z - 2, isBoss: true, name: 'Viktor Kane' }
+      { floor: 4, x: TOWER.x + 14, z: TOWER.z - 2, isBoss: false },
+      { floor: 4, x: TOWER.x + 4, z: TOWER.z - 4, isBoss: true, name: 'Viktor Kane' }
     ];
 
     Siege.enemies = [];
@@ -934,9 +933,7 @@ window.GTA7 = window.GTA7 || {};
 
   function shouldArmSiege(S, p) {
     const mm = S && S.marcusMission;
-    const distToTower = Math.hypot((p.x || 0) - TOWER.x, (p.z || 0) - TOWER.z);
     if (mm && (mm.stage === 'starlight_1034' || mm.active === false)) return true;
-    if (mm && mm.active && distToTower < 165) return true;
     return false;
   }
 
@@ -958,7 +955,7 @@ window.GTA7 = window.GTA7 || {};
       Siege.armed = true;
       buildMassiveTowerAndCrew(S.scene);
       notify1034(
-        '🚨 10-34: Walk straight up the wide stairs facing the entrance inside Starlight Plaza to the top floor!',
+        '🚨 10-34: Walk straight up the steps inside Starlight Plaza to the top floor!',
         true,
         '#f43f5e'
       );
