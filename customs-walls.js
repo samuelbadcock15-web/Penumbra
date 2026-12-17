@@ -9,7 +9,6 @@ window.GTA7 = window.GTA7 || {};
     { id: 'spoiler', label: 'Carbon GT Wing Spoiler', cost: 650, kind: 'mod', modKey: 'spoiler', color: 0x38bdf8, len: 1.8, h: 0.75 },
     { id: 'neon', label: 'Neon Underglow Kit', cost: 500, kind: 'mod', modKey: 'neon', color: 0x22d3ee, len: 1.5, h: 0.7 },
     { id: 'turbo', label: 'Stage-3 Twin Turbo (+35% Speed)', cost: 1500, kind: 'mod', modKey: 'turbo', color: 0xf97316, len: 1.4, h: 1.1 },
-    { id: 'nitro', label: 'Twin Nitrous Tanks (Space Boost)', cost: 1200, kind: 'mod', modKey: 'nitro', color: 0xf97316, len: 1.4, h: 1.0 },
     { id: 'repair', label: 'Full Chassis Repair', cost: 250, kind: 'mod', modKey: 'repair', color: 0x4ade80, len: 1.3, h: 1.0 },
     { id: 'tier_up', label: 'Upgrade Garage Shop Tier', baseCost: 3500, kind: 'tier', color: 0xfacc15, len: 1.6, h: 1.1 }
   ];
@@ -333,7 +332,7 @@ window.GTA7 = window.GTA7 || {};
       const sR = sL.clone();
       sR.position.x = item.len * 0.28;
       group.add(wing, sL, sR);
-    } else if (item.modKey === 'turbo' || item.modKey === 'nitro') {
+    } else if (item.modKey === 'turbo') {
       const snail = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.36, 14), partMat);
       snail.rotation.x = Math.PI / 2;
       snail.position.set(-0.18, 0, 0.24);
@@ -495,15 +494,9 @@ window.GTA7 = window.GTA7 || {};
       const mult = 1.35 + (p.customsTier - 1) * 0.1;
       v.maxSpeed = Math.min(4.2, v.maxSpeed * mult);
       showToast(`Locked in Tier ${p.customsTier} Twin Turbo on ${v.name} — $${cost.toLocaleString()}`);
-    } else if (item.modKey === 'nitro') {
-      v.hasNitro = true;
-      v.maxNitro = 100;
-      v.nitro = 100;
-      showToast(`Locked in Twin Nitrous Tanks on ${v.name} (Hold SPACE to Boost) — $${cost.toLocaleString()}`);
     } else if (item.modKey === 'repair') {
       p.health = p.maxHealth;
       v.hp = v.maxHp;
-      if (v.hasNitro) v.nitro = v.maxNitro || 100;
       v.onFire = false;
       if (v.fireMesh && S.scene) {
         S.scene.remove(v.fireMesh);
