@@ -509,6 +509,10 @@ window.GTA7 = window.GTA7 || {};
   }
 
   let lastFrameTime = performance.now();
+  let lastSeenEngineTier = null;
+  let lastSeenN2oTier = null;
+  let upgradeBannerTimer = 0;
+  let upgradeBannerText = '';
 
   function updateAtmosphere() {
     const S = GTA7.State;
@@ -1498,7 +1502,8 @@ window.GTA7 = window.GTA7 || {};
       const isAir = veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter';
       const alt = isAir ? ` • ALT ${Math.round(veh.y * 10)} FT [Q/E]` : '';
       const waterTag = veh.stalledInWater ? ' • STALLED IN WATER' : '';
-      const n2oLv = veh.n2oLevel || veh.n2oTier || 1;
+      const currentN2oLv = veh.n2oLevel || veh.n2oTier || 0;
+      const n2oLv = currentN2oLv || 1;
       const nitroPct =
         veh.hasNitro && (veh.maxNitro || 0) > 0
           ? Math.round((Math.max(0, veh.nitro || 0) / veh.maxNitro) * 100)
@@ -1518,7 +1523,18 @@ window.GTA7 = window.GTA7 || {};
 
       const { level: engLv, topMph } = getVehicleTopSpeedPotential(veh);
       const hpColor = getHealthColorHex(veh);
-      const engLabel = `ENG L(${engLv}) (${topMph} TOP)`;
+      const engLabel = `ENG L${engLv} (${topMph})`;
+
+      // Detect tier increases while in the vehicle
+      if (lastSeenEngineTier !== null && engLv > lastSeenEngineTier) {
+        upgradeBannerText = `⚙️ ENGINE UPGRADED → L${engLv} (${topMph} TOP)`;
+        upgradeBannerTimer = 150;
+      } else if (lastSeenN2oTier !== null && currentN2oLv > lastSeenN2oTier) {
+        upgradeBannerText = `🔥 N2O UPGRADED → T${currentN2oLv}`;
+        upgradeBannerTimer = 150;
+      }
+      lastSeenEngineTier = engLv;
+      lastSeenN2oTier = currentN2oLv;
 
       document.getElementById('vehicle-info').textContent =
         `${veh.name.toUpperCase()} • ${mph} MPH • ENG L(${engLv}) (${topMph})${alt}${nitroTag}${waterTag}`;
@@ -1536,18 +1552,41 @@ window.GTA7 = window.GTA7 || {};
         if (mobileDashEl) {
           let readout = mobileDashEl.querySelector('.eng-tier-readout');
           if (!readout) {
-            readout = document.createElement('span');
+            readout = document.createElement('div');
             readout.className = 'eng-tier-readout';
-            readout.style.cssText =
-              'margin-left:6px;font-family:monospace;font-size:11px;font-weight:800;white-space:nowrap;';
+            readout.style.cssText = [
+              'display:block',
+              'margin-top:4px',
+              'padding-top:3px',
+              'border-top:1px solid rgba(255,255,255,0.18)',
+              'font-family:monospace',
+              'font-size:10px',
+              'font-weight:800',
+              'line-height:1.2',
+              'white-space:nowrap'
+            ].join(';');
             mobileDashEl.appendChild(readout);
           }
-          readout.textContent = engLabel;
+
+          const n2oPart = veh.hasNitro ? ` | N2O T${currentN2oLv}` : '';
+          readout.textContent = `${engLabel}${n2oPart}`;
           readout.style.color = hpColor;
           mobileDashEl.style.borderColor = hpColor;
         }
+
+        if (upgradeBannerTimer > 0) {
+          upgradeBannerTimer--;
+          engineBadge.textContent = upgradeBannerText;
+          engineBadge.style.top = '18px';
+          engineBadge.style.maxWidth = '92vw';
+          engineBadge.style.borderColor = '#38bdf8';
+          engineBadge.style.color = '#38bdf8';
+          engineBadge.classList.remove('hidden');
+        }
       } else {
-        engineBadge.textContent = `⚙️ ${engLabel}`;
+        engineBadge.style.top = '64px';
+        engineBadge.style.maxWidth = 'calc(100vw - 460px)';
+        engineBadge.textContent = `⚙️ ENG L(${engLv}) (${topMph} TOP)`;
         engineBadge.style.borderColor = hpColor;
         engineBadge.style.color = hpColor;
         engineBadge.classList.remove('hidden');
@@ -1558,12 +1597,15 @@ window.GTA7 = window.GTA7 || {};
         : p.isSwimming
         ? 'SWIMMING'
         : 'ON FOOT';
+
+      lastSeenEngineTier = null;
+      lastSeenN2oTier = null;
+      upgradeBannerTimer = 0;
       engineBadge.classList.add('hidden');
       document.querySelectorAll('.eng-tier-readout').forEach((el) => {
         el.textContent = '';
       });
     }
-
     const banner = document.getElementById('prompt-banner');
     let promptText = '';
     if (!p.activeModal && !p.isFreefalling) {
