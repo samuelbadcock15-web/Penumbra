@@ -72,13 +72,13 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      /* Left Virtual Joystick */
+      /* Bigger Movement Joystick on the Right */
       #mob-joy-zone {
         position: fixed;
-        bottom: 24px;
-        left: 24px;
-        width: 138px;
-        height: 138px;
+        bottom: 22px;
+        right: 22px;
+        width: 166px;
+        height: 166px;
         border-radius: 50%;
         background: rgba(15, 23, 42, 0.45);
         border: 2px solid rgba(56, 189, 248, 0.6);
@@ -91,8 +91,8 @@ window.GTA7 = window.GTA7 || {};
       }
 
       #mob-joy-knob {
-        width: 56px;
-        height: 56px;
+        width: 68px;
+        height: 68px;
         border-radius: 50%;
         background: radial-gradient(circle at 30% 30%, #38bdf8, #0284c7);
         border: 2px solid #e0f2fe;
@@ -102,11 +102,11 @@ window.GTA7 = window.GTA7 || {};
         pointer-events: none;
       }
 
-      /* Right Action Cluster */
+      /* Action Cluster on the Left */
       #mob-action-cluster {
         position: fixed;
         bottom: 22px;
-        right: 20px;
+        left: 20px;
         width: 215px;
         height: 195px;
         pointer-events: none;
@@ -139,7 +139,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       #mob-btn-fire {
-        right: 4px;
+        left: 4px;
         bottom: 58px;
         width: 68px;
         height: 68px;
@@ -149,7 +149,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       #mob-btn-interact {
-        right: 84px;
+        left: 84px;
         bottom: 108px;
         width: 58px;
         height: 58px;
@@ -159,7 +159,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       #mob-btn-jump {
-        right: 82px;
+        left: 82px;
         bottom: 34px;
         width: 54px;
         height: 54px;
@@ -168,7 +168,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       #mob-btn-grenade {
-        right: 146px;
+        left: 146px;
         bottom: 76px;
         width: 48px;
         height: 48px;
@@ -178,7 +178,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       #mob-btn-punch {
-        right: 144px;
+        left: 144px;
         bottom: 14px;
         width: 44px;
         height: 44px;
@@ -188,7 +188,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       #mob-btn-kick {
-        right: 16px;
+        left: 16px;
         bottom: 2px;
         width: 44px;
         height: 44px;
@@ -198,7 +198,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       #mob-btn-alt-up {
-        right: 144px;
+        left: 144px;
         bottom: 136px;
         width: 46px;
         height: 46px;
@@ -209,7 +209,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       #mob-btn-alt-down {
-        right: 82px;
+        left: 82px;
         bottom: 174px;
         width: 46px;
         height: 46px;
@@ -283,7 +283,7 @@ window.GTA7 = window.GTA7 || {};
     const joyZone = document.getElementById('mob-joy-zone');
     const joyKnob = document.getElementById('mob-joy-knob');
     let joyTouchId = null;
-    const maxRadius = 42;
+    const maxRadius = 56;
 
     function resetJoystick() {
       joyTouchId = null;
@@ -309,7 +309,7 @@ window.GTA7 = window.GTA7 || {};
 
       joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
 
-      const threshold = 11;
+      const threshold = 13;
       S.keys['w'] = dy < -threshold;
       S.keys['s'] = dy > threshold;
       S.keys['a'] = dx < -threshold;
