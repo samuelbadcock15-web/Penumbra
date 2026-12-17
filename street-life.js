@@ -297,7 +297,6 @@ GTA7.canAiVehicleMoveTo = function (veh, nx, nz, radius) {
   return true;
 };
 
-// Steers an AI emergency vehicle around buildings/obstacles toward (targetX, targetZ)
 GTA7.steerEmergencyToward = function (veh, targetX, targetZ, moveSpeed, radius = 3.2) {
   const dx = targetX - veh.x;
   const dz = targetZ - veh.z;
