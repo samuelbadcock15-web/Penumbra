@@ -326,11 +326,13 @@
        HUD Bar (auto-hidden when N2O not installed)
        ---------------------------------------------------------------------- */
     updateNitroHUD(veh) {
-      let wrap = document.getElementById('gta7-nitro-hud');
-      if (!veh || !veh.hasNitro || !veh.n2oTier || veh.n2oTier <= 0) {
-        if (wrap) wrap.style.display = 'none';
-        return;
-      }
+  let wrap = document.getElementById('gta7-nitro-hud');
+  const isMobile = window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+
+  if (isMobile || !veh || !veh.hasNitro || !veh.n2oTier || veh.n2oTier <= 0) {
+    if (wrap) wrap.style.display = 'none';
+    return;
+  }
       if (!wrap) {
         wrap = document.createElement('div');
         wrap.id = 'gta7-nitro-hud';
