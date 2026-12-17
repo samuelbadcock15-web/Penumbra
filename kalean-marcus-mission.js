@@ -80,6 +80,13 @@ window.GTA7 = window.GTA7 || {};
     if (!S || !scene || Mission.initialized) return;
     Mission.initialized = true;
 
+    S.marcusMission = {
+      x: MARCUS_PICKUP.x,
+      z: MARCUS_PICKUP.z,
+      label: 'Officer Marcus Vance',
+      active: true
+    };
+
     const p = S.player;
     if (p) {
       p.callsign = 'Officer Kalean Vex (Badge #412)';
@@ -218,6 +225,7 @@ window.GTA7 = window.GTA7 || {};
         Mission.marcus.joined = true;
         Mission.marcus.mesh.visible = false;
         if (Mission.markerMesh) Mission.markerMesh.visible = false;
+        if (S.marcusMission) S.marcusMission.active = false;
         if (typeof p.money === 'number') p.money += 500;
         showMissionRadio(
           'Officer Marcus Vance is in the ride! Mission 1 Complete, plus $500. Patrol Vice-Neo.',
