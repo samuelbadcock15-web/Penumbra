@@ -63,12 +63,14 @@ window.GTA7 = window.GTA7 || {};
   const wmCtx = wmCanvas.getContext('2d');
 
   window.addEventListener('keydown', (e) => {
+    const p = GTA7.State && GTA7.State.player;
     if (e.key === 'Tab') {
       e.preventDefault();
+      if (p && p.activeModal) return;
       worldMapOpen = !worldMapOpen;
       worldMapOverlay.classList.toggle('hidden', !worldMapOpen);
       if (worldMapOpen) drawFullWorldMap();
-    } else if (e.key === 'Escape' && worldMapOpen) {
+    } else if (e.key === 'Escape' && worldMapOpen && (!p || !p.activeModal)) {
       worldMapOpen = false;
       worldMapOverlay.classList.add('hidden');
     }
