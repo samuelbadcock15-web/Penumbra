@@ -38,18 +38,20 @@ window.GTA7 = window.GTA7 || {};
     initialized: false
   };
 
-  function blockCustomsPopup() {
+  function blockPopups() {
     const S = GTA7.State;
     if (Array.isArray(S && S.interactiveSpots)) {
       for (let i = S.interactiveSpots.length - 1; i >= 0; i--) {
-        if (S.interactiveSpots[i].modal === 'customs') {
+        if (S.interactiveSpots[i].modal === 'customs' || S.interactiveSpots[i].modal === 'gas') {
           S.interactiveSpots.splice(i, 1);
         }
       }
     }
-    const modal = document.getElementById('customs-modal');
-    if (modal) modal.classList.add('hidden');
-    if (S && S.player && S.player.activeModal === 'customs') {
+    ['customs-modal', 'gas-modal'].forEach((id) => {
+      const modal = document.getElementById(id);
+      if (modal) modal.classList.add('hidden');
+    });
+    if (S && S.player && (S.player.activeModal === 'customs' || S.player.activeModal === 'gas')) {
       S.player.activeModal = null;
     }
   }
@@ -378,7 +380,7 @@ window.GTA7 = window.GTA7 || {};
     if (!S || !S.scene || CustomsWalls.initialized) return;
     CustomsWalls.initialized = true;
 
-    blockCustomsPopup();
+    blockPopups();
     decorateViceNeoGarages();
 
     const wallThick = 1.6;
@@ -511,7 +513,6 @@ window.GTA7 = window.GTA7 || {};
     return true;
   }
 
-  // Only triggers when directly on a display's floor ring
   function findNearestCustomsDisplay() {
     const S = GTA7.State;
     const p = S && S.player;
@@ -535,7 +536,6 @@ window.GTA7 = window.GTA7 || {};
     return best;
   }
 
-  // Only triggers when hovering directly on a wall display mesh within close range
   function raycastCustomsEntry(clientX, clientY) {
     const S = GTA7.State;
     const cam = S && S.camera;
@@ -577,7 +577,7 @@ window.GTA7 = window.GTA7 || {};
   function updateCustomsHighlights() {
     const S = GTA7.State;
     const p = S && S.player;
-    blockCustomsPopup();
+    blockPopups();
     protectGaragesFromAiAmbulances();
 
     if (CustomsWalls.lastPointer && p && !p.isFreefalling && !p.activeModal) {
@@ -657,7 +657,7 @@ window.GTA7 = window.GTA7 || {};
   if (typeof GTA7.handleInteract === 'function') {
     const origHandleInteract = GTA7.handleInteract;
     GTA7.handleInteract = function () {
-      blockCustomsPopup();
+      blockPopups();
       const target = CustomsWalls.hovered || findNearestCustomsDisplay();
       if (target) {
         lockInWallPart(target);
