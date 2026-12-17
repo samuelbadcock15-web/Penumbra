@@ -22,6 +22,16 @@ window.GTA7 = window.GTA7 || {};
   const CustomsWalls = {
     displays: [],
     nearest: null,
+    hovered: null,
+    activePreviewEntry: null,
+    previewVeh: null,
+    prevBodyHex: null,
+    prevCabinHex: null,
+    prevSpoilerVis: null,
+    prevNeonVis: null,
+    ghostSpoiler: null,
+    ghostNeon: null,
+    ghostRing: null,
     toastEl: null,
     toastTimer: 0,
     initialized: false
@@ -75,6 +85,163 @@ window.GTA7 = window.GTA7 || {};
     return item.cost || 0;
   }
 
+  function getTargetVehicle() {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!S || !p) return null;
+    if (p.inVehicle && !p.inVehicle.exploded) return p.inVehicle;
+    if (Array.isArray(S.vehicles)) {
+      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 18) || null;
+    }
+    return null;
+  }
+
+  function ensurePreviewMeshes(veh) {
+    if (!veh || !veh.mesh || !window.THREE) return;
+
+    if (!CustomsWalls.ghostSpoiler) {
+      const spGroup = new THREE.Group();
+      const ghostMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.42,
+        wireframe: false
+      });
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 0.9), ghostMat);
+      wing.position.set(0, 3.1, -3.7);
+      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.7, 0.4), ghostMat);
+      sL.position.set(-1.1, 2.7, -3.7);
+      const sR = sL.clone();
+      sR.position.x = 1.1;
+      spGroup.add(wing, sL, sR);
+      spGroup.visible = false;
+      CustomsWalls.ghostSpoiler = spGroup;
+    }
+
+    if (!CustomsWalls.ghostNeon) {
+      const nMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide
+      });
+      const nMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 8.6), nMat);
+      nMesh.rotation.x = -Math.PI / 2;
+      nMesh.position.y = 0.25;
+      nMesh.visible = false;
+      CustomsWalls.ghostNeon = nMesh;
+    }
+
+    if (!CustomsWalls.ghostRing) {
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide
+      });
+      const rMesh = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.4, 28), rMat);
+      rMesh.rotation.x = -Math.PI / 2;
+      rMesh.position.y = 0.3;
+      rMesh.visible = false;
+      CustomsWalls.ghostRing = rMesh;
+    }
+
+    if (CustomsWalls.ghostSpoiler.parent !== veh.mesh) {
+      if (CustomsWalls.ghostSpoiler.parent) CustomsWalls.ghostSpoiler.parent.remove(CustomsWalls.ghostSpoiler);
+      veh.mesh.add(CustomsWalls.ghostSpoiler);
+    }
+    if (CustomsWalls.ghostNeon.parent !== veh.mesh) {
+      if (CustomsWalls.ghostNeon.parent) CustomsWalls.ghostNeon.parent.remove(CustomsWalls.ghostNeon);
+      veh.mesh.add(CustomsWalls.ghostNeon);
+    }
+    if (CustomsWalls.ghostRing.parent !== veh.mesh) {
+      if (CustomsWalls.ghostRing.parent) CustomsWalls.ghostRing.parent.remove(CustomsWalls.ghostRing);
+      veh.mesh.add(CustomsWalls.ghostRing);
+    }
+  }
+
+  function clearTransparentPreview(commitCurrent = false) {
+    const veh = CustomsWalls.previewVeh;
+    if (veh && veh.mesh && veh.mesh.userData) {
+      if (!commitCurrent) {
+        if (CustomsWalls.prevBodyHex !== null && veh.mesh.userData.bodyMat) {
+          veh.mesh.userData.bodyMat.color.setHex(CustomsWalls.prevBodyHex);
+        }
+        if (CustomsWalls.prevCabinHex !== null && veh.mesh.userData.cabinMat) {
+          veh.mesh.userData.cabinMat.color.setHex(CustomsWalls.prevCabinHex);
+        }
+        if (CustomsWalls.prevSpoilerVis !== null && veh.mesh.userData.spoiler) {
+          veh.mesh.userData.spoiler.visible = CustomsWalls.prevSpoilerVis;
+        }
+        if (CustomsWalls.prevNeonVis !== null && veh.mesh.userData.neonGlow) {
+          veh.mesh.userData.neonGlow.visible = CustomsWalls.prevNeonVis;
+        }
+      }
+    }
+
+    if (CustomsWalls.ghostSpoiler) CustomsWalls.ghostSpoiler.visible = false;
+    if (CustomsWalls.ghostNeon) CustomsWalls.ghostNeon.visible = false;
+    if (CustomsWalls.ghostRing) CustomsWalls.ghostRing.visible = false;
+
+    CustomsWalls.activePreviewEntry = null;
+    CustomsWalls.previewVeh = null;
+    CustomsWalls.prevBodyHex = null;
+    CustomsWalls.prevCabinHex = null;
+    CustomsWalls.prevSpoilerVis = null;
+    CustomsWalls.prevNeonVis = null;
+  }
+
+  function syncTransparentPreview(entry) {
+    const veh = getTargetVehicle();
+    if (!entry || !veh || !veh.mesh) {
+      clearTransparentPreview(false);
+      return;
+    }
+
+    if (CustomsWalls.activePreviewEntry !== entry || CustomsWalls.previewVeh !== veh) {
+      clearTransparentPreview(false);
+      CustomsWalls.activePreviewEntry = entry;
+      CustomsWalls.previewVeh = veh;
+
+      const ud = veh.mesh.userData || {};
+      CustomsWalls.prevBodyHex = ud.bodyMat && ud.bodyMat.color ? ud.bodyMat.color.getHex() : null;
+      CustomsWalls.prevCabinHex = ud.cabinMat && ud.cabinMat.color ? ud.cabinMat.color.getHex() : null;
+      CustomsWalls.prevSpoilerVis = ud.spoiler ? ud.spoiler.visible : null;
+      CustomsWalls.prevNeonVis = ud.neonGlow ? ud.neonGlow.visible : null;
+    }
+
+    ensurePreviewMeshes(veh);
+    const ud = veh.mesh.userData || {};
+    const item = entry.item;
+
+    if (CustomsWalls.ghostSpoiler) CustomsWalls.ghostSpoiler.visible = false;
+    if (CustomsWalls.ghostNeon) CustomsWalls.ghostNeon.visible = false;
+    if (CustomsWalls.ghostRing) CustomsWalls.ghostRing.visible = false;
+
+    if (item.kind === 'paint') {
+      if (ud.bodyMat) ud.bodyMat.color.setHex(item.hex);
+      if (ud.cabinMat) ud.cabinMat.color.setHex(item.hex);
+      if (CustomsWalls.ghostRing) {
+        CustomsWalls.ghostRing.material.color.setHex(item.hex);
+        CustomsWalls.ghostRing.visible = true;
+      }
+    } else if (item.modKey === 'spoiler') {
+      if (CustomsWalls.ghostSpoiler) {
+        CustomsWalls.ghostSpoiler.visible = true;
+      }
+    } else if (item.modKey === 'neon') {
+      if (CustomsWalls.ghostNeon) {
+        CustomsWalls.ghostNeon.material.color.setHex(item.color);
+        CustomsWalls.ghostNeon.visible = true;
+      }
+    } else {
+      if (CustomsWalls.ghostRing) {
+        CustomsWalls.ghostRing.material.color.setHex(item.color);
+        CustomsWalls.ghostRing.visible = true;
+      }
+    }
+  }
+
   function decorateViceNeoGarages() {
     const S = GTA7.State;
     if (!S || !S.scene) return;
@@ -95,10 +262,6 @@ window.GTA7 = window.GTA7 || {};
       midBar.position.y = 7.2;
       midBar.raycast = () => {};
 
-      const bayLight = new THREE.Mesh(new THREE.BoxGeometry(gs.w * 0.55, 0.28, gs.d * 0.45), neonCyan);
-      bayLight.position.y = Math.min(gs.h - 0.5, 10.5);
-      bayLight.raycast = () => {};
-
       [-gs.d * 0.36, gs.d * 0.36].forEach((pz) => {
         const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 8.5, 1.1), darkSteel);
         pillar.position.set(gs.w * 0.44, 4.25, pz);
@@ -106,7 +269,7 @@ window.GTA7 = window.GTA7 || {};
         deco.add(pillar);
       });
 
-      deco.add(topBar, midBar, bayLight);
+      deco.add(topBar, midBar);
       S.scene.add(deco);
     });
   }
@@ -231,7 +394,7 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
-  function applyWallPart(entry) {
+  function lockInWallPart(entry) {
     const S = GTA7.State;
     const p = S && S.player;
     if (!p || !entry || !entry.item) return false;
@@ -241,7 +404,7 @@ window.GTA7 = window.GTA7 || {};
     const cost = getItemCost(item, p);
 
     if (p.money < cost) {
-      showToast(`Need $${cost.toLocaleString()} for ${item.label} (Cash: $${p.money.toLocaleString()})`, '#f43f5e');
+      showToast(`Need $${cost.toLocaleString()} to lock in ${item.label} (Cash: $${p.money.toLocaleString()})`, '#f43f5e');
       if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
         GTA7.Audio.playUiChime(false);
       }
@@ -254,21 +417,17 @@ window.GTA7 = window.GTA7 || {};
       if (p.inVehicle) {
         p.inVehicle.maxSpeed = Math.min(4.2, p.inVehicle.maxSpeed * 1.08);
       }
-      showToast(`Garage Upgraded to Tier ${p.customsTier}! — $${cost.toLocaleString()}`);
+      clearTransparentPreview(true);
+      showToast(`Locked in Garage Tier ${p.customsTier}! — $${cost.toLocaleString()}`);
       if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
         GTA7.Audio.playUiChime(true);
       }
       return true;
     }
 
-    const v =
-      p.inVehicle ||
-      (Array.isArray(S.vehicles)
-        ? S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 16)
-        : null);
-
+    const v = getTargetVehicle();
     if (!v) {
-      showToast('Get into or stand right beside a vehicle to apply garage parts!', '#f97316');
+      showToast('Pull a vehicle near the bay to lock in garage parts!', '#f97316');
       return true;
     }
 
@@ -281,21 +440,21 @@ window.GTA7 = window.GTA7 || {};
       }
       p.wantedLevel = 0;
       S.pendingDispatch = null;
-      showToast(`${item.label} applied & Wanted Cleared — $${cost.toLocaleString()}`);
+      showToast(`Locked in ${item.label} & Cleared Wanted — $${cost.toLocaleString()}`);
     } else if (item.modKey === 'spoiler') {
       if (v.mesh && v.mesh.userData && v.mesh.userData.spoiler) {
         v.mesh.userData.spoiler.visible = true;
       }
-      showToast(`Carbon GT Wing Spoiler fitted to ${v.name} — $${cost.toLocaleString()}`);
+      showToast(`Locked in Carbon GT Wing Spoiler on ${v.name} — $${cost.toLocaleString()}`);
     } else if (item.modKey === 'neon') {
       if (v.mesh && v.mesh.userData && v.mesh.userData.neonGlow) {
         v.mesh.userData.neonGlow.visible = true;
       }
-      showToast(`Neon Underglow fitted to ${v.name} — $${cost.toLocaleString()}`);
+      showToast(`Locked in Neon Underglow on ${v.name} — $${cost.toLocaleString()}`);
     } else if (item.modKey === 'turbo') {
       const mult = 1.35 + (p.customsTier - 1) * 0.1;
       v.maxSpeed = Math.min(4.2, v.maxSpeed * mult);
-      showToast(`Tier ${p.customsTier} Twin Turbo fitted to ${v.name} — $${cost.toLocaleString()}`);
+      showToast(`Locked in Tier ${p.customsTier} Twin Turbo on ${v.name} — $${cost.toLocaleString()}`);
     } else if (item.modKey === 'repair') {
       p.health = p.maxHealth;
       v.hp = v.maxHp;
@@ -304,8 +463,10 @@ window.GTA7 = window.GTA7 || {};
         S.scene.remove(v.fireMesh);
         v.fireMesh = null;
       }
-      showToast(`${v.name} & HP restored to 100% — $${cost.toLocaleString()}`);
+      showToast(`Locked in Full Repair on ${v.name} & HP — $${cost.toLocaleString()}`);
     }
+
+    clearTransparentPreview(true);
 
     if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
       GTA7.Audio.playUiChime(true);
@@ -334,46 +495,18 @@ window.GTA7 = window.GTA7 || {};
     return best;
   }
 
-  function updateCustomsHighlights() {
+  function raycastCustomsEntry(clientX, clientY) {
     const S = GTA7.State;
-    const p = S && S.player;
-    CustomsWalls.nearest = findNearestCustomsDisplay();
-
-    if (CustomsWalls.toastTimer > 0) {
-      CustomsWalls.toastTimer--;
-      if (CustomsWalls.toastTimer === 0 && CustomsWalls.toastEl) {
-        CustomsWalls.toastEl.style.display = 'none';
-      }
-    }
-
-    for (const d of CustomsWalls.displays) {
-      const isNear = d === CustomsWalls.nearest;
-      const pulse = isNear ? 1.15 + Math.sin(performance.now() * 0.01) * 0.12 : 1.0;
-      d.mesh.scale.setScalar(pulse);
-    }
-
-    const banner = document.getElementById('prompt-banner');
-    if (banner && CustomsWalls.nearest && p && !p.activeModal && !p.isFreefalling) {
-      const cost = getItemCost(CustomsWalls.nearest.item, p);
-      banner.textContent = `Press [R] or Click Wall Part: ${CustomsWalls.nearest.item.label} ($${cost.toLocaleString()})`;
-      banner.classList.remove('hidden');
-    }
-  }
-
-  window.addEventListener('pointerdown', (e) => {
-    const S = GTA7.State;
-    const p = S && S.player;
     const cam = S && S.camera;
-    if (!p || !cam || !window.THREE || p.isFreefalling || p.activeModal) return;
-    if (CustomsWalls.displays.length === 0) return;
+    if (!cam || !window.THREE || CustomsWalls.displays.length === 0) return null;
 
     const wrap = document.getElementById('canvas-container');
     const canvas = wrap ? wrap.querySelector('canvas') : null;
     const rect = canvas ? canvas.getBoundingClientRect() : null;
-    if (!rect || rect.width === 0 || rect.height === 0) return;
+    if (!rect || rect.width === 0 || rect.height === 0) return null;
 
-    const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
 
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), cam);
@@ -386,18 +519,68 @@ window.GTA7 = window.GTA7 || {};
         obj = obj.parent;
       }
       if (obj && obj.userData.customsWallItem) {
-        const entry = obj.userData.customsWallItem;
-        const refX = p.inVehicle ? p.inVehicle.x : p.x;
-        const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-        const maxRange = p.inVehicle ? 7.5 : 5.5;
-        if (Math.hypot(refX - entry.spotX, refZ - entry.spotZ) <= maxRange) {
-          applyWallPart(entry);
-        } else {
-          const cost = getItemCost(entry.item, p);
-          showToast(`Pull closer to ${entry.item.label} on the wall ($${cost.toLocaleString()})`);
-        }
-        break;
+        return obj.userData.customsWallItem;
       }
+    }
+    return null;
+  }
+
+  function updateCustomsHighlights() {
+    const S = GTA7.State;
+    const p = S && S.player;
+    CustomsWalls.nearest = findNearestCustomsDisplay();
+
+    if (CustomsWalls.toastTimer > 0) {
+      CustomsWalls.toastTimer--;
+      if (CustomsWalls.toastTimer === 0 && CustomsWalls.toastEl) {
+        CustomsWalls.toastEl.style.display = 'none';
+      }
+    }
+
+    const previewTarget = CustomsWalls.hovered || CustomsWalls.nearest;
+    syncTransparentPreview(previewTarget);
+
+    for (const d of CustomsWalls.displays) {
+      const isFocused = d === previewTarget;
+      const pulse = isFocused ? 1.15 + Math.sin(performance.now() * 0.01) * 0.12 : 1.0;
+      d.mesh.scale.setScalar(pulse);
+    }
+
+    const banner = document.getElementById('prompt-banner');
+    if (banner && previewTarget && p && !p.activeModal && !p.isFreefalling) {
+      const cost = getItemCost(previewTarget.item, p);
+      banner.textContent = `PREVIEW: ${previewTarget.item.label} ($${cost.toLocaleString()}) — Click or [R] to Lock In`;
+      banner.classList.remove('hidden');
+    }
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || p.isFreefalling || p.activeModal) {
+      CustomsWalls.hovered = null;
+      return;
+    }
+    CustomsWalls.hovered = raycastCustomsEntry(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('pointerdown', (e) => {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || p.isFreefalling || p.activeModal) return;
+
+    const entry = raycastCustomsEntry(e.clientX, e.clientY);
+    if (!entry) return;
+
+    const refX = p.inVehicle ? p.inVehicle.x : p.x;
+    const refZ = p.inVehicle ? p.inVehicle.z : p.z;
+    const maxRange = p.inVehicle ? 8.5 : 6.5;
+
+    if (Math.hypot(refX - entry.spotX, refZ - entry.spotZ) <= maxRange) {
+      lockInWallPart(entry);
+    } else {
+      const cost = getItemCost(entry.item, p);
+      showToast(`Previewing ${entry.item.label} — pull closer to lock in ($${cost.toLocaleString()})`);
     }
   });
 
@@ -413,9 +596,9 @@ window.GTA7 = window.GTA7 || {};
   if (typeof GTA7.handleInteract === 'function') {
     const origHandleInteract = GTA7.handleInteract;
     GTA7.handleInteract = function () {
-      const nearest = findNearestCustomsDisplay();
-      if (nearest) {
-        applyWallPart(nearest);
+      const target = CustomsWalls.hovered || findNearestCustomsDisplay();
+      if (target) {
+        lockInWallPart(target);
         return;
       }
       return origHandleInteract.apply(this, arguments);
