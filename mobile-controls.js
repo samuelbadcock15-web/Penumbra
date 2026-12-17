@@ -84,7 +84,7 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      /* Right Hub: Left/Right Arrows + Webbing + Joystick Knob + Recycle WPN + JUMP */
+      /* Right Hub: Left/Right Arrows + Webbing + Joystick Knob + Recycle WPN + MAP + MUTE + JUMP */
       #mob-joy-zone {
         position: fixed;
         bottom: 16px;
@@ -186,6 +186,63 @@ window.GTA7 = window.GTA7 || {};
         background: #38bdf8;
         color: #020617;
         transform: translateX(-50%) scale(0.9);
+      }
+
+      /* MAP button between recycle (top-center) and right arrow (►) */
+      #mob-btn-map-web {
+        position: absolute;
+        top: 38px;
+        right: 14px;
+        z-index: 4;
+        height: 26px;
+        padding: 0 7px;
+        border-radius: 999px;
+        border: 1.5px solid rgba(56, 189, 248, 0.85);
+        background: rgba(9, 15, 34, 0.92);
+        color: #e0f2fe;
+        font-size: 9px;
+        font-weight: 900;
+        letter-spacing: 0.3px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+      }
+      #mob-btn-map-web:active,
+      #mob-btn-map-web.active {
+        background: #38bdf8;
+        color: #020617;
+        transform: scale(0.9);
+      }
+
+      /* Mute/Unmute button between left arrow (◄) and recycle (top-center) */
+      #mob-btn-mute-web {
+        position: absolute;
+        top: 38px;
+        left: 16px;
+        z-index: 4;
+        width: 30px;
+        height: 26px;
+        border-radius: 999px;
+        border: 1.5px solid rgba(56, 189, 248, 0.85);
+        background: rgba(9, 15, 34, 0.92);
+        color: #e2e8f0;
+        font-size: 11px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+      }
+      #mob-btn-mute-web:active,
+      #mob-btn-mute-web.active {
+        background: #38bdf8;
+        color: #020617;
+        transform: scale(0.9);
       }
 
       /* JUMP button built into the bottom of the webbed pad */
@@ -407,10 +464,8 @@ window.GTA7 = window.GTA7 || {};
     root.id = 'gta7-mobile-controls';
     root.innerHTML = `
       <div id="mob-utility-bar">
-        <button class="mob-pill" id="mob-btn-map">🗺️ MAP</button>
         <button class="mob-pill" id="mob-btn-radio">📻 RADIO</button>
         <button class="mob-pill" id="mob-btn-horn">📣 HORN</button>
-        <button class="mob-pill" id="mob-btn-mute">🔊</button>
       </div>
 
       <div id="mob-joy-zone">
@@ -423,7 +478,9 @@ window.GTA7 = window.GTA7 || {};
           <line x1="152" y1="44" x2="44" y2="152" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
           <line id="mob-web-tether" x1="98" y1="98" x2="98" y2="98" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
         </svg>
+        <button id="mob-btn-mute-web" title="Mute / Unmute">🔊</button>
         <button id="mob-btn-recycle-wpn" title="Cycle Weapon">♻</button>
+        <button id="mob-btn-map-web" title="Map">🗺️</button>
         <div class="mob-web-arrow" id="mob-arrow-left">◄</div>
         <div class="mob-web-arrow" id="mob-arrow-right">►</div>
         <div id="mob-joy-knob"></div>
@@ -602,13 +659,11 @@ window.GTA7 = window.GTA7 || {};
       clearTextSelection();
       resetAllMovementInputs();
 
-      // Clear state flags commonly used for map / modal overlays
       if (S.player) S.player.activeModal = null;
       if (S.mapOpen !== undefined) S.mapOpen = false;
       if (S.isMapOpen !== undefined) S.isMapOpen = false;
       if (S.showMap !== undefined) S.showMap = false;
 
-      // Dispatch keydown/keyup for Escape and Tab
       for (const k of [
         { key: 'Escape', code: 'Escape', keyCode: 27, which: 27 },
         { key: 'Tab', code: 'Tab', keyCode: 9, which: 9 }
@@ -617,7 +672,6 @@ window.GTA7 = window.GTA7 || {};
         document.dispatchEvent(new KeyboardEvent('keydown', { ...k, bubbles: true }));
       }
 
-      // Hide any active map overlay element if still visible
       const box = findActiveMapBox();
       if (box && box.el && box.el.tagName !== 'CANVAS') {
         box.el.classList.remove('open', 'active', 'visible', 'show');
@@ -697,7 +751,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     joyZone.addEventListener('touchstart', (e) => {
-      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-jump-web')) return;
+      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web')) return;
       e.preventDefault();
       if (joyTouchId === null) {
         const t = e.changedTouches[0];
@@ -837,6 +891,21 @@ window.GTA7 = window.GTA7 || {};
       p.currentWeapon = list[next];
     });
 
+    // MAP button between recycle (top-center) and right arrow
+    bindTap('mob-btn-map-web', () => {
+      resetAllMovementInputs();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
+    });
+
+    // Mute/Unmute button between left arrow and recycle (top-center)
+    bindTap('mob-btn-mute-web', () => {
+      if (GTA7.Audio && typeof GTA7.Audio.toggleMute === 'function') {
+        GTA7.Audio.toggleMute();
+        const mb = document.getElementById('mob-btn-mute-web');
+        if (mb) mb.textContent = GTA7.Audio.muted ? '🔇' : '🔊';
+      }
+    });
+
     // Q and E buttons: punch/kick when unarmed, fire weapon when armed
     let qFireInterval = null;
     const qBtn = document.getElementById('mob-btn-q');
@@ -905,11 +974,7 @@ window.GTA7 = window.GTA7 || {};
     bindHoldKey('mob-btn-alt-up', 'q');
     bindHoldKey('mob-btn-alt-down', 'e');
 
-    // Utility Bar
-    bindTap('mob-btn-map', () => {
-      resetAllMovementInputs();
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
-    });
+    // Utility Bar (Radio / Horn)
     bindTap('mob-btn-radio', () => {
       if (GTA7.Audio && typeof GTA7.Audio.cycleRadioStation === 'function') {
         GTA7.Audio.cycleRadioStation();
@@ -918,13 +983,6 @@ window.GTA7 = window.GTA7 || {};
     bindTap('mob-btn-horn', () => {
       if (GTA7.Audio && typeof GTA7.Audio.playHorn === 'function') {
         GTA7.Audio.playHorn();
-      }
-    });
-    bindTap('mob-btn-mute', () => {
-      if (GTA7.Audio && typeof GTA7.Audio.toggleMute === 'function') {
-        GTA7.Audio.toggleMute();
-        const mb = document.getElementById('mob-btn-mute');
-        if (mb) mb.textContent = GTA7.Audio.muted ? '🔇' : '🔊';
       }
     });
 
