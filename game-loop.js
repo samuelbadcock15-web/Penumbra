@@ -62,6 +62,61 @@ window.GTA7 = window.GTA7 || {};
   ].join(';');
   if (hud) hud.appendChild(engineBadge);
 
+  // PC Webbing Control Panel + Speedo Hub (bottom-right on desktop, toggleable)
+  let pcWebPanelVisible = true;
+  const pcWebPanel = document.createElement('div');
+  pcWebPanel.id = 'pc-web-control-panel';
+  pcWebPanel.style.cssText = [
+    'position:fixed',
+    'right:18px',
+    'bottom:18px',
+    'width:184px',
+    'height:184px',
+    'z-index:34',
+    'pointer-events:none',
+    'user-select:none',
+    'display:none'
+  ].join(';');
+  pcWebPanel.innerHTML = `
+    <canvas id="pc-web-panel-canvas" width="184" height="184" style="width:184px;height:184px;display:block;"></canvas>
+    <div id="pc-web-actions" style="position:absolute;inset:0;pointer-events:none;">
+      <button type="button" data-pc-key="w" title="Throttle / Forward (W)" style="position:absolute;top:6px;left:50%;transform:translateX(-50%);width:28px;height:22px;border-radius:7px;border:1px solid rgba(56,189,248,0.7);background:rgba(9,15,34,0.88);color:#e0f2fe;font-family:monospace;font-size:10px;font-weight:900;pointer-events:auto;cursor:pointer;">W</button>
+      <button type="button" data-pc-key="s" title="Reverse / Brake (S)" style="position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:28px;height:22px;border-radius:7px;border:1px solid rgba(56,189,248,0.7);background:rgba(9,15,34,0.88);color:#e0f2fe;font-family:monospace;font-size:10px;font-weight:900;pointer-events:auto;cursor:pointer;">S</button>
+      <button type="button" data-pc-key="a" title="Steer / Strafe Left (A)" style="position:absolute;left:6px;top:50%;transform:translateY(-50%);width:22px;height:28px;border-radius:7px;border:1px solid rgba(56,189,248,0.7);background:rgba(9,15,34,0.88);color:#e0f2fe;font-family:monospace;font-size:10px;font-weight:900;pointer-events:auto;cursor:pointer;">A</button>
+      <button type="button" data-pc-key="d" title="Steer / Strafe Right (D)" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:22px;height:28px;border-radius:7px;border:1px solid rgba(56,189,248,0.7);background:rgba(9,15,34,0.88);color:#e0f2fe;font-family:monospace;font-size:10px;font-weight:900;pointer-events:auto;cursor:pointer;">D</button>
+      <button type="button" data-pc-key=" " title="N2O / Jump / Brake (Space)" style="position:absolute;bottom:32px;right:18px;padding:2px 6px;border-radius:999px;border:1px solid rgba(110,231,183,0.85);background:rgba(16,185,129,0.88);color:#022c22;font-family:monospace;font-size:9px;font-weight:900;pointer-events:auto;cursor:pointer;">SPC</button>
+      <button type="button" id="pc-web-siren-btn" title="Toggle Siren (I)" style="position:absolute;top:32px;left:18px;width:22px;height:22px;border-radius:50%;border:1px solid rgba(248,113,113,0.85);background:rgba(15,23,42,0.9);color:#fca5a5;font-size:10px;display:none;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;">🚨</button>
+    </div>
+  `;
+  if (hud) hud.appendChild(pcWebPanel);
+
+  const pcWebToggleBtn = document.createElement('button');
+  pcWebToggleBtn.id = 'pc-web-toggle-btn';
+  pcWebToggleBtn.type = 'button';
+  pcWebToggleBtn.textContent = '🕸️ WEB ON';
+  pcWebToggleBtn.title = 'Toggle PC Webbing Control Panel';
+  pcWebToggleBtn.style.cssText = [
+    'position:fixed',
+    'right:18px',
+    'bottom:208px',
+    'z-index:35',
+    'padding:4px 9px',
+    'border-radius:999px',
+    'border:1px solid rgba(56,189,248,0.75)',
+    'background:rgba(9,15,34,0.9)',
+    'color:#7dd3fc',
+    'font-family:monospace',
+    'font-size:10px',
+    'font-weight:800',
+    'cursor:pointer',
+    'display:none'
+  ].join(';');
+  if (hud) hud.appendChild(pcWebToggleBtn);
+
+  const pcWebCanvas = document.getElementById('pc-web-panel-canvas');
+  const pcWebCtx = pcWebCanvas ? pcWebCanvas.getContext('2d') : null;
+  const pcWebSirenBtn = document.getElementById('pc-web-siren-btn');
+
   // Mobile-only speedo webbing canvas (shown only when driving on mobile)
   const mobileSpeedoCanvas = document.createElement('canvas');
   mobileSpeedoCanvas.id = 'mobile-web-speedo-canvas';
@@ -137,6 +192,38 @@ window.GTA7 = window.GTA7 || {};
     return v.sirenOn;
   };
 
+  // Wire PC webbing control buttons to GTA7.State.keys
+  pcWebToggleBtn.addEventListener('click', () => {
+    pcWebPanelVisible = !pcWebPanelVisible;
+    pcWebToggleBtn.textContent = pcWebPanelVisible ? '🕸️ WEB ON' : '🕸️ WEB OFF';
+  });
+
+  if (pcWebSirenBtn) {
+    pcWebSirenBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      GTA7.toggleEmergencySiren();
+    });
+  }
+
+  pcWebPanel.querySelectorAll('button[data-pc-key]').forEach((btn) => {
+    const keyChar = btn.getAttribute('data-pc-key');
+    const setKey = (down) => {
+      const S = GTA7.State;
+      if (!S) return;
+      if (!S.keys) S.keys = {};
+      S.keys[keyChar] = down;
+      btn.style.background = down ? 'rgba(56,189,248,0.9)' : 'rgba(9,15,34,0.88)';
+      btn.style.color = down ? '#020617' : '#e0f2fe';
+    };
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      setKey(true);
+    });
+    window.addEventListener('mouseup', () => setKey(false));
+    btn.addEventListener('mouseleave', () => setKey(false));
+  });
+
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     const p = GTA7.State && GTA7.State.player;
@@ -210,15 +297,17 @@ window.GTA7 = window.GTA7 || {};
     return window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
   }
 
-  function getVehicleTopSpeedPotential(v) {
+  // Connects engineTier / turboTier upgrades directly to vehicle top speed & MPH readout
+  function syncAndGetVehicleSpeedStats(v) {
     if (!v) return { level: 0, topMph: 0, effectiveMaxSpeed: 0 };
-    const baseMax = typeof v.baseMaxSpeed === 'number' && v.baseMaxSpeed > 0
-      ? v.baseMaxSpeed
-      : Math.min(2.4, Math.max(0.6, v.maxSpeed || 1.1));
-    const clampedEngine = Math.max(0, Math.min(5, v.engineTier || 0));
-    const clampedTurbo = Math.max(0, Math.min(5, v.turboTier || 0));
+    if (typeof v.baseMaxSpeed !== 'number' || v.baseMaxSpeed <= 0) {
+      v.baseMaxSpeed = Math.min(2.4, Math.max(0.6, v.maxSpeed || 1.1));
+    }
+    const clampedEngine = Math.max(0, Math.min(5, Number(v.engineTier || 0)));
+    const clampedTurbo = Math.max(0, Math.min(5, Number(v.turboTier || 0)));
     const speedMult = Math.min(1.65, 1 + clampedEngine * 0.08 + clampedTurbo * 0.04);
-    const effectiveMaxSpeed = baseMax * speedMult;
+    const effectiveMaxSpeed = v.baseMaxSpeed * speedMult;
+    v.maxSpeed = effectiveMaxSpeed;
     return {
       level: clampedEngine,
       topMph: Math.round(effectiveMaxSpeed * 65),
@@ -235,113 +324,174 @@ window.GTA7 = window.GTA7 || {};
     return '#f43f5e';
   }
 
-  // Draws speedo-style webbing & live speed arc on mobile only when inside a vehicle
+  function drawWebHubDial(ctx, W, H, outerR, innerR, veh, mph, engLv, topMph, hpColor, isPcPanel) {
+    if (!ctx) return;
+    const cx = W / 2;
+    const cy = H / 2;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+
+    // Base dark disc + glowing cyan rim
+    ctx.fillStyle = 'rgba(7, 12, 23, 0.84)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Radial webbing spokes + concentric speedo rings
+    const spokes = 12;
+    for (let i = 0; i < spokes; i++) {
+      const ang = (i / spokes) * Math.PI * 2;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
+      ctx.lineTo(cx + Math.cos(ang) * outerR, cy + Math.sin(ang) * outerR);
+      ctx.stroke();
+    }
+
+    [0.45, 0.72, 1].forEach((rScale) => {
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.28)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR * rScale, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    if (veh && !veh.exploded) {
+      const startAng = Math.PI * 0.75;
+      const sweepAng = Math.PI * 1.5;
+      const safeTop = Math.max(1, topMph || 1);
+      const speedRatio = Math.max(0, Math.min(1.15, mph / safeTop));
+      const activeEndAng = startAng + sweepAng * Math.min(1, speedRatio);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR - 7, startAng, startAng + sweepAng);
+      ctx.stroke();
+
+      ctx.strokeStyle = hpColor;
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR - 7, startAng, activeEndAng);
+      ctx.stroke();
+
+      const ticks = 5;
+      for (let t = 0; t <= ticks; t++) {
+        const ratio = t / ticks;
+        const tickAng = startAng + sweepAng * ratio;
+        const tickTopMph = Math.round(safeTop * ratio);
+        const r1 = outerR - 14;
+        const r2 = outerR - 3;
+        ctx.strokeStyle = ratio <= speedRatio ? hpColor : 'rgba(226, 232, 240, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(tickAng) * r1, cy + Math.sin(tickAng) * r1);
+        ctx.lineTo(cx + Math.cos(tickAng) * r2, cy + Math.sin(tickAng) * r2);
+        ctx.stroke();
+
+        if (t === 0 || t === ticks) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(
+            String(tickTopMph),
+            cx + Math.cos(tickAng) * (outerR - 23),
+            cy + Math.sin(tickAng) * (outerR - 23)
+          );
+        }
+      }
+
+      ctx.fillStyle = hpColor;
+      ctx.font = '800 15px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`L${engLv}`, cx, cy - 7);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '700 10px monospace';
+      ctx.fillText(`${mph}/${topMph}`, cx, cy + 9);
+    } else if (isPcPanel) {
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '800 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('WEB HUB', cx, cy - 5);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 9px monospace';
+      ctx.fillText('WASD / SPC', cx, cy + 9);
+    }
+
+    ctx.restore();
+  }
+
   function drawMobileWebSpeedo(veh, mph, engLv, topMph, hpColor) {
     if (!mSpeedoCtx) return;
     if (!isMobileLayout() || !veh || veh.exploded) {
       mobileSpeedoCanvas.classList.add('hidden');
       return;
     }
-
     mobileSpeedoCanvas.classList.remove('hidden');
-    const W = mobileSpeedoCanvas.width;
-    const H = mobileSpeedoCanvas.height;
-    const cx = W / 2;
-    const cy = H / 2;
-    const outerR = 68;
-    const innerR = 30;
+    drawWebHubDial(
+      mSpeedoCtx,
+      mobileSpeedoCanvas.width,
+      mobileSpeedoCanvas.height,
+      68,
+      30,
+      veh,
+      mph,
+      engLv,
+      topMph,
+      hpColor,
+      false
+    );
+  }
 
-    mSpeedoCtx.clearRect(0, 0, W, H);
-    mSpeedoCtx.save();
-
-    // Base dark disc
-    mSpeedoCtx.fillStyle = 'rgba(7, 12, 23, 0.78)';
-    mSpeedoCtx.beginPath();
-    mSpeedoCtx.arc(cx, cy, outerR, 0, Math.PI * 2);
-    mSpeedoCtx.fill();
-
-    // Radial webbing spokes + concentric speedo rings
-    const spokes = 12;
-    for (let i = 0; i < spokes; i++) {
-      const ang = (i / spokes) * Math.PI * 2;
-      mSpeedoCtx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
-      mSpeedoCtx.lineWidth = 1;
-      mSpeedoCtx.beginPath();
-      mSpeedoCtx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
-      mSpeedoCtx.lineTo(cx + Math.cos(ang) * outerR, cy + Math.sin(ang) * outerR);
-      mSpeedoCtx.stroke();
+  function updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor) {
+    if (isMobileLayout() || worldMapOpen || (p && p.activeModal)) {
+      pcWebPanel.style.display = 'none';
+      pcWebToggleBtn.style.display = 'none';
+      return;
     }
 
-    [0.45, 0.72, 1].forEach((rScale) => {
-      mSpeedoCtx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-      mSpeedoCtx.lineWidth = 1.2;
-      mSpeedoCtx.beginPath();
-      mSpeedoCtx.arc(cx, cy, outerR * rScale, 0, Math.PI * 2);
-      mSpeedoCtx.stroke();
-    });
-
-    // Speedo sweep from 135 deg to 405 deg (270 deg dial) scaled against topMph potential
-    const startAng = Math.PI * 0.75;
-    const sweepAng = Math.PI * 1.5;
-    const safeTop = Math.max(1, topMph || 1);
-    const speedRatio = Math.max(0, Math.min(1.15, mph / safeTop));
-    const activeEndAng = startAng + sweepAng * Math.min(1, speedRatio);
-
-    // Full top-speed potential track
-    mSpeedoCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    mSpeedoCtx.lineWidth = 7;
-    mSpeedoCtx.lineCap = 'round';
-    mSpeedoCtx.beginPath();
-    mSpeedoCtx.arc(cx, cy, outerR - 6, startAng, startAng + sweepAng);
-    mSpeedoCtx.stroke();
-
-    // Active speed progress colored by vehicle health (green -> yellow -> red)
-    mSpeedoCtx.strokeStyle = hpColor;
-    mSpeedoCtx.lineWidth = 7;
-    mSpeedoCtx.beginPath();
-    mSpeedoCtx.arc(cx, cy, outerR - 6, startAng, activeEndAng);
-    mSpeedoCtx.stroke();
-
-    // Speedo tick marks (6 tiers)
-    const ticks = 5;
-    for (let t = 0; t <= ticks; t++) {
-      const ratio = t / ticks;
-      const tickAng = startAng + sweepAng * ratio;
-      const tickTopMph = Math.round(safeTop * ratio);
-      const r1 = outerR - 14;
-      const r2 = outerR - 2;
-      mSpeedoCtx.strokeStyle = ratio <= speedRatio ? hpColor : 'rgba(226, 232, 240, 0.45)';
-      mSpeedoCtx.lineWidth = 1.6;
-      mSpeedoCtx.beginPath();
-      mSpeedoCtx.moveTo(cx + Math.cos(tickAng) * r1, cy + Math.sin(tickAng) * r1);
-      mSpeedoCtx.lineTo(cx + Math.cos(tickAng) * r2, cy + Math.sin(tickAng) * r2);
-      mSpeedoCtx.stroke();
-
-      if (t === 0 || t === ticks) {
-        mSpeedoCtx.fillStyle = '#cbd5e1';
-        mSpeedoCtx.font = 'bold 9px monospace';
-        mSpeedoCtx.textAlign = 'center';
-        mSpeedoCtx.textBaseline = 'middle';
-        mSpeedoCtx.fillText(
-          String(tickTopMph),
-          cx + Math.cos(tickAng) * (outerR - 22),
-          cy + Math.sin(tickAng) * (outerR - 22)
-        );
-      }
+    pcWebToggleBtn.style.display = 'block';
+    if (!pcWebPanelVisible) {
+      pcWebPanel.style.display = 'none';
+      return;
     }
 
-    // Center readout: Engine Level number + live MPH / TOP potential
-    mSpeedoCtx.fillStyle = hpColor;
-    mSpeedoCtx.font = '800 16px monospace';
-    mSpeedoCtx.textAlign = 'center';
-    mSpeedoCtx.textBaseline = 'middle';
-    mSpeedoCtx.fillText(`L${engLv}`, cx, cy - 8);
+    pcWebPanel.style.display = 'block';
+    if (pcWebSirenBtn) {
+      const showSiren = Boolean(veh && isEmergencyVehicle(veh));
+      pcWebSirenBtn.style.display = showSiren ? 'flex' : 'none';
+      pcWebSirenBtn.style.background = showSiren && veh.sirenOn
+        ? 'rgba(220,38,38,0.95)'
+        : 'rgba(15,23,42,0.9)';
+    }
 
-    mSpeedoCtx.fillStyle = '#f8fafc';
-    mSpeedoCtx.font = '700 10px monospace';
-    mSpeedoCtx.fillText(`${mph}/${topMph}`, cx, cy + 9);
-
-    mSpeedoCtx.restore();
+    drawWebHubDial(
+      pcWebCtx,
+      pcWebCanvas.width,
+      pcWebCanvas.height,
+      78,
+      32,
+      veh,
+      mph,
+      engLv,
+      topMph,
+      hpColor,
+      true
+    );
   }
 
   GTA7.isWaterAt = function (x, z) {
@@ -964,11 +1114,8 @@ window.GTA7 = window.GTA7 || {};
           const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
           const craftHeight = v.type === 'plane' ? 9.0 : v.type === 'helicopter' || v.type === 'jet' ? 5.5 : 3.5;
 
-          if (typeof v.baseMaxSpeed !== 'number' || v.baseMaxSpeed <= 0) {
-            v.baseMaxSpeed = Math.min(2.4, Math.max(0.6, v.maxSpeed || 1.1));
-          }
-          if (typeof v.engineTier !== 'number') v.engineTier = 0;
-          if (typeof v.turboTier !== 'number') v.turboTier = 0;
+          const { level: clampedEngine, effectiveMaxSpeed } = syncAndGetVehicleSpeedStats(v);
+          const clampedTurbo = Math.max(0, Math.min(5, Number(v.turboTier || 0)));
 
           if (v.hasNitro && (!v.n2oTier || v.n2oTier <= 0)) {
             v.n2oTier = 1;
@@ -1039,11 +1186,6 @@ window.GTA7 = window.GTA7 || {};
             p.yaw = v.yaw;
           } else {
             v.stalledInWater = false;
-
-            const clampedEngine = Math.max(0, Math.min(5, v.engineTier || 0));
-            const clampedTurbo = Math.max(0, Math.min(5, v.turboTier || 0));
-            const speedMult = Math.min(1.65, 1 + clampedEngine * 0.08 + clampedTurbo * 0.04);
-            const effectiveMaxSpeed = v.baseMaxSpeed * speedMult;
 
             const accel =
               v.type === 'jet'
@@ -1649,7 +1791,7 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      const { level: engLv, topMph } = getVehicleTopSpeedPotential(veh);
+      const { level: engLv, topMph } = syncAndGetVehicleSpeedStats(veh);
       const hpColor = getHealthColorHex(veh);
       const mobileEngNum = `L${engLv}`;
 
@@ -1673,7 +1815,6 @@ window.GTA7 = window.GTA7 || {};
         document.querySelector('.engine-warning, .mobile-dash-panel');
 
       if (isMobileLayout()) {
-        // Mobile: only the plain engine level number inside the dash panel + speedo webbing
         if (mobileDashEl) {
           let readout = mobileDashEl.querySelector('.eng-tier-readout');
           if (!readout) {
@@ -1701,8 +1842,8 @@ window.GTA7 = window.GTA7 || {};
         }
 
         drawMobileWebSpeedo(veh, mph, engLv, topMph, hpColor);
+        updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor);
       } else {
-        // PC: top-center badge below top bar, no mobile speedo
         mobileSpeedoCanvas.classList.add('hidden');
         document.querySelectorAll('.eng-tier-readout').forEach((el) => {
           el.textContent = '';
@@ -1713,6 +1854,7 @@ window.GTA7 = window.GTA7 || {};
         engineBadge.style.borderColor = hpColor;
         engineBadge.style.color = hpColor;
         engineBadge.classList.remove('hidden');
+        updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor);
       }
     } else {
       document.getElementById('vehicle-info').textContent = p.isFreefalling
@@ -1729,6 +1871,7 @@ window.GTA7 = window.GTA7 || {};
       document.querySelectorAll('.eng-tier-readout').forEach((el) => {
         el.textContent = '';
       });
+      updatePcWebPanel(p, null, 0, 0, 0, '#4ade80');
     }
 
     const banner = document.getElementById('prompt-banner');
