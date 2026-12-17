@@ -93,6 +93,22 @@ window.GTA7 = window.GTA7 || {};
     if (S.marcusMesh) {
       S.marcusMesh.visible = false;
     }
+    if (Array.isArray(S.pedestrians)) {
+      for (const ped of S.pedestrians) {
+        if (ped && (ped.isMarcus || ped.name === 'Marcus' || ped.id === 'marcus')) {
+          ped.state = 'faded';
+          if (ped.mesh) ped.mesh.visible = false;
+        }
+      }
+    }
+    if (Array.isArray(S.cops)) {
+      for (const cop of S.cops) {
+        if (cop && (cop.isMarcus || cop.name === 'Marcus' || cop.id === 'marcus')) {
+          cop.state = 'faded';
+          if (cop.mesh) cop.mesh.visible = false;
+        }
+      }
+    }
   }
 
   function syncFourYearsLaterState(S, p) {
@@ -105,7 +121,7 @@ window.GTA7 = window.GTA7 || {};
     S.missionStage = 'head_to_royal_mirage_casino';
     S.missionMarker = 'M';
 
-    // Keep marcusMission active pointing to The Royal Mirage Casino so radar/map 'M' leads there
+    // Point 'M' on radar and full world map directly to The Royal Mirage Casino
     S.marcusMission = {
       active: true,
       stage: 'royal_mirage_casino',
@@ -327,11 +343,13 @@ window.GTA7 = window.GTA7 || {};
   function shouldStartFourYearsLater(S, p) {
     if (Story.wokeUpAlone || !p) return false;
     return Boolean(
-      S &&
+      (S &&
         (S.homeWakeup ||
           S.playerRetired ||
           S.timeskipYears === 4 ||
-          S.storyChapter === 'RETIRED_AT_HOME_NO_MARCUS')
+          S.fourYearsLater ||
+          S.storyChapter === 'RETIRED_AT_HOME_NO_MARCUS')) ||
+        p.retired
     );
   }
 
