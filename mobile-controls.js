@@ -72,16 +72,18 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      /* Bigger Movement Joystick on the Right */
+      /* Hybrid D-Pad + Joystick Webbing on the Right */
       #mob-joy-zone {
         position: fixed;
-        bottom: 22px;
-        right: 22px;
-        width: 166px;
-        height: 166px;
+        bottom: 16px;
+        right: 16px;
+        width: 188px;
+        height: 188px;
         border-radius: 50%;
-        background: rgba(15, 23, 42, 0.45);
-        border: 2px solid rgba(56, 189, 248, 0.6);
+        background:
+          radial-gradient(circle at center, rgba(14, 165, 233, 0.22) 0%, rgba(15, 23, 42, 0.55) 68%, rgba(2, 6, 23, 0.72) 100%);
+        border: 2px solid rgba(56, 189, 248, 0.55);
+        box-shadow: 0 0 26px rgba(14, 165, 233, 0.28), inset 0 0 22px rgba(56, 189, 248, 0.18);
         backdrop-filter: blur(6px);
         pointer-events: auto;
         touch-action: none;
@@ -90,15 +92,60 @@ window.GTA7 = window.GTA7 || {};
         justify-content: center;
       }
 
+      /* Webbing SVG sitting behind arrows and knob */
+      #mob-joy-web {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        opacity: 0.75;
+      }
+
+      /* Large Cardinal Arrow Pads */
+      .mob-arrow {
+        position: absolute;
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.78);
+        border: 2px solid rgba(125, 211, 252, 0.65);
+        color: #e0f2fe;
+        font-size: 24px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+        transition: transform 0.08s ease, background 0.08s ease, box-shadow 0.08s ease, color 0.08s ease;
+      }
+
+      .mob-arrow.active {
+        background: linear-gradient(135deg, #38bdf8, #0284c7);
+        border-color: #ffffff;
+        color: #020617;
+        transform: scale(0.92);
+        box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
+      }
+
+      #mob-arrow-up    { top: 6px;    left: 50%; margin-left: -28px; }
+      #mob-arrow-down  { bottom: 6px; left: 50%; margin-left: -28px; }
+      #mob-arrow-left  { left: 6px;   top: 50%;  margin-top: -28px; }
+      #mob-arrow-right { right: 6px;  top: 50%;  margin-top: -28px; }
+
+      /* Center Joystick Knob inside the Webbing */
       #mob-joy-knob {
-        width: 68px;
-        height: 68px;
+        position: relative;
+        z-index: 2;
+        width: 58px;
+        height: 58px;
         border-radius: 50%;
-        background: radial-gradient(circle at 30% 30%, #38bdf8, #0284c7);
+        background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7 65%, #0c4a6e);
         border: 2px solid #e0f2fe;
-        box-shadow: 0 0 18px rgba(56, 189, 248, 0.65);
+        box-shadow: 0 0 20px rgba(56, 189, 248, 0.75);
         transform: translate(0px, 0px);
-        transition: transform 0.05s linear;
+        transition: transform 0.04s linear;
         pointer-events: none;
       }
 
@@ -260,6 +307,19 @@ window.GTA7 = window.GTA7 || {};
       </div>
 
       <div id="mob-joy-zone">
+        <svg id="mob-joy-web" viewBox="0 0 188 188">
+          <circle cx="94" cy="94" r="64" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.55"/>
+          <circle cx="94" cy="94" r="40" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.45"/>
+          <line x1="94" y1="22" x2="94" y2="166" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+          <line x1="22" y1="94" x2="166" y2="94" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+          <line x1="42" y1="42" x2="146" y2="146" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+          <line x1="146" y1="42" x2="42" y2="146" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+          <line id="mob-web-tether" x1="94" y1="94" x2="94" y2="94" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+        </svg>
+        <div class="mob-arrow" id="mob-arrow-up">▲</div>
+        <div class="mob-arrow" id="mob-arrow-down">▼</div>
+        <div class="mob-arrow" id="mob-arrow-left">◄</div>
+        <div class="mob-arrow" id="mob-arrow-right">►</div>
         <div id="mob-joy-knob"></div>
       </div>
 
@@ -279,19 +339,35 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     if (!S) return;
 
-    // 3. Virtual Joystick -> drives GTA7.State.keys w/a/s/d
+    // 3. Hybrid Arrow D-Pad + Joystick Webbing -> drives GTA7.State.keys w/a/s/d
     const joyZone = document.getElementById('mob-joy-zone');
     const joyKnob = document.getElementById('mob-joy-knob');
+    const webTether = document.getElementById('mob-web-tether');
+    const arrowUp = document.getElementById('mob-arrow-up');
+    const arrowDown = document.getElementById('mob-arrow-down');
+    const arrowLeft = document.getElementById('mob-arrow-left');
+    const arrowRight = document.getElementById('mob-arrow-right');
+
     let joyTouchId = null;
-    const maxRadius = 56;
+    const maxRadius = 60;
+
+    function applyDir(up, down, left, right) {
+      S.keys['w'] = up;
+      S.keys['s'] = down;
+      S.keys['a'] = left;
+      S.keys['d'] = right;
+      arrowUp.classList.toggle('active', up);
+      arrowDown.classList.toggle('active', down);
+      arrowLeft.classList.toggle('active', left);
+      arrowRight.classList.toggle('active', right);
+    }
 
     function resetJoystick() {
       joyTouchId = null;
       joyKnob.style.transform = 'translate(0px, 0px)';
-      S.keys['w'] = false;
-      S.keys['s'] = false;
-      S.keys['a'] = false;
-      S.keys['d'] = false;
+      webTether.setAttribute('x2', '94');
+      webTether.setAttribute('y2', '94');
+      applyDir(false, false, false, false);
     }
 
     function updateJoystick(clientX, clientY) {
@@ -308,12 +384,16 @@ window.GTA7 = window.GTA7 || {};
       }
 
       joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      webTether.setAttribute('x2', String(94 + dx));
+      webTether.setAttribute('y2', String(94 + dy));
 
-      const threshold = 13;
-      S.keys['w'] = dy < -threshold;
-      S.keys['s'] = dy > threshold;
-      S.keys['a'] = dx < -threshold;
-      S.keys['d'] = dx > threshold;
+      const threshold = 14;
+      applyDir(
+        dy < -threshold,
+        dy > threshold,
+        dx < -threshold,
+        dx > threshold
+      );
     }
 
     joyZone.addEventListener('touchstart', (e) => {
