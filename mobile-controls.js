@@ -4,661 +4,579 @@ window.GTA7 = window.GTA7 || {};
   function initMobileControls() {
     if (document.getElementById('gta7-mobile-controls')) return;
 
+    // 1. Inject responsive mobile HUD styles (PC keeps HP & Armor bars)
     const style = document.createElement('style');
     style.id = 'gta7-mobile-styles';
     style.textContent = `
-      #gta7-mobile-controls {
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        z-index: 35;
-        font-family: 'Segoe UI', system-ui, sans-serif;
-        touch-action: none;
-        user-select: none;
-        -webkit-user-select: none;
-        -webkit-touch-callout: none;
-        display: none;
-      }
+#gta7-mobile-controls {
+position: fixed;
+inset: 0;
+pointer-events: none;
+z-index: 35;
+font-family: 'Segoe UI', system-ui, sans-serif;
+touch-action: none;
+user-select: none;
+-webkit-user-select: none;
+-webkit-touch-callout: none;
+display: none;
+}
 
-      #gta7-mobile-controls.hidden {
-        display: none !important;
-      }
+#gta7-mobile-controls.hidden {
+display: none !important;
+}
 
-      @media (pointer: coarse) and (max-width: 900px) {
-        html, body, #hud, #canvas-container {
-          user-select: none !important;
-          -webkit-user-select: none !important;
-          -webkit-touch-callout: none !important;
-          touch-action: none !important;
-        }
-        #gta7-mobile-controls {
-          display: block;
-        }
-        #health-bar-wrap,
-        #armor-bar-wrap,
-        #controls-hint,
-        #throwable-info {
-          display: none !important;
-        }
-        #radar-canvas {
-          width: 112px !important;
-          height: 112px !important;
-          bottom: auto !important;
-          top: 12px !important;
-          left: 12px !important;
-        }
-        .hud-top-left {
-          left: 132px !important;
-          top: 12px !important;
-        }
-        #district-name { font-size: 14px !important; }
-        #money-display { font-size: 18px !important; }
-        #wanted-stars { font-size: 16px !important; }
-        .hud-top-right {
-          top: 12px !important;
-          right: 12px !important;
-          gap: 4px !important;
-        }
-        #weapon-info, #vehicle-info {
-          font-size: 10px !important;
-          padding: 4px 8px !important;
-        }
-        #story-tab-btn {
-          top: auto !important;
-          bottom: 12px !important;
-          left: 50% !important;
-          font-size: 10px !important;
-          padding: 6px 12px !important;
-        }
-        #radio-hud-badge,
-        [id*="radio-banner"],
-        [id*="radio-msg"],
-        [id*="dj-line"],
-        #customs-wall-toast,
-        #venue-world-toast,
-        #wall-shop-toast,
-        #mirage-arcade-toast,
-        #mirage-full-toast {
-          top: 126px !important;
-          bottom: auto !important;
-          left: 50% !important;
-          right: auto !important;
-          transform: translateX(-50%) !important;
-          max-width: 92vw !important;
-          z-index: 45 !important;
-        }
-        #radio-hud-badge {
-          top: 158px !important;
-          font-size: 10px !important;
-          white-space: nowrap;
-        }
-      }
+@media (pointer: coarse) and (max-width: 900px) {
+html, body, #hud, #canvas-container {
+user-select: none !important;
+-webkit-user-select: none !important;
+-webkit-touch-callout: none !important;
+touch-action: none !important;
+}
+#gta7-mobile-controls {
+display: block;
+}
+/* Hide top HP & Armor bars ONLY on mobile (PC keeps them) */
+#health-bar-wrap,
+#armor-bar-wrap,
+#controls-hint,
+#throwable-info {
+display: none !important;
+}
+#radar-canvas {
+width: 112px !important;
+height: 112px !important;
+bottom: auto !important;
+top: 12px !important;
+left: 12px !important;
+}
+.hud-top-left {
+left: 132px !important;
+top: 12px !important;
+}
+#district-name { font-size: 14px !important; }
+#money-display { font-size: 18px !important; }
+#wanted-stars { font-size: 16px !important; }
+.hud-top-right {
+top: 12px !important;
+right: 12px !important;
+gap: 4px !important;
+}
+#weapon-info, #vehicle-info {
+font-size: 10px !important;
+padding: 4px 8px !important;
+}
+#story-tab-btn {
+top: auto !important;
+bottom: 12px !important;
+left: 50% !important;
+font-size: 10px !important;
+padding: 6px 12px !important;
+}
+#radio-hud-badge {
+bottom: 48px !important;
+left: 50% !important;
+right: auto !important;
+transform: translateX(-50%) !important;
+font-size: 10px !important;
+white-space: nowrap;
+}
+}
 
-      #mob-joy-zone {
-        position: fixed;
-        bottom: 16px;
-        right: 16px;
-        width: 196px;
-        height: 196px;
-        border-radius: 50%;
-        background:
-          radial-gradient(circle at center, rgba(14, 165, 233, 0.24) 0%, rgba(15, 23, 42, 0.58) 68%, rgba(2, 6, 23, 0.76) 100%);
-        border: 2px solid rgba(56, 189, 248, 0.6);
-        box-shadow: 0 0 26px rgba(14, 165, 233, 0.3), inset 0 0 22px rgba(56, 189, 248, 0.18);
-        backdrop-filter: blur(6px);
-        pointer-events: auto;
-        touch-action: none;
-        overflow: visible;
-      }
+/* Right Hub: Left/Right Arrows + Webbing + Joystick Knob + Recycle WPN + MAP + MUTE + JUMP */
+#mob-joy-zone {
+position: fixed;
+bottom: 16px;
+right: 16px;
+width: 196px;
+height: 196px;
+border-radius: 50%;
+background:
+radial-gradient(circle at center, rgba(14, 165, 233, 0.24) 0%, rgba(15, 23, 42, 0.58) 68%, rgba(2, 6, 23, 0.76) 100%);
+border: 2px solid rgba(56, 189, 248, 0.6);
+box-shadow: 0 0 26px rgba(14, 165, 233, 0.3), inset 0 0 22px rgba(56, 189, 248, 0.18);
+backdrop-filter: blur(6px);
+pointer-events: auto;
+touch-action: none;
+overflow: visible;
+}
 
-      #mob-joy-vitals-svg {
-        position: absolute;
-        inset: -10px;
-        width: calc(100% + 20px);
-        height: calc(100% + 20px);
-        pointer-events: none;
-        z-index: 5;
-        overflow: visible;
-      }
+/* Nitrous bar positioned right below the curved vitals / upper rim of webbed hub */
+#mob-nitro-wrap {
+position: absolute;
+top: 24px;
+left: 50%;
+transform: translateX(-50%);
+width: 96px;
+z-index: 6;
+display: none;
+flex-direction: column;
+align-items: center;
+gap: 2px;
+pointer-events: none;
+background: rgba(9, 15, 34, 0.88);
+border: 1px solid rgba(251, 146, 60, 0.85);
+border-radius: 999px;
+padding: 2px 5px;
+box-shadow: 0 0 10px rgba(249, 115, 22, 0.45);
+}
 
-      #mob-joy-web {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        pointer-events: none;
-        opacity: 0.8;
-      }
+#mob-nitro-label {
+font-size: 8px;
+font-weight: 900;
+letter-spacing: 0.6px;
+color: #fdba74;
+line-height: 1;
+}
 
-      .mob-web-arrow {
-        position: absolute;
-        width: 54px;
-        height: 54px;
-        border-radius: 14px;
-        background: rgba(15, 23, 42, 0.82);
-        border: 2px solid rgba(125, 211, 252, 0.68);
-        color: #e0f2fe;
-        font-size: 22px;
-        font-weight: 900;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        pointer-events: none;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-        transition: transform 0.08s ease, background 0.08s ease, box-shadow 0.08s ease, color 0.08s ease;
-      }
+#mob-nitro-track {
+width: 100%;
+height: 5px;
+background: rgba(30, 41, 59, 0.9);
+border-radius: 999px;
+overflow: hidden;
+}
 
-      .mob-web-arrow.active {
-        background: linear-gradient(135deg, #38bdf8, #0284c7);
-        border-color: #ffffff;
-        color: #020617;
-        transform: scale(0.92);
-        box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
-      }
+#mob-nitro-fill {
+width: 100%;
+height: 100%;
+background: linear-gradient(90deg, #f97316, #facc15, #38bdf8);
+transition: width 0.08s linear;
+}
 
-      #mob-arrow-left { left: 6px; top: 56%; margin-top: -27px; }
-      #mob-arrow-right { right: 6px; top: 56%; margin-top: -27px; }
+/* Curved Top-Edge Health + Transparent Blue Shield Arc */
+#mob-joy-vitals-svg {
+position: absolute;
+inset: -10px;
+width: calc(100% + 20px);
+height: calc(100% + 20px);
+pointer-events: none;
+z-index: 5;
+overflow: visible;
+}
 
-      #mob-joy-knob {
-        position: absolute;
-        left: 50%;
-        top: 56%;
-        width: 52px;
-        height: 52px;
-        margin-left: -26px;
-        margin-top: -26px;
-        z-index: 2;
-        border-radius: 50%;
-        background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7 65%, #0c4a6e);
-        border: 2px solid #e0f2fe;
-        box-shadow: 0 0 20px rgba(56, 189, 248, 0.75);
-        transform: translate(0px, 0px);
-        transition: transform 0.04s linear;
-        pointer-events: none;
-      }
+#mob-joy-web {
+position: absolute;
+inset: 0;
+width: 100%;
+height: 100%;
+pointer-events: none;
+opacity: 0.8;
+}
 
-      #mob-btn-recycle-wpn {
-        position: absolute;
-        top: 8px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 4;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        border: 1.5px solid #38bdf8;
-        background: rgba(9, 15, 34, 0.92);
-        color: #38bdf8;
-        font-size: 15px;
-        line-height: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        pointer-events: auto;
-        touch-action: manipulation;
-        box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
-      }
-      #mob-btn-recycle-wpn:active,
-      #mob-btn-recycle-wpn.active {
-        background: #38bdf8;
-        color: #020617;
-        transform: translateX(-50%) scale(0.9);
-      }
+/* Left / Right arrows inside the right webbed pad */
+.mob-web-arrow {
+position: absolute;
+width: 54px;
+height: 54px;
+border-radius: 14px;
+background: rgba(15, 23, 42, 0.82);
+border: 2px solid rgba(125, 211, 252, 0.68);
+color: #e0f2fe;
+font-size: 22px;
+font-weight: 900;
+display: flex;
+align-items: center;
+justify-content: center;
+pointer-events: none;
+box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+transition: transform 0.08s ease, background 0.08s ease, box-shadow 0.08s ease, color 0.08s ease;
+}
 
-      #mob-btn-map-web {
-        position: absolute;
-        top: 32px;
-        right: 16px;
-        z-index: 4;
-        width: 26px;
-        height: 24px;
-        padding: 0;
-        border-radius: 999px;
-        border: 1.5px solid rgba(56, 189, 248, 0.85);
-        background: rgba(9, 15, 34, 0.92);
-        color: #e0f2fe;
-        font-size: 11px;
-        font-weight: 900;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        pointer-events: auto;
-        touch-action: manipulation;
-        box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
-      }
-      #mob-btn-map-web:active,
-      #mob-btn-map-web.active {
-        background: #38bdf8;
-        color: #020617;
-        transform: scale(0.9);
-      }
+.mob-web-arrow.active {
+background: linear-gradient(135deg, #38bdf8, #0284c7);
+border-color: #ffffff;
+color: #020617;
+transform: scale(0.92);
+box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
+}
 
-      #mob-btn-mute-web {
-        position: absolute;
-        top: 32px;
-        left: 16px;
-        z-index: 4;
-        width: 26px;
-        height: 24px;
-        border-radius: 999px;
-        border: 1.5px solid rgba(56, 189, 248, 0.85);
-        background: rgba(9, 15, 34, 0.92);
-        color: #e2e8f0;
-        font-size: 11px;
-        font-weight: 800;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        pointer-events: auto;
-        touch-action: manipulation;
-        box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
-      }
-      #mob-btn-mute-web:active,
-      #mob-btn-mute-web.active {
-        background: #38bdf8;
-        color: #020617;
-        transform: scale(0.9);
-      }
+#mob-arrow-left { left: 6px; top: 50%; margin-top: -27px; }
+#mob-arrow-right { right: 6px; top: 50%; margin-top: -27px; }
 
-      #mob-radio-web {
-        position: absolute;
-        top: 54px;
-        left: 34px;
-        z-index: 4;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        border-radius: 50%;
-        border: 1.5px solid #38bdf8;
-        background: rgba(9, 15, 34, 0.94);
-        color: #7dd3fc;
-        font-size: 11px;
-        line-height: 1;
-        display: none;
-        align-items: center;
-        justify-content: center;
-        pointer-events: auto;
-        touch-action: manipulation;
-        box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
-      }
-      #mob-radio-web.show {
-        display: flex;
-      }
-      #mob-radio-web.muted-station {
-        border-color: #64748b;
-        color: #94a3b8;
-        opacity: 0.75;
-      }
-      #mob-radio-web:active,
-      #mob-radio-web.active {
-        background: #38bdf8;
-        color: #020617;
-        transform: scale(0.9);
-      }
+/* Center Joystick Knob inside the Webbing */
+#mob-joy-knob {
+position: absolute;
+left: 50%;
+top: 50%;
+width: 52px;
+height: 52px;
+margin-left: -26px;
+margin-top: -26px;
+z-index: 2;
+border-radius: 50%;
+background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7 65%, #0c4a6e);
+border: 2px solid #e0f2fe;
+box-shadow: 0 0 20px rgba(56, 189, 248, 0.75);
+transform: translate(0px, 0px);
+transition: transform 0.04s linear;
+pointer-events: none;
+}
 
-      #mob-engine-light-web {
-        position: absolute;
-        top: 54px;
-        right: 34px;
-        z-index: 4;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        border-radius: 50%;
-        border: 1.5px solid #22c55e;
-        background: rgba(20, 83, 45, 0.94);
-        color: #dcfce7;
-        font-size: 11px;
-        line-height: 1;
-        display: none;
-        align-items: center;
-        justify-content: center;
-        pointer-events: none;
-        box-shadow: 0 0 10px rgba(34, 197, 94, 0.55);
-        transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
-      }
-      #mob-engine-light-web.show {
-        display: flex;
-      }
-      #mob-engine-light-web.on-fire {
-        animation: mobEngineFirePulse 0.45s infinite alternate;
-      }
+/* Small Recycle Symbol Button built into the webbed pad */
+#mob-btn-recycle-wpn {
+position: absolute;
+top: 8px;
+left: 50%;
+transform: translateX(-50%);
+z-index: 4;
+width: 34px;
+height: 34px;
+border-radius: 50%;
+border: 1.5px solid #38bdf8;
+background: rgba(9, 15, 34, 0.92);
+color: #38bdf8;
+font-size: 16px;
+line-height: 1;
+display: flex;
+align-items: center;
+justify-content: center;
+pointer-events: auto;
+touch-action: manipulation;
+box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+#mob-btn-recycle-wpn:active,
+#mob-btn-recycle-wpn.active {
+background: #38bdf8;
+color: #020617;
+transform: translateX(-50%) scale(0.9);
+}
 
-      @keyframes mobEngineFirePulse {
-        from { transform: scale(1); filter: brightness(1); }
-        to { transform: scale(1.12); filter: brightness(1.3); }
-      }
+/* MAP button between recycle (top-center) and right arrow (►) */
+#mob-btn-map-web {
+position: absolute;
+top: 38px;
+right: 14px;
+z-index: 4;
+height: 26px;
+padding: 0 7px;
+border-radius: 999px;
+border: 1.5px solid rgba(56, 189, 248, 0.85);
+background: rgba(9, 15, 34, 0.92);
+color: #e0f2fe;
+font-size: 9px;
+font-weight: 900;
+letter-spacing: 0.3px;
+display: flex;
+align-items: center;
+justify-content: center;
+pointer-events: auto;
+touch-action: manipulation;
+box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+}
+#mob-btn-map-web:active,
+#mob-btn-map-web.active {
+background: #38bdf8;
+color: #020617;
+transform: scale(0.9);
+}
 
-      /* Nitrous bar positioned right beside/below the engine light inside the webbed hub */
-      #mob-nitro-web {
-        position: absolute;
-        top: 80px;
-        right: 26px;
-        z-index: 4;
-        width: 38px;
-        height: 6px;
-        padding: 1px;
-        border-radius: 999px;
-        border: 1px solid rgba(56, 189, 248, 0.85);
-        background: rgba(9, 15, 34, 0.92);
-        display: none;
-        align-items: center;
-        pointer-events: none;
-        box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
-        overflow: hidden;
-      }
-      #mob-nitro-web.show {
-        display: flex;
-      }
-      #mob-nitro-fill-web {
-        width: 100%;
-        height: 100%;
-        border-radius: 999px;
-        background: linear-gradient(90deg, #38bdf8, #f97316);
-        transition: width 0.06s linear;
-      }
+/* Mute/Unmute button between left arrow (◄) and recycle (top-center) */
+#mob-btn-mute-web {
+position: absolute;
+top: 38px;
+left: 16px;
+z-index: 4;
+width: 30px;
+height: 26px;
+border-radius: 999px;
+border: 1.5px solid rgba(56, 189, 248, 0.85);
+background: rgba(9, 15, 34, 0.92);
+color: #e2e8f0;
+font-size: 11px;
+font-weight: 800;
+display: flex;
+align-items: center;
+justify-content: center;
+pointer-events: auto;
+touch-action: manipulation;
+box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+}
+#mob-btn-mute-web:active,
+#mob-btn-mute-web.active {
+background: #38bdf8;
+color: #020617;
+transform: scale(0.9);
+}
 
-      /* Emergency Siren symbol toggle button on mobile for police / ambulance */
-      #mob-siren-web {
-        position: absolute;
-        top: 80px;
-        left: 26px;
-        z-index: 4;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        border-radius: 50%;
-        border: 1.5px solid rgba(248, 113, 113, 0.85);
-        background: rgba(15, 23, 42, 0.94);
-        color: #fca5a5;
-        font-size: 11px;
-        line-height: 1;
-        display: none;
-        align-items: center;
-        justify-content: center;
-        pointer-events: auto;
-        touch-action: manipulation;
-        box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
-      }
-      #mob-siren-web.show {
-        display: flex;
-      }
-      #mob-siren-web.active-siren {
-        background: rgba(220, 38, 38, 0.95);
-        border-color: #ffffff;
-        color: #ffffff;
-        box-shadow: 0 0 12px rgba(239, 68, 68, 0.9);
-      }
-      #mob-siren-web:active,
-      #mob-siren-web.pressed {
-        transform: scale(0.9);
-      }
+/* JUMP button built into the bottom of the webbed pad */
+#mob-btn-jump-web {
+position: absolute;
+bottom: 6px;
+left: 50%;
+transform: translateX(-50%);
+z-index: 4;
+min-width: 56px;
+height: 34px;
+padding: 0 10px;
+border-radius: 999px;
+border: 2px solid #6ee7b7;
+background: rgba(16, 185, 129, 0.88);
+color: #022c22;
+font-size: 10px;
+font-weight: 900;
+letter-spacing: 0.6px;
+display: flex;
+align-items: center;
+justify-content: center;
+pointer-events: auto;
+touch-action: none;
+box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
+}
+#mob-btn-jump-web:active,
+#mob-btn-jump-web.active {
+transform: translateX(-50%) scale(0.92);
+filter: brightness(1.25);
+}
 
-      #mob-btn-jump-web {
-        position: absolute;
-        bottom: 6px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 4;
-        min-width: 56px;
-        height: 34px;
-        padding: 0 10px;
-        border-radius: 999px;
-        border: 2px solid #6ee7b7;
-        background: rgba(16, 185, 129, 0.88);
-        color: #022c22;
-        font-size: 10px;
-        font-weight: 900;
-        letter-spacing: 0.6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        pointer-events: auto;
-        touch-action: none;
-        box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
-      }
-      #mob-btn-jump-web:active,
-      #mob-btn-jump-web.active {
-        transform: translateX(-50%) scale(0.92);
-        filter: brightness(1.25);
-      }
+/* Left Cluster: Forward/Back Arrows + Q, E, USE/CAR, NADE, Altitude */
+#mob-left-cluster {
+position: fixed;
+bottom: 18px;
+left: 18px;
+width: 224px;
+height: 204px;
+pointer-events: none;
+}
 
-      #mob-left-cluster {
-        position: fixed;
-        bottom: 18px;
-        left: 18px;
-        width: 224px;
-        height: 204px;
-        pointer-events: none;
-      }
+.mob-fb-arrow {
+position: absolute;
+pointer-events: auto;
+touch-action: none;
+width: 62px;
+height: 54px;
+border-radius: 14px;
+background: rgba(15, 23, 42, 0.82);
+border: 2px solid rgba(56, 189, 248, 0.72);
+color: #e0f2fe;
+font-size: 22px;
+font-weight: 900;
+display: flex;
+align-items: center;
+justify-content: center;
+box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+transition: transform 0.08s ease, background 0.08s ease;
+}
 
-      .mob-fb-arrow {
-        position: absolute;
-        pointer-events: auto;
-        touch-action: none;
-        width: 62px;
-        height: 54px;
-        border-radius: 14px;
-        background: rgba(15, 23, 42, 0.82);
-        border: 2px solid rgba(56, 189, 248, 0.72);
-        color: #e0f2fe;
-        font-size: 22px;
-        font-weight: 900;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
-        transition: transform 0.08s ease, background 0.08s ease;
-      }
+.mob-fb-arrow.active {
+background: linear-gradient(135deg, #38bdf8, #0284c7);
+border-color: #ffffff;
+color: #020617;
+transform: scale(0.92);
+}
 
-      .mob-fb-arrow.active {
-        background: linear-gradient(135deg, #38bdf8, #0284c7);
-        border-color: #ffffff;
-        color: #020617;
-        transform: scale(0.92);
-      }
+#mob-arrow-fwd { left: 6px; bottom: 86px; }
+#mob-arrow-back { left: 6px; bottom: 18px; }
 
-      #mob-arrow-fwd { left: 6px; bottom: 86px; }
-      #mob-arrow-back { left: 6px; bottom: 18px; }
+.mob-btn {
+position: absolute;
+pointer-events: auto;
+touch-action: none;
+border-radius: 50%;
+border: 2px solid rgba(255, 255, 255, 0.35);
+background: rgba(15, 23, 42, 0.76);
+color: #fff;
+font-weight: 900;
+font-size: 11px;
+letter-spacing: 0.5px;
+display: flex;
+align-items: center;
+justify-content: center;
+text-align: center;
+backdrop-filter: blur(6px);
+box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+transition: transform 0.08s ease, background 0.08s ease;
+}
 
-      .mob-btn {
-        position: absolute;
-        pointer-events: auto;
-        touch-action: none;
-        border-radius: 50%;
-        border: 2px solid rgba(255, 255, 255, 0.35);
-        background: rgba(15, 23, 42, 0.76);
-        color: #fff;
-        font-weight: 900;
-        font-size: 11px;
-        letter-spacing: 0.5px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        backdrop-filter: blur(6px);
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
-        transition: transform 0.08s ease, background 0.08s ease;
-      }
+.mob-btn.active,
+.mob-btn:active {
+transform: scale(0.9);
+filter: brightness(1.3);
+}
 
-      .mob-btn.active,
-      .mob-btn:active {
-        transform: scale(0.9);
-        filter: brightness(1.3);
-      }
+#mob-btn-q {
+left: 82px;
+bottom: 78px;
+width: 54px;
+height: 54px;
+background: rgba(139, 92, 246, 0.85);
+border-color: #c4b5fd;
+font-size: 12px;
+}
 
-      #mob-btn-q {
-        left: 82px;
-        bottom: 78px;
-        width: 54px;
-        height: 54px;
-        background: rgba(139, 92, 246, 0.85);
-        border-color: #c4b5fd;
-        font-size: 12px;
-      }
+#mob-btn-e {
+left: 82px;
+bottom: 14px;
+width: 54px;
+height: 54px;
+background: rgba(168, 85, 247, 0.85);
+border-color: #d8b4fe;
+font-size: 12px;
+}
 
-      #mob-btn-e {
-        left: 82px;
-        bottom: 14px;
-        width: 54px;
-        height: 54px;
-        background: rgba(168, 85, 247, 0.85);
-        border-color: #d8b4fe;
-        font-size: 12px;
-      }
+#mob-btn-interact {
+left: 148px;
+bottom: 94px;
+width: 58px;
+height: 58px;
+background: rgba(234, 179, 8, 0.88);
+border-color: #fef08a;
+color: #090d16;
+}
 
-      #mob-btn-interact {
-        left: 148px;
-        bottom: 94px;
-        width: 58px;
-        height: 58px;
-        background: rgba(234, 179, 8, 0.88);
-        border-color: #fef08a;
-        color: #090d16;
-      }
+#mob-btn-grenade {
+left: 152px;
+bottom: 26px;
+width: 50px;
+height: 50px;
+background: rgba(249, 115, 22, 0.88);
+border-color: #fdba74;
+font-size: 10px;
+}
 
-      #mob-btn-grenade {
-        left: 152px;
-        bottom: 26px;
-        width: 50px;
-        height: 50px;
-        background: rgba(249, 115, 22, 0.88);
-        border-color: #fdba74;
-        font-size: 10px;
-      }
+#mob-btn-alt-up {
+left: 152px;
+bottom: 162px;
+width: 44px;
+height: 44px;
+background: rgba(2, 132, 199, 0.9);
+border-color: #7dd3fc;
+font-size: 10px;
+display: none;
+}
 
-      #mob-btn-alt-up {
-        left: 152px;
-        bottom: 162px;
-        width: 44px;
-        height: 44px;
-        background: rgba(2, 132, 199, 0.9);
-        border-color: #7dd3fc;
-        font-size: 10px;
-        display: none;
-      }
+#mob-btn-alt-down {
+left: 92px;
+bottom: 162px;
+width: 44px;
+height: 44px;
+background: rgba(2, 132, 199, 0.9);
+border-color: #7dd3fc;
+font-size: 10px;
+display: none;
+}
 
-      #mob-btn-alt-down {
-        left: 92px;
-        bottom: 162px;
-        width: 44px;
-        height: 44px;
-        background: rgba(2, 132, 199, 0.9);
-        border-color: #7dd3fc;
-        font-size: 10px;
-        display: none;
-      }
+/* Top-Center Mini Utility Bar */
+#mob-utility-bar {
+position: fixed;
+top: 12px;
+left: 50%;
+transform: translateX(-50%);
+display: flex;
+gap: 6px;
+pointer-events: auto;
+}
 
-      #mob-utility-bar {
-        position: fixed;
-        top: 12px;
-        left: 50%;
-        transform: translateX(-50%);
-        display: flex;
-        gap: 6px;
-        pointer-events: auto;
-      }
+.mob-pill {
+border: 1px solid rgba(56, 189, 248, 0.55);
+background: rgba(9, 15, 34, 0.82);
+color: #e2e8f0;
+border-radius: 999px;
+padding: 5px 10px;
+font-size: 10px;
+font-weight: 800;
+letter-spacing: 0.5px;
+touch-action: manipulation;
+}
 
-      .mob-pill {
-        border: 1px solid rgba(56, 189, 248, 0.55);
-        background: rgba(9, 15, 34, 0.82);
-        color: #e2e8f0;
-        border-radius: 999px;
-        padding: 5px 10px;
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.5px;
-        touch-action: manipulation;
-      }
+.mob-pill.siren-active {
+background: rgba(220, 38, 38, 0.92);
+border-color: #fca5a5;
+color: #ffffff;
+box-shadow: 0 0 12px rgba(239, 68, 68, 0.75);
+}
 
-      #mob-btn-radio, #mob-btn-horn { display: none; }
+#mob-btn-radio, #mob-btn-horn, #mob-btn-siren { display: none; }
 
-      #mob-btn-map-close {
-        position: fixed;
-        top: 16px;
-        right: 16px;
-        z-index: 2147483647;
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        border: 2px solid #fda4af;
-        background: rgba(225, 29, 72, 0.95);
-        color: #fff;
-        font-size: 16px;
-        font-weight: 900;
-        line-height: 1;
-        display: none;
-        align-items: center;
-        justify-content: center;
-        pointer-events: auto;
-        touch-action: manipulation;
-        user-select: none;
-        -webkit-user-select: none;
-        -webkit-touch-callout: none;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
-      }
+/* Red X anchored to top-right of the minimap / close hint area */
+#mob-btn-map-close {
+position: fixed;
+top: 16px;
+right: 16px;
+z-index: 2147483647;
+width: 34px;
+height: 34px;
+border-radius: 50%;
+border: 2px solid #fda4af;
+background: rgba(225, 29, 72, 0.95);
+color: #fff;
+font-size: 16px;
+font-weight: 900;
+line-height: 1;
+display: none;
+align-items: center;
+justify-content: center;
+pointer-events: auto;
+touch-action: manipulation;
+user-select: none;
+-webkit-user-select: none;
+-webkit-touch-callout: none;
+box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+}
 
-      #mob-btn-map-close.show {
-        display: flex;
-      }
-    `;
+#mob-btn-map-close.show {
+display: flex;
+}
+`;
     document.head.appendChild(style);
 
+    // 2. Build Mobile Controls DOM
     const root = document.createElement('div');
     root.id = 'gta7-mobile-controls';
     root.innerHTML = `
-      <div id="mob-utility-bar">
-        <button class="mob-pill" id="mob-btn-radio">📻 RADIO</button>
-        <button class="mob-pill" id="mob-btn-horn">📣 HORN</button>
-      </div>
+<div id="mob-utility-bar">
+<button class="mob-pill" id="mob-btn-radio">📻 RADIO</button>
+<button class="mob-pill" id="mob-btn-horn">📣 HORN</button>
+<button class="mob-pill" id="mob-btn-siren">🚨 SIREN</button>
+</div>
 
-      <div id="mob-joy-zone">
-        <svg id="mob-joy-vitals-svg" viewBox="0 0 216 216">
-          <path id="mob-hp-arc-bg"
-            d="M 21.39 58 A 100 100 0 0 1 194.61 58"
-            fill="none" stroke="rgba(15, 23, 42, 0.72)" stroke-width="8" stroke-linecap="round" />
-          <path id="mob-hp-arc-fill"
-            d="M 21.39 58 A 100 100 0 0 1 194.61 58"
-            fill="none" stroke="#22c55e" stroke-width="7" stroke-linecap="round" />
-          <path id="mob-shield-arc-fill"
-            d="M 21.39 58 A 100 100 0 0 1 194.61 58"
-            fill="none" stroke="rgba(56, 189, 248, 0.58)" stroke-width="7" stroke-linecap="round" />
-        </svg>
-        <svg id="mob-joy-web" viewBox="0 0 196 196">
-          <circle cx="98" cy="108" r="64" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.55"/>
-          <circle cx="98" cy="108" r="40" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.45"/>
-          <line x1="98" y1="36" x2="98" y2="176" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
-          <line x1="22" y1="108" x2="174" y2="108" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
-          <line x1="46" y1="56" x2="150" y2="160" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
-          <line x1="150" y1="56" x2="46" y2="160" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
-          <line id="mob-web-tether" x1="98" y1="108" x2="98" y2="108" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
-        </svg>
-        <button id="mob-btn-mute-web" title="Mute / Unmute">🔊</button>
-        <button id="mob-btn-recycle-wpn" title="Cycle Weapon">♻</button>
-        <button id="mob-btn-map-web" title="Map">🗺️</button>
-        <button id="mob-radio-web" aria-label="Radio">📻</button>
-        <div id="mob-engine-light-web" aria-label="Engine">●</div>
-        <div id="mob-nitro-web" aria-label="Nitrous"><div id="mob-nitro-fill-web"></div></div>
-        <button id="mob-siren-web" aria-label="Emergency Siren" title="Toggle Siren">🚨</button>
-        <div class="mob-web-arrow" id="mob-arrow-left">◄</div>
-        <div class="mob-web-arrow" id="mob-arrow-right">►</div>
-        <div id="mob-joy-knob"></div>
-        <button id="mob-btn-jump-web">JUMP</button>
-      </div>
+<div id="mob-joy-zone">
+<div id="mob-nitro-wrap">
+<span id="mob-nitro-label">⚡ N2O</span>
+<div id="mob-nitro-track"><div id="mob-nitro-fill"></div></div>
+</div>
+<svg id="mob-joy-vitals-svg" viewBox="0 0 216 216">
+<path id="mob-hp-arc-bg"
+d="M 21.39 58 A 100 100 0 0 1 194.61 58"
+fill="none" stroke="rgba(15, 23, 42, 0.72)" stroke-width="8" stroke-linecap="round" />
+<path id="mob-hp-arc-fill"
+d="M 21.39 58 A 100 100 0 0 1 194.61 58"
+fill="none" stroke="#22c55e" stroke-width="7" stroke-linecap="round" />
+<path id="mob-shield-arc-fill"
+d="M 21.39 58 A 100 100 0 0 1 194.61 58"
+fill="none" stroke="rgba(56, 189, 248, 0.58)" stroke-width="7" stroke-linecap="round" />
+</svg>
+<svg id="mob-joy-web" viewBox="0 0 196 196">
+<circle cx="98" cy="98" r="68" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.55"/>
+<circle cx="98" cy="98" r="42" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.45"/>
+<line x1="98" y1="22" x2="98" y2="174" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+<line x1="22" y1="98" x2="174" y2="98" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+<line x1="44" y1="44" x2="152" y2="152" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+<line x1="152" y1="44" x2="44" y2="152" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+<line id="mob-web-tether" x1="98" y1="98" x2="98" y2="98" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+</svg>
+<button id="mob-btn-mute-web" title="Mute / Unmute">🔊</button>
+<button id="mob-btn-recycle-wpn" title="Cycle Weapon">♻</button>
+<button id="mob-btn-map-web" title="Map">🗺️</button>
+<div class="mob-web-arrow" id="mob-arrow-left">◄</div>
+<div class="mob-web-arrow" id="mob-arrow-right">►</div>
+<div id="mob-joy-knob"></div>
+<button id="mob-btn-jump-web">JUMP</button>
+</div>
 
-      <div id="mob-left-cluster">
-        <button class="mob-fb-arrow" id="mob-arrow-fwd">▲</button>
-        <button class="mob-fb-arrow" id="mob-arrow-back">▼</button>
-        <button class="mob-btn" id="mob-btn-q">Q</button>
-        <button class="mob-btn" id="mob-btn-e">E</button>
-        <button class="mob-btn" id="mob-btn-interact">USE /<br/>CAR</button>
-        <button class="mob-btn" id="mob-btn-grenade">NADE</button>
-        <button class="mob-btn" id="mob-btn-alt-up">UP</button>
-        <button class="mob-btn" id="mob-btn-alt-down">DN</button>
-      </div>
-    `;
+<div id="mob-left-cluster">
+<button class="mob-fb-arrow" id="mob-arrow-fwd">▲</button>
+<button class="mob-fb-arrow" id="mob-arrow-back">▼</button>
+<button class="mob-btn" id="mob-btn-q">Q</button>
+<button class="mob-btn" id="mob-btn-e">E</button>
+<button class="mob-btn" id="mob-btn-interact">USE /<br/>CAR</button>
+<button class="mob-btn" id="mob-btn-grenade">NADE</button>
+<button class="mob-btn" id="mob-btn-alt-up">UP</button>
+<button class="mob-btn" id="mob-btn-alt-down">DN</button>
+</div>
+`;
     document.body.appendChild(root);
 
+    // Separate fixed X button outside #gta7-mobile-controls
     const mapCloseBtn = document.createElement('button');
     mapCloseBtn.id = 'mob-btn-map-close';
     mapCloseBtn.textContent = '✕';
@@ -670,6 +588,8 @@ window.GTA7 = window.GTA7 || {};
 
     const hpArcFill = document.getElementById('mob-hp-arc-fill');
     const shieldArcFill = document.getElementById('mob-shield-arc-fill');
+    const nitroWrap = document.getElementById('mob-nitro-wrap');
+    const nitroFill = document.getElementById('mob-nitro-fill');
     const arcTotalLen = hpArcFill && typeof hpArcFill.getTotalLength === 'function'
       ? hpArcFill.getTotalLength()
       : 210;
@@ -698,127 +618,27 @@ window.GTA7 = window.GTA7 || {};
 
       shieldArcFill.style.strokeDashoffset = String(arcTotalLen * (1 - armorRatio));
       shieldArcFill.style.opacity = armorRatio > 0 ? '1' : '0';
-    }
 
-    const radioWebBtn = document.getElementById('mob-radio-web');
-    const engineLightEl = document.getElementById('mob-engine-light-web');
-    const nitroWebEl = document.getElementById('mob-nitro-web');
-    const nitroFillWebEl = document.getElementById('mob-nitro-fill-web');
-    const sirenWebBtn = document.getElementById('mob-siren-web');
-
-    function updateVehicleDashIndicators(p) {
-      if (!radioWebBtn || !engineLightEl) return;
-      const v = p && p.inVehicle && !p.inVehicle.exploded ? p.inVehicle : null;
-      if (!v) {
-        radioWebBtn.classList.remove('show', 'muted-station');
-        engineLightEl.classList.remove('show', 'on-fire');
-        if (nitroWebEl) nitroWebEl.classList.remove('show');
-        if (sirenWebBtn) sirenWebBtn.classList.remove('show', 'active-siren');
-        return;
-      }
-
-      radioWebBtn.classList.add('show');
-      if (GTA7.Audio && Array.isArray(GTA7.Audio.stations)) {
-        const st = GTA7.Audio.stations[GTA7.Audio.stationIdx || 0];
-        radioWebBtn.textContent = '📻';
-        radioWebBtn.classList.toggle('muted-station', Boolean(st && st.id === 'off'));
-      }
-
-      if (nitroWebEl && nitroFillWebEl) {
-        if (v.hasNitro) {
-          const maxN = v.maxNitro || 100;
-          const pct = Math.max(0, Math.min(100, ((typeof v.nitro === 'number' ? v.nitro : maxN) / maxN) * 100));
-          nitroWebEl.classList.add('show');
-          nitroFillWebEl.style.width = `${pct}%`;
+      if (nitroWrap && nitroFill) {
+        const veh = p.inVehicle;
+        if (veh && veh.hasNitro) {
+          const maxN = veh.maxNitro || 100;
+          const nRatio = Math.max(0, Math.min(1, (veh.nitro ?? maxN) / maxN));
+          nitroWrap.style.display = 'flex';
+          nitroFill.style.width = `${Math.round(nRatio * 100)}%`;
         } else {
-          nitroWebEl.classList.remove('show');
+          nitroWrap.style.display = 'none';
         }
-      }
-
-      if (sirenWebBtn) {
-        const isEmergency = v.type === 'police' || v.type === 'ambulance';
-        sirenWebBtn.classList.toggle('show', isEmergency);
-        sirenWebBtn.classList.toggle('active-siren', Boolean(isEmergency && v.sirenOn));
-      }
-
-      engineLightEl.classList.add('show');
-      if (v.onFire) {
-        engineLightEl.classList.add('on-fire');
-        engineLightEl.textContent = '🔥';
-        engineLightEl.style.background = 'rgba(234, 88, 12, 0.95)';
-        engineLightEl.style.borderColor = '#facc15';
-        engineLightEl.style.color = '#fef08a';
-        engineLightEl.style.boxShadow = '0 0 12px rgba(249, 115, 22, 0.9)';
-        return;
-      }
-
-      engineLightEl.classList.remove('on-fire');
-      const maxHp = v.maxHp || 130;
-      const ratio = Math.max(0, Math.min(1, (typeof v.hp === 'number' ? v.hp : maxHp) / maxHp));
-
-      if (ratio > 0.72) {
-        engineLightEl.textContent = '●';
-        engineLightEl.style.background = 'rgba(34, 197, 94, 0.95)';
-        engineLightEl.style.borderColor = '#bbf7d0';
-        engineLightEl.style.color = '#052e16';
-        engineLightEl.style.boxShadow = '0 0 10px rgba(34, 197, 94, 0.7)';
-      } else if (ratio > 0.5) {
-        engineLightEl.textContent = '◐';
-        engineLightEl.style.background = 'rgba(101, 163, 13, 0.94)';
-        engineLightEl.style.borderColor = '#d9f99d';
-        engineLightEl.style.color = '#1a2e05';
-        engineLightEl.style.boxShadow = '0 0 10px rgba(132, 204, 22, 0.6)';
-      } else if (ratio > 0.3) {
-        engineLightEl.textContent = '▲';
-        engineLightEl.style.background = 'rgba(245, 158, 11, 0.95)';
-        engineLightEl.style.borderColor = '#fef08a';
-        engineLightEl.style.color = '#451a03';
-        engineLightEl.style.boxShadow = '0 0 10px rgba(245, 158, 11, 0.75)';
-      } else if (ratio > 0.12) {
-        engineLightEl.textContent = '▲';
-        engineLightEl.style.background = 'rgba(146, 64, 14, 0.96)';
-        engineLightEl.style.borderColor = '#fdba74';
-        engineLightEl.style.color = '#ffedd5';
-        engineLightEl.style.boxShadow = '0 0 10px rgba(180, 83, 9, 0.8)';
-      } else {
-        engineLightEl.textContent = '●';
-        engineLightEl.style.background = 'rgba(220, 38, 38, 0.96)';
-        engineLightEl.style.borderColor = '#fecaca';
-        engineLightEl.style.color = '#ffffff';
-        engineLightEl.style.boxShadow = '0 0 12px rgba(239, 68, 68, 0.9)';
       }
     }
 
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
-    function liftToastsAndRadioToTopOnMobile() {
-      if (!isMobileViewport()) return;
-
-      const fixedIds = [
-        'radio-hud-badge',
-        'customs-wall-toast',
-        'venue-world-toast',
-        'wall-shop-toast',
-        'mirage-arcade-toast',
-        'mirage-full-toast'
-      ];
-      fixedIds.forEach((id, idx) => {
-        const el = document.getElementById(id);
-        if (el) {
-          el.style.top = `${126 + idx * 14}px`;
-          el.style.bottom = 'auto';
-          el.style.left = '50%';
-          el.style.right = 'auto';
-          el.style.transform = 'translateX(-50%)';
-        }
-      });
-    }
-
     function stripTabMapHint() {
       if (!isMobileViewport()) return;
-      const hud = document.getElementById('hud') || document.body;
-      const candidates = hud.querySelectorAll('span, div, small, p');
+      const hudEl = document.getElementById('hud') || document.body;
+      const candidates = hudEl.querySelectorAll('span, div, small, p');
       for (const el of candidates) {
         if (el.children.length > 0 || el.closest('#gta7-mobile-controls')) continue;
         const txt = el.textContent || '';
@@ -863,11 +683,9 @@ window.GTA7 = window.GTA7 || {};
     const jumpWebBtn = document.getElementById('mob-btn-jump-web');
 
     let joyTouchId = null;
-    const maxRadius = 52;
+    const maxRadius = 56;
     let stickUpActive = false;
     let stickDownActive = false;
-    let fwdBtnHeld = false;
-    let backBtnHeld = false;
 
     let lookTouchId = null;
     let lookStartX = 0;
@@ -882,23 +700,22 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    function syncForwardBackKeys() {
-      ensureKeysObject();
-      S.keys['w'] = Boolean(fwdBtnHeld || stickUpActive);
-      S.keys['s'] = Boolean(backBtnHeld || stickDownActive);
-    }
-
     function resetJoystick() {
+      ensureKeysObject();
       joyTouchId = null;
       joyKnob.style.transform = 'translate(0px, 0px)';
       webTether.setAttribute('x2', '98');
-      webTether.setAttribute('y2', '108');
-      ensureKeysObject();
+      webTether.setAttribute('y2', '98');
       S.keys['a'] = false;
       S.keys['d'] = false;
-      stickUpActive = false;
-      stickDownActive = false;
-      syncForwardBackKeys();
+      if (stickUpActive) {
+        S.keys['w'] = false;
+        stickUpActive = false;
+      }
+      if (stickDownActive) {
+        S.keys['s'] = false;
+        stickDownActive = false;
+      }
       arrowLeft.classList.remove('active');
       arrowRight.classList.remove('active');
     }
@@ -910,8 +727,6 @@ window.GTA7 = window.GTA7 || {};
       movedDuringTouch = false;
       stickUpActive = false;
       stickDownActive = false;
-      fwdBtnHeld = false;
-      backBtnHeld = false;
       S.keys['w'] = false;
       S.keys['s'] = false;
       S.keys['a'] = false;
@@ -919,9 +734,12 @@ window.GTA7 = window.GTA7 || {};
       S.keys[' '] = false;
       S.keys['q'] = false;
       S.keys['e'] = false;
+      if (S.mouse) {
+        S.mouse.lookOffset = 0;
+      }
       joyKnob.style.transform = 'translate(0px, 0px)';
       webTether.setAttribute('x2', '98');
-      webTether.setAttribute('y2', '108');
+      webTether.setAttribute('y2', '98');
       arrowLeft.classList.remove('active');
       arrowRight.classList.remove('active');
       arrowFwd.classList.remove('active');
@@ -1026,9 +844,23 @@ window.GTA7 = window.GTA7 || {};
       ensureKeysObject();
       S.keys['a'] = left;
       S.keys['d'] = right;
-      stickUpActive = Boolean(upFromStick);
-      stickDownActive = Boolean(downFromStick);
-      syncForwardBackKeys();
+
+      if (upFromStick) {
+        S.keys['w'] = true;
+        stickUpActive = true;
+      } else if (stickUpActive) {
+        S.keys['w'] = false;
+        stickUpActive = false;
+      }
+
+      if (downFromStick) {
+        S.keys['s'] = true;
+        stickDownActive = true;
+      } else if (stickDownActive) {
+        S.keys['s'] = false;
+        stickDownActive = false;
+      }
+
       arrowLeft.classList.toggle('active', left);
       arrowRight.classList.toggle('active', right);
     }
@@ -1036,7 +868,7 @@ window.GTA7 = window.GTA7 || {};
     function updateJoystick(clientX, clientY) {
       const rect = joyZone.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height * 0.56;
+      const cy = rect.top + rect.height / 2;
       let dx = clientX - cx;
       let dy = clientY - cy;
       const dist = Math.hypot(dx, dy);
@@ -1048,19 +880,19 @@ window.GTA7 = window.GTA7 || {};
 
       joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
       webTether.setAttribute('x2', String(98 + dx));
-      webTether.setAttribute('y2', String(108 + dy));
+      webTether.setAttribute('y2', String(98 + dy));
 
-      const threshold = 12;
+      const threshold = 14;
       setStrafeState(
         dx < -threshold,
         dx > threshold,
-        dy < -threshold * 1.25,
-        dy > threshold * 1.25
+        dy < -threshold * 1.4,
+        dy > threshold * 1.4
       );
     }
 
     joyZone.addEventListener('touchstart', (e) => {
-      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web, #mob-radio-web, #mob-siren-web')) return;
+      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web')) return;
       e.preventDefault();
       if (joyTouchId === null) {
         const t = e.changedTouches[0];
@@ -1130,7 +962,8 @@ window.GTA7 = window.GTA7 || {};
           if (t.identifier === lookTouchId) {
             const wasTap = !movedDuringTouch;
             lookTouchId = null;
-            if (wasTap && !(S.player && S.player.activeModal) && !(S.player && S.player.inVehicle)) {
+            S.mouse.lookOffset = 0;
+            if (wasTap && !(S.player && S.player.activeModal)) {
               fireWeaponOnce();
             }
             break;
@@ -1141,6 +974,7 @@ window.GTA7 = window.GTA7 || {};
       canvasWrap.addEventListener('touchend', endLookOrTapFire, { passive: false });
       canvasWrap.addEventListener('touchcancel', () => {
         lookTouchId = null;
+        S.mouse.lookOffset = 0;
       }, { passive: true });
     }
 
@@ -1151,29 +985,13 @@ window.GTA7 = window.GTA7 || {};
         e.preventDefault();
         ensureKeysObject();
         btn.classList.add('active');
-        if (keyName === 'w') {
-          fwdBtnHeld = true;
-          syncForwardBackKeys();
-        } else if (keyName === 's') {
-          backBtnHeld = true;
-          syncForwardBackKeys();
-        } else {
-          S.keys[keyName] = true;
-        }
+        S.keys[keyName] = true;
       };
       const up = (e) => {
         e.preventDefault();
         ensureKeysObject();
         btn.classList.remove('active');
-        if (keyName === 'w') {
-          fwdBtnHeld = false;
-          syncForwardBackKeys();
-        } else if (keyName === 's') {
-          backBtnHeld = false;
-          syncForwardBackKeys();
-        } else {
-          S.keys[keyName] = false;
-        }
+        S.keys[keyName] = false;
       };
       btn.addEventListener('touchstart', down, { passive: false });
       btn.addEventListener('touchend', up, { passive: false });
@@ -1218,22 +1036,6 @@ window.GTA7 = window.GTA7 || {};
         GTA7.Audio.toggleMute();
         const mb = document.getElementById('mob-btn-mute-web');
         if (mb) mb.textContent = GTA7.Audio.muted ? '🔇' : '🔊';
-      }
-    });
-
-    bindTap('mob-radio-web', () => {
-      if (GTA7.Audio && typeof GTA7.Audio.cycleRadioStation === 'function') {
-        GTA7.Audio.cycleRadioStation();
-      }
-    });
-
-    bindTap('mob-siren-web', () => {
-      const p = S.player;
-      if (!p || !p.inVehicle) return;
-      if (typeof GTA7.toggleEmergencySiren === 'function') {
-        GTA7.toggleEmergencySiren(p.inVehicle);
-      } else if (p.inVehicle.type === 'police' || p.inVehicle.type === 'ambulance') {
-        p.inVehicle.sirenOn = !p.inVehicle.sirenOn;
       }
     });
 
@@ -1313,12 +1115,22 @@ window.GTA7 = window.GTA7 || {};
         GTA7.Audio.playHorn();
       }
     });
+    bindTap('mob-btn-siren', () => {
+      const p = S.player;
+      if (!p || !p.inVehicle) return;
+      if (typeof GTA7.toggleEmergencySiren === 'function') {
+        GTA7.toggleEmergencySiren(p.inVehicle);
+      } else {
+        p.inVehicle.sirenOn = !p.inVehicle.sirenOn;
+      }
+    });
 
     const interactBtn = document.getElementById('mob-btn-interact');
     const altUpBtn = document.getElementById('mob-btn-alt-up');
     const altDnBtn = document.getElementById('mob-btn-alt-down');
     const radioBtn = document.getElementById('mob-btn-radio');
     const hornBtn = document.getElementById('mob-btn-horn');
+    const sirenBtn = document.getElementById('mob-btn-siren');
 
     let wasModalOpen = false;
 
@@ -1327,9 +1139,7 @@ window.GTA7 = window.GTA7 || {};
       if (!p) return;
 
       updateCurvedVitals(p);
-      updateVehicleDashIndicators(p);
       stripTabMapHint();
-      liftToastsAndRadioToTopOnMobile();
 
       const mapBox = findActiveMapBox();
       const modalOpen = Boolean(p.activeModal) || Boolean(mapBox);
@@ -1354,12 +1164,16 @@ window.GTA7 = window.GTA7 || {};
 
       if (p.inVehicle) {
         const isAir = ['plane', 'jet', 'helicopter'].includes(p.inVehicle.type);
+        const isEmergency = ['police', 'ambulance'].includes(p.inVehicle.type);
         interactBtn.innerHTML = 'EXIT<br/>CAR';
-        jumpWebBtn.textContent = isAir ? 'TRIM' : p.inVehicle.hasNitro ? 'N2O' : 'BRAKE';
+        jumpWebBtn.textContent = isAir ? 'TRIM' : p.inVehicle.hasNitro ? 'N2O / BRK' : 'BRAKE';
         altUpBtn.style.display = isAir ? 'flex' : 'none';
         altDnBtn.style.display = isAir ? 'flex' : 'none';
         radioBtn.style.display = 'inline-block';
         hornBtn.style.display = 'inline-block';
+        sirenBtn.style.display = isEmergency ? 'inline-block' : 'none';
+        sirenBtn.classList.toggle('siren-active', Boolean(isEmergency && p.inVehicle.sirenOn));
+        sirenBtn.textContent = p.inVehicle.sirenOn ? '🚨 SIREN ON' : '🚨 SIREN';
       } else if (p.isFreefalling) {
         interactBtn.innerHTML = p.parachuteOpen ? 'GLIDE' : 'PULL<br/>CHUTE';
         jumpWebBtn.textContent = 'DROP';
@@ -1367,6 +1181,7 @@ window.GTA7 = window.GTA7 || {};
         altDnBtn.style.display = 'none';
         radioBtn.style.display = 'none';
         hornBtn.style.display = 'none';
+        sirenBtn.style.display = 'none';
       } else {
         interactBtn.innerHTML = 'USE /<br/>CAR';
         jumpWebBtn.textContent = 'JUMP';
@@ -1374,6 +1189,7 @@ window.GTA7 = window.GTA7 || {};
         altDnBtn.style.display = 'none';
         radioBtn.style.display = 'none';
         hornBtn.style.display = 'none';
+        sirenBtn.style.display = 'none';
       }
     }, 120);
   }
