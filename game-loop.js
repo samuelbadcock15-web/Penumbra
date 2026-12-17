@@ -1518,14 +1518,40 @@ window.GTA7 = window.GTA7 || {};
 
       const { level: engLv, topMph } = getVehicleTopSpeedPotential(veh);
       const hpColor = getHealthColorHex(veh);
+      const engLabel = `ENG L(${engLv}) (${topMph} TOP)`;
 
       document.getElementById('vehicle-info').textContent =
         `${veh.name.toUpperCase()} • ${mph} MPH • ENG L(${engLv}) (${topMph})${alt}${nitroTag}${waterTag}`;
 
-      engineBadge.textContent = `⚙️ ENG L(${engLv}) (${topMph} TOP)`;
-      engineBadge.style.borderColor = hpColor;
-      engineBadge.style.color = hpColor;
-      engineBadge.classList.remove('hidden');
+      const isMobile = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+      const mobileDashEl =
+        document.getElementById('mobile-engine-warning') ||
+        document.getElementById('engine-warning-light') ||
+        document.getElementById('mobile-dash-panel') ||
+        document.querySelector('.engine-warning, .mobile-dash-panel');
+
+      if (isMobile) {
+        engineBadge.classList.add('hidden');
+
+        if (mobileDashEl) {
+          let readout = mobileDashEl.querySelector('.eng-tier-readout');
+          if (!readout) {
+            readout = document.createElement('span');
+            readout.className = 'eng-tier-readout';
+            readout.style.cssText =
+              'margin-left:6px;font-family:monospace;font-size:11px;font-weight:800;white-space:nowrap;';
+            mobileDashEl.appendChild(readout);
+          }
+          readout.textContent = engLabel;
+          readout.style.color = hpColor;
+          mobileDashEl.style.borderColor = hpColor;
+        }
+      } else {
+        engineBadge.textContent = `⚙️ ${engLabel}`;
+        engineBadge.style.borderColor = hpColor;
+        engineBadge.style.color = hpColor;
+        engineBadge.classList.remove('hidden');
+      }
     } else {
       document.getElementById('vehicle-info').textContent = p.isFreefalling
         ? `${p.parachuteOpen ? 'PARACHUTE GLIDING' : 'FREEFALL [R: CHUTE]'} • ALT ${Math.round(p.y * 10)} FT`
@@ -1533,6 +1559,9 @@ window.GTA7 = window.GTA7 || {};
         ? 'SWIMMING'
         : 'ON FOOT';
       engineBadge.classList.add('hidden');
+      document.querySelectorAll('.eng-tier-readout').forEach((el) => {
+        el.textContent = '';
+      });
     }
 
     const banner = document.getElementById('prompt-banner');
