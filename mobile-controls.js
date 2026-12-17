@@ -4,7 +4,7 @@ window.GTA7 = window.GTA7 || {};
   function initMobileControls() {
     if (document.getElementById('gta7-mobile-controls')) return;
 
-    // 1. Inject responsive mobile HUD styles
+    // 1. Inject responsive mobile HUD styles (hidden on desktop PC)
     const style = document.createElement('style');
     style.id = 'gta7-mobile-styles';
     style.textContent = `
@@ -17,10 +17,13 @@ window.GTA7 = window.GTA7 || {};
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
+        display: none;
       }
 
-      /* Hide desktop controls hint on touch/narrow screens */
-      @media (pointer: coarse), (max-width: 900px) {
+      @media (pointer: coarse) and (max-width: 900px) {
+        #gta7-mobile-controls {
+          display: block;
+        }
         #controls-hint {
           display: none !important;
         }
@@ -502,8 +505,7 @@ window.GTA7 = window.GTA7 || {};
       const p = S.player;
       if (!p) return;
 
-      const hidden = Boolean(p.activeModal);
-      root.style.display = hidden ? 'none' : 'block';
+      root.classList.toggle('hidden', Boolean(p.activeModal));
 
       if (p.inVehicle) {
         const isAir = ['plane', 'jet', 'helicopter'].includes(p.inVehicle.type);
