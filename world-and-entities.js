@@ -316,11 +316,16 @@ GTA7.initWorld = function (scene) {
       yaw,
       speed: 0,
       maxSpeed,
+      baseMaxSpeed: maxSpeed,
+      engineTier: 0,
+      turboTier: 0,
+      n2oTier: 0,
+      n2oLevel: 0,
       hp: maxHp,
       maxHp,
       hasNitro: false,
-      nitro: 100,
-      maxNitro: 100,
+      nitro: 0,
+      maxNitro: 0,
       onFire: false,
       burnTimer: 260,
       exploded: false,
@@ -601,15 +606,32 @@ GTA7.bindShopUIEvents = function () {
         if (v.mesh.userData.neonGlow) v.mesh.userData.neonGlow.visible = true;
         document.getElementById('customs-status').textContent = 'Installed Electric Cyan Neon Underglow!';
       } else if (mod === 'turbo' && p.money >= 1500) {
+        if ((v.turboTier || 0) >= 5) {
+          document.getElementById('customs-status').textContent = 'Turbo Already Maxed (T5)!';
+          return;
+        }
         p.money -= 1500;
-        v.maxSpeed = Math.min(3.4, v.maxSpeed * 1.35);
-        document.getElementById('customs-status').textContent = 'Stage-3 Twin Turbo Installed! Top Speed Boosted!';
+        if (typeof v.baseMaxSpeed !== 'number' || v.baseMaxSpeed <= 0) {
+          v.baseMaxSpeed = v.maxSpeed || 1.1;
+        }
+        v.turboTier = Math.min(5, (v.turboTier || 0) + 1);
+        const speedMult = Math.min(1.65, 1 + (v.engineTier || 0) * 0.08 + v.turboTier * 0.04);
+        v.maxSpeed = v.baseMaxSpeed * speedMult;
+        document.getElementById('customs-status').textContent =
+          `Twin Turbo Upgraded to T${v.turboTier}! Top Speed Boosted!`;
       } else if (mod === 'nitro' && p.money >= 1200) {
+        if ((v.n2oTier || 0) >= 5) {
+          document.getElementById('customs-status').textContent = 'N2O Already Maxed (T5)!';
+          return;
+        }
         p.money -= 1200;
         v.hasNitro = true;
-        v.maxNitro = 100;
-        v.nitro = 100;
-        document.getElementById('customs-status').textContent = 'Twin Nitrous Tanks Installed! Hold [SPACE] to Boost!';
+        v.n2oTier = Math.min(5, (v.n2oTier || 0) + 1);
+        v.n2oLevel = v.n2oTier;
+        v.maxNitro = v.n2oTier * 100;
+        v.nitro = v.maxNitro;
+        document.getElementById('customs-status').textContent =
+          `Nitrous Upgraded to T${v.n2oTier} (${v.maxNitro} Cap)! Hold [SPACE] to Boost!`;
       } else if (mod === 'repair' && p.money >= 250) {
         p.money -= 250;
         p.health = p.maxHealth;
