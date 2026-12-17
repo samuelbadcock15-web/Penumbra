@@ -2,6 +2,7 @@ window.GTA7 = window.GTA7 || {};
 
 (function () {
   const CASINO_CENTER = { x: -1700, z: -300 };
+  const PARLOR_CENTER = { x: -1700, z: -292 };
   const REEL_SYMBOLS = ['🍒', '🍋', '🔔', 'BAR', '7️⃣', '💎'];
 
   const Arcade = {
@@ -17,6 +18,8 @@ window.GTA7 = window.GTA7 || {};
     staffTask: 'atDesk',
     staffBrewTimer: 0,
     staffTargetDrink: 'Caramel Latte',
+    vinnyMesh: null,
+    clockHandMesh: null,
     slotTimer: 0,
     sim: {
       cashWallet: 100,
@@ -45,7 +48,13 @@ window.GTA7 = window.GTA7 || {};
       phoneScreen: 'phoneHome',
       satseTab: 'dash',
       enteredPin: '',
-      qrActive: false
+      qrActive: false,
+      // Basement Parlors & Vinny "The Clock" Moretti state
+      vinnyDebt: 85000,
+      vinnyHoursLeft: 48,
+      lostSilverChip: true,
+      mayaApartmentAlert: true,
+      parlorHandsPlayed: 0
     }
   };
 
@@ -60,6 +69,20 @@ window.GTA7 = window.GTA7 || {};
     const p = GTA7.State && GTA7.State.player;
     if (p) {
       p.money = Math.max(0, Math.round(Arcade.sim.cashWallet));
+      p.debtToVinny = Arcade.sim.vinnyDebt;
+      p.vinnyDeadlineHours = Arcade.sim.vinnyHoursLeft;
+      p.hasSilverLuckyChip = !Arcade.sim.lostSilverChip;
+    }
+    const S = GTA7.State;
+    if (S) {
+      S.vinnyMoretti = {
+        name: 'Vinny "The Clock" Moretti',
+        debt: Arcade.sim.vinnyDebt,
+        hoursLeft: Arcade.sim.vinnyHoursLeft,
+        lostChipHeld: Arcade.sim.lostSilverChip,
+        mayaEstranged: Arcade.sim.mayaApartmentAlert,
+        settled: Arcade.sim.vinnyDebt <= 0
+      };
     }
   }
 
@@ -607,6 +630,82 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
+  function renderVinnyParlorModal(body) {
+    const s = Arcade.sim;
+    const chipStatus = s.lostSilverChip
+      ? 'Held by Vinny (Silver LSPD Lucky Chip)'
+      : 'Recovered by Kalean';
+
+    body.innerHTML = `
+      <div class="ma-box" style="border-color:rgba(244,63,94,0.55);">
+        <strong style="color:#fda4af;">Vinny "The Clock" Moretti — Basement Parlor:</strong><br/>
+        "Four years of medals don't cover a marker, Kalean. Your knee aches, Maya's across town, and the clock is ticking."<br/><br/>
+        <strong>Marker Debt:</strong> $${Number(s.vinnyDebt).toLocaleString()} • <strong>Clock:</strong> ${s.vinnyHoursLeft}h left<br/>
+        <strong>Lucky Chip:</strong> ${chipStatus} • <strong>Cash on Hand:</strong> $${Number(s.cashWallet).toLocaleString()}
+      </div>
+      <button class="ma-btn emerald center" id="maVinnyPay5k">💵 Pay $5,000 Toward Debt</button>
+      <button class="ma-btn amber center" id="maVinnyPoker">♠️ High-Stakes Parlor Hand ($2,500 Buy-In)</button>
+      <button class="ma-btn secondary center" id="maVinnyBargain">⏱️ Negotiate 12 Extra Hours on the Clock</button>
+    `;
+
+    document.getElementById('maVinnyPay5k').addEventListener('click', () => {
+      if (s.vinnyDebt <= 0) {
+        showArcadeToast('Your $85,000 debt to Vinny is already cleared!', '#10b981');
+        return;
+      }
+      if (s.cashWallet < 5000) {
+        showArcadeToast('Need $5,000 cash on hand to make that payment!', '#ef4444');
+        return;
+      }
+      const paid = Math.min(5000, s.vinnyDebt);
+      s.cashWallet -= paid;
+      s.vinnyDebt = Math.max(0, s.vinnyDebt - paid);
+      if (s.vinnyDebt === 0) s.lostSilverChip = false;
+      syncCashToPlayer();
+      showArcadeToast(
+        s.vinnyDebt === 0
+          ? '🏆 Debt paid in full! Vinny tosses back your Silver LSPD Lucky Chip.'
+          : `💵 Paid $${paid.toLocaleString()} — $${s.vinnyDebt.toLocaleString()} left on Vinny's ledger.`,
+        '#10b981'
+      );
+      renderVinnyParlorModal(body);
+    });
+
+    document.getElementById('maVinnyPoker').addEventListener('click', () => {
+      if (s.cashWallet < 2500) {
+        showArcadeToast('Need $2,500 cash on hand for a basement parlor hand!', '#ef4444');
+        return;
+      }
+      s.cashWallet -= 2500;
+      s.parlorHandsPlayed += 1;
+      const wonHand = Math.random() < 0.45;
+      if (wonHand) {
+        const pot = 7500;
+        s.cashWallet += pot;
+        const debtCut = 2500;
+        s.vinnyDebt = Math.max(0, s.vinnyDebt - debtCut);
+        if (s.vinnyDebt <= 60000 && s.lostSilverChip) {
+          s.lostSilverChip = false;
+          showArcadeToast('♠️ You took the parlor pot (+$7,500) & won back your Silver LSPD Lucky Chip!', '#10b981');
+        } else {
+          showArcadeToast('♠️ Full house! Won $7,500 and knocked $2,500 off Vinny’s marker.', '#10b981');
+        }
+      } else {
+        s.vinnyDebt += 2500;
+        showArcadeToast('♠️ Vinny’s clock runs cold—lost the $2,500 buy-in and added $2,500 to your marker.', '#f43f5e');
+      }
+      syncCashToPlayer();
+      renderVinnyParlorModal(body);
+    });
+
+    document.getElementById('maVinnyBargain').addEventListener('click', () => {
+      s.vinnyHoursLeft += 12;
+      syncCashToPlayer();
+      showArcadeToast(`⏱️ Vinny taps his pocket watch: +12 hours (${s.vinnyHoursLeft}h remaining) before he visits Maya.`, '#f59e0b');
+      renderVinnyParlorModal(body);
+    });
+  }
+
   function renderCashOutModal(body) {
     const s = Arcade.sim;
     if (!s.guestCashVoucher) {
@@ -637,7 +736,7 @@ window.GTA7 = window.GTA7 || {};
         <div style="font-size:0.75rem; font-weight:900; margin-bottom:8px;">PENUMBRA OS // eWALLET &amp; S.A.S.E</div>
         <div style="font-size:0.68rem; color:#00ffff; margin-bottom:8px;">
           eWallet: £${s.mobileAccountBalance} • Bank: £${s.bankBalance} • 28d Left: £${rem}<br/>
-          Status: ${s.isSelfExcluded ? 'SELF-EXCLUDED' : 'ACTIVE'}
+          Vinny Debt: $${Number(s.vinnyDebt).toLocaleString()} (${s.vinnyHoursLeft}h) • Status: ${s.isSelfExcluded ? 'SELF-EXCLUDED' : 'ACTIVE'}
         </div>
         <button class="ma-btn emerald center" id="maTopUp20">🏦 Bank Transfer +£20 to eWallet</button>
         <button class="ma-btn center" id="maShowQr">📲 Toggle Slot QR Code</button>
@@ -674,7 +773,7 @@ window.GTA7 = window.GTA7 || {};
     if (!scene || !window.THREE || Arcade.initialized) return;
     Arcade.initialized = true;
 
-    // Remove legacy popup spot for casino so the 3D arcade floor handles it
+    // Remove legacy popup spot for casino so the 3D arcade & basement parlors handle it
     const S = GTA7.State;
     if (S && Array.isArray(S.interactiveSpots)) {
       for (let i = S.interactiveSpots.length - 1; i >= 0; i--) {
@@ -689,7 +788,7 @@ window.GTA7 = window.GTA7 || {};
     arcadeGroup.position.set(cx, 0, cz);
 
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(34, 28),
+      new THREE.PlaneGeometry(36, 36),
       new THREE.MeshStandardMaterial({ color: 0x0b1222, roughness: 0.45 })
     );
     floor.rotation.x = -Math.PI / 2;
@@ -700,7 +799,7 @@ window.GTA7 = window.GTA7 || {};
     const sign = new THREE.Mesh(
       new THREE.BoxGeometry(16, 2.2, 0.3),
       new THREE.MeshBasicMaterial({
-        map: makeBannerTexture('ROYAL MIRAGE ARCADE & PIN SLOTS', 'KIOSK • RECEPTION • CASH-OUT • PENUMBRA OS')
+        map: makeBannerTexture('ROYAL MIRAGE ARCADE & BASEMENT PARLORS', 'KIOSK • RECEPTION • VINNY "THE CLOCK" MORETTI')
       })
     );
     sign.position.set(0, 7.6, -12.5);
@@ -758,6 +857,64 @@ window.GTA7 = window.GTA7 || {};
       radius: 3.2,
       title: '💵 Guest Voucher Cash-Out Machine',
       render: renderCashOutModal
+    });
+
+    // Basement Parlors (High-Stakes Poker Table + Pocket Clock + Vinny "The Clock" Moretti)
+    const parlorCarpet = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 10),
+      new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.7 })
+    );
+    parlorCarpet.rotation.x = -Math.PI / 2;
+    parlorCarpet.position.set(0, 0.3, 8);
+    parlorCarpet.raycast = () => {};
+    arcadeGroup.add(parlorCarpet);
+
+    const parlorSign = new THREE.Mesh(
+      new THREE.BoxGeometry(12, 1.5, 0.25),
+      new THREE.MeshBasicMaterial({
+        map: makeBannerTexture('BASEMENT PARLORS — HIGH STAKES', 'VINNY "THE CLOCK" MORETTI • $85,000 MARKER', '#f43f5e', '#fda4af', '#facc15')
+      })
+    );
+    parlorSign.position.set(0, 4.2, 12.2);
+    arcadeGroup.add(parlorSign);
+
+    const pokerTable = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 1.0, 2.8),
+      new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.5 })
+    );
+    pokerTable.position.set(-2.5, 0.8, 8);
+    arcadeGroup.add(pokerTable);
+
+    const clockStand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.9, 1.1, 3.6, 16),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.4, metalness: 0.5 })
+    );
+    clockStand.position.set(5.2, 2.1, 9.5);
+    arcadeGroup.add(clockStand);
+
+    const clockHand = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.85, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    clockHand.position.set(5.2, 3.3, 8.9);
+    clockHand.raycast = () => {};
+    arcadeGroup.add(clockHand);
+    Arcade.clockHandMesh = clockHand;
+
+    const vinny = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 2.25, 0.75),
+      new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.45 })
+    );
+    vinny.position.set(2.5, 1.4, 8);
+    arcadeGroup.add(vinny);
+    Arcade.vinnyMesh = vinny;
+
+    Arcade.interactables.push({
+      x: PARLOR_CENTER.x + 2.5,
+      z: PARLOR_CENTER.z + 2.2,
+      radius: 4.2,
+      title: '🕰️ Vinny "The Clock" Moretti — Basement Parlor',
+      render: renderVinnyParlorModal
     });
 
     // 4 Pin-Protected Slot Cabinets + Weighted Mats
@@ -825,6 +982,7 @@ window.GTA7 = window.GTA7 || {};
     });
 
     scene.add(arcadeGroup);
+    syncCashToPlayer();
   }
 
   function findNearestArcadeSpot() {
@@ -844,6 +1002,13 @@ window.GTA7 = window.GTA7 || {};
     if (!p) return;
 
     const s = Arcade.sim;
+    if (Arcade.clockHandMesh) {
+      Arcade.clockHandMesh.rotation.z -= dt * 0.65;
+    }
+    if (Arcade.vinnyMesh) {
+      Arcade.vinnyMesh.rotation.y = Math.atan2(p.x - (CASINO_CENTER.x + 2.5), p.z - (CASINO_CENTER.z + 8));
+    }
+
     if (s.slotUnlocked && s.pinSessionSecondsRemaining > 0) {
       s.pinSessionSecondsRemaining = Math.max(0, s.pinSessionSecondsRemaining - dt);
       if (s.pinSessionSecondsRemaining === 0) {
