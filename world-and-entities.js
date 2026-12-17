@@ -348,7 +348,7 @@ GTA7.initWorld = function (scene) {
   spawnVehicle('sedan', 'Downtown Taxi', 93.5, -50, 0, 0xfacc15, 1.45);
   spawnVehicle('police', 'LSPD Interceptor #1', -145, 6.5, Math.PI / 2, 0x0f172a, 1.9);
   spawnVehicle('police', 'LSPD Interceptor #2', 106.5, 140, Math.PI, 0x0f172a, 1.9);
-  spawnVehicle('ambulance', 'All Saints EMS', 106.5, -200, Math.PI / 2, 0xf8fafc, 1.75);
+  spawnVehicle('ambulance', 'All Saints EMS', 100, -165, 0, 0xf8fafc, 1.75);
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -106.5, -106.5, Math.PI / 2, 0xf59e0b, 0.85);
 
