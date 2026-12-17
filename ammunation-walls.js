@@ -1,7 +1,7 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  const CATALOG = [
+  const GUN_CATALOG = [
     { id: 'pistol', label: '9mm Pistol', cost: 400, kind: 'weapon', color: 0x94a3b8, len: 1.1, h: 0.7 },
     { id: 'shotgun', label: 'Pump Shotgun', cost: 1200, kind: 'weapon', color: 0xf97316, len: 2.1, h: 0.55 },
     { id: 'rifle', label: 'M4 Carbine', cost: 2500, kind: 'weapon', color: 0x38bdf8, len: 2.3, h: 0.65 },
@@ -13,10 +13,31 @@ window.GTA7 = window.GTA7 || {};
     { id: 'smoke', label: 'Smoke Grenades (+3)', cost: 250, kind: 'throwable', color: 0xcbd5e1, len: 0.8, h: 0.9 }
   ];
 
-  const GUNSTORE_SPOTS = [
-    { name: 'AMMU-NATION DOWNTOWN', x: -200, z: -134, w: 46, d: 42 },
-    { name: 'AMMU-NATION WESTSIDE DEPOT', x: -2300, z: 300, w: 62, d: 56 },
-    { name: 'COASTAL GUARD ARMORY', x: -4515, z: 720, w: 68, d: 62 }
+  const STYLE_CATALOG = [
+    { id: 'suit', label: 'Executive Stealth Suit', cost: 350, kind: 'outfit', outfitKey: 'suit', color: 0x38bdf8, len: 1.4, h: 1.7 },
+    { id: 'street', label: 'Vice Neon Streetwear', cost: 350, kind: 'outfit', outfitKey: 'street', color: 0xff2a85, len: 1.4, h: 1.7 },
+    { id: 'tactical', label: 'Ops Combat Gear', cost: 350, kind: 'outfit', outfitKey: 'tactical', color: 0x4ade80, len: 1.4, h: 1.7 },
+    { id: 'casual', label: 'Miami Linen Resort', cost: 350, kind: 'outfit', outfitKey: 'casual', color: 0xf59e0b, len: 1.4, h: 1.7 },
+    { id: 'hair_black', label: 'Fade Cut (Jet Black)', cost: 150, kind: 'hair', hairHex: 0x090d16, color: 0x94a3b8, len: 1.1, h: 0.85 },
+    { id: 'hair_blonde', label: 'Bleached Blonde Crop', cost: 150, kind: 'hair', hairHex: 0xfacc15, color: 0xfacc15, len: 1.1, h: 0.85 },
+    { id: 'hair_neon', label: 'Neon Vice Mullet', cost: 200, kind: 'hair', hairHex: 0xff2a85, color: 0xff2a85, len: 1.1, h: 0.85 },
+    { id: 'hair_copper', label: 'Copper Taper', cost: 150, kind: 'hair', hairHex: 0xd97706, color: 0xd97706, len: 1.1, h: 0.85 }
+  ];
+
+  const SHOP_CATALOG = [
+    { id: 'snack_50', label: 'Sprunk & EgoChaser (+50 HP)', cost: 40, kind: 'snack', heal: 50, color: 0x34d399, len: 1.3, h: 1.1 },
+    { id: 'snack_100', label: 'First-Aid Medkit (+100 HP)', cost: 90, kind: 'snack', heal: 100, color: 0xf43f5e, len: 1.4, h: 1.1 },
+    { id: 'snack_50_b', label: 'Sprunk & EgoChaser (+50 HP)', cost: 40, kind: 'snack', heal: 50, color: 0x38bdf8, len: 1.3, h: 1.1 },
+    { id: 'snack_100_b', label: 'First-Aid Medkit (+100 HP)', cost: 90, kind: 'snack', heal: 100, color: 0xfacc15, len: 1.4, h: 1.1 }
+  ];
+
+  const STORE_BUILDINGS = [
+    { name: 'AMMU-NATION DOWNTOWN', modal: 'gunstore', x: -200, z: -134, w: 46, d: 42 },
+    { name: 'AMMU-NATION WESTSIDE DEPOT', modal: 'gunstore', x: -2300, z: 300, w: 62, d: 56 },
+    { name: 'COASTAL GUARD ARMORY', modal: 'gunstore', x: -4515, z: 720, w: 68, d: 62 },
+    { name: 'VICE STYLE HAIR & CLOTHING', modal: 'style', x: -200, z: 135, w: 46, d: 42 },
+    { name: '24/7 SUPERMARKET', modal: 'shop', x: 0, z: -66, w: 44, d: 40 },
+    { name: 'SURF & SWAMP GENERAL STORE', modal: 'shop', x: -4515, z: 1715, w: 62, d: 56 }
   ];
 
   const WallShop = {
@@ -33,14 +54,14 @@ window.GTA7 = window.GTA7 || {};
     if (!hud) return null;
 
     const el = document.createElement('div');
-    el.id = 'wall-gunshop-toast';
+    el.id = 'wall-shop-toast';
     el.style.cssText = [
       'position:fixed',
       'bottom:92px',
       'left:50%',
       'transform:translateX(-50%)',
       'background:rgba(9,15,34,0.92)',
-      'border:2px solid #f43f5e',
+      'border:2px solid #38bdf8',
       'color:#fef08a',
       'padding:8px 18px',
       'border-radius:10px',
@@ -58,9 +79,10 @@ window.GTA7 = window.GTA7 || {};
     return el;
   }
 
-  function showToast(text) {
+  function showToast(text, borderHex = '#38bdf8') {
     const el = ensureStatusBanner();
     if (!el) return;
+    el.style.borderColor = borderHex;
     el.textContent = text;
     el.style.display = 'block';
     WallShop.statusTimer = 150;
@@ -101,7 +123,7 @@ window.GTA7 = window.GTA7 || {};
       grip.position.set(-item.len * 0.24, -item.h * 0.3, 0.22);
       grip.rotation.z = 0.25;
       group.add(receiver, barrel, grip);
-    } else if (item.kind === 'armor') {
+    } else if (item.kind === 'armor' || item.kind === 'outfit') {
       const vest = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.25, 0.36), propMat);
       vest.position.set(0, 0, 0.24);
       const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.45, 0.4), plateMat);
@@ -109,17 +131,22 @@ window.GTA7 = window.GTA7 || {};
       const strapR = strapL.clone();
       strapR.position.x = 0.34;
       group.add(vest, strapL, strapR);
+    } else if (item.kind === 'hair') {
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.82, 0.45), plateMat);
+      head.position.set(0, -0.05, 0.22);
+      const hairCap = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.34, 0.52), propMat);
+      hairCap.position.set(0, 0.32, 0.23);
+      group.add(head, hairCap);
     } else {
       [-0.26, 0, 0.26].forEach((ox) => {
-        const nade = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 10), propMat);
-        nade.position.set(ox, 0, 0.24);
+        const pack = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 10), propMat);
+        pack.position.set(ox, 0, 0.24);
         const cap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.14), plateMat);
         cap.position.set(ox, 0.2, 0.24);
-        group.add(nade, cap);
+        group.add(pack, cap);
       });
     }
 
-    // Floor marker ring in front of the wall mount so players see the interaction spot
     const floorRing = new THREE.Mesh(
       new THREE.RingGeometry(0.85, 1.15, 24),
       new THREE.MeshBasicMaterial({ color: item.color, side: THREE.DoubleSide })
@@ -149,57 +176,99 @@ window.GTA7 = window.GTA7 || {};
     WallShop.displays.push(entry);
   }
 
-  function populateGunstoreWalls() {
+  function catalogForModal(modal) {
+    if (modal === 'gunstore') return GUN_CATALOG;
+    if (modal === 'style') return STYLE_CATALOG;
+    if (modal === 'shop') return SHOP_CATALOG;
+    return [];
+  }
+
+  function populateWallShops() {
     const S = GTA7.State;
     if (!S || !S.scene || WallShop.initialized) return;
     WallShop.initialized = true;
 
-    // Remove popup-based gunstore spots so walking into an Ammu-Nation uses the wall racks
+    const targetModals = new Set(STORE_BUILDINGS.map((b) => b.modal));
     if (Array.isArray(S.interactiveSpots)) {
       for (let i = S.interactiveSpots.length - 1; i >= 0; i--) {
-        if (S.interactiveSpots[i].modal === 'gunstore') {
+        if (targetModals.has(S.interactiveSpots[i].modal)) {
           S.interactiveSpots.splice(i, 1);
         }
       }
     }
 
     const wallThick = 1.6;
-    GUNSTORE_SPOTS.forEach((gs) => {
-      const halfW = gs.w / 2;
-      const halfD = gs.d / 2;
+    STORE_BUILDINGS.forEach((store) => {
+      const items = catalogForModal(store.modal);
+      if (!items.length) return;
+
+      const halfW = store.w / 2;
+      const halfD = store.d / 2;
       const wallY = 4.6;
 
-      // North inner wall (facing +Z into room)
-      const northItems = CATALOG.slice(0, 5);
+      const splitIdx = Math.ceil(items.length / 2);
+      const northItems = items.slice(0, splitIdx);
+      const southItems = items.slice(splitIdx);
+
       northItems.forEach((item, idx) => {
-        const span = gs.w - 8;
-        const offsetX = -span / 2 + (span / (northItems.length - 1 || 1)) * idx;
+        const span = store.w - 8;
+        const offsetX =
+          northItems.length > 1
+            ? -span / 2 + (span / (northItems.length - 1)) * idx
+            : 0;
         buildWallMount(
           item,
-          gs.x + offsetX,
+          store.x + offsetX,
           wallY,
-          gs.z - halfD + wallThick + 0.16,
+          store.z - halfD + wallThick + 0.16,
           0,
           0,
           1
         );
       });
 
-      // South inner wall (facing -Z into room)
-      const southItems = CATALOG.slice(5);
       southItems.forEach((item, idx) => {
-        const span = gs.w - 10;
-        const offsetX = -span / 2 + (span / (southItems.length - 1 || 1)) * idx;
+        const span = store.w - 10;
+        const offsetX =
+          southItems.length > 1
+            ? -span / 2 + (span / (southItems.length - 1)) * idx
+            : 0;
         buildWallMount(
           item,
-          gs.x + offsetX,
+          store.x + offsetX,
           wallY,
-          gs.z + halfD - wallThick - 0.16,
+          store.z + halfD - wallThick - 0.16,
           Math.PI,
           0,
           -1
         );
       });
+    });
+  }
+
+  function applyOutfit(p, key) {
+    const palettes = {
+      suit: { jacket: 0x0f172a, accent: 0x38bdf8, pants: 0x090d16 },
+      street: { jacket: 0xff2a85, accent: 0xfacc15, pants: 0x1e293b },
+      tactical: { jacket: 0x14532d, accent: 0x4ade80, pants: 0x052e16 },
+      casual: { jacket: 0xf8fafc, accent: 0x0284c7, pants: 0xd97706 }
+    };
+    const pal = palettes[key];
+    const mats = p.mesh && p.mesh.userData && p.mesh.userData.materials;
+    if (mats && pal) {
+      mats[1].color.setHex(pal.jacket);
+      mats[2].color.setHex(pal.accent);
+      mats[3].color.setHex(pal.pants);
+    }
+  }
+
+  function applyHair(p, hairHex) {
+    const head = p.mesh && p.mesh.userData && p.mesh.userData.rig && p.mesh.userData.rig.headGroup;
+    if (!head) return;
+    head.children.forEach((child, idx) => {
+      if ((idx === 1 || idx === 2) && child.material && child.material.color) {
+        child.material.color.setHex(hairHex);
+      }
     });
   }
 
@@ -210,7 +279,10 @@ window.GTA7 = window.GTA7 || {};
 
     const item = entry.item;
     if (p.money < item.cost) {
-      showToast(`Need $${item.cost.toLocaleString()} for ${item.label} (Cash: $${p.money.toLocaleString()})`);
+      showToast(
+        `Need $${item.cost.toLocaleString()} for ${item.label} (Cash: $${p.money.toLocaleString()})`,
+        '#f43f5e'
+      );
       if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
         GTA7.Audio.playUiChime(false);
       }
@@ -221,17 +293,29 @@ window.GTA7 = window.GTA7 || {};
 
     if (item.kind === 'armor') {
       p.armor = 100;
-      showToast(`Equipped Kevlar Armor (+100) — $${item.cost.toLocaleString()}`);
+      showToast(`Equipped Kevlar Armor (+100) — $${item.cost.toLocaleString()}`, '#f43f5e');
     } else if (item.kind === 'throwable') {
       p.throwables = p.throwables || {};
       p.throwables[item.id] = (p.throwables[item.id] || 0) + 3;
       p.currentThrowable = item.id;
-      showToast(`Stocked +3 ${item.label} — $${item.cost.toLocaleString()}`);
-    } else {
+      showToast(`Stocked +3 ${item.label} — $${item.cost.toLocaleString()}`, '#f43f5e');
+    } else if (item.kind === 'weapon') {
       if (!Array.isArray(p.weapons)) p.weapons = ['fists'];
       if (!p.weapons.includes(item.id)) p.weapons.push(item.id);
       p.currentWeapon = item.id;
-      showToast(`Bought & Equipped ${item.label} — $${item.cost.toLocaleString()}`);
+      showToast(`Bought & Equipped ${item.label} — $${item.cost.toLocaleString()}`, '#f43f5e');
+    } else if (item.kind === 'outfit') {
+      applyOutfit(p, item.outfitKey);
+      p.wantedLevel = Math.max(0, p.wantedLevel - 2);
+      S.pendingDispatch = null;
+      showToast(`Equipped ${item.label}! (-2 Stars) — $${item.cost.toLocaleString()}`, '#c084fc');
+    } else if (item.kind === 'hair') {
+      applyHair(p, item.hairHex);
+      p.wantedLevel = Math.max(0, p.wantedLevel - 1);
+      showToast(`Applied ${item.label}! (-1 Star) — $${item.cost.toLocaleString()}`, '#c084fc');
+    } else if (item.kind === 'snack') {
+      p.health = Math.min(p.maxHealth, p.health + item.heal);
+      showToast(`Grabbed ${item.label} — $${item.cost.toLocaleString()}`, '#34d399');
     }
 
     if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
@@ -281,12 +365,11 @@ window.GTA7 = window.GTA7 || {};
     const banner = document.getElementById('prompt-banner');
     if (banner && WallShop.nearest && !p.activeModal && !p.isFreefalling && !p.inVehicle) {
       const it = WallShop.nearest.item;
-      banner.textContent = `Press [R] or Click Wall Rack: ${it.label} ($${it.cost.toLocaleString()})`;
+      banner.textContent = `Press [R] or Click Wall Display: ${it.label} ($${it.cost.toLocaleString()})`;
       banner.classList.remove('hidden');
     }
   }
 
-  // Click a 3D wall gun rack directly when on foot inside a gunstore
   window.addEventListener('pointerdown', (e) => {
     const S = GTA7.State;
     const p = S && S.player;
@@ -294,7 +377,9 @@ window.GTA7 = window.GTA7 || {};
     if (!p || !cam || !window.THREE || p.inVehicle || p.isFreefalling || p.activeModal) return;
     if (WallShop.displays.length === 0) return;
 
-    const rect = rendererDom()?.getBoundingClientRect();
+    const wrap = document.getElementById('canvas-container');
+    const canvas = wrap ? wrap.querySelector('canvas') : null;
+    const rect = canvas ? canvas.getBoundingClientRect() : null;
     if (!rect || rect.width === 0 || rect.height === 0) return;
 
     const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -315,23 +400,20 @@ window.GTA7 = window.GTA7 || {};
         if (Math.hypot(p.x - entry.spotX, p.z - entry.spotZ) <= entry.radius + 2.5) {
           purchaseWallItem(entry);
         } else {
-          showToast(`Walk closer to the ${entry.item.label} wall rack to buy ($${entry.item.cost.toLocaleString()})`);
+          showToast(
+            `Walk closer to ${entry.item.label} on the wall ($${entry.item.cost.toLocaleString()})`
+          );
         }
         break;
       }
     }
   });
 
-  function rendererDom() {
-    const wrap = document.getElementById('canvas-container');
-    return wrap ? wrap.querySelector('canvas') : null;
-  }
-
   if (typeof GTA7.initWorld === 'function') {
     const origInitWorld = GTA7.initWorld;
     GTA7.initWorld = function () {
       const res = origInitWorld.apply(this, arguments);
-      populateGunstoreWalls();
+      populateWallShops();
       return res;
     };
   }
@@ -353,7 +435,7 @@ window.GTA7 = window.GTA7 || {};
     GTA7.updateStreetLife = function () {
       const res = origUpdateStreetLife.apply(this, arguments);
       if (!WallShop.initialized && GTA7.State && GTA7.State.scene) {
-        populateGunstoreWalls();
+        populateWallShops();
       }
       updateWallHighlights();
       return res;
