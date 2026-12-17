@@ -88,13 +88,17 @@ window.GTA7 = window.GTA7 || {};
     barrierActive: false,
     crewSpawned: false,
     breached: false,
-    phase: 'COMBAT', // 'COMBAT' | 'SUITCASE_WINDOW' | 'CARRYING_SUITCASE' | 'SWAT_EXTRACTION' | 'VICTORY_PAUSED' | 'GIRDER_BLACKOUT' | 'FOUR_YEARS_HOME'
+    phase: 'COMBAT',
+    // 'COMBAT' | 'SUITCASE_WINDOW' | 'CARRYING_SUITCASE' | 'HELI_CUTSCENE' | 'GIRDER_BLACKOUT' | 'RETIRED_HOME'
     suitcaseTimer: 0,
     carryingSuitcase: false,
     suitcaseThrown: false,
     suitcaseFalling: false,
     suitcaseY: 0,
-    phaseTimer: 0,
+    cutsceneTick: 0,
+    kaneLineSpoken: false,
+    girderSpawned: false,
+    homeWakeupDone: false,
     towerGroup: null,
     barrierColliders: [],
     suppressedColliders: [],
@@ -102,6 +106,7 @@ window.GTA7 = window.GTA7 || {};
     enemies: [],
     hostages: [],
     swatUnits: [],
+    ropeOperatorMesh: null,
     swatHeliGroup: null,
     swatRopeMesh: null,
     kanePrisonerMesh: null,
@@ -121,16 +126,62 @@ window.GTA7 = window.GTA7 || {};
       fireCooldown: 0,
       flankSide: 1,
       calloutCooldown: 0,
+      retired: false,
       mesh: null
     },
     shotOrigin: null,
     bannerEl: null,
     bannerTimer: 0,
-    blackoutEl: null
+    blackoutEl: null,
+    audioCtx: null,
+    rotorOsc: null,
+    rotorGain: null
   };
 
   function floorY(floorNum) {
     return (floorNum - 1) * TOWER.floorHeight;
+  }
+
+  function startHelicopterAudio() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!Siege.audioCtx) {
+        Siege.audioCtx = new AudioCtx();
+      }
+      if (Siege.audioCtx.state === 'suspended') {
+        Siege.audioCtx.resume().catch(() => {});
+      }
+      if (!Siege.rotorOsc) {
+        const osc = Siege.audioCtx.createOscillator();
+        const gain = Siege.audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(34, Siege.audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.05, Siege.audioCtx.currentTime);
+        osc.connect(gain);
+        gain.connect(Siege.audioCtx.destination);
+        osc.start();
+        Siege.rotorOsc = osc;
+        Siege.rotorGain = gain;
+      }
+    } catch (_) {}
+  }
+
+  function stopHelicopterAudio() {
+    try {
+      if (Siege.rotorGain && Siege.audioCtx) {
+        Siege.rotorGain.gain.setTargetAtTime(0.0001, Siege.audioCtx.currentTime, 0.15);
+      }
+      if (Siege.rotorOsc) {
+        setTimeout(() => {
+          try {
+            Siege.rotorOsc.stop();
+            Siege.rotorOsc.disconnect();
+          } catch (_) {}
+          Siege.rotorOsc = null;
+        }, 450);
+      }
+    } catch (_) {}
   }
 
   function ensureBanner() {
@@ -188,7 +239,7 @@ window.GTA7 = window.GTA7 || {};
     ].join(';');
     el.innerHTML =
       '<div id="starlight-blackout-title" style="font-size:22px;font-weight:900;letter-spacing:2px;color:#f43f5e;"></div>' +
-      '<div id="starlight-blackout-sub" style="font-size:14px;color:#cbd5e1;max-width:540px;line-height:1.5;"></div>';
+      '<div id="starlight-blackout-sub" style="font-size:14px;color:#cbd5e1;max-width:560px;line-height:1.5;"></div>';
     document.body.appendChild(el);
     Siege.blackoutEl = el;
     return el;
@@ -227,8 +278,8 @@ window.GTA7 = window.GTA7 || {};
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.rate = 1.06;
-        u.pitch = 0.94;
+        u.rate = 1.04;
+        u.pitch = 0.92;
         u.volume = 0.85;
         window.speechSynthesis.speak(u);
       } catch (_) {}
@@ -420,7 +471,6 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Leaves an open stairwell gap AND a hollow elevator shaft cutout going all the way down
   function buildFloorDeckWithSideStairGap(group, aimTargets, fy, floorMat, trimMat) {
     const stairBack = SIDE_STAIRS.z - SIDE_STAIRS.halfD - 1.5;
     const stairFront = SIDE_STAIRS.z + SIDE_STAIRS.halfD + 1.5;
@@ -518,7 +568,6 @@ window.GTA7 = window.GTA7 || {};
     if (Array.isArray(aimTargets)) aimTargets.push(leftWall);
   }
 
-  // Open elevator shaft with a hollow bottom going all the way down, broken half-open door, sparking lights & suitcase
   function buildTopElevatorShaftAndSuitcase(group, aimTargets, topFloorY, shaftX, shaftZ) {
     const shaftWallMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.7, metalness: 0.65 });
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.8 });
@@ -529,7 +578,6 @@ window.GTA7 = window.GTA7 || {};
     const totalShaftH = topFloorY + 11 - SHAFT.bottomY;
     const centerShaftY = SHAFT.bottomY + totalShaftH / 2;
 
-    // Back & side shaft walls extending all the way down into the hollow pit (no floor cap at bottom)
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(9, totalShaftH, 1.0), shaftWallMat);
     backWall.position.set(shaftX, centerShaftY, shaftZ - 4.0);
     group.add(backWall);
@@ -542,7 +590,6 @@ window.GTA7 = window.GTA7 || {};
     rightWall.position.set(shaftX + 4.0, centerShaftY, shaftZ);
     group.add(rightWall);
 
-    // Broken elevator door wedged open halfway on top floor
     const leftDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 7.2, 0.5), doorMat);
     leftDoor.position.set(shaftX - 3.0, topFloorY + 3.6, shaftZ + 3.8);
     leftDoor.rotation.z = 0.06;
@@ -553,7 +600,6 @@ window.GTA7 = window.GTA7 || {};
     rightDoor.rotation.z = -0.15;
     group.add(rightDoor);
 
-    // Invisible/subtle shaft throw target zone so tapping/clicking the open shaft throws the suitcase in
     const shaftTarget = new THREE.Mesh(
       new THREE.BoxGeometry(6.5, 4.5, 6.5),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.08 })
@@ -563,14 +609,12 @@ window.GTA7 = window.GTA7 || {};
     if (Array.isArray(aimTargets)) aimTargets.push(shaftTarget);
     Siege.shaftHitBoxMesh = shaftTarget;
 
-    // Sparking lights above the broken shaft door
     const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.8, 0), sparkMat);
     spark.position.set(shaftX + 0.2, topFloorY + 6.8, shaftZ + 3.9);
     spark.raycast = () => {};
     group.add(spark);
     Siege.sparkMesh = spark;
 
-    // Suitcase holding the self-exclusion reset device
     const suitcaseGroup = new THREE.Group();
     suitcaseGroup.position.set(shaftX + 5.6, topFloorY + 0.7, shaftZ + 2.0);
     suitcaseGroup.rotation.y = -0.35;
@@ -788,7 +832,7 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function spawnSwatHelicopterAndExtraction(scene) {
+  function spawnSwatHelicopterCutscene(scene) {
     if (!scene || Siege.swatHeliGroup) return;
 
     const createMesh =
@@ -798,38 +842,57 @@ window.GTA7 = window.GTA7 || {};
 
     const topY = floorY(4);
 
-    // SWAT Helicopter hovering overhead
+    // Helicopter starts far out and flies dramatically in to hover above the shaft
     const heli = new THREE.Group();
-    heli.position.set(SHAFT.x + 2, topY + 20, SHAFT.z - 2);
+    heli.position.set(SHAFT.x + 48, topY + 26, SHAFT.z - 55);
     const body = new THREE.Mesh(
-      new THREE.BoxGeometry(5.5, 3.2, 11.5),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.7 })
+      new THREE.BoxGeometry(5.8, 3.4, 12.0),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.75 })
     );
     const canopy = new THREE.Mesh(
-      new THREE.BoxGeometry(4.6, 2.0, 3.6),
+      new THREE.BoxGeometry(4.8, 2.1, 3.8),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
-    canopy.position.set(0, 0.2, 4.4);
+    canopy.position.set(0, 0.2, 4.6);
     const rotor = new THREE.Mesh(
-      new THREE.BoxGeometry(16.0, 0.25, 0.8),
+      new THREE.BoxGeometry(17.5, 0.28, 0.85),
       new THREE.MeshBasicMaterial({ color: 0xfacc15 })
     );
-    rotor.position.set(0, 1.9, 0);
-    heli.add(body, canopy, rotor);
+    rotor.position.set(0, 2.0, 0);
+    const tailRotor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.35, 3.2, 0.7),
+      new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+    );
+    tailRotor.position.set(0, 0.6, -6.2);
+    heli.add(body, canopy, rotor, tailRotor);
     heli.userData.rotor = rotor;
     scene.add(heli);
     Siege.swatHeliGroup = heli;
 
-    // Rope coming down from helicopter to top floor
+    // Rope starts coiled near the chopper and lowers down to the top floor
     const rope = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.12, 22, 8),
+      new THREE.CylinderGeometry(0.14, 0.14, 18, 8),
       new THREE.MeshBasicMaterial({ color: 0xf8fafc })
     );
-    rope.position.set(SHAFT.x + 4, topY + 9, SHAFT.z + 2);
+    rope.position.set(SHAFT.x + 5, topY + 18, SHAFT.z + 2);
+    rope.visible = false;
     scene.add(rope);
     Siege.swatRopeMesh = rope;
 
-    // Handcuffed Viktor Kane being lifted on rope
+    // Rope man stationed by the drop line
+    const ropeMan = createMesh({
+      isCop: true,
+      jacketHex: 0x1d4ed8,
+      accentHex: 0xfacc15,
+      pantsHex: 0x090d16,
+      skinHex: 0xc68642,
+      hairHex: 0x090d16
+    });
+    ropeMan.position.set(SHAFT.x + 7.2, topY, SHAFT.z + 2);
+    scene.add(ropeMan);
+    Siege.ropeOperatorMesh = ropeMan;
+
+    // Viktor Kane held by SWAT and handed to the rope man
     const kanePrisoner = createMesh({
       isPlayer: false,
       jacketHex: 0x991b1b,
@@ -838,13 +901,13 @@ window.GTA7 = window.GTA7 || {};
       skinHex: 0xe0ac69,
       hairHex: 0x18181b
     });
-    kanePrisoner.position.set(SHAFT.x + 4, topY + 1.0, SHAFT.z + 2);
+    kanePrisoner.position.set(SHAFT.x + 11.5, topY, SHAFT.z + 2.5);
     scene.add(kanePrisoner);
     Siege.kanePrisonerMesh = kanePrisoner;
 
-    // SWAT team moving up the stairs onto the top floor
+    // SWAT officers advancing up the stairs with Viktor Kane
     Siege.swatUnits = [];
-    for (let s = 0; s < 4; s++) {
+    for (let s = 0; s < 3; s++) {
       const swMesh = createMesh({
         isCop: true,
         jacketHex: 0x172554,
@@ -853,69 +916,114 @@ window.GTA7 = window.GTA7 || {};
         skinHex: 0xd99b66,
         hairHex: 0x090d16
       });
-      const startX = SIDE_STAIRS.startX - s * 5;
-      const startY = Math.min(topY, (s / 3) * topY);
+      const startX = SIDE_STAIRS.startX - s * 6;
+      const startY = Math.min(topY, (s / 2) * topY);
       swMesh.position.set(startX, startY, SIDE_STAIRS.z + (s % 2 === 0 ? -2.2 : 2.2));
       scene.add(swMesh);
       Siege.swatUnits.push({
         mesh: swMesh,
-        goalX: SHAFT.x + 6 + (s % 2) * 2.5,
+        goalX: SHAFT.x + 10 + s * 1.6,
         goalY: topY,
-        goalZ: SHAFT.z + (s - 1.5) * 2.2
+        goalZ: SHAFT.z + (s - 1) * 2.0
       });
     }
+
+    startHelicopterAudio();
   }
 
-  function updateSwatExtractionSequence(scene) {
+  function updateHelicopterCutscene(scene, p) {
+    const t = Siege.cutsceneTick;
+    const topY = floorY(4);
+    const hoverX = SHAFT.x + 3;
+    const hoverY = topY + 18;
+    const hoverZ = SHAFT.z + 1;
+
     if (Siege.swatHeliGroup && Siege.swatHeliGroup.userData && Siege.swatHeliGroup.userData.rotor) {
-      Siege.swatHeliGroup.userData.rotor.rotation.y += 0.65;
+      Siege.swatHeliGroup.userData.rotor.rotation.y += 0.72;
     }
 
+    // 1. Dramatic chopper fly-in & stop overhead (t = 0..55)
+    if (Siege.swatHeliGroup && t <= 55) {
+      Siege.swatHeliGroup.position.x += (hoverX - Siege.swatHeliGroup.position.x) * 0.12;
+      Siege.swatHeliGroup.position.y += (hoverY - Siege.swatHeliGroup.position.y) * 0.12;
+      Siege.swatHeliGroup.position.z += (hoverZ - Siege.swatHeliGroup.position.z) * 0.12;
+      if (t === 1) {
+        notify1034(
+          '🚁 CUTSCENE: SWAT helicopter swoops in overhead—rotors thunder above Starlight Plaza!',
+          true,
+          '#38bdf8'
+        );
+      }
+    }
+
+    // SWAT move up to top floor
     for (const sw of Siege.swatUnits) {
       if (!sw || !sw.mesh) continue;
-      sw.mesh.position.x += (sw.goalX - sw.mesh.position.x) * 0.08;
-      sw.mesh.position.y += (sw.goalY - sw.mesh.position.y) * 0.08;
-      sw.mesh.position.z += (sw.goalZ - sw.mesh.position.z) * 0.08;
+      sw.mesh.position.x += (sw.goalX - sw.mesh.position.x) * 0.1;
+      sw.mesh.position.y += (sw.goalY - sw.mesh.position.y) * 0.1;
+      sw.mesh.position.z += (sw.goalZ - sw.mesh.position.z) * 0.1;
     }
 
-    if (Siege.kanePrisonerMesh) {
-      if (Siege.phaseTimer < 110) {
-        Siege.kanePrisonerMesh.position.y = Math.min(
-          floorY(4) + 14,
-          Siege.kanePrisonerMesh.position.y + 0.14
-        );
-      } else {
-        Siege.kanePrisonerMesh.visible = false;
+    // 2. Rope drops down (t = 55..90)
+    if (Siege.swatRopeMesh && t >= 55) {
+      Siege.swatRopeMesh.visible = true;
+      const targetRopeY = topY + 8.5;
+      Siege.swatRopeMesh.position.y += (targetRopeY - Siege.swatRopeMesh.position.y) * 0.18;
+      if (t === 58) {
+        notify1034('🪢 SWAT rope drops down from the helicopter!', false, '#f8fafc');
       }
     }
 
-    // After SWAT take Kane up, helicopter lifts off and victory triggers
-    if (Siege.phaseTimer >= 110 && Siege.swatHeliGroup) {
-      Siege.swatHeliGroup.position.y += 0.35;
-      Siege.swatHeliGroup.position.z -= 0.45;
-      if (Siege.swatRopeMesh) Siege.swatRopeMesh.visible = false;
+    // 3. SWAT bring Kane and hand him to the rope man (t = 65..115)
+    if (Siege.kanePrisonerMesh && t >= 65 && t < 115) {
+      const handoffX = SHAFT.x + 5.6;
+      Siege.kanePrisonerMesh.position.x += (handoffX - Siege.kanePrisonerMesh.position.x) * 0.14;
+      Siege.kanePrisonerMesh.position.z += (SHAFT.z + 2.0 - Siege.kanePrisonerMesh.position.z) * 0.14;
+      if (p) {
+        Siege.kanePrisonerMesh.rotation.y = Math.atan2(p.x - Siege.kanePrisonerMesh.position.x, p.z - Siege.kanePrisonerMesh.position.z);
+      }
     }
 
-    if (Siege.phaseTimer === 130) {
-      if (GTA7.State && GTA7.State.marcusMission) {
-        GTA7.State.marcusMission.active = false;
-      }
-      if (GTA7.State && GTA7.State.siegeReport) {
-        GTA7.State.siegeReport.status = 'DEVICE_DISPOSED_KANE_ARRESTED_BY_SWAT';
-        GTA7.State.siegeReport.cleared = true;
-      }
-      const p = GTA7.State && GTA7.State.player;
-      if (p && typeof p.money === 'number') p.money += 3500;
+    // 4. Kane locks eyes with Kalean and promises they will be in touch (t = 105)
+    if (t === 105 && !Siege.kaneLineSpoken) {
+      Siege.kaneLineSpoken = true;
       notify1034(
-        '🏆 VICTORY — MISSION SUCCESS! SWAT extracted Viktor Kane by chopper & device dropped down the shaft (+$3,500)!',
+        '👁️ VIKTOR KANE: *Locks eyes with Kalean* "We’ll be in touch, Vex."',
+        true,
+        '#f43f5e'
+      );
+    }
+
+    // 5. Rope takes Viktor Kane up (t = 135..185)
+    if (Siege.kanePrisonerMesh && t >= 135 && t < 185) {
+      Siege.kanePrisonerMesh.position.x = SHAFT.x + 5.0;
+      Siege.kanePrisonerMesh.position.z = SHAFT.z + 2.0;
+      Siege.kanePrisonerMesh.position.y = Math.min(topY + 15, Siege.kanePrisonerMesh.position.y + 0.24);
+      if (t === 138) {
+        notify1034('⛓️ Rope man hoists Viktor Kane up toward the chopper!', false, '#facc15');
+      }
+    }
+
+    // 6. Cut / helicopter flies off & victory (t = 185..220)
+    if (t === 185) {
+      if (Siege.kanePrisonerMesh) Siege.kanePrisonerMesh.visible = false;
+      if (Siege.swatRopeMesh) Siege.swatRopeMesh.visible = false;
+      stopHelicopterAudio();
+      notify1034(
+        '🏆 VICTORY — MISSION SUCCESS! Helicopter departs with Viktor Kane; device sent down the shaft.',
         true,
         '#4ade80'
       );
     }
+    if (t >= 185 && t < 225 && Siege.swatHeliGroup) {
+      Siege.swatHeliGroup.position.x -= 0.75;
+      Siege.swatHeliGroup.position.y += 0.35;
+      Siege.swatHeliGroup.position.z -= 0.85;
+    }
 
-    // Girder falls on Kalean's leg and screen goes dark
-    if (Siege.phaseTimer === 210) {
-      const p = GTA7.State && GTA7.State.player;
+    // 7. Steel girder falls on Kalean's leg and screen goes dark (t = 235)
+    if (t === 235 && !Siege.girderSpawned) {
+      Siege.girderSpawned = true;
       if (p && scene) {
         const girder = new THREE.Mesh(
           new THREE.BoxGeometry(1.4, 1.2, 9.0),
@@ -926,61 +1034,68 @@ window.GTA7 = window.GTA7 || {};
         scene.add(girder);
         Siege.girderMesh = girder;
       }
-      notify1034(
-        '💥 A steel girder crashes down across Kalean’s leg...',
-        true,
-        '#f43f5e'
-      );
+      notify1034('💥 A steel girder crashes down onto Kalean’s leg...', true, '#f43f5e');
       setBlackoutState(
         true,
         'STEEL GIRDER IMPACT',
-        'A falling ceiling girder pins Kalean’s leg in the wreckage... everything fades to black.',
+        'A falling girder pins Kalean’s leg as the smoke clears—everything fades to black.',
         1
       );
     }
 
-    // 4 years later wake up at home
-    if (Siege.phaseTimer === 310) {
+    // 8. Wake up at home — retired, injured, and without Marcus (t = 320)
+    if (t === 320 && !Siege.homeWakeupDone) {
+      Siege.homeWakeupDone = true;
+      Siege.marcus.retired = true;
+      if (Siege.marcus.mesh) Siege.marcus.mesh.visible = false;
+
       const S = GTA7.State;
-      const p = S && S.player;
       if (S) {
+        S.marcusMission = S.marcusMission || {};
+        S.marcusMission.active = false;
+        S.marcusActive = false;
+        S.marcusCompanion = null;
+        S.playerRetired = true;
+        S.playerInjured = true;
         S.timeskipYears = 4;
-        S.storyChapter = 'FOUR_YEARS_LATER_HOME';
-        S.homeWakeup = true;
+        S.storyChapter = 'RETIRED_AT_HOME_NO_MARCUS';
         S.siegeReport = {
           deviceThreat: 'SELF-EXCLUSION RESET DEVICE',
-          status: 'STOPPED_FOUR_YEARS_AGO',
+          status: 'STOPPED_KANE_EXTRACTED_KALEAN_RETIRED',
           cleared: true,
           yearsElapsed: 4
         };
       }
       if (p) {
+        p.retired = true;
+        p.injured = true;
         p.x = 0;
         p.y = 0;
         p.z = 0;
-        p.health = Math.max(p.health || 100, 100);
+        p.health = 65;
         if (p.mesh) p.mesh.position.set(0, 0, 0);
       }
+
       setBlackoutState(
         true,
-        '4 YEARS LATER — HOME',
-        'Four years after Starlight Plaza, Kalean wakes up at home—ready for the next chapter.',
+        'RETIRED — WAKING UP AT HOME',
+        'Injured on the job and retired from active duty, Kalean wakes up at home—alone, without Marcus.',
         1
       );
       notify1034(
-        '🌅 4 Years Later: Kalean wakes up at home. Next mission ready!',
+        '🏠 Retired & injured, Kalean wakes up at home—without Marcus.',
         true,
         '#38bdf8'
       );
     }
 
-    if (Siege.phaseTimer === 410) {
+    if (t === 420) {
       setBlackoutState(false);
-      Siege.phase = 'FOUR_YEARS_HOME';
+      Siege.phase = 'RETIRED_HOME';
     }
   }
 
-  function updateSuitcaseAndShaftThrow(p) {
+  function updateSuitcaseAndShaftThrow(p, scene) {
     if (Siege.suitcaseFalling && Siege.suitcaseMesh) {
       Siege.suitcaseY = Math.max(SHAFT.bottomY, Siege.suitcaseY - 0.65);
       Siege.suitcaseMesh.position.set(SHAFT.x, Siege.suitcaseY, SHAFT.z);
@@ -1001,9 +1116,8 @@ window.GTA7 = window.GTA7 || {};
           );
         }
       } else {
-        // Time expired -> auto-grab & toss so the story still advances smoothly
         Siege.carryingSuitcase = true;
-        throwSuitcaseIntoElevatorShaft();
+        throwSuitcaseIntoElevatorShaft(scene);
       }
     } else if (Siege.phase === 'CARRYING_SUITCASE' && Siege.suitcaseMesh && p) {
       Siege.suitcaseMesh.visible = true;
@@ -1014,12 +1128,9 @@ window.GTA7 = window.GTA7 || {};
       );
     }
 
-    if (
-      Siege.phase === 'SWAT_EXTRACTION' ||
-      Siege.phase === 'GIRDER_BLACKOUT'
-    ) {
-      Siege.phaseTimer++;
-      updateSwatExtractionSequence(GTA7.State && GTA7.State.scene);
+    if (Siege.phase === 'HELI_CUTSCENE') {
+      Siege.cutsceneTick++;
+      updateHelicopterCutscene(scene, p);
     }
   }
 
@@ -1034,13 +1145,13 @@ window.GTA7 = window.GTA7 || {};
     );
   }
 
-  function throwSuitcaseIntoElevatorShaft() {
+  function throwSuitcaseIntoElevatorShaft(scene) {
     if (Siege.suitcaseThrown) return;
     Siege.carryingSuitcase = false;
     Siege.suitcaseThrown = true;
     Siege.suitcaseFalling = true;
-    Siege.phase = 'SWAT_EXTRACTION';
-    Siege.phaseTimer = 0;
+    Siege.phase = 'HELI_CUTSCENE';
+    Siege.cutsceneTick = 0;
 
     if (Siege.suitcaseMesh) {
       Siege.suitcaseMesh.visible = true;
@@ -1048,12 +1159,7 @@ window.GTA7 = window.GTA7 || {};
       Siege.suitcaseY = floorY(4) + 1.5;
     }
 
-    spawnSwatHelicopterAndExtraction(GTA7.State && GTA7.State.scene);
-    notify1034(
-      '🚁 Suitcase thrown into the hollow shaft! SWAT helicopter overhead & SWAT moving up the stairs!',
-      true,
-      '#38bdf8'
-    );
+    spawnSwatHelicopterCutscene(scene);
   }
 
   function untieHostage(h) {
@@ -1096,7 +1202,6 @@ window.GTA7 = window.GTA7 || {};
         const raycaster = new THREE.Raycaster();
         raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), S.camera);
 
-        // 1. Check suitcase pickup when in SUITCASE_WINDOW
         if (Siege.phase === 'SUITCASE_WINDOW' && Siege.suitcaseMesh) {
           const sHits = raycaster.intersectObjects([Siege.suitcaseMesh], true);
           if (sHits.length > 0) {
@@ -1105,16 +1210,14 @@ window.GTA7 = window.GTA7 || {};
           }
         }
 
-        // 2. Check throwing suitcase into the open elevator shaft when carrying it
         if (Siege.phase === 'CARRYING_SUITCASE' && Siege.shaftHitBoxMesh) {
           const shHits = raycaster.intersectObjects([Siege.shaftHitBoxMesh], true);
           if (shHits.length > 0) {
-            throwSuitcaseIntoElevatorShaft();
+            throwSuitcaseIntoElevatorShaft(S.scene);
             return;
           }
         }
 
-        // 3. Check hostages
         const meshes = Siege.hostages.filter((h) => !h.untied && h.mesh).map((h) => h.mesh);
         const hits = raycaster.intersectObjects(meshes, true);
         if (hits.length > 0) {
@@ -1135,13 +1238,12 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      // Proximity fallbacks for suitcase, shaft throw, and hostages
       if (Siege.phase === 'SUITCASE_WINDOW' && Math.hypot(p.x - (SHAFT.x + 5.6), p.z - (SHAFT.z + 2.0)) < 16) {
         pickUpSuitcase();
         return;
       }
       if (Siege.phase === 'CARRYING_SUITCASE' && Math.hypot(p.x - SHAFT.x, p.z - SHAFT.z) < 18) {
-        throwSuitcaseIntoElevatorShaft();
+        throwSuitcaseIntoElevatorShaft(S.scene);
         return;
       }
       for (const h of Siege.hostages) {
@@ -1253,6 +1355,10 @@ window.GTA7 = window.GTA7 || {};
 
   function updateMarcusTacticalAI(p, scene) {
     const m = Siege.marcus;
+    if (m.retired || Siege.phase === 'RETIRED_HOME' || Siege.phase === 'GIRDER_BLACKOUT') {
+      if (m.mesh) m.mesh.visible = false;
+      return;
+    }
     if (!p || p.inVehicle || p.isFreefalling || p.activeModal) {
       if (m.mesh) m.mesh.visible = false;
       return;
@@ -1408,14 +1514,14 @@ window.GTA7 = window.GTA7 || {};
     if (alive.length === 0) {
       Siege.breached = true;
       Siege.phase = 'SUITCASE_WINDOW';
-      Siege.suitcaseTimer = 180; // 18-second window (at 100ms tick) to tap/click suitcase & throw into shaft
+      Siege.suitcaseTimer = 180;
       for (const col of Siege.barrierColliders) {
         const idx = (GTA7.State.colliders || []).indexOf(col);
         if (idx !== -1) GTA7.State.colliders.splice(idx, 1);
       }
       Siege.barrierColliders = [];
       notify1034(
-        '🎯 Viktor Kane & crew down! Tap/click the SUITCASE & throw it into the hollow elevator shaft before time runs out!',
+        '🎯 Viktor Kane & crew defeated! Tap/click the SUITCASE & throw it into the hollow elevator shaft!',
         true,
         '#facc15'
       );
@@ -1561,7 +1667,7 @@ window.GTA7 = window.GTA7 || {};
       updateHostages(S.scene);
       checkVehicleRunOverSiegeEnemies(p);
       updateSiegeEnemiesAndBreach();
-      updateSuitcaseAndShaftThrow(p);
+      updateSuitcaseAndShaftThrow(p, S.scene);
       updateMarcusTacticalAI(p, S.scene);
       handleBulletsAndCombat(p, S.scene);
     }
