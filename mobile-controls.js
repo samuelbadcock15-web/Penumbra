@@ -1,6 +1,19 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
+  function ensureStateRefs() {
+    GTA7.State = GTA7.State || {};
+    GTA7.State.keys = GTA7.State.keys || {};
+    GTA7.State.mouse = GTA7.State.mouse || {
+      lookOffset: 0,
+      pitch: 0.28,
+      isDown: false,
+      ndcX: 0,
+      ndcY: 0,
+      hasMoved: false
+    };
+  }
+
   function ensureMobileControlsDom() {
     if (document.querySelector('.controls-layer')) return;
 
@@ -25,37 +38,58 @@ window.GTA7 = window.GTA7 || {};
       </div>
     `;
 
-    document.body.appendChild(layer);
+    const hud = document.getElementById('hud');
+    (hud || document.body).appendChild(layer);
   }
 
   function bindHold(id, key) {
     const el = document.getElementById(id);
     if (!el) return;
 
-    const on = (e) => {
+    let mouseHeld = false;
+
+    const setKey = (pressed) => {
+      ensureStateRefs();
+      GTA7.State.keys[key] = pressed;
+      el.classList.toggle('pressed', pressed);
+    };
+
+    const onTouchStart = (e) => {
       e.preventDefault();
+      e.stopPropagation();
       if (GTA7.Audio && typeof GTA7.Audio.init === 'function') {
         GTA7.Audio.init();
       }
-      if (GTA7.State && GTA7.State.keys) {
-        GTA7.State.keys[key] = true;
-      }
-      el.classList.add('pressed');
+      setKey(true);
     };
 
-    const off = (e) => {
+    const onTouchEnd = (e) => {
       e.preventDefault();
-      if (GTA7.State && GTA7.State.keys) {
-        GTA7.State.keys[key] = false;
-      }
-      el.classList.remove('pressed');
+      e.stopPropagation();
+      setKey(false);
     };
 
-    el.addEventListener('touchstart', on, { passive: false });
-    el.addEventListener('touchend', off, { passive: false });
-    el.addEventListener('touchcancel', off, { passive: false });
-    el.addEventListener('mousedown', on);
-    window.addEventListener('mouseup', off);
+    const onMouseDown = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      mouseHeld = true;
+      if (GTA7.Audio && typeof GTA7.Audio.init === 'function') {
+        GTA7.Audio.init();
+      }
+      setKey(true);
+    };
+
+    const onMouseUp = () => {
+      if (!mouseHeld) return;
+      mouseHeld = false;
+      setKey(false);
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: false });
+    el.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mouseup', onMouseUp);
   }
 
   function bindLookPad() {
@@ -64,13 +98,31 @@ window.GTA7 = window.GTA7 || {};
     if (!lookPad || !lookKnob) return;
 
     let lookTouchId = null;
+    let mouseDragging = false;
     let lastLookX = 0;
     let lastLookY = 0;
+
+    const applyLookDelta = (cx, cy) => {
+      ensureStateRefs();
+      const m = GTA7.State.mouse;
+      const dx = cx - lastLookX;
+      const dy = cy - lastLookY;
+      m.lookOffset -= dx * 0.008;
+      m.pitch = Math.max(0.05, Math.min(0.75, m.pitch + dy * 0.006));
+      lastLookX = cx;
+      lastLookY = cy;
+
+      const rect = lookPad.getBoundingClientRect();
+      const rx = Math.max(-22, Math.min(22, cx - (rect.left + rect.width / 2)));
+      const ry = Math.max(-22, Math.min(22, cy - (rect.top + rect.height / 2)));
+      lookKnob.style.transform = `translate(${rx}px, ${ry}px)`;
+    };
 
     lookPad.addEventListener(
       'touchstart',
       (e) => {
         e.preventDefault();
+        e.stopPropagation();
         if (GTA7.Audio && typeof GTA7.Audio.init === 'function') {
           GTA7.Audio.init();
         }
@@ -79,9 +131,8 @@ window.GTA7 = window.GTA7 || {};
         lookTouchId = t.identifier;
         lastLookX = t.clientX;
         lastLookY = t.clientY;
-        if (GTA7.State && GTA7.State.mouse) {
-          GTA7.State.mouse.isDown = true;
-        }
+        ensureStateRefs();
+        GTA7.State.mouse.isDown = true;
       },
       { passive: false }
     );
@@ -90,43 +141,60 @@ window.GTA7 = window.GTA7 || {};
       'touchmove',
       (e) => {
         e.preventDefault();
-        const m = GTA7.State && GTA7.State.mouse;
-        if (!m) return;
-
+        e.stopPropagation();
         for (let i = 0; i < e.changedTouches.length; i++) {
           const t = e.changedTouches[i];
           if (t.identifier === lookTouchId) {
-            const dx = t.clientX - lastLookX;
-            const dy = t.clientY - lastLookY;
-            m.lookOffset -= dx * 0.008;
-            m.pitch = Math.max(0.05, Math.min(0.75, m.pitch + dy * 0.006));
-            lastLookX = t.clientX;
-            lastLookY = t.clientY;
-
-            const rect = lookPad.getBoundingClientRect();
-            const rx = Math.max(-22, Math.min(22, t.clientX - (rect.left + rect.width / 2)));
-            const ry = Math.max(-22, Math.min(22, t.clientY - (rect.top + rect.height / 2)));
-            lookKnob.style.transform = `translate(${rx}px, ${ry}px)`;
+            applyLookDelta(t.clientX, t.clientY);
           }
         }
       },
       { passive: false }
     );
 
-    const endLook = () => {
+    const endTouchLook = (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       lookTouchId = null;
       lookKnob.style.transform = 'translate(0,0)';
-      if (GTA7.State && GTA7.State.mouse) {
-        GTA7.State.mouse.isDown = false;
-        GTA7.State.mouse.lookOffset = 0;
-      }
+      ensureStateRefs();
+      GTA7.State.mouse.isDown = false;
     };
 
-    lookPad.addEventListener('touchend', endLook);
-    lookPad.addEventListener('touchcancel', endLook);
+    lookPad.addEventListener('touchend', endTouchLook, { passive: false });
+    lookPad.addEventListener('touchcancel', endTouchLook, { passive: false });
+
+    lookPad.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      mouseDragging = true;
+      lastLookX = e.clientX;
+      lastLookY = e.clientY;
+      if (GTA7.Audio && typeof GTA7.Audio.init === 'function') {
+        GTA7.Audio.init();
+      }
+      ensureStateRefs();
+      GTA7.State.mouse.isDown = true;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!mouseDragging) return;
+      applyLookDelta(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!mouseDragging) return;
+      mouseDragging = false;
+      lookKnob.style.transform = 'translate(0,0)';
+      ensureStateRefs();
+      GTA7.State.mouse.isDown = false;
+    });
   }
 
   GTA7.initMobileControls = function () {
+    ensureStateRefs();
     ensureMobileControlsDom();
     bindHold('btnUp', 'w');
     bindHold('btnDown', 's');
