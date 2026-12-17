@@ -1278,50 +1278,159 @@ GTA7.findBuildingClearWaypoint = function (veh, targetX, targetZ) {
   const colliders = (S && S.colliders) || [];
   const boxes = [...roofs, ...colliders];
 
-  const minX = Math.min(veh.x, targetX);
-  const maxX = Math.max(veh.x, targetX);
-  const minZ = Math.min(veh.z, targetZ);
-  const maxZ = Math.max(veh.z, targetZ);
-
-  let bestWaypoint = { x: targetX, z: targetZ };
-  let bestTotalDist = Math.hypot(targetX - veh.x, targetZ - veh.z);
-
   for (const b of boxes) {
     if (!b || typeof b.x !== 'number' || typeof b.z !== 'number') continue;
+    const hw = (b.halfW || (b.w ? b.w / 2 : 12)) + 5.5;
+    const hd = (b.halfD || (b.d ? b.d / 2 : 12)) + 5.5;
 
-    for (const pad of [7.5, 11.5]) {
-      const hw = (b.halfW || (b.w ? b.w / 2 : 12)) + pad;
-      const hd = (b.halfD || (b.d ? b.d / 2 : 12)) + pad;
+    const minX = Math.min(veh.x, targetX);
+    const maxX = Math.max(veh.x, targetX);
+    const minZ = Math.min(veh.z, targetZ);
+    const maxZ = Math.max(veh.z, targetZ);
 
-      const nearSegment =
-        maxX >= b.x - hw &&
-        minX <= b.x + hw &&
-        maxZ >= b.z - hd &&
-        minZ <= b.z + hd;
+    const segmentNearBox =
+      maxX >= b.x - hw &&
+      minX <= b.x + hw &&
+      maxZ >= b.z - hd &&
+      minZ <= b.z + hd;
 
-      const insideBox =
-        Math.abs(veh.x - b.x) < hw && Math.abs(veh.z - b.z) < hd;
+    if (!segmentNearBox) continue;
 
-      if (!nearSegment && !insideBox) continue;
+    const corners = [
+      { x: b.x - hw, z: b.z - hd },
+      { x: b.x + hw, z: b.z - hd },
+      { x: b.x - hw, z: b.z + hd },
+      { x: b.x + hw, z: b.z + hd }
+    ];
 
-      const corners = [
-        { x: b.x - hw, z: b.z - hd },
-        { x: b.x + hw, z: b.z - hd },
-        { x: b.x - hw, z: b.z + hd },
-        { x: b.x + hw, z: b.z + hd }
-      ];
-
-      for (const c of corners) {
-        if (!GTA7.canAiVehicleMoveTo(veh, c.x, c.z, 3.0)) continue;
-        const d1 = Math.hypot(c.x - veh.x, c.z - veh.z);
-        const d2 = Math.hypot(targetX - c.x, targetZ - c.z);
-        if (d1 > 1.5 && d1 + d2 < bestTotalDist * 1.35) {
-          bestTotalDist = d1 + d2;
-          bestWaypoint = c;
-        }
+    let bestCorner = null;
+    let bestScore = Infinity;
+    for (const c of corners) {
+      if (!GTA7.canAiVehicleMoveTo(veh, c.x, c.z, 3.2)) continue;
+      const dFromVeh = Math.hypot(c.x - veh.x, c.z - veh.z);
+      const dToTarget = Math.hypot(targetX - c.x, targetZ - c.z);
+      const score = dFromVeh + dToTarget;
+      if (score < bestScore) {
+        bestScore = score;
+        bestCorner = c;
       }
     }
+    if (bestCorner) return bestCorner;
   }
+
+  return { x: targetX, z: targetZ };
+};
+
+GTA7.steerAroundBuildings = function (veh, targetX, targetZ, moveSpeed, radius = 3.5) {
+  if (!veh) return false;
+  const wp = GTA7.findBuildingClearWaypoint(veh, targetX, targetZ);
+  const dx = wp.x - veh.x;
+  const dz = wp.z - veh.z;
+  if (Math.hypot(dx, dz) < 0.01) return false;
+
+  const desiredYaw = Math.atan2(dx, dz);
+  const candidateAngles = [
+    desiredYaw,
+    desiredYaw + 0.35,
+    desiredYaw - 0.35,
+    desiredYaw + 0.75,
+    desiredYaw - 0.75,
+    desiredYaw + 1.25,
+    desiredYaw - 1.25,
+    desiredYaw + 1.85,
+    desiredYaw - 1.85,
+    desiredYaw + Math.PI
+  ];
+
+  for (const ang of candidateAngles) {
+    const nx = veh.x + Math.sin(ang) * moveSpeed;
+    const nz = veh.z + Math.cos(ang) * moveSpeed;
+    if (GTA7.canAiVehicleMoveTo(veh, nx, nz, radius)) {
+      veh.yaw = ang;
+      veh.speed = moveSpeed;
+      veh.x = nx;
+      veh.z = nz;
+      veh._ambStuckFrames = 0;
+      return true;
+    }
+  }
+
+  veh._ambStuckFrames = (veh._ambStuckFrames || 0) + 1;
+  veh.speed = 0;
+  return false;
+};
+
+GTA7.updateAmbulanceAI = function (amb) {
+  const S = GTA7.State;
+  if (!S || !amb || !amb.mesh || amb.exploded) return;
+
+  if (!amb.targetPed || amb.targetPed.state !== 'injured') {
+    const injuredPool = [
+      ...(S.pedestrians || []).filter((ped) => ped && ped.state === 'injured'),
+      ...(S.cops || []).filter((cop) => cop && cop.state === 'injured')
+    ];
+
+    let nearest = null;
+    let bestDist = Infinity;
+    for (const person of injuredPool) {
+      if (!person || person === amb._skippedPed) continue;
+      const d = Math.hypot(person.x - amb.x, person.z - amb.z);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = person;
+      }
+    }
+    if (!nearest && amb._skippedPed && amb._skippedPed.state === 'injured') {
+      nearest = amb._skippedPed;
+    }
+    amb.targetPed = nearest;
+    amb._ambStuckFrames = 0;
+  }
+
+  if (amb.targetPed) {
+    amb.sirenOn = true;
+    const dx = amb.targetPed.x - amb.x;
+    const dz = amb.targetPed.z - amb.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 12.0) {
+      const moved = GTA7.steerAroundBuildings(amb, amb.targetPed.x, amb.targetPed.z, 1.45, 3.5);
+      if (!moved && (amb._ambStuckFrames || 0) > 150) {
+        amb._skippedPed = amb.targetPed;
+        amb.targetPed = null;
+        amb._ambStuckFrames = 0;
+      }
+    } else {
+      amb.yaw = Math.atan2(dx, dz);
+      amb.speed = 0;
+      amb.targetPed.health = 100;
+      amb.targetPed.fadeAlpha = 1;
+      if (amb.targetPed.mesh && amb.targetPed.mesh.userData && amb.targetPed.mesh.userData.materials) {
+        for (const m of amb.targetPed.mesh.userData.materials) {
+          m.opacity = 1;
+          m.transparent = false;
+        }
+      }
+      if (amb.targetPed.mesh) {
+        amb.targetPed.mesh.rotation.z = 0;
+        amb.targetPed.mesh.position.y = 0;
+      }
+      amb.targetPed.state = amb.targetPed.cruiser ? 'combat' : 'walking';
+      if (amb._skippedPed === amb.targetPed) amb._skippedPed = null;
+      amb.targetPed = null;
+      amb._ambStuckFrames = 0;
+      amb.sirenOn = false;
+    }
+
+    amb.mesh.position.set(amb.x, amb.y || 0, amb.z);
+    amb.mesh.rotation.y = amb.yaw || 0;
+  } else {
+    amb.sirenOn = false;
+    if (typeof GTA7.updateTrafficAI === 'function') {
+      GTA7.updateTrafficAI(amb);
+    }
+  }
+};
 
   return bestWaypoint;
 };
