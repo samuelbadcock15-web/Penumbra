@@ -74,6 +74,69 @@ window.GTA7 = window.GTA7 || {};
     }
   });
 
+  function isEmergencyVehicle(v) {
+    return Boolean(v && (v.type === 'police' || v.type === 'ambulance'));
+  }
+
+  GTA7.toggleEmergencySiren = function (targetVeh = null) {
+    const S = GTA7.State;
+    const p = S && S.player;
+    const v = targetVeh || (p && p.inVehicle);
+    if (!isEmergencyVehicle(v)) return false;
+    v.sirenOn = !v.sirenOn;
+    if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+      GTA7.Audio.playUiChime(v.sirenOn);
+    }
+    return v.sirenOn;
+  };
+
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    const p = GTA7.State && GTA7.State.player;
+    if (!p || p.activeModal) return;
+    if (k === 'i' && p.inVehicle && isEmergencyVehicle(p.inVehicle)) {
+      GTA7.toggleEmergencySiren(p.inVehicle);
+    }
+  });
+
+  // Click on a Police / Ambulance vehicle on PC to toggle its siren
+  renderer.domElement.addEventListener('click', (e) => {
+    if (e.button !== 0 || worldMapOpen) return;
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || p.activeModal || !Array.isArray(S.vehicles) || S.vehicles.length === 0) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+
+    const emergencyMeshes = S.vehicles
+      .filter((veh) => veh && !veh.exploded && veh.mesh && isEmergencyVehicle(veh))
+      .map((veh) => veh.mesh);
+
+    if (emergencyMeshes.length === 0) return;
+    const hits = raycaster.intersectObjects(emergencyMeshes, true);
+    if (hits.length === 0) return;
+
+    const hitRoot = hits[0].object;
+    const matchedVeh = S.vehicles.find((veh) => {
+      if (!veh || !veh.mesh) return false;
+      let cur = hitRoot;
+      while (cur) {
+        if (cur === veh.mesh) return true;
+        cur = cur.parent;
+      }
+      return false;
+    });
+
+    if (matchedVeh) {
+      GTA7.toggleEmergencySiren(matchedVeh);
+    }
+  });
+
   const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.85);
   scene.add(hemiLight);
 
@@ -324,7 +387,7 @@ window.GTA7 = window.GTA7 || {};
     }
     if (S.pedestrians) {
       for (const ped of S.pedestrians) {
-        if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, tank.z - ped.z) < 4.6) {
+        if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, ped.z - ped.z) < 4.6) {
           ped.state = 'injured';
           ped.deathTimer = 1080;
           GTA7.reportCrimeAt(ped.x, ped.z);
@@ -712,7 +775,18 @@ window.GTA7 = window.GTA7 || {};
           const canFloat = GTA7.canFloatOnWater(v.type);
           const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
           const craftHeight = v.type === 'plane' ? 9.0 : v.type === 'helicopter' || v.type === 'jet' ? 5.5 : 3.5;
-          const brakingNow = !isAir && Boolean(k[' ']);
+
+          if (typeof v.nitro !== 'number') v.nitro = 100;
+          if (typeof v.maxNitro !== 'number') v.maxNitro = 100;
+
+          const wantsNitro = Boolean(
+            v.hasNitro &&
+              !isAir &&
+              k[' '] &&
+              v.nitro > 0 &&
+              (k['w'] || k['arrowup'] || Math.abs(v.speed) > 0.25)
+          );
+          const brakingNow = !isAir && !wantsNitro && Boolean(k[' ']);
           const reversingNow = Boolean(k['s'] || k['arrowdown']);
           updateTailAndBrakeLights(v, brakingNow || reversingNow);
 
@@ -749,11 +823,19 @@ window.GTA7 = window.GTA7 || {};
             const coastDrag = isBoat ? 0.986 : isQuad ? 0.968 : 0.97;
             const brakeDrag = isBoat ? 0.93 : isQuad ? 0.78 : 0.85;
 
-            if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + accel);
-            else if (reversingNow) v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - accel);
-            else v.speed *= coastDrag;
+            if (wantsNitro) {
+              v.speed = Math.min(v.maxSpeed * 1.48, v.speed + accel * 2.25);
+              v.nitro = Math.max(0, v.nitro - 0.85);
+            } else {
+              if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + accel);
+              else if (reversingNow) v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - accel);
+              else v.speed *= coastDrag;
 
-            if (brakingNow) v.speed *= brakeDrag;
+              if (brakingNow) v.speed *= brakeDrag;
+              if (v.hasNitro) {
+                v.nitro = Math.min(v.maxNitro, v.nitro + 0.12);
+              }
+            }
 
             const baseFloorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, canLandOnRoof);
             const inAir = isAir && v.y > baseFloorY + 0.2;
@@ -1314,7 +1396,8 @@ window.GTA7 = window.GTA7 || {};
       const isAir = p.inVehicle.type === 'plane' || p.inVehicle.type === 'jet' || p.inVehicle.type === 'helicopter';
       const alt = isAir ? ` • ALT ${Math.round(p.inVehicle.y * 10)} FT [Q/E]` : '';
       const waterTag = p.inVehicle.stalledInWater ? ' • STALLED IN WATER' : '';
-      document.getElementById('vehicle-info').textContent = `${p.inVehicle.name.toUpperCase()} • ${mph} MPH${alt}${waterTag}`;
+      const nitroTag = p.inVehicle.hasNitro ? ` • N2O ${Math.round(p.inVehicle.nitro || 0)}%` : '';
+      document.getElementById('vehicle-info').textContent = `${p.inVehicle.name.toUpperCase()} • ${mph} MPH${alt}${nitroTag}${waterTag}`;
     } else if (p.isFreefalling) {
       const mode = p.parachuteOpen ? 'PARACHUTE GLIDING' : 'FREEFALL [R: CHUTE]';
       document.getElementById('vehicle-info').textContent = `${mode} • ALT ${Math.round(p.y * 10)} FT`;
