@@ -365,7 +365,6 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    // Also hide any injected N2O bar sitting over the lower-right speedometer area
     const candidates = document.querySelectorAll('div, section, aside');
     candidates.forEach((el) => {
       if (
@@ -442,7 +441,6 @@ window.GTA7 = window.GTA7 || {};
       const speedRatio = Math.max(0, Math.min(1.15, mph / safeTop));
       const activeEndAng = startAng + sweepAng * Math.min(1, speedRatio);
 
-      // Speedometer outer arc
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.lineWidth = 6.5;
       ctx.lineCap = 'round';
@@ -456,7 +454,6 @@ window.GTA7 = window.GTA7 || {};
       ctx.arc(cx, cy, outerR - 7, startAng, activeEndAng);
       ctx.stroke();
 
-      // Curved N2O arc nested inside the speedometer for both PC & Mobile
       const n2oLv = Number(veh.n2oLevel ?? veh.n2oTier ?? (veh.hasNitro ? 1 : 0)) || 0;
       const hasN2O = Boolean(veh.hasNitro || n2oLv > 0);
       const maxN = Number(veh.maxNitro || (n2oLv > 0 ? n2oLv * 100 : 100)) || 100;
@@ -510,7 +507,6 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      // Engine level + compact N2O readout inside speedo hub
       ctx.fillStyle = hpColor;
       ctx.font = '800 14px monospace';
       ctx.textAlign = 'center';
@@ -733,6 +729,33 @@ window.GTA7 = window.GTA7 || {};
     }
     return false;
   };
+
+  function runOverPedestriansWithVehicle(veh, x, z, radius, speed) {
+    const S = GTA7.State;
+    const p = S.player;
+    if (!S || !Array.isArray(S.pedestrians) || !veh || veh.exploded) return;
+    if (Math.abs(speed || 0) < 0.08 || (veh.y || 0) >= 4.0) return;
+
+    const hitRadius = radius + 2.4;
+    for (const ped of S.pedestrians) {
+      if (!ped || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
+      if (Math.hypot((ped.x || 0) - x, (ped.z || 0) - z) < hitRadius) {
+        ped.state = 'injured';
+        ped.deathTimer = 1080;
+        if (ped.mesh) {
+          ped.mesh.rotation.z = Math.PI / 2;
+          ped.mesh.position.set(ped.x, 0.55, ped.z);
+        }
+        if (p && p.inVehicle === veh) {
+          if (typeof GTA7.reportCrimeAt === 'function') {
+            GTA7.reportCrimeAt(ped.x, ped.z);
+          } else if (!S.pendingDispatch && (p.wantedLevel || 0) === 0) {
+            S.pendingDispatch = { x: ped.x, z: ped.z, timer: 180 };
+          }
+        }
+      }
+    }
+  }
 
   function snapLampLikeMatchstick(lamp, tank, impactYaw, speed) {
     const st = lamp && lamp.userData ? lamp.userData.lampState : null;
@@ -1438,8 +1461,12 @@ window.GTA7 = window.GTA7 || {};
                   applyTankCrush(v);
                 } else if (!inAir && !isBoat) {
                   checkLampHits(v.x, v.z, 3.2, v.yaw, v.speed);
+                  runOverPedestriansWithVehicle(v, v.x, v.z, hitRadius, v.speed);
                 }
               } else {
+                if (!inAir && !isBoat) {
+                  runOverPedestriansWithVehicle(v, v.x, v.z, hitRadius, v.speed);
+                }
                 if (hitVeh && hitVeh.type === 'police' && Math.abs(v.speed) > 0.12) {
                   if ((p.smokeConcealTimer || 0) <= 0 && (p.wantedLevel || 0) < 1) {
                     p.wantedLevel = 1;
