@@ -97,14 +97,6 @@ window.GTA7 = window.GTA7 || {};
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  GTA7.getAircraftCollisionSpec = function (vehType) {
-    if (vehType === 'plane') return { radius: 6.5, height: 4.0 };
-    if (vehType === 'helicopter') return { radius: 4.5, height: 3.0 };
-    if (vehType === 'jet') return { radius: 4.5, height: 3.0 };
-    return { radius: 3.4, height: 3.5 };
-  };
-
-  // Water detection for Block 2 river and Block 3 ocean (excluding bridges and marina pier)
   GTA7.isWaterAt = function (x, z) {
     if (x >= -470 && x <= -330 && Math.abs(z) <= 1600) {
       const onBridge0 = Math.abs(z - 0) < 15;
@@ -125,19 +117,19 @@ window.GTA7 = window.GTA7 || {};
     return vehType === 'boat' || vehType === 'jet';
   };
 
-  // True only when below a building's roof height inside its footprint
-  GTA7.hitsBuildingAt3D = function (x, z, y, radius, craftHeight = 2.5) {
+  GTA7.hitsBuildingAt3D = function (x, z, y, radius, craftHeight = 3.5) {
     const roofs = (GTA7.State && GTA7.State.roofs) || [];
-    const bottomY = Math.max(0, y || 0);
+    const bottomY = y || 0;
+    const topY = bottomY + craftHeight;
 
     for (const r of roofs) {
-      const bldgTop = r.topY || 20;
-      if (bottomY >= bldgTop - 0.25) continue;
-
       const withinX = Math.abs(x - r.x) < r.halfW + radius;
       const withinZ = Math.abs(z - r.z) < r.halfD + radius;
-      if (withinX && withinZ && bottomY + craftHeight > 0.1) {
-        return true;
+      if (withinX && withinZ) {
+        const bldgTop = r.topY || 20;
+        if (bottomY < bldgTop && topY > 0.1) {
+          return true;
+        }
       }
     }
     return false;
@@ -148,8 +140,8 @@ window.GTA7 = window.GTA7 || {};
       return true;
     }
 
-    if (altitudeY > 0.5) {
-      return GTA7.hitsBuildingAt3D(x, z, altitudeY, radius, craftHeight);
+    if (altitudeY > 0.5 && GTA7.hitsBuildingAt3D(x, z, altitudeY, radius, craftHeight)) {
+      return true;
     }
 
     const p = GTA7.State.player;
@@ -190,12 +182,12 @@ window.GTA7 = window.GTA7 || {};
     return bestY;
   };
 
-  GTA7.getAircraftSupportY = function (x, z, currentY = 0, allowRoof = true, radius = 3.0) {
+  GTA7.getAircraftSupportY = function (x, z, currentY = 0, allowRoof = true) {
     let bestY = 0;
     if (allowRoof) {
       for (const r of GTA7.State.roofs) {
-        if (Math.abs(x - r.x) <= r.halfW + radius * 0.25 && Math.abs(z - r.z) <= r.halfD + radius * 0.25) {
-          if (currentY >= r.topY - 2.0 && r.topY > bestY) {
+        if (Math.abs(x - r.x) <= r.halfW + 2.0 && Math.abs(z - r.z) <= r.halfD + 2.0) {
+          if (currentY >= r.topY - 3.0 && r.topY > bestY) {
             bestY = r.topY;
           }
         }
@@ -439,15 +431,13 @@ window.GTA7 = window.GTA7 || {};
     for (const v of S.vehicles) {
       if (v === S.player.inVehicle || v.exploded) continue;
       if ((v.type === 'helicopter' || v.type === 'jet' || v.type === 'plane') && v.y > 0) {
-        const spec = GTA7.getAircraftCollisionSpec(v.type);
         const allowRoof = v.type === 'jet' || v.type === 'helicopter';
-        const floorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, allowRoof, spec.radius);
+        const floorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, allowRoof);
         v.speed *= 0.985;
         const nx = v.x + Math.sin(v.yaw) * v.speed;
         const nz = v.z + Math.cos(v.yaw) * v.speed;
         const ny = Math.max(floorY, v.y - 0.75);
-
-        if (!GTA7.hitsBuildingAt3D(nx, nz, ny, spec.radius, spec.height)) {
+        if (!GTA7.hitsBuildingAt3D(nx, nz, ny, 4.5, 6.0)) {
           v.x = nx;
           v.z = nz;
           v.y = ny;
@@ -667,50 +657,19 @@ window.GTA7 = window.GTA7 || {};
             if (p.meleeTimer > 0) {
               p.meleeTimer--;
               if (p.meleeType === 'punch') {
-                const totalFrames = 15;
-                const progress = 1 - p.meleeTimer / totalFrames;
-                const isRight = p.punchHand === 'right';
-                const punchArm = isRight ? rig.rightArm : rig.leftArm;
-                const guardArm = isRight ? rig.leftArm : rig.rightArm;
-                const sideSign = isRight ? 1 : -1;
-
-                if (progress < 0.35) {
-                  // Shoulder back and fist chambered at chest/shoulder height
-                  const wind = progress / 0.35;
-                  if (rig.torso) rig.torso.rotation.y = -sideSign * 0.32 * wind;
-                  punchArm.rotation.x = -0.62 * wind;
-                  punchArm.rotation.z = 0;
+                const punchArc = Math.sin((p.meleeTimer / 15) * Math.PI) * 2.15;
+                if (p.punchHand === 'right') {
+                  rig.rightArm.rotation.x = -punchArc;
+                  rig.rightArm.rotation.z = -0.25;
                 } else {
-                  // Snappy straight horizontal punch forward
-                  const rawThrust = (progress - 0.35) / 0.65;
-                  const thrust = rawThrust < 0.45
-                    ? rawThrust / 0.45
-                    : Math.max(0, 1 - (rawThrust - 0.45) / 0.55);
-                  if (rig.torso) {
-                    rig.torso.rotation.y = -sideSign * 0.32 * (1 - thrust) + sideSign * 0.26 * thrust;
-                  }
-                  punchArm.rotation.x = -0.62 - 0.91 * thrust;
-                  punchArm.rotation.z = 0;
-                }
-
-                guardArm.rotation.x = -0.78;
-                guardArm.rotation.z = sideSign * 0.16;
-
-                if (p.meleeTimer === 0) {
-                  if (rig.torso) rig.torso.rotation.y = 0;
-                  rig.rightArm.rotation.set(0, 0, 0);
-                  rig.leftArm.rotation.set(0, 0, 0);
+                  rig.leftArm.rotation.x = -punchArc;
+                  rig.leftArm.rotation.z = 0.25;
                 }
               } else if (p.meleeType === 'kick') {
                 const kickArc = Math.sin((p.meleeTimer / 20) * Math.PI) * 1.95;
                 rig.rightLeg.rotation.x = -kickArc;
                 rig.leftArm.rotation.x = 0.6;
                 rig.rightArm.rotation.x = 0.6;
-                if (p.meleeTimer === 0) {
-                  rig.rightLeg.rotation.x = 0;
-                  rig.leftArm.rotation.x = 0;
-                  rig.rightArm.rotation.x = 0;
-                }
               }
             }
           }
@@ -730,8 +689,7 @@ window.GTA7 = window.GTA7 || {};
           const isTank = v.type === 'tank';
           const canFloat = GTA7.canFloatOnWater(v.type);
           const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
-          const airSpec = GTA7.getAircraftCollisionSpec(v.type);
-          const craftHeight = isAir ? airSpec.height : 3.5;
+          const craftHeight = v.type === 'plane' ? 9.0 : v.type === 'helicopter' || v.type === 'jet' ? 5.5 : 3.5;
 
           const onWaterNow = GTA7.isWaterAt(v.x, v.z) && (v.y || 0) <= 0.5;
           if (!canFloat && onWaterNow) {
@@ -772,7 +730,7 @@ window.GTA7 = window.GTA7 || {};
 
             if (k[' '] && !isAir) v.speed *= brakeDrag;
 
-            const baseFloorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, canLandOnRoof, airSpec.radius);
+            const baseFloorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, canLandOnRoof);
             const inAir = isAir && v.y > baseFloorY + 0.2;
             let targetRoll = 0;
 
@@ -832,18 +790,13 @@ window.GTA7 = window.GTA7 || {};
               p.z = v.z;
               p.yaw = v.yaw;
             } else {
-              const nextFloorY = GTA7.getAircraftSupportY(nx, nz, nextY, canLandOnRoof, airSpec.radius);
+              const nextFloorY = GTA7.getAircraftSupportY(nx, nz, nextY, canLandOnRoof);
               if (canLandOnRoof && nextY >= nextFloorY - 1.5 && nextY <= nextFloorY + 2.5 && !k['q']) {
                 nextY = nextFloorY;
               }
-              if (GTA7.hitsBuildingAt3D(nx, nz, nextY, isAir ? airSpec.radius : 3.2, craftHeight)) {
-                nextY = Math.max(v.y || 0, nextFloorY);
-              }
 
-              const hitRadius = isAir ? airSpec.radius : isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
+              const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
               const hitWall = GTA7.collidesWithWorld(nx, nz, hitRadius, true, nextY, craftHeight);
-              const slideX = !GTA7.collidesWithWorld(nx, v.z, hitRadius, true, nextY, craftHeight);
-              const slideZ = !GTA7.collidesWithWorld(v.x, nz, hitRadius, true, nextY, craftHeight);
 
               let hitVeh = null;
               if (!inAir) {
@@ -883,37 +836,33 @@ window.GTA7 = window.GTA7 || {};
                   checkLampHits(v.x, v.z, 3.2, v.yaw, v.speed);
                 }
               } else {
-                if (hitWall && (slideX || slideZ)) {
-                  if (slideX) v.x = nx;
-                  if (slideZ) v.z = nz;
-                  if (!isAir) v.speed *= 0.45;
+                if (hitVeh && hitVeh.type === 'police' && Math.abs(v.speed) > 0.12) {
+                  if (p.smokeConcealTimer <= 0 && p.wantedLevel < 1) {
+                    p.wantedLevel = 1;
+                    S.pendingDispatch = null;
+                  }
+                  if (typeof GTA7.damageVehicle === 'function') {
+                    GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 25);
+                  }
+                }
+                if (hitVeh && typeof GTA7.damageVehicle === 'function' && Math.abs(v.speed) > 0.4) {
+                  GTA7.damageVehicle(v, Math.abs(v.speed) * 12);
+                  GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 18);
+                }
+                if (isTank && hitVeh && hitVeh.type === 'tank') {
+                  const pushAngle = Math.atan2(hitVeh.x - v.x, hitVeh.z - v.z);
+                  const px = hitVeh.x + Math.sin(pushAngle) * 1.4;
+                  const pz = hitVeh.z + Math.cos(pushAngle) * 1.4;
+                  if (!GTA7.collidesWithWorld(px, pz, 4.5, true, v.y, craftHeight)) {
+                    hitVeh.x = px;
+                    hitVeh.z = pz;
+                    hitVeh.mesh.position.set(hitVeh.x, hitVeh.y || 0, hitVeh.z);
+                  }
+                }
+                if (isAir) {
+                  v.speed *= 0.25;
                 } else {
-                  if (hitVeh && hitVeh.type === 'police' && Math.abs(v.speed) > 0.12) {
-                    if (p.smokeConcealTimer <= 0 && p.wantedLevel < 1) {
-                      p.wantedLevel = 1;
-                      S.pendingDispatch = null;
-                    }
-                    if (typeof GTA7.damageVehicle === 'function') {
-                      GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 25);
-                    }
-                  }
-                  if (hitVeh && typeof GTA7.damageVehicle === 'function' && Math.abs(v.speed) > 0.4) {
-                    GTA7.damageVehicle(v, Math.abs(v.speed) * 12);
-                    GTA7.damageVehicle(hitVeh, Math.abs(v.speed) * 18);
-                  }
-                  if (isTank && hitVeh && hitVeh.type === 'tank') {
-                    const pushAngle = Math.atan2(hitVeh.x - v.x, hitVeh.z - v.z);
-                    const px = hitVeh.x + Math.sin(pushAngle) * 1.4;
-                    const pz = hitVeh.z + Math.cos(pushAngle) * 1.4;
-                    if (!GTA7.collidesWithWorld(px, pz, 4.5, true, v.y, craftHeight)) {
-                      hitVeh.x = px;
-                      hitVeh.z = pz;
-                      hitVeh.mesh.position.set(hitVeh.x, hitVeh.y || 0, hitVeh.z);
-                    }
-                  }
-                  if (!isAir) {
-                    v.speed *= -0.35;
-                  }
+                  v.speed *= -0.35;
                 }
               }
 
@@ -965,7 +914,7 @@ window.GTA7 = window.GTA7 || {};
     );
   }
 
-  function drawBuildingSymbol(ctx, modal, x, y, size = 11) {
+  function drawBuildingSymbol(ctx, key, x, y, size = 11) {
     ctx.save();
     ctx.translate(x, y);
 
@@ -978,7 +927,13 @@ window.GTA7 = window.GTA7 || {};
       bank: '#facc15',
       casino: '#f43f5e',
       gym: '#38bdf8',
-      gas: '#facc15'
+      gas: '#facc15',
+      hospital: '#f87171',
+      marina: '#38bdf8',
+      farm: '#a3e635',
+      swamp: '#4ade80',
+      mansion: '#4ade80',
+      office: '#60a5fa'
     };
     const glyphs = {
       gunstore: '🔫',
@@ -989,11 +944,17 @@ window.GTA7 = window.GTA7 || {};
       bank: '🏦',
       casino: '🎰',
       gym: '🏋️',
-      gas: '⛽'
+      gas: '⛽',
+      hospital: '🏥',
+      marina: '⚓',
+      farm: '🌾',
+      swamp: '🐊',
+      mansion: '🏛️',
+      office: '🏢'
     };
 
     ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = badgeColors[modal] || '#ffffff';
+    ctx.strokeStyle = badgeColors[key] || '#94a3b8';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(0, 0, size * 0.72, 0, Math.PI * 2);
@@ -1003,7 +964,7 @@ window.GTA7 = window.GTA7 || {};
     ctx.font = `${Math.round(size * 0.9)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(glyphs[modal] || '★', 0, 0.5);
+    ctx.fillText(glyphs[key] || '🏢', 0, 0.5);
     ctx.restore();
   }
 
@@ -1183,6 +1144,30 @@ window.GTA7 = window.GTA7 || {};
     wmCtx.fillText('APEX COAST & BAY', toMapX(-6450), toMapY(-2150));
     wmCtx.fillText('NEW LEONIDA COUNTY', toMapX(-3100), toMapY(-2150));
     wmCtx.fillText('VICE-NEO & AIRBASE', toMapX(-320), toMapY(-2150));
+
+    const allBldgs = S.allBuildings || [];
+    for (const b of allBldgs) {
+      const alreadyDrawnSpot = S.interactiveSpots.some(
+        (sp) => sp.modal === b.modal && Math.hypot(sp.x - b.x, sp.z - b.z) < 25
+      );
+      if (alreadyDrawnSpot) continue;
+
+      const bx = toMapX(b.x);
+      const by = toMapY(b.z);
+      const bw = Math.max(4, (b.w / 7340) * W);
+      const bd = Math.max(4, (b.d / 4800) * H);
+
+      wmCtx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      wmCtx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      wmCtx.lineWidth = 1;
+      wmCtx.fillRect(bx - bw / 2, by - bd / 2, bw, bd);
+      wmCtx.strokeRect(bx - bw / 2, by - bd / 2, bw, bd);
+
+      drawBuildingSymbol(wmCtx, b.modal || b.interiorType || 'office', bx, by, 11);
+      wmCtx.fillStyle = '#cbd5e1';
+      wmCtx.font = '8px monospace';
+      wmCtx.fillText(b.name.split(' ')[0], bx + 8, by + 3);
+    }
 
     for (const spot of S.interactiveSpots) {
       const mx = toMapX(spot.x);
