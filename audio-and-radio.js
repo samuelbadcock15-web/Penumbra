@@ -32,28 +32,32 @@ window.GTA7 = window.GTA7 || {};
     lastStepTick: 0,
     lastWantedLevel: 0,
     lastMoney: null,
+    lastDistrict: '',
+    lastExplosionAt: 0,
+    lastStorySnapshot: '',
     npcShoutCooldown: 0,
     copShoutCooldown: 0,
 
-    // Radio state
+    // Radio state (music on every channel; DJ decks never repeat until exhausted)
     stations: [
-      { id: 'off', name: 'RADIO OFF', bpm: 0, style: 'off' },
       { id: 'synth', name: '98.4 VICE-NEO SYNTH FM', bpm: 122, style: 'synth' },
       { id: 'pirate', name: '108.4 BASSLINE PIRATE UK', bpm: 136, style: 'pirate' },
       { id: 'club', name: '105.9 LEONIDA NIGHTCLUB', bpm: 128, style: 'club' },
-      { id: 'talk', name: '102.7 WCTR-7 TALK & CHAOS', bpm: 0, style: 'talk' }
+      { id: 'story', name: '100.1 STORYLINE CHRONICLES', bpm: 112, style: 'story' },
+      { id: 'news', name: '106.7 VICE-LEONIDA LIVE NEWS', bpm: 116, style: 'news' },
+      { id: 'off', name: 'RADIO OFF', bpm: 0, style: 'off' }
     ],
-    stationIdx: 1,
+    stationIdx: 0,
     beatStep: 0,
     nextBeatTime: 0,
     talkTimer: 0,
     lastSpokeAt: 0,
-    djCooldownMs: 50000,
-    recentLineIndices: {},
+    djCooldownMs: 32000,
+    djDecks: {},
+    recentNewsKeys: [],
 
     tunes: {
       synth: {
-        // A minor -> F major -> C major -> G major (32 eighth-note steps)
         bass: [
           55, 55, 55, 55, 55, 55, 82.41, 55,
           43.65, 43.65, 43.65, 43.65, 43.65, 43.65, 65.41, 43.65,
@@ -72,7 +76,6 @@ window.GTA7 = window.GTA7 || {};
         kickFreq: 125
       },
       pirate: {
-        // Dark UK bassline / garage-grime roller (32 eighth-note steps)
         bass: [
           73.42, 0, 73.42, 87.31, 0, 98.0, 87.31, 73.42,
           73.42, 0, 110.0, 98.0, 87.31, 0, 65.41, 73.42,
@@ -91,7 +94,6 @@ window.GTA7 = window.GTA7 || {};
         kickFreq: 148
       },
       club: {
-        // Uplifting night-club house anthem (32 eighth-note steps)
         bass: [
           65.41, 98.0, 130.81, 98.0, 65.41, 98.0, 130.81, 146.83,
           58.27, 87.31, 116.54, 87.31, 58.27, 87.31, 116.54, 130.81,
@@ -108,40 +110,87 @@ window.GTA7 = window.GTA7 || {};
         leadType: 'triangle',
         bassType: 'sawtooth',
         kickFreq: 132
+      },
+      story: {
+        bass: [
+          65.41, 65.41, 0, 65.41, 77.78, 77.78, 0, 87.31,
+          58.27, 58.27, 0, 58.27, 65.41, 65.41, 0, 73.42,
+          51.91, 51.91, 0, 51.91, 58.27, 58.27, 0, 65.41,
+          55.0, 55.0, 0, 65.41, 73.42, 0, 82.41, 0
+        ],
+        lead: [
+          392.0, 0, 466.16, 523.25, 0, 587.33, 523.25, 466.16,
+          349.23, 0, 440.0, 523.25, 0, 587.33, 523.25, 440.0,
+          311.13, 0, 392.0, 466.16, 0, 523.25, 466.16, 392.0,
+          329.63, 0, 392.0, 493.88, 0, 587.33, 523.25, 493.88
+        ],
+        chordFreqs: [196.0, 233.08, 293.66],
+        leadType: 'triangle',
+        bassType: 'sine',
+        kickFreq: 115
+      },
+      news: {
+        bass: [
+          82.41, 82.41, 82.41, 0, 82.41, 110.0, 82.41, 98.0,
+          73.42, 73.42, 73.42, 0, 73.42, 98.0, 73.42, 87.31,
+          65.41, 65.41, 65.41, 0, 65.41, 98.0, 65.41, 82.41,
+          73.42, 0, 82.41, 0, 98.0, 0, 110.0, 0
+        ],
+        lead: [
+          659.25, 659.25, 0, 659.25, 783.99, 0, 659.25, 587.33,
+          587.33, 587.33, 0, 587.33, 698.46, 0, 587.33, 523.25,
+          523.25, 523.25, 0, 523.25, 659.25, 0, 587.33, 523.25,
+          587.33, 0, 659.25, 0, 783.99, 0, 880.0, 0
+        ],
+        chordFreqs: [164.81, 246.94, 329.63],
+        leadType: 'square',
+        bassType: 'sawtooth',
+        kickFreq: 140
       }
     },
 
     djLines: {
       synth: [
-        "You're locked into ninety-eight point four Vice-Neo Synth FM! Where the neon never flickers and the downtown reverb bounces off every skyscraper.",
-        "This next track goes out to whoever just borrowed an LSPD Interceptor outside headquarters. Bold move, bruv. Bold move.",
-        "Sponsor break! Tired of losing your life savings at Vice-Neo Slots? Try our centralized self-exclusion portal—still in regulatory sandbox testing!",
-        "Traffic report: Avoid the airport runway unless you enjoy dodging Rhino battle tanks doing ninety miles an hour.",
-        "Vice-Neo Fashion Week is here! Remember, changing your haircut at Vice Style legally erases one felony star. Science!"
-      ],
-      talk: [
-        "Welcome back to WCTR-7! Caller, you're on the air—why are there fighter jets parked on downtown skyscrapers?",
-        "I'm telling you, the mayor spent the entire pothole budget on glowing palm trees and rocket fuel!",
-        "Breaking news from All Saints Medical: paramedics have once again revived three pedestrians in four seconds flat.",
-        "Public service announcement: If you see someone in a pink supercar throwing smoke grenades at the FIB building, mind your business and keep walking.",
-        "Why does a single snack at Twenty-Four-Seven heal bullet wounds? Big Noodle doesn't want you asking questions!"
+        "DJ Kairo on ninety-eight point four Vice-Neo Synth FM! Neon towers lit up and the synth arps running hot.",
+        "This one goes out to anyone putting a supercar sideways through downtown traffic without a scratch.",
+        "Mid-cruise reminder from DJ Kairo: keep your eyes on the apex and your turbo spooling clean.",
+        "Late-night or bright afternoon, ninety-eight point four keeps the city skyline moving.",
+        "DJ Kairo spinning fresh synth waves across Vice-Neo—no repeats, straight momentum."
       ],
       pirate: [
-        "Yo yo yo, locked in live on one-oh-eight point four Bassline Pirate! Big up all drivers sliding sideways past LSPD!",
-        "Reload! Spin that back! If you're cruising Vice-Neo at two in the morning with your headlights blazing, turn the subs all the way up!",
-        "Shout out to the madman flying a stolen Buzzard chopper five feet above the tram tracks—respect!",
-        "No long ting, pure bassline pressure across Vice-Neo Downtown and Westside Oceanfront!"
+        "MC Vex live on one-oh-eight point four Bassline Pirate! Heavy sub pressure across the whole map!",
+        "Wheel it up! MC Vex in the booth with non-stop UK bassline heat for every driver on the road.",
+        "Big energy from MC Vex—whether you're on the avenue, the bridge, or the open tarmac.",
+        "One-oh-eight point four Bassline Pirate—full deck of fresh selections, zero recycled chatter."
       ],
       club: [
-        "Bienvenidos to one-oh-five point nine Leonida Nightclub! Non-stop rooftop basslines till sunrise!",
-        "From Ocean View safehouses to the airbase tarmac, keep your turbo spooled and your neon glowing!",
-        "VIP bottle service at Starlight Plaza is half off—provided you survive the five-star police blockade outside!"
+        "DJ Solis on one-oh-five point nine Leonida Nightclub! Floor-filling club grooves all drive long.",
+        "From resort strips to late-night boulevards, DJ Solis keeps the club tempo locked in.",
+        "Hands up for the night-shift drivers—one-oh-five point nine Leonida Nightclub is wide awake."
+      ],
+      story: [
+        "Narrator Mara on one-oh-oh point one Storyline Chronicles: every street, safehouse, and deal writes another chapter.",
+        "Storyline Chronicles here—in a city this big, your choices and close calls shape what happens next.",
+        "Chapter update from Narrator Mara: stay sharp out there, because every move leaves a trail.",
+        "One-oh-oh point one Storyline Chronicles—following the arc across Vice-Neo and New Leonida."
+      ],
+      news: [
+        "Anchor Tess on one-oh-six point seven Vice-Leonida Live News—tracking real-time developments across the map.",
+        "Live News desk here: our field units are monitoring activity across every district as events unfold.",
+        "Tess Ward reporting on one-oh-six point seven: stay tuned for live bulletins tied to what's happening right now."
       ]
+    },
+
+    ensureRunning() {
+      this.init();
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
     },
 
     init() {
       if (this.ctx) {
-        if (this.ctx.state === 'suspended') this.ctx.resume();
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
         return;
       }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -150,14 +199,13 @@ window.GTA7 = window.GTA7 || {};
       this.ctx = new AudioCtx();
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.6;
+      this.masterGain.gain.value = 0.72;
       this.masterGain.connect(this.ctx.destination);
 
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = 0.75;
       this.sfxGain.connect(this.masterGain);
 
-      // Urban Skyscraper Reverb
       this.reverbNode = this.ctx.createConvolver();
       this.reverbNode.buffer = this.createImpulseResponse(1.4, 2.8);
       this.reverbSend = this.ctx.createGain();
@@ -165,21 +213,19 @@ window.GTA7 = window.GTA7 || {};
       this.reverbSend.connect(this.reverbNode);
       this.reverbNode.connect(this.masterGain);
 
-      // Radio bus
       this.radioFilter = this.ctx.createBiquadFilter();
       this.radioFilter.type = 'lowpass';
       this.radioFilter.frequency.value = 18000;
       this.radioGain = this.ctx.createGain();
-      this.radioGain.gain.value = 0.48;
+      this.radioGain.gain.value = 0.75;
       this.radioFilter.connect(this.radioGain);
       this.radioGain.connect(this.masterGain);
 
       this.radioMusicGain = this.ctx.createGain();
-      this.radioMusicGain.gain.value = 0.85;
+      this.radioMusicGain.gain.value = 1.0;
       this.radioMusicGain.connect(this.radioFilter);
       this.radioMusicGain.connect(this.reverbSend);
 
-      // 1. Multi-harmonic vehicle engine
       this.engineOsc = this.ctx.createOscillator();
       this.engineOsc.type = 'sawtooth';
       this.engineOsc.frequency.value = 50;
@@ -202,7 +248,6 @@ window.GTA7 = window.GTA7 || {};
       this.engineOsc.start();
       this.engineSubOsc.start();
 
-      // 2. Continuous Tire Screech loop
       const tireNoise = this.ctx.createBufferSource();
       tireNoise.buffer = this.noiseBuffer(2.0);
       tireNoise.loop = true;
@@ -218,7 +263,6 @@ window.GTA7 = window.GTA7 || {};
       this.tireGain.connect(this.reverbSend);
       tireNoise.start();
 
-      // 3. Freefall / High-Speed Wind loop
       const windNoise = this.ctx.createBufferSource();
       windNoise.buffer = this.noiseBuffer(2.0);
       windNoise.loop = true;
@@ -233,7 +277,6 @@ window.GTA7 = window.GTA7 || {};
       this.windGain.connect(this.sfxGain);
       windNoise.start();
 
-      // 4. City Ambience Bed
       const ambNoise = this.ctx.createBufferSource();
       ambNoise.buffer = this.noiseBuffer(3.0);
       ambNoise.loop = true;
@@ -247,7 +290,6 @@ window.GTA7 = window.GTA7 || {};
       this.ambientGain.connect(this.masterGain);
       ambNoise.start();
 
-      // 5. Police / EMS Siren
       this.sirenOsc = this.ctx.createOscillator();
       this.sirenOsc.type = 'triangle';
       this.sirenOsc.frequency.value = 680;
@@ -259,7 +301,7 @@ window.GTA7 = window.GTA7 || {};
       this.sirenOsc.start();
 
       this.unlocked = true;
-      this.nextBeatTime = this.ctx.currentTime + 0.1;
+      this.nextBeatTime = this.ctx.currentTime + 0.05;
     },
 
     createImpulseResponse(duration, decay) {
@@ -287,7 +329,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playGunshot(weapon = 'pistol') {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
 
       const specs = {
@@ -334,8 +377,10 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playExplosion() {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
+      this.lastExplosionAt = Date.now();
 
       const noise = this.ctx.createBufferSource();
       noise.buffer = this.noiseBuffer(1.15);
@@ -371,7 +416,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playMelee() {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -387,7 +433,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playCarDoor(closing = false) {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -403,7 +450,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playCrash(intensity = 0.5) {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       const vol = Math.min(0.85, Math.max(0.15, intensity));
 
@@ -427,7 +475,7 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playTurboBlowoff() {
-      if (!this.unlocked) return;
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       const noise = this.ctx.createBufferSource();
       noise.buffer = this.noiseBuffer(0.24);
@@ -445,7 +493,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playParachuteSnap() {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       const noise = this.ctx.createBufferSource();
       noise.buffer = this.noiseBuffer(0.35);
@@ -464,7 +513,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playGrenadeThrow() {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -480,7 +530,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playHorn() {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       const v = GTA7.State.player.inVehicle;
       const freqs = v && (v.type === 'bus' || v.type === 'tram' || v.type === 'tank') ? [165, 208] : [340, 425];
@@ -500,7 +551,7 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playFootstep() {
-      if (!this.unlocked) return;
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -516,7 +567,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playCashRegister() {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       [987.77, 1318.51].forEach((freq, idx) => {
         const osc = this.ctx.createOscillator();
@@ -533,7 +585,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playUiChime(high = true) {
-      if (!this.unlocked) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -549,7 +602,8 @@ window.GTA7 = window.GTA7 || {};
     },
 
     playPoliceIntercom() {
-      if (!this.unlocked || this.muted || !('speechSynthesis' in window)) return;
+      this.ensureRunning();
+      if (!this.unlocked || !this.ctx || this.muted || !('speechSynthesis' in window)) return;
       if (window.speechSynthesis.speaking) return;
 
       const S = GTA7.State;
@@ -599,7 +653,7 @@ window.GTA7 = window.GTA7 || {};
       u.volume = 0.82;
 
       u.onend = () => {
-        if (!this.unlocked || this.muted) return;
+        if (!this.unlocked || !this.ctx || this.muted) return;
         const endT = this.ctx.currentTime;
         const outSquelch = this.ctx.createBufferSource();
         outSquelch.buffer = this.noiseBuffer(0.12);
@@ -639,19 +693,24 @@ window.GTA7 = window.GTA7 || {};
     },
 
     toggleMute() {
-      this.init();
+      this.ensureRunning();
       this.muted = !this.muted;
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.6, this.ctx.currentTime, 0.05);
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime, 0.05);
+      }
       if (this.muted && 'speechSynthesis' in window) window.speechSynthesis.cancel();
       this.updateRadioHud();
     },
 
     cycleRadioStation() {
-      this.init();
+      this.ensureRunning();
       this.stationIdx = (this.stationIdx + 1) % this.stations.length;
       const st = this.stations[this.stationIdx];
       this.beatStep = 0;
       this.talkTimer = 0;
+      if (this.ctx) {
+        this.nextBeatTime = this.ctx.currentTime + 0.02;
+      }
       this.playUiChime(st.id !== 'off');
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       this.updateRadioHud();
@@ -660,27 +719,118 @@ window.GTA7 = window.GTA7 || {};
       }
     },
 
-    pickNonRepeatingLine(style) {
+    buildShuffledDeck(length) {
+      const arr = Array.from({ length }, (_, i) => i);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    },
+
+    pickNonRepeatingDjLine(style) {
       const pool = this.djLines[style] || this.djLines.synth;
-      if (!pool.length) return '';
+      if (!pool || pool.length === 0) return '';
       if (pool.length === 1) return pool[0];
 
-      if (!Array.isArray(this.recentLineIndices[style])) {
-        this.recentLineIndices[style] = [];
+      let entry = this.djDecks[style];
+      if (!entry || entry.poolRef !== pool || entry.pos >= entry.order.length) {
+        const lastIdx = entry && entry.order.length > 0 ? entry.order[entry.order.length - 1] : -1;
+        let nextOrder = this.buildShuffledDeck(pool.length);
+        if (nextOrder.length > 1 && nextOrder[0] === lastIdx) {
+          const swapIdx = 1 + Math.floor(Math.random() * (nextOrder.length - 1));
+          [nextOrder[0], nextOrder[swapIdx]] = [nextOrder[swapIdx], nextOrder[0]];
+        }
+        entry = { poolRef: pool, order: nextOrder, pos: 0 };
+        this.djDecks[style] = entry;
       }
-      const recent = this.recentLineIndices[style];
-      const maxRemember = Math.max(1, pool.length - 1);
-      const candidates = pool
-        .map((_, idx) => idx)
-        .filter((idx) => !recent.includes(idx));
 
-      const chosenIdx = candidates.length
-        ? candidates[Math.floor(Math.random() * candidates.length)]
-        : (recent[recent.length - 1] + 1) % pool.length;
+      const idx = entry.order[entry.pos++];
+      return pool[idx];
+    },
 
-      recent.push(chosenIdx);
-      while (recent.length > maxRemember) recent.shift();
-      return pool[chosenIdx];
+    getStoryLine() {
+      const S = GTA7.State || {};
+      const p = S.player || {};
+      const storyObj = GTA7.Story;
+
+      if (storyObj) {
+        const activeText =
+          storyObj.currentMissionText ||
+          storyObj.activeMissionTitle ||
+          (storyObj.currentMission && (storyObj.currentMission.title || storyObj.currentMission.summary)) ||
+          (Array.isArray(storyObj.missions) && storyObj.missions.find((m) => m && !m.completed)?.title);
+        if (activeText) {
+          return `Storyline Chronicles: Current objective in focus—${activeText}. Every move in ${GTA7.getDistrictName(p.x || 0, p.z || 0)} raises the stakes.`;
+        }
+      }
+
+      if (p.wantedLevel >= 4) {
+        return `Storyline Chronicles: Heat is at ${p.wantedLevel} stars across ${GTA7.getDistrictName(p.x || 0, p.z || 0)}—lying low or changing cover could turn the tide.`;
+      }
+      if ((p.money || 0) >= 50000) {
+        return `Storyline Chronicles: Bankroll up to $${Number(p.money).toLocaleString()}—big money draws bigger eyes across the county.`;
+      }
+      return this.pickNonRepeatingDjLine('story');
+    },
+
+    getLiveNewsBulletin() {
+      const S = GTA7.State || {};
+      const p = S.player || {};
+      const district = typeof GTA7.getDistrictName === 'function' ? GTA7.getDistrictName(p.x || 0, p.z || 0) : 'Downtown';
+      const v = p.inVehicle;
+      const fireCar = Array.isArray(S.vehicles) ? S.vehicles.find((veh) => veh && veh.onFire && !veh.exploded) : null;
+      const recentBoom = Date.now() - this.lastExplosionAt < 25000;
+
+      const candidates = [];
+
+      if (recentBoom || fireCar) {
+        candidates.push({
+          key: `fire-${district}`,
+          text: `Breaking News on one-oh-six point seven: Emergency crews are responding to a blaze and blast near ${district}.`
+        });
+      }
+
+      if (p.wantedLevel >= 3) {
+        candidates.push({
+          key: `wanted-${p.wantedLevel}-${district}`,
+          text: `Live News Alert: Law enforcement has escalated response to ${p.wantedLevel} stars around ${district}—drivers are urged to clear the lanes.`
+        });
+      } else if (p.wantedLevel > 0) {
+        candidates.push({
+          key: `wanted-${p.wantedLevel}-${district}`,
+          text: `News Desk update: Active pursuit reported in ${district} with units on high alert.`
+        });
+      }
+
+      if (v) {
+        const isAir = ['plane', 'jet', 'helicopter'].includes(v.type);
+        candidates.push({
+          key: `veh-${v.type}-${district}`,
+          text: isAir
+            ? `Airspace Bulletin: Aircraft activity spotted above ${district}—control towers advise watching altitude over tall structures.`
+            : `Road Report: High-speed movement logged in a ${v.name || v.type} through ${district}.`
+        });
+      }
+
+      candidates.push({
+        key: `dist-${district}`,
+        text: `News from one-oh-six point seven: Activity in ${district} remains steady as local traffic and patrols roll through the sector.`
+      });
+
+      candidates.push({
+        key: `cash-${Math.floor((p.money || 0) / 10000)}`,
+        text: `Market & Street Wire: High-stakes action around the county has cash moving fast—currently tracking $${Number(p.money || 0).toLocaleString()} on hand.`
+      });
+
+      const fresh = candidates.filter((c) => !this.recentNewsKeys.includes(c.key));
+      const pool = fresh.length > 0 ? fresh : candidates;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+
+      this.recentNewsKeys.push(picked.key);
+      while (this.recentNewsKeys.length > 4) this.recentNewsKeys.shift();
+
+      return picked.text;
     },
 
     speakRadioSegment(style, isIntro = false) {
@@ -690,34 +840,37 @@ window.GTA7 = window.GTA7 || {};
       const now = Date.now();
       if (!isIntro && now - this.lastSpokeAt < this.djCooldownMs) return;
 
-      const S = GTA7.State;
+      const st = this.stations[this.stationIdx];
       let line = '';
-      if (isIntro) {
-        const st = this.stations[this.stationIdx];
+      if (isIntro && st) {
         line = `Tuned to ${st.name}.`;
-      } else if (style === 'talk' && S.player.wantedLevel >= 3) {
-        line = `Urgent LSPD dispatch bulletin: a ${S.player.wantedLevel}-star suspect is tearing through ${GTA7.getDistrictName(S.player.x, S.player.z)}!`;
+      } else if (style === 'story') {
+        line = this.getStoryLine();
+      } else if (style === 'news') {
+        line = this.getLiveNewsBulletin();
       } else {
-        line = this.pickNonRepeatingLine(style);
+        line = this.pickNonRepeatingDjLine(style);
       }
 
+      if (!line) return;
       this.lastSpokeAt = now;
       const utter = new SpeechSynthesisUtterance(line);
-      utter.rate = style === 'pirate' ? 1.14 : 1.02;
-      utter.pitch = style === 'talk' ? 0.92 : 1.05;
+      utter.rate = style === 'pirate' ? 1.14 : style === 'news' ? 1.08 : 1.02;
+      utter.pitch = style === 'news' ? 0.96 : style === 'story' ? 0.94 : 1.05;
       utter.volume = 0.85;
       window.speechSynthesis.speak(utter);
     },
 
     triggerTuneNote(t, stepDur, tune, step, ducked) {
-      // 1. Kick drum on steps 0, 8, 16, 24 (plus syncopated pickup on 14 or 22)
+      if (!this.ctx || !this.radioMusicGain) return;
+
       if (step % 8 === 0 || (tune.bassType === 'square' && step % 8 === 6)) {
         const kick = this.ctx.createOscillator();
         const kg = this.ctx.createGain();
         kick.type = 'sine';
         kick.frequency.setValueAtTime(tune.kickFreq, t);
         kick.frequency.exponentialRampToValueAtTime(36, t + 0.14);
-        kg.gain.setValueAtTime(0.45 * ducked, t);
+        kg.gain.setValueAtTime(0.5 * ducked, t);
         kg.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
         kick.connect(kg);
         kg.connect(this.radioMusicGain);
@@ -725,7 +878,6 @@ window.GTA7 = window.GTA7 || {};
         kick.stop(t + 0.16);
       }
 
-      // 2. Crisp snare/clap on backbeats (steps 4, 12, 20, 28)
       if (step % 8 === 4) {
         const snr = this.ctx.createBufferSource();
         snr.buffer = this.noiseBuffer(0.11);
@@ -733,7 +885,7 @@ window.GTA7 = window.GTA7 || {};
         hp.type = 'bandpass';
         hp.frequency.setValueAtTime(1650, t);
         const sg = this.ctx.createGain();
-        sg.gain.setValueAtTime(0.2 * ducked, t);
+        sg.gain.setValueAtTime(0.24 * ducked, t);
         sg.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
         snr.connect(hp);
         hp.connect(sg);
@@ -742,7 +894,6 @@ window.GTA7 = window.GTA7 || {};
         snr.stop(t + 0.12);
       }
 
-      // 3. Off-beat open/closed hi-hat
       if (step % 2 === 1) {
         const hat = this.ctx.createBufferSource();
         hat.buffer = this.noiseBuffer(0.045);
@@ -750,7 +901,7 @@ window.GTA7 = window.GTA7 || {};
         hpf.type = 'highpass';
         hpf.frequency.setValueAtTime(5200, t);
         const hg = this.ctx.createGain();
-        hg.gain.setValueAtTime((step % 4 === 3 ? 0.11 : 0.06) * ducked, t);
+        hg.gain.setValueAtTime((step % 4 === 3 ? 0.13 : 0.08) * ducked, t);
         hg.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
         hat.connect(hpf);
         hpf.connect(hg);
@@ -759,7 +910,6 @@ window.GTA7 = window.GTA7 || {};
         hat.stop(t + 0.05);
       }
 
-      // 4. Bassline
       const bassFreq = tune.bass[step % tune.bass.length];
       if (bassFreq > 0) {
         const bass = this.ctx.createOscillator();
@@ -770,7 +920,7 @@ window.GTA7 = window.GTA7 || {};
         bFilter.type = 'lowpass';
         bFilter.frequency.setValueAtTime(bassFreq * 5.5, t);
         bFilter.frequency.exponentialRampToValueAtTime(bassFreq * 1.8, t + stepDur * 0.85);
-        bg.gain.setValueAtTime(0.22 * ducked, t);
+        bg.gain.setValueAtTime(0.28 * ducked, t);
         bg.gain.exponentialRampToValueAtTime(0.001, t + stepDur * 0.92);
         bass.connect(bFilter);
         bFilter.connect(bg);
@@ -779,7 +929,6 @@ window.GTA7 = window.GTA7 || {};
         bass.stop(t + stepDur * 0.94);
       }
 
-      // 5. Melodic lead / arpeggio tune
       const leadFreq = tune.lead[step % tune.lead.length];
       if (leadFreq > 0) {
         const lead = this.ctx.createOscillator();
@@ -788,8 +937,8 @@ window.GTA7 = window.GTA7 || {};
         lead.type = tune.leadType;
         lead.frequency.setValueAtTime(leadFreq, t);
         lFilter.type = 'lowpass';
-        lFilter.frequency.setValueAtTime(2800, t);
-        lg.gain.setValueAtTime(0.13 * ducked, t);
+        lFilter.frequency.setValueAtTime(3000, t);
+        lg.gain.setValueAtTime(0.18 * ducked, t);
         lg.gain.exponentialRampToValueAtTime(0.001, t + stepDur * 0.85);
         lead.connect(lFilter);
         lFilter.connect(lg);
@@ -798,7 +947,6 @@ window.GTA7 = window.GTA7 || {};
         lead.stop(t + stepDur * 0.88);
       }
 
-      // 6. Warm pad chord stab at start of each bar
       if (step % 8 === 0 && Array.isArray(tune.chordFreqs)) {
         const barShift = Math.floor(step / 8);
         const mult = barShift === 1 ? 0.7937 : barShift === 2 ? 1.1892 : barShift === 3 ? 0.8909 : 1.0;
@@ -807,7 +955,7 @@ window.GTA7 = window.GTA7 || {};
           const pg = this.ctx.createGain();
           pad.type = 'sine';
           pad.frequency.setValueAtTime(cf * mult, t);
-          pg.gain.setValueAtTime(0.045 * ducked, t);
+          pg.gain.setValueAtTime(0.06 * ducked, t);
           pg.gain.exponentialRampToValueAtTime(0.001, t + stepDur * 7.5);
           pad.connect(pg);
           pg.connect(this.radioMusicGain);
@@ -817,31 +965,70 @@ window.GTA7 = window.GTA7 || {};
       }
     },
 
+    checkLiveStoryOrNewsTrigger(p, district) {
+      const st = this.stations[this.stationIdx];
+      if (!st || !p.inVehicle || p.activeModal || this.muted) return;
+
+      const storyObj = GTA7.Story;
+      const storySnap = storyObj
+        ? String(storyObj.currentMissionText || storyObj.activeMissionTitle || storyObj.currentStep || '')
+        : '';
+
+      if (storySnap && storySnap !== this.lastStorySnapshot) {
+        this.lastStorySnapshot = storySnap;
+        if (st.style === 'story' || st.style === 'news') {
+          this.speakRadioSegment(st.style, false);
+        }
+      }
+
+      if (district && district !== this.lastDistrict) {
+        this.lastDistrict = district;
+        if (st.style === 'news') {
+          this.speakRadioSegment('news', false);
+        }
+      }
+    },
+
     scheduleRadioBeat() {
       const S = GTA7.State;
       const p = S.player;
       const st = this.stations[this.stationIdx];
 
-      if (!p.inVehicle || p.activeModal || st.id === 'off' || this.muted) {
+      if (!p.inVehicle || p.activeModal || !st || st.id === 'off' || this.muted) {
         if ('speechSynthesis' in window && window.speechSynthesis.speaking && !p.inVehicle && p.wantedLevel === 0) {
           window.speechSynthesis.cancel();
+        }
+        if (this.ctx) {
+          this.nextBeatTime = this.ctx.currentTime + 0.04;
         }
         return;
       }
 
+      if (!this.unlocked || !this.ctx) {
+        this.init();
+      }
+      if (!this.ctx) return;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+
+      if (this.nextBeatTime < this.ctx.currentTime - 0.05) {
+        this.nextBeatTime = this.ctx.currentTime + 0.02;
+      }
+
       this.talkTimer++;
-      if (this.talkTimer > 1400) {
+      if (this.talkTimer > 950) {
         this.talkTimer = 0;
         this.speakRadioSegment(st.style, false);
       }
 
-      const tune = this.tunes[st.style];
+      const tune = this.tunes[st.style] || this.tunes.synth;
       if (!tune || st.bpm <= 0) return;
 
       const stepDur = 60 / st.bpm / 2;
       const ducked = 'speechSynthesis' in window && window.speechSynthesis.speaking ? 0.25 : 1.0;
 
-      while (this.nextBeatTime < this.ctx.currentTime + 0.14) {
+      while (this.nextBeatTime < this.ctx.currentTime + 0.16) {
         const step = this.beatStep % 32;
         this.triggerTuneNote(this.nextBeatTime, stepDur, tune, step, ducked);
         this.beatStep++;
@@ -876,6 +1063,9 @@ window.GTA7 = window.GTA7 || {};
 
     tick() {
       if (!this.unlocked || !this.ctx) return;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
       const S = GTA7.State;
       const p = S.player;
       const k = S.keys || {};
@@ -894,6 +1084,9 @@ window.GTA7 = window.GTA7 || {};
 
       if (p.inVehicle !== this.prevInVehicle) {
         this.playCarDoor(Boolean(p.inVehicle));
+        if (p.inVehicle) {
+          this.nextBeatTime = this.ctx.currentTime + 0.02;
+        }
         this.prevInVehicle = p.inVehicle;
       }
 
@@ -989,6 +1182,7 @@ window.GTA7 = window.GTA7 || {};
         this.lastWantedLevel = p.wantedLevel;
       }
 
+      this.checkLiveStoryOrNewsTrigger(p, district);
       this.scheduleRadioBeat();
       this.updateRadioHud();
     }
@@ -997,7 +1191,7 @@ window.GTA7 = window.GTA7 || {};
   GTA7.Audio = AudioEngine;
 
   ['keydown', 'mousedown', 'touchstart'].forEach((evt) => {
-    window.addEventListener(evt, () => AudioEngine.init(), { passive: true });
+    window.addEventListener(evt, () => AudioEngine.ensureRunning(), { passive: true });
   });
 
   window.addEventListener('keydown', (e) => {
