@@ -23,6 +23,7 @@ window.GTA7 = window.GTA7 || {};
     displays: [],
     nearest: null,
     hovered: null,
+    lastPointer: null,
     activePreviewEntry: null,
     previewVeh: null,
     prevBodyHex: null,
@@ -107,7 +108,7 @@ window.GTA7 = window.GTA7 || {};
     if (!S || !p) return null;
     if (p.inVehicle && !p.inVehicle.exploded) return p.inVehicle;
     if (Array.isArray(S.vehicles)) {
-      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 24) || null;
+      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 16) || null;
     }
     return null;
   }
@@ -367,7 +368,7 @@ window.GTA7 = window.GTA7 || {};
       spotZ,
       wallX: worldX,
       wallZ: worldZ,
-      radius: 9.5
+      radius: 4.5
     };
     group.userData.customsWallItem = entry;
     CustomsWalls.displays.push(entry);
@@ -518,25 +519,16 @@ window.GTA7 = window.GTA7 || {};
 
     const refX = p.inVehicle ? p.inVehicle.x : p.x;
     const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-    const refYaw = p.inVehicle ? p.inVehicle.yaw : p.yaw;
-    const lookX = Math.sin(refYaw);
-    const lookZ = Math.cos(refYaw);
+    const maxDist = p.inVehicle ? 6.2 : 4.2;
 
     let best = null;
-    let bestScore = Infinity;
+    let bestDist = Infinity;
 
     for (const d of CustomsWalls.displays) {
-      const dx = d.wallX - refX;
-      const dz = d.wallZ - refZ;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 18) continue;
-
-      // Favor displays in front of or beside the car/player so left and right walls both respond smoothly
-      const dot = dist > 0.01 ? (dx * lookX + dz * lookZ) / dist : 1;
-      const sideBias = dot >= -0.35 ? dist * 0.75 : dist * 1.35;
-      if (sideBias < bestScore) {
+      const dist = Math.hypot(refX - d.spotX, refZ - d.spotZ);
+      if (dist <= maxDist && dist < bestDist) {
         best = d;
-        bestScore = sideBias;
+        bestDist = dist;
       }
     }
 
@@ -546,7 +538,8 @@ window.GTA7 = window.GTA7 || {};
   function raycastCustomsEntry(clientX, clientY) {
     const S = GTA7.State;
     const cam = S && S.camera;
-    if (!cam || !window.THREE || CustomsWalls.displays.length === 0) return null;
+    const p = S && S.player;
+    if (!cam || !p || !window.THREE || CustomsWalls.displays.length === 0) return null;
 
     const wrap = document.getElementById('canvas-container');
     const canvas = wrap ? wrap.querySelector('canvas') : null;
@@ -561,13 +554,20 @@ window.GTA7 = window.GTA7 || {};
 
     const roots = CustomsWalls.displays.map((d) => d.mesh);
     const hits = raycaster.intersectObjects(roots, true);
+    const refX = p.inVehicle ? p.inVehicle.x : p.x;
+    const refZ = p.inVehicle ? p.inVehicle.z : p.z;
+    const maxHoverRange = p.inVehicle ? 14 : 12;
+
     for (const h of hits) {
       let obj = h.object;
       while (obj && !obj.userData?.customsWallItem) {
         obj = obj.parent;
       }
       if (obj && obj.userData.customsWallItem) {
-        return obj.userData.customsWallItem;
+        const entry = obj.userData.customsWallItem;
+        if (Math.hypot(refX - entry.spotX, refZ - entry.spotZ) <= maxHoverRange) {
+          return entry;
+        }
       }
     }
     return null;
@@ -578,6 +578,14 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     blockCustomsPopup();
     protectGaragesFromAiAmbulances();
+
+    // Re-validate hover against current camera/player position every frame so driving away clears stale hover
+    if (CustomsWalls.lastPointer && p && !p.isFreefalling && !p.activeModal) {
+      CustomsWalls.hovered = raycastCustomsEntry(CustomsWalls.lastPointer.x, CustomsWalls.lastPointer.y);
+    } else {
+      CustomsWalls.hovered = null;
+    }
+
     CustomsWalls.nearest = findNearestCustomsDisplay();
 
     if (CustomsWalls.toastTimer > 0) {
@@ -608,9 +616,11 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     const p = S && S.player;
     if (!p || p.isFreefalling || p.activeModal) {
+      CustomsWalls.lastPointer = null;
       CustomsWalls.hovered = null;
       return;
     }
+    CustomsWalls.lastPointer = { x: e.clientX, y: e.clientY };
     CustomsWalls.hovered = raycastCustomsEntry(e.clientX, e.clientY);
   });
 
@@ -619,14 +629,15 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!p || p.isFreefalling || p.activeModal) return;
 
+    CustomsWalls.lastPointer = { x: e.clientX, y: e.clientY };
     const entry = raycastCustomsEntry(e.clientX, e.clientY);
     if (!entry) return;
 
     const refX = p.inVehicle ? p.inVehicle.x : p.x;
     const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-    const maxRange = p.inVehicle ? 18 : 16;
+    const maxRange = p.inVehicle ? 14 : 12;
 
-    if (Math.hypot(refX - entry.wallX, refZ - entry.wallZ) <= maxRange) {
+    if (Math.hypot(refX - entry.spotX, refZ - entry.spotZ) <= maxRange) {
       lockInWallPart(entry);
     } else {
       const cost = getItemCost(entry.item, p);
