@@ -1,6 +1,8 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
+  const MAX_GARAGE_LEVEL = 5;
+
   const CUSTOMS_CATALOG = [
     { id: 'paint_magenta', label: 'Respray: Hot Magenta', cost: 300, kind: 'paint', hex: 0xff2a85, color: 0xff2a85, len: 1.0, h: 1.1 },
     { id: 'paint_cyan', label: 'Respray: Electric Cyan', cost: 300, kind: 'paint', hex: 0x38bdf8, color: 0x38bdf8, len: 1.0, h: 1.1 },
@@ -8,11 +10,18 @@ window.GTA7 = window.GTA7 || {};
     { id: 'paint_stealth', label: 'Respray: Midnight Stealth', cost: 300, kind: 'paint', hex: 0x0f172a, color: 0x64748b, len: 1.0, h: 1.1 },
     { id: 'spoiler', label: 'Carbon GT Wing Spoiler', cost: 650, kind: 'mod', modKey: 'spoiler', color: 0x38bdf8, len: 1.8, h: 0.75 },
     { id: 'neon', label: 'Neon Underglow Kit', cost: 500, kind: 'mod', modKey: 'neon', color: 0x22d3ee, len: 1.5, h: 0.7 },
-    { id: 'turbo', label: 'Stage-3 Twin Turbo (+35% Speed)', cost: 1500, kind: 'mod', modKey: 'turbo', color: 0xf97316, len: 1.4, h: 1.1 },
-    { id: 'nitro', label: 'Twin Nitrous Tanks (Space Boost)', cost: 1200, kind: 'mod', modKey: 'nitro', color: 0xf97316, len: 1.4, h: 1.0 },
+    { id: 'turbo', label: 'Twin Turbo Tuning', baseCost: 1200, kind: 'mod', modKey: 'turbo', color: 0xf97316, len: 1.4, h: 1.1 },
+    { id: 'nitro', label: 'Nitrous (N2O) Kit', baseCost: 1100, kind: 'mod', modKey: 'nitro', color: 0xf97316, len: 1.4, h: 1.0 },
     { id: 'repair', label: 'Full Chassis Repair', cost: 250, kind: 'mod', modKey: 'repair', color: 0x4ade80, len: 1.3, h: 1.0 },
-    { id: 'tier_up', label: 'Upgrade Garage Shop Tier', baseCost: 3500, kind: 'tier', color: 0xfacc15, len: 1.6, h: 1.1 }
+    { id: 'tier_up', label: 'Upgrade Garage Level', baseCost: 1500, kind: 'tier', color: 0xfacc15, len: 1.6, h: 1.1 }
   ];
+
+  const GARAGE_UPGRADE_COSTS = {
+    1: 1500,
+    2: 4500,
+    3: 10000,
+    4: 22000
+  };
 
   const GARAGE_SPOTS = [
     { name: 'VICE CUSTOMS TUNING BAY', x: 60, z: -145, w: 34, d: 32, h: 14 },
@@ -38,6 +47,71 @@ window.GTA7 = window.GTA7 || {};
     toastTimer: 0,
     initialized: false
   };
+
+  function getGarageLevel() {
+    const S = GTA7.State || {};
+    if (typeof S.garageLevel !== 'number' || S.garageLevel < 1) {
+      S.garageLevel = (S.player && typeof S.player.customsTier === 'number' && S.player.customsTier >= 1)
+        ? Math.min(MAX_GARAGE_LEVEL, S.player.customsTier)
+        : 1;
+    }
+    return S.garageLevel;
+  }
+
+  function setGarageLevel(nextLevel) {
+    const S = GTA7.State || {};
+    const clamped = Math.max(1, Math.min(MAX_GARAGE_LEVEL, nextLevel));
+    S.garageLevel = clamped;
+    if (S.player) S.player.customsTier = clamped;
+    return clamped;
+  }
+
+  function ensureVehPerfState(veh) {
+    if (!veh) return null;
+    if (typeof veh.baseMaxSpeed !== 'number') veh.baseMaxSpeed = veh.maxSpeed || 1.1;
+    if (typeof veh.engineTier !== 'number') veh.engineTier = 0;
+    if (typeof veh.turboTier !== 'number') veh.turboTier = 0;
+    if (typeof veh.n2oTier !== 'number') veh.n2oTier = veh.hasNitro ? 1 : 0;
+    veh.n2oLevel = veh.n2oTier;
+
+    if (veh.n2oTier > 0) {
+      veh.hasNitro = true;
+      veh.maxNitro = veh.n2oTier * 100;
+      veh.nitroMax = veh.maxNitro;
+      if (typeof veh.nitro !== 'number') veh.nitro = veh.maxNitro;
+      if (veh.nitro > veh.maxNitro) veh.nitro = veh.maxNitro;
+    } else {
+      veh.hasNitro = false;
+      veh.maxNitro = 0;
+      veh.nitroMax = 0;
+      veh.nitro = 0;
+    }
+    return veh;
+  }
+
+  function applySpeedStats(veh) {
+    ensureVehPerfState(veh);
+    if (!veh) return;
+    // Balanced speed curve up to Garage Lv 5 (~1.76x base speed)
+    const mult = 1 + (veh.engineTier || 0) * 0.10 + (veh.turboTier || 0) * 0.045;
+    veh.maxSpeed = Math.min(4.2, veh.baseMaxSpeed * mult);
+  }
+
+  function getMissingSpeedUpgrades(veh, garageLevel) {
+    if (!veh) return ['Get inside a vehicle'];
+    ensureVehPerfState(veh);
+    const missing = [];
+    if ((veh.engineTier || 0) < garageLevel) {
+      missing.push(`Engine (${veh.engineTier || 0}/${garageLevel})`);
+    }
+    if ((veh.turboTier || 0) < garageLevel) {
+      missing.push(`Turbo (${veh.turboTier || 0}/${garageLevel})`);
+    }
+    if ((veh.n2oTier || 0) < garageLevel) {
+      missing.push(`N2O (${veh.n2oTier || 0}/${garageLevel})`);
+    }
+    return missing;
+  }
 
   function blockPopups() {
     const S = GTA7.State;
@@ -97,10 +171,18 @@ window.GTA7 = window.GTA7 || {};
     CustomsWalls.toastTimer = 150;
   }
 
-  function getItemCost(item, player) {
+  function getItemCost(item, player, veh) {
+    const gLv = getGarageLevel();
     if (item.kind === 'tier') {
-      const tier = (player && player.customsTier) || 1;
-      return (item.baseCost || 3500) * tier;
+      return GARAGE_UPGRADE_COSTS[gLv] || 25000;
+    }
+    if (item.modKey === 'turbo') {
+      const nextT = Math.min(MAX_GARAGE_LEVEL, ((veh && veh.turboTier) || 0) + 1);
+      return Math.round((item.baseCost || 1200) * Math.pow(1.65, nextT - 1));
+    }
+    if (item.modKey === 'nitro') {
+      const nextT = Math.min(MAX_GARAGE_LEVEL, ((veh && veh.n2oTier) || 0) + 1);
+      return Math.round((item.baseCost || 1100) * Math.pow(1.65, nextT - 1));
     }
     return item.cost || 0;
   }
@@ -109,9 +191,10 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     const p = S && S.player;
     if (!S || !p) return null;
-    if (p.inVehicle && !p.inVehicle.exploded) return p.inVehicle;
+    if (p.inVehicle && !p.inVehicle.exploded) return ensureVehPerfState(p.inVehicle);
     if (Array.isArray(S.vehicles)) {
-      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 14) || null;
+      const near = S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 14);
+      return near ? ensureVehPerfState(near) : null;
     }
     return null;
   }
@@ -439,35 +522,86 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!p || !entry || !entry.item) return false;
 
-    p.customsTier = p.customsTier || 1;
+    const gLv = getGarageLevel();
     const item = entry.item;
-    const cost = getItemCost(item, p);
-
-    if (p.money < cost) {
-      showToast(`Need $${cost.toLocaleString()} to lock in ${item.label} (Cash: $${p.money.toLocaleString()})`, '#f43f5e');
-      if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
-        GTA7.Audio.playUiChime(false);
-      }
-      return true;
-    }
+    const v = getTargetVehicle();
 
     if (item.kind === 'tier') {
-      p.money -= cost;
-      p.customsTier += 1;
-      if (p.inVehicle) {
-        p.inVehicle.maxSpeed = Math.min(4.2, p.inVehicle.maxSpeed * 1.08);
+      if (gLv >= MAX_GARAGE_LEVEL) {
+        showToast(`Garage is already MAX Level ${MAX_GARAGE_LEVEL}!`, '#38bdf8');
+        return true;
       }
+      if (!v) {
+        showToast('Get inside a vehicle so speed upgrades can be checked before upgrading Garage!', '#f97316');
+        return true;
+      }
+      const missing = getMissingSpeedUpgrades(v, gLv);
+      if (missing.length > 0) {
+        showToast(`Max all Lv ${gLv} speed upgrades first: ${missing.join(', ')}`, '#f43f5e');
+        if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+          GTA7.Audio.playUiChime(false);
+        }
+        return true;
+      }
+
+      const cost = getItemCost(item, p, v);
+      if (p.money < cost) {
+        showToast(`Need $${cost.toLocaleString()} to upgrade Garage to Lv ${gLv + 1} (Cash: $${p.money.toLocaleString()})`, '#f43f5e');
+        if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+          GTA7.Audio.playUiChime(false);
+        }
+        return true;
+      }
+
+      p.money -= cost;
+      const nextLv = setGarageLevel(gLv + 1);
       clearTransparentPreview(true);
-      showToast(`Locked in Garage Tier ${p.customsTier}! — $${cost.toLocaleString()}`);
+      showToast(`Garage upgraded to Level ${nextLv}! Tier ${nextLv} speed upgrades unlocked (-$${cost.toLocaleString()})`);
+      if (GTA7.GarageProgression && typeof GTA7.GarageProgression.refreshUI === 'function') {
+        GTA7.GarageProgression.refreshUI();
+      }
       if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
         GTA7.Audio.playUiChime(true);
       }
       return true;
     }
 
-    const v = getTargetVehicle();
     if (!v) {
       showToast('Pull a vehicle near the bay to lock in garage parts!', '#f97316');
+      return true;
+    }
+
+    // Prevent double-purchasing turbo or nitro tiers already owned for current Garage Level
+    if (item.modKey === 'turbo') {
+      const curT = v.turboTier || 0;
+      if (curT >= MAX_GARAGE_LEVEL) {
+        showToast(`Twin Turbo is already MAX Tier ${MAX_GARAGE_LEVEL}!`, '#38bdf8');
+        return true;
+      }
+      if (curT >= gLv) {
+        showToast(`Twin Turbo T${curT} is already installed! Upgrade Garage to Lv ${gLv + 1} first.`, '#f97316');
+        return true;
+      }
+    }
+
+    if (item.modKey === 'nitro') {
+      const curN = v.n2oTier || 0;
+      if (curN >= MAX_GARAGE_LEVEL) {
+        showToast(`N2O Kit is already MAX Tier ${MAX_GARAGE_LEVEL}!`, '#38bdf8');
+        return true;
+      }
+      if (curN >= gLv) {
+        showToast(`N2O Kit T${curN} is already installed! Upgrade Garage to Lv ${gLv + 1} first.`, '#f97316');
+        return true;
+      }
+    }
+
+    const cost = getItemCost(item, p, v);
+    if (p.money < cost) {
+      showToast(`Need $${cost.toLocaleString()} to lock in ${item.label} (Cash: $${p.money.toLocaleString()})`, '#f43f5e');
+      if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+        GTA7.Audio.playUiChime(false);
+      }
       return true;
     }
 
@@ -492,14 +626,21 @@ window.GTA7 = window.GTA7 || {};
       }
       showToast(`Locked in Neon Underglow on ${v.name} — $${cost.toLocaleString()}`);
     } else if (item.modKey === 'turbo') {
-      const mult = 1.35 + (p.customsTier - 1) * 0.1;
-      v.maxSpeed = Math.min(4.2, v.maxSpeed * mult);
-      showToast(`Locked in Tier ${p.customsTier} Twin Turbo on ${v.name} — $${cost.toLocaleString()}`);
+      const nextT = (v.turboTier || 0) + 1;
+      v.turboTier = nextT;
+      // Also bump engineTier if not yet at nextT when tuned at the wall, or keep separate
+      if ((v.engineTier || 0) < nextT) v.engineTier = nextT;
+      applySpeedStats(v);
+      showToast(`Locked in Twin Turbo T${nextT} on ${v.name} — $${cost.toLocaleString()}`);
     } else if (item.modKey === 'nitro') {
+      const nextN = (v.n2oTier || 0) + 1;
+      v.n2oTier = nextN;
+      v.n2oLevel = nextN;
       v.hasNitro = true;
-      v.maxNitro = 100;
-      v.nitro = 100;
-      showToast(`Locked in Twin Nitrous Tanks on ${v.name} (Hold SPACE to Boost) — $${cost.toLocaleString()}`);
+      v.maxNitro = nextN * 100;
+      v.nitroMax = v.maxNitro;
+      v.nitro = v.maxNitro;
+      showToast(`Locked in N2O Kit T${nextN} on ${v.name} (Hold SPACE to Boost) — $${cost.toLocaleString()}`);
     } else if (item.modKey === 'repair') {
       p.health = p.maxHealth;
       v.hp = v.maxHp;
@@ -513,6 +654,9 @@ window.GTA7 = window.GTA7 || {};
     }
 
     clearTransparentPreview(true);
+    if (GTA7.GarageProgression && typeof GTA7.GarageProgression.refreshUI === 'function') {
+      GTA7.GarageProgression.refreshUI();
+    }
 
     if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
       GTA7.Audio.playUiChime(true);
@@ -613,8 +757,19 @@ window.GTA7 = window.GTA7 || {};
 
     const banner = document.getElementById('prompt-banner');
     if (banner && previewTarget && p && !p.activeModal && !p.isFreefalling) {
-      const cost = getItemCost(previewTarget.item, p);
-      banner.textContent = `PREVIEW: ${previewTarget.item.label} ($${cost.toLocaleString()}) — Click or [R] to Lock In`;
+      const veh = getTargetVehicle();
+      const cost = getItemCost(previewTarget.item, p, veh);
+      const gLv = getGarageLevel();
+      let suffix = '';
+      if (previewTarget.item.modKey === 'turbo' && veh && (veh.turboTier || 0) >= gLv) {
+        suffix = ' [OWNED FOR LV ' + gLv + ']';
+      } else if (previewTarget.item.modKey === 'nitro' && veh && (veh.n2oTier || 0) >= gLv) {
+        suffix = ' [OWNED FOR LV ' + gLv + ']';
+      } else if (previewTarget.item.kind === 'tier' && veh) {
+        const missing = getMissingSpeedUpgrades(veh, gLv);
+        if (missing.length > 0) suffix = ' [NEED: ' + missing.join(', ') + ']';
+      }
+      banner.textContent = `PREVIEW: ${previewTarget.item.label} ($${cost.toLocaleString()})${suffix} — Click or [R] to Lock In`;
       banner.classList.remove('hidden');
     }
   }
@@ -647,7 +802,8 @@ window.GTA7 = window.GTA7 || {};
     if (Math.hypot(refX - entry.spotX, refZ - entry.spotZ) <= maxRange) {
       lockInWallPart(entry);
     } else {
-      const cost = getItemCost(entry.item, p);
+      const veh = getTargetVehicle();
+      const cost = getItemCost(entry.item, p, veh);
       showToast(`Previewing ${entry.item.label} — pull closer to lock in ($${cost.toLocaleString()})`);
     }
   });
