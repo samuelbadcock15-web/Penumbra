@@ -80,7 +80,6 @@ GTA7.updateBlock2Life = function () {
         if (typeof GTA7.triggerExplosion === 'function') {
           GTA7.triggerExplosion(pump.x, pump.z, 34, 240);
         }
-        // Respawn pump after 25 seconds
         setTimeout(() => {
           pump.exploded = false;
         }, 25000);
