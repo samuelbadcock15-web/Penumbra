@@ -9,6 +9,14 @@ window.GTA7 = window.GTA7 || {};
     floors: [1, 2, 3, 4]
   };
 
+  const STAIRS = {
+    x: TOWER.x + 14,
+    halfW: 4.4,
+    startZ: TOWER.z + 24,
+    endZ: TOWER.z - 20,
+    steps: 36
+  };
+
   const WEAPON_RANGES = {
     fists: 3.8,
     pistol: 68,
@@ -161,35 +169,39 @@ window.GTA7 = window.GTA7 || {};
     return true;
   }
 
+  function getStairHeightAt(x, z) {
+    if (!Siege.barrierActive) return null;
+    if (
+      Math.abs(x - STAIRS.x) <= STAIRS.halfW + 0.8 &&
+      z <= STAIRS.startZ + 2.0 &&
+      z >= STAIRS.endZ - 2.0
+    ) {
+      const span = STAIRS.startZ - STAIRS.endZ;
+      const t = Math.max(0, Math.min(1, (STAIRS.startZ - z) / span));
+      return t * floorY(4);
+    }
+    return null;
+  }
+
   function getInteriorClimbHeight(x, z, currentY = 0) {
     if (!Siege.barrierActive) return null;
 
-    // Walk-up ramp on the right/east side of the tower interior (x around TOWER.x + 14)
-    const rampHalfW = 4.2;
-    const rampStartZ = TOWER.z + 24;
-    const rampEndZ = TOWER.z - 20;
-    const rampSpanZ = rampStartZ - rampEndZ;
-
-    if (Math.abs(x - (TOWER.x + 14)) <= rampHalfW && z <= rampStartZ + 1.5 && z >= rampEndZ - 1.5) {
-      const t = Math.max(0, Math.min(1, (rampStartZ - z) / rampSpanZ));
-      const rampH = t * floorY(4);
-      // Only latch onto the ramp if already near ground or within 3 units of the ramp surface
-      if (currentY <= 1.2 || Math.abs(currentY - rampH) <= 3.5) {
-        return rampH;
-      }
+    const stairY = getStairHeightAt(x, z);
+    if (typeof stairY === 'number') {
+      return stairY;
     }
 
-    // Walkable interior floor decks for Floors 2, 3, and 4 — only support when already near that deck height
+    // Walkable interior floor decks for Floors 2, 3, and 4
     const deckHalfW = 19;
     const deckHalfD = 17;
     if (Math.abs(x - TOWER.x) <= deckHalfW && Math.abs(z - (TOWER.z - 6)) <= deckHalfD) {
       for (let f = 4; f >= 2; f--) {
         const fy = floorY(f);
-        if (currentY >= fy - 2.2 && currentY <= fy + 2.2) {
+        if (currentY >= fy - 3.5 && currentY <= fy + 3.5) {
           return fy;
         }
       }
-      if (currentY <= 1.2) {
+      if (currentY <= 1.5) {
         return 0;
       }
     }
@@ -208,6 +220,57 @@ window.GTA7 = window.GTA7 || {};
       }
       return typeof origGetSurface === 'function' ? origGetSurface.apply(this, arguments) : 0;
     };
+  }
+
+  function applyAutomaticStairLift(p) {
+    if (!p || p.inVehicle || p.activeModal) return;
+    const stairY = getStairHeightAt(p.x, p.z);
+    if (typeof stairY === 'number') {
+      p.isFreefalling = false;
+      p.parachuteOpen = false;
+      p.vy = 0;
+      if (p.y < stairY) {
+        p.y = Math.min(stairY, (p.y || 0) + 1.4);
+      } else if (Math.abs((p.y || 0) - stairY) <= 2.2) {
+        p.y = stairY;
+      }
+      if (p.mesh) {
+        p.mesh.position.y = p.y;
+        p.mesh.rotation.x = 0;
+      }
+    }
+  }
+
+  function buildSteppedStairsMesh(group, aimTargets, stepMat, trimMat) {
+    const topH = floorY(4);
+    const totalDepth = STAIRS.startZ - STAIRS.endZ;
+    const stepDepth = (totalDepth / STAIRS.steps) * 1.18;
+    const stepWidth = STAIRS.halfW * 2;
+
+    for (let i = 0; i < STAIRS.steps; i++) {
+      const frac = (i + 0.5) / STAIRS.steps;
+      const topOfStep = frac * topH;
+      const sz = STAIRS.startZ - frac * totalDepth;
+      const riserH = Math.max(0.45, topOfStep + 0.4);
+
+      const stepMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(stepWidth, riserH, stepDepth),
+        stepMat
+      );
+      stepMesh.position.set(STAIRS.x, topOfStep - riserH / 2, sz);
+      group.add(stepMesh);
+      if (Array.isArray(aimTargets)) aimTargets.push(stepMesh);
+
+      if (i % 3 === 0 || i === STAIRS.steps - 1) {
+        const treadStrip = new THREE.Mesh(
+          new THREE.BoxGeometry(stepWidth + 0.15, 0.16, Math.min(stepDepth, 1.1)),
+          trimMat
+        );
+        treadStrip.position.set(STAIRS.x, topOfStep + 0.04, sz);
+        treadStrip.raycast = () => {};
+        group.add(treadStrip);
+      }
+    }
   }
 
   function buildTopElevatorShaftAndSuitcase(group, aimTargets, topFloorY, shaftX, shaftZ) {
@@ -272,15 +335,15 @@ window.GTA7 = window.GTA7 || {};
       roughness: 0.45,
       metalness: 0.6
     });
-    const rampMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.5,
-      metalness: 0.5
+    const stepMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.45,
+      metalness: 0.55
     });
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
     const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // Walkable interior floor decks for Floors 2, 3, and 4 (inset so front view stays open)
+    // Walkable interior floor decks for Floors 2, 3, and 4
     [2, 3, 4].forEach((f) => {
       const fy = floorY(f);
       const slab = new THREE.Mesh(new THREE.BoxGeometry(38, 0.9, 34), floorMat);
@@ -294,16 +357,10 @@ window.GTA7 = window.GTA7 || {};
       group.add(trim);
     });
 
-    // Interior ramp on the right/east side leading up to the top floor
-    const rampLength = Math.hypot(floorY(4), 44);
-    const rampPitch = Math.atan2(floorY(4), 44);
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.75, rampLength), rampMat);
-    ramp.position.set(TOWER.x + 14, floorY(4) * 0.5 - 0.3, TOWER.z + 2);
-    ramp.rotation.x = rampPitch;
-    group.add(ramp);
-    if (Array.isArray(S.aimTargets)) S.aimTargets.push(ramp);
+    // Real stepped staircase that automatically lifts you up to the top floor
+    buildSteppedStairsMesh(group, S.aimTargets, stepMat, goldMat);
 
-    // Slim structural pillars instead of solid side walls creating a dark false front
+    // Slim corner/side pillars
     const pillars = [
       { x: TOWER.x - 20, z: TOWER.z + 12 },
       { x: TOWER.x + 20, z: TOWER.z + 12 },
@@ -909,7 +966,7 @@ window.GTA7 = window.GTA7 || {};
       Siege.armed = true;
       buildMassiveTowerAndCrew(S.scene);
       notify1034(
-        '🚨 10-34: Climb inside Starlight Plaza to the top floor shaft—Viktor Kane has a rocket launcher & the suitcase device!',
+        '🚨 10-34: Step onto the stairs inside Starlight Plaza to climb to the top floor—Viktor Kane has a rocket launcher & the suitcase device!',
         true,
         '#f43f5e'
       );
@@ -919,6 +976,7 @@ window.GTA7 = window.GTA7 || {};
       if (!Siege.barrierActive) {
         buildMassiveTowerAndCrew(S.scene);
       }
+      applyAutomaticStairLift(p);
       updateSparkingShaft();
       updateHostages(S.scene);
       checkVehicleRunOverSiegeEnemies(p);
