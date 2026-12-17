@@ -99,6 +99,7 @@ GTA7.initBlock2 = function (scene) {
 
   // 5. Spawn Buildings, Croft Manor, Casino, Gym, Gas Station & Safehouses
   B2.fuelPumps = [];
+  S.allBuildings = S.allBuildings || [];
 
   B2.buildings.forEach((b) => {
     const built = GTA7.Models.createWalkInBuilding(b);
@@ -106,6 +107,16 @@ GTA7.initBlock2 = function (scene) {
     S.aimTargets.push(built.group);
     S.colliders.push(...built.colliders);
     if (built.roof) S.roofs.push(built.roof);
+
+    S.allBuildings.push({
+      name: b.name,
+      x: b.x,
+      z: b.z,
+      w: b.w,
+      d: b.d,
+      interiorType: b.interiorType || 'office',
+      modal: b.modal || null
+    });
 
     if (b.interiorType === 'mansion') {
       M2.createCroftManorProps(scene, b.x, b.z);
@@ -271,55 +282,55 @@ GTA7.injectBlock2Modals = function () {
 
   const wrapper = document.createElement('div');
   wrapper.innerHTML = `
-    <!-- Royal Mirage Casino Modal -->
-    <div id="casino-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
-      <div class="modal-card" style="border-color:#f43f5e;">
-        <h2>🎰 THE ROYAL MIRAGE CASINO</h2>
-        <p id="casino-status">Place your bet at the VIP High-Roller Table</p>
-        <div class="modal-actions grid-actions">
-          <button id="btn-bet-500">Roulette Red/Black ($500)</button>
-          <button id="btn-bet-2500">VIP Blackjack ($2,500)</button>
-          <button id="btn-jackpot-spin">Mega Slots Spin ($1,000)</button>
-          <button id="btn-casino-exclude">Central Self-Exclusion Check</button>
-        </div>
-        <div class="modal-actions" style="margin-top:12px;">
-          <button id="btn-exit-casino" class="secondary-btn">Leave Casino [R]</button>
-        </div>
-      </div>
-    </div>
+<!-- Royal Mirage Casino Modal -->
+<div id="casino-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
+<div class="modal-card" style="border-color:#f43f5e;">
+<h2>🎰 THE ROYAL MIRAGE CASINO</h2>
+<p id="casino-status">Place your bet at the VIP High-Roller Table</p>
+<div class="modal-actions grid-actions">
+<button id="btn-bet-500">Roulette Red/Black ($500)</button>
+<button id="btn-bet-2500">VIP Blackjack ($2,500)</button>
+<button id="btn-jackpot-spin">Mega Slots Spin ($1,000)</button>
+<button id="btn-casino-exclude">Central Self-Exclusion Check</button>
+</div>
+<div class="modal-actions" style="margin-top:12px;">
+<button id="btn-exit-casino" class="secondary-btn">Leave Casino [R]</button>
+</div>
+</div>
+</div>
 
-    <!-- Iron Temple Pro Gym Modal -->
-    <div id="gym-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
-      <div class="modal-card" style="border-color:#38bdf8;">
-        <h2>🏋️ IRON TEMPLE PRO GYM</h2>
-        <p id="gym-status">Train to increase Max Health, Sprint Speed & Melee Power</p>
-        <div class="modal-actions grid-actions">
-          <button id="btn-gym-bench">Heavy Bench Press ($100 • +20 Max HP)</button>
-          <button id="btn-gym-bag">Heavy Bag Sparring ($100 • +15% Speed)</button>
-          <button id="btn-gym-shake">Protein Shake & Heal ($60 • Full HP)</button>
-        </div>
-        <div class="modal-actions" style="margin-top:12px;">
-          <button id="btn-exit-gym" class="secondary-btn">Leave Gym [R]</button>
-        </div>
-      </div>
-    </div>
+<!-- Iron Temple Pro Gym Modal -->
+<div id="gym-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
+<div class="modal-card" style="border-color:#38bdf8;">
+<h2>🏋️ IRON TEMPLE PRO GYM</h2>
+<p id="gym-status">Train to increase Max Health, Sprint Speed & Melee Power</p>
+<div class="modal-actions grid-actions">
+<button id="btn-gym-bench">Heavy Bench Press ($100 • +20 Max HP)</button>
+<button id="btn-gym-bag">Heavy Bag Sparring ($100 • +15% Speed)</button>
+<button id="btn-gym-shake">Protein Shake & Heal ($60 • Full HP)</button>
+</div>
+<div class="modal-actions" style="margin-top:12px;">
+<button id="btn-exit-gym" class="secondary-btn">Leave Gym [R]</button>
+</div>
+</div>
+</div>
 
-    <!-- Ron Oil Gas Station Modal -->
-    <div id="gas-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
-      <div class="modal-card" style="border-color:#facc15;">
-        <h2>⛽ RON OIL MEGA GAS & DINER</h2>
-        <p id="gas-status">Refuel, patch chassis damage, or grab road snacks</p>
-        <div class="modal-actions grid-actions">
-          <button id="btn-gas-refuel">Full Tank & Nitrous Top-Off ($120)</button>
-          <button id="btn-gas-repair">Roadside Mechanic Patch ($200)</button>
-          <button id="btn-gas-snack">Highway Coffee & Burger ($45 • +60 HP)</button>
-        </div>
-        <div class="modal-actions" style="margin-top:12px;">
-          <button id="btn-exit-gas" class="secondary-btn">Back to Road [R]</button>
-        </div>
-      </div>
-    </div>
-  `;
+<!-- Ron Oil Gas Station Modal -->
+<div id="gas-modal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.82);display:flex;align-items:center;justify-content:center;z-index:40;">
+<div class="modal-card" style="border-color:#facc15;">
+<h2>⛽ RON OIL MEGA GAS & DINER</h2>
+<p id="gas-status">Refuel, patch chassis damage, or grab road snacks</p>
+<div class="modal-actions grid-actions">
+<button id="btn-gas-refuel">Full Tank & Nitrous Top-Off ($120)</button>
+<button id="btn-gas-repair">Roadside Mechanic Patch ($200)</button>
+<button id="btn-gas-snack">Highway Coffee & Burger ($45 • +60 HP)</button>
+</div>
+<div class="modal-actions" style="margin-top:12px;">
+<button id="btn-exit-gas" class="secondary-btn">Back to Road [R]</button>
+</div>
+</div>
+</div>
+`;
   hud.appendChild(wrapper);
 
   const p = GTA7.State.player;
