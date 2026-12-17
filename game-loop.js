@@ -1641,6 +1641,27 @@ window.GTA7 = window.GTA7 || {};
     ctx.restore();
   }
 
+  function drawMarcusMissionIcon(ctx, x, y, radius = 11) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#facc15';
+    ctx.font = `900 ${Math.round(radius * 1.25)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('M', 0, 0.5);
+
+    ctx.restore();
+  }
+
   function drawRadar() {
     if (!rCtx) return;
     const S = GTA7.State;
@@ -1754,6 +1775,18 @@ window.GTA7 = window.GTA7 || {};
 
     rCtx.restore();
 
+    const mm = S.marcusMission;
+    if (mm && mm.active) {
+      let mx = (mm.x - p.x) * scale;
+      let mz = (mm.z - p.z) * scale;
+      const dRadar = Math.hypot(mx, mz);
+      if (dRadar > maxRadarDist - 8 && dRadar > 0.001) {
+        mx = (mx / dRadar) * (maxRadarDist - 8);
+        mz = (mz / dRadar) * (maxRadarDist - 8);
+      }
+      drawMarcusMissionIcon(rCtx, cx + mx, cy + mz, 10);
+    }
+
     rCtx.strokeStyle =
       (p.wantedLevel || 0) > 0 ? (Math.floor((S.sirenTick || 0) / 6) % 2 === 0 ? '#ef4444' : '#38bdf8') : '#38bdf8';
     rCtx.lineWidth = 2.5;
@@ -1859,6 +1892,16 @@ window.GTA7 = window.GTA7 || {};
         wmCtx.fillStyle = v.type === 'boat' ? '#38bdf8' : v.type === 'quad' ? '#fb923c' : '#94a3b8';
         wmCtx.fillRect(vx - 2.5, vy - 2.5, 5, 5);
       }
+    }
+
+    const mm = S.marcusMission;
+    if (mm && mm.active) {
+      const mx = toMapX(mm.x);
+      const my = toMapY(mm.z);
+      drawMarcusMissionIcon(wmCtx, mx, my, 12);
+      wmCtx.fillStyle = '#facc15';
+      wmCtx.font = 'bold 10px monospace';
+      wmCtx.fillText('M • MARCUS', mx + 14, my + 3);
     }
 
     const px = toMapX(p.x);
