@@ -357,11 +357,42 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function hideOversizedExternalNitroBars() {
-    const ids = ['gta7-nitro-hud', 'nitro-hud', 'nitro-bar-wrap', 'n2o-bar-wrap', 'n2o-hud'];
+    const ids = ['gta7-nitro-hud', 'nitro-hud', 'nitro-bar-wrap', 'n2o-bar-wrap', 'n2o-hud', 'n2o-gauge', 'nitro-gauge'];
     ids.forEach((id) => {
       const el = document.getElementById(id);
       if (el && !el.closest('#pc-web-control-panel') && !el.closest('#gta7-mobile-controls')) {
         el.style.display = 'none';
+      }
+    });
+
+    // Also hide any injected N2O bar sitting over the lower-right speedometer area
+    const candidates = document.querySelectorAll('div, section, aside');
+    candidates.forEach((el) => {
+      if (
+        el === hud ||
+        el === container ||
+        el === worldMapOverlay ||
+        el.closest('#pc-web-control-panel') ||
+        el.closest('#gta7-mobile-controls') ||
+        el.id === 'vehicle-info'
+      ) {
+        return;
+      }
+      const idOrCls = `${el.id || ''} ${el.className || ''}`.toLowerCase();
+      const txt = (el.textContent || '').trim();
+      const rect = el.getBoundingClientRect();
+      const inLowerRight =
+        rect.right > window.innerWidth * 0.65 &&
+        rect.bottom > window.innerHeight * 0.55 &&
+        rect.width > 50 &&
+        rect.width < 340 &&
+        rect.height < 120;
+
+      if (
+        inLowerRight &&
+        (idOrCls.includes('n2o') || idOrCls.includes('nitro') || /^n2o\b/i.test(txt))
+      ) {
+        el.style.setProperty('display', 'none', 'important');
       }
     });
   }
