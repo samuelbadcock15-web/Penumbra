@@ -156,13 +156,13 @@ window.GTA7 = window.GTA7 || {};
         box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
       }
 
-      #mob-arrow-left { left: 6px; top: 50%; margin-top: -27px; }
-      #mob-arrow-right { right: 6px; top: 50%; margin-top: -27px; }
+      #mob-arrow-left { left: 6px; top: 56%; margin-top: -27px; }
+      #mob-arrow-right { right: 6px; top: 56%; margin-top: -27px; }
 
       #mob-joy-knob {
         position: absolute;
         left: 50%;
-        top: 50%;
+        top: 56%;
         width: 52px;
         height: 52px;
         margin-left: -26px;
@@ -183,13 +183,13 @@ window.GTA7 = window.GTA7 || {};
         left: 50%;
         transform: translateX(-50%);
         z-index: 4;
-        width: 34px;
-        height: 34px;
+        width: 32px;
+        height: 32px;
         border-radius: 50%;
         border: 1.5px solid #38bdf8;
         background: rgba(9, 15, 34, 0.92);
         color: #38bdf8;
-        font-size: 16px;
+        font-size: 15px;
         line-height: 1;
         display: flex;
         align-items: center;
@@ -207,18 +207,18 @@ window.GTA7 = window.GTA7 || {};
 
       #mob-btn-map-web {
         position: absolute;
-        top: 38px;
-        right: 12px;
+        top: 32px;
+        right: 16px;
         z-index: 4;
-        height: 26px;
-        padding: 0 7px;
+        width: 26px;
+        height: 24px;
+        padding: 0;
         border-radius: 999px;
         border: 1.5px solid rgba(56, 189, 248, 0.85);
         background: rgba(9, 15, 34, 0.92);
         color: #e0f2fe;
-        font-size: 9px;
+        font-size: 11px;
         font-weight: 900;
-        letter-spacing: 0.3px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -235,11 +235,11 @@ window.GTA7 = window.GTA7 || {};
 
       #mob-btn-mute-web {
         position: absolute;
-        top: 38px;
-        left: 12px;
+        top: 32px;
+        left: 16px;
         z-index: 4;
-        width: 28px;
-        height: 26px;
+        width: 26px;
+        height: 24px;
         border-radius: 999px;
         border: 1.5px solid rgba(56, 189, 248, 0.85);
         background: rgba(9, 15, 34, 0.92);
@@ -260,57 +260,62 @@ window.GTA7 = window.GTA7 || {};
         transform: scale(0.9);
       }
 
-      /* In-vehicle radio & engine warning light on the webbed lookpad dash */
+      /* Symbol-only in-vehicle radio & engine warning light set higher and clear of side arrows */
       #mob-radio-web {
         position: absolute;
-        top: 66px;
-        left: 20px;
+        top: 54px;
+        left: 34px;
         z-index: 4;
-        height: 26px;
-        padding: 0 8px;
-        border-radius: 999px;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border-radius: 50%;
         border: 1.5px solid #38bdf8;
         background: rgba(9, 15, 34, 0.94);
         color: #7dd3fc;
-        font-size: 9.5px;
-        font-weight: 900;
-        letter-spacing: 0.3px;
+        font-size: 11px;
+        line-height: 1;
         display: none;
         align-items: center;
         justify-content: center;
         pointer-events: auto;
         touch-action: manipulation;
-        box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
       }
       #mob-radio-web.show {
         display: flex;
+      }
+      #mob-radio-web.muted-station {
+        border-color: #64748b;
+        color: #94a3b8;
+        opacity: 0.75;
       }
       #mob-radio-web:active,
       #mob-radio-web.active {
         background: #38bdf8;
         color: #020617;
-        transform: scale(0.92);
+        transform: scale(0.9);
       }
 
       #mob-engine-light-web {
         position: absolute;
-        top: 66px;
-        right: 20px;
+        top: 54px;
+        right: 34px;
         z-index: 4;
-        min-width: 34px;
-        height: 26px;
-        padding: 0 7px;
-        border-radius: 999px;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border-radius: 50%;
         border: 1.5px solid #22c55e;
-        background: rgba(20, 83, 45, 0.92);
+        background: rgba(20, 83, 45, 0.94);
         color: #dcfce7;
-        font-size: 10px;
-        font-weight: 900;
+        font-size: 11px;
+        line-height: 1;
         display: none;
         align-items: center;
         justify-content: center;
         pointer-events: none;
-        box-shadow: 0 0 12px rgba(34, 197, 94, 0.55);
+        box-shadow: 0 0 10px rgba(34, 197, 94, 0.55);
         transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
       }
       #mob-engine-light-web.show {
@@ -322,7 +327,7 @@ window.GTA7 = window.GTA7 || {};
 
       @keyframes mobEngineFirePulse {
         from { transform: scale(1); filter: brightness(1); }
-        to { transform: scale(1.1); filter: brightness(1.3); }
+        to { transform: scale(1.12); filter: brightness(1.3); }
       }
 
       #mob-btn-jump-web {
@@ -556,19 +561,19 @@ window.GTA7 = window.GTA7 || {};
             fill="none" stroke="rgba(56, 189, 248, 0.58)" stroke-width="7" stroke-linecap="round" />
         </svg>
         <svg id="mob-joy-web" viewBox="0 0 196 196">
-          <circle cx="98" cy="98" r="68" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.55"/>
-          <circle cx="98" cy="98" r="42" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.45"/>
-          <line x1="98" y1="22" x2="98" y2="174" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
-          <line x1="22" y1="98" x2="174" y2="98" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
-          <line x1="44" y1="44" x2="152" y2="152" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
-          <line x1="152" y1="44" x2="44" y2="152" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
-          <line id="mob-web-tether" x1="98" y1="98" x2="98" y2="98" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+          <circle cx="98" cy="108" r="64" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.55"/>
+          <circle cx="98" cy="108" r="40" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.45"/>
+          <line x1="98" y1="36" x2="98" y2="176" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+          <line x1="22" y1="108" x2="174" y2="108" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+          <line x1="46" y1="56" x2="150" y2="160" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+          <line x1="150" y1="56" x2="46" y2="160" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+          <line id="mob-web-tether" x1="98" y1="108" x2="98" y2="108" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
         </svg>
         <button id="mob-btn-mute-web" title="Mute / Unmute">🔊</button>
         <button id="mob-btn-recycle-wpn" title="Cycle Weapon">♻</button>
         <button id="mob-btn-map-web" title="Map">🗺️</button>
-        <button id="mob-radio-web" title="Cycle Radio">📻 FM</button>
-        <div id="mob-engine-light-web" title="Engine Status">● ENG</div>
+        <button id="mob-radio-web" aria-label="Radio">📻</button>
+        <div id="mob-engine-light-web" aria-label="Engine">●</div>
         <div class="mob-web-arrow" id="mob-arrow-left">◄</div>
         <div class="mob-web-arrow" id="mob-arrow-right">►</div>
         <div id="mob-joy-knob"></div>
@@ -636,7 +641,7 @@ window.GTA7 = window.GTA7 || {};
       if (!radioWebBtn || !engineLightEl) return;
       const v = p && p.inVehicle && !p.inVehicle.exploded ? p.inVehicle : null;
       if (!v) {
-        radioWebBtn.classList.remove('show');
+        radioWebBtn.classList.remove('show', 'muted-station');
         engineLightEl.classList.remove('show', 'on-fire');
         return;
       }
@@ -644,50 +649,55 @@ window.GTA7 = window.GTA7 || {};
       radioWebBtn.classList.add('show');
       if (GTA7.Audio && Array.isArray(GTA7.Audio.stations)) {
         const st = GTA7.Audio.stations[GTA7.Audio.stationIdx || 0];
-        radioWebBtn.textContent = st && st.id === 'off' ? '📻 OFF' : '📻 TUNE';
+        radioWebBtn.textContent = '📻';
+        radioWebBtn.classList.toggle('muted-station', Boolean(st && st.id === 'off'));
       }
 
       engineLightEl.classList.add('show');
       if (v.onFire) {
         engineLightEl.classList.add('on-fire');
-        engineLightEl.textContent = '🔥 ENG';
+        engineLightEl.textContent = '🔥';
         engineLightEl.style.background = 'rgba(234, 88, 12, 0.95)';
         engineLightEl.style.borderColor = '#facc15';
         engineLightEl.style.color = '#fef08a';
-        engineLightEl.style.boxShadow = '0 0 14px rgba(249, 115, 22, 0.9)';
+        engineLightEl.style.boxShadow = '0 0 12px rgba(249, 115, 22, 0.9)';
         return;
       }
 
       engineLightEl.classList.remove('on-fire');
-      engineLightEl.textContent = '● ENG';
       const maxHp = v.maxHp || 130;
       const ratio = Math.max(0, Math.min(1, (typeof v.hp === 'number' ? v.hp : maxHp) / maxHp));
 
       if (ratio > 0.72) {
-        engineLightEl.style.background = 'rgba(20, 83, 45, 0.92)';
-        engineLightEl.style.borderColor = '#22c55e';
-        engineLightEl.style.color = '#dcfce7';
-        engineLightEl.style.boxShadow = '0 0 10px rgba(34, 197, 94, 0.55)';
+        engineLightEl.textContent = '●';
+        engineLightEl.style.background = 'rgba(34, 197, 94, 0.95)';
+        engineLightEl.style.borderColor = '#bbf7d0';
+        engineLightEl.style.color = '#052e16';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(34, 197, 94, 0.7)';
       } else if (ratio > 0.5) {
-        engineLightEl.style.background = 'rgba(63, 98, 18, 0.92)';
-        engineLightEl.style.borderColor = '#84cc16';
-        engineLightEl.style.color = '#ecfccb';
-        engineLightEl.style.boxShadow = '0 0 10px rgba(132, 204, 22, 0.55)';
+        engineLightEl.textContent = '◐';
+        engineLightEl.style.background = 'rgba(101, 163, 13, 0.94)';
+        engineLightEl.style.borderColor = '#d9f99d';
+        engineLightEl.style.color = '#1a2e05';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(132, 204, 22, 0.6)';
       } else if (ratio > 0.3) {
-        engineLightEl.style.background = 'rgba(120, 53, 15, 0.92)';
-        engineLightEl.style.borderColor = '#f59e0b';
-        engineLightEl.style.color = '#fef3c7';
-        engineLightEl.style.boxShadow = '0 0 10px rgba(245, 158, 11, 0.65)';
+        engineLightEl.textContent = '▲';
+        engineLightEl.style.background = 'rgba(245, 158, 11, 0.95)';
+        engineLightEl.style.borderColor = '#fef08a';
+        engineLightEl.style.color = '#451a03';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(245, 158, 11, 0.75)';
       } else if (ratio > 0.12) {
-        engineLightEl.style.background = 'rgba(69, 26, 3, 0.95)';
-        engineLightEl.style.borderColor = '#b45309';
-        engineLightEl.style.color = '#fdba74';
-        engineLightEl.style.boxShadow = '0 0 10px rgba(180, 83, 9, 0.7)';
+        engineLightEl.textContent = '▲';
+        engineLightEl.style.background = 'rgba(146, 64, 14, 0.96)';
+        engineLightEl.style.borderColor = '#fdba74';
+        engineLightEl.style.color = '#ffedd5';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(180, 83, 9, 0.8)';
       } else {
-        engineLightEl.style.background = 'rgba(127, 29, 29, 0.95)';
-        engineLightEl.style.borderColor = '#ef4444';
-        engineLightEl.style.color = '#fecaca';
-        engineLightEl.style.boxShadow = '0 0 14px rgba(239, 68, 68, 0.85)';
+        engineLightEl.textContent = '●';
+        engineLightEl.style.background = 'rgba(220, 38, 38, 0.96)';
+        engineLightEl.style.borderColor = '#fecaca';
+        engineLightEl.style.color = '#ffffff';
+        engineLightEl.style.boxShadow = '0 0 12px rgba(239, 68, 68, 0.9)';
       }
     }
 
@@ -765,7 +775,7 @@ window.GTA7 = window.GTA7 || {};
     const jumpWebBtn = document.getElementById('mob-btn-jump-web');
 
     let joyTouchId = null;
-    const maxRadius = 56;
+    const maxRadius = 52;
     let stickUpActive = false;
     let stickDownActive = false;
     let fwdBtnHeld = false;
@@ -794,7 +804,7 @@ window.GTA7 = window.GTA7 || {};
       joyTouchId = null;
       joyKnob.style.transform = 'translate(0px, 0px)';
       webTether.setAttribute('x2', '98');
-      webTether.setAttribute('y2', '98');
+      webTether.setAttribute('y2', '108');
       ensureKeysObject();
       S.keys['a'] = false;
       S.keys['d'] = false;
@@ -823,7 +833,7 @@ window.GTA7 = window.GTA7 || {};
       S.keys['e'] = false;
       joyKnob.style.transform = 'translate(0px, 0px)';
       webTether.setAttribute('x2', '98');
-      webTether.setAttribute('y2', '98');
+      webTether.setAttribute('y2', '108');
       arrowLeft.classList.remove('active');
       arrowRight.classList.remove('active');
       arrowFwd.classList.remove('active');
@@ -938,7 +948,7 @@ window.GTA7 = window.GTA7 || {};
     function updateJoystick(clientX, clientY) {
       const rect = joyZone.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
+      const cy = rect.top + rect.height * 0.56;
       let dx = clientX - cx;
       let dy = clientY - cy;
       const dist = Math.hypot(dx, dy);
@@ -950,7 +960,7 @@ window.GTA7 = window.GTA7 || {};
 
       joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
       webTether.setAttribute('x2', String(98 + dx));
-      webTether.setAttribute('y2', String(98 + dy));
+      webTether.setAttribute('y2', String(108 + dy));
 
       const threshold = 12;
       setStrafeState(
