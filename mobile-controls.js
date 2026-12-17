@@ -24,7 +24,8 @@ window.GTA7 = window.GTA7 || {};
         #gta7-mobile-controls {
           display: block;
         }
-        #controls-hint {
+        #controls-hint,
+        #throwable-info {
           display: none !important;
         }
         #radar-canvas {
@@ -51,7 +52,7 @@ window.GTA7 = window.GTA7 || {};
           padding: 4px 8px !important;
         }
         .bar-bg { width: 85px !important; height: 8px !important; }
-        #weapon-info, #throwable-info, #vehicle-info {
+        #weapon-info, #vehicle-info {
           font-size: 10px !important;
           padding: 4px 8px !important;
         }
@@ -72,46 +73,42 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      /* Hybrid D-Pad + Joystick Webbing on the Right */
+      /* Right Hub: Left/Right Arrows + Webbing + Joystick Knob + Recycle WPN + JUMP */
       #mob-joy-zone {
         position: fixed;
         bottom: 16px;
         right: 16px;
-        width: 188px;
-        height: 188px;
+        width: 196px;
+        height: 196px;
         border-radius: 50%;
         background:
-          radial-gradient(circle at center, rgba(14, 165, 233, 0.22) 0%, rgba(15, 23, 42, 0.55) 68%, rgba(2, 6, 23, 0.72) 100%);
-        border: 2px solid rgba(56, 189, 248, 0.55);
-        box-shadow: 0 0 26px rgba(14, 165, 233, 0.28), inset 0 0 22px rgba(56, 189, 248, 0.18);
+          radial-gradient(circle at center, rgba(14, 165, 233, 0.24) 0%, rgba(15, 23, 42, 0.58) 68%, rgba(2, 6, 23, 0.76) 100%);
+        border: 2px solid rgba(56, 189, 248, 0.6);
+        box-shadow: 0 0 26px rgba(14, 165, 233, 0.3), inset 0 0 22px rgba(56, 189, 248, 0.18);
         backdrop-filter: blur(6px);
         pointer-events: auto;
         touch-action: none;
-        display: flex;
-        align-items: center;
-        justify-content: center;
       }
 
-      /* Webbing SVG sitting behind arrows and knob */
       #mob-joy-web {
         position: absolute;
         inset: 0;
         width: 100%;
         height: 100%;
         pointer-events: none;
-        opacity: 0.75;
+        opacity: 0.8;
       }
 
-      /* Large Cardinal Arrow Pads */
-      .mob-arrow {
+      /* Left / Right arrows inside the right webbed pad */
+      .mob-web-arrow {
         position: absolute;
-        width: 56px;
-        height: 56px;
+        width: 54px;
+        height: 54px;
         border-radius: 14px;
-        background: rgba(15, 23, 42, 0.78);
-        border: 2px solid rgba(125, 211, 252, 0.65);
+        background: rgba(15, 23, 42, 0.82);
+        border: 2px solid rgba(125, 211, 252, 0.68);
         color: #e0f2fe;
-        font-size: 24px;
+        font-size: 22px;
         font-weight: 900;
         display: flex;
         align-items: center;
@@ -121,7 +118,7 @@ window.GTA7 = window.GTA7 || {};
         transition: transform 0.08s ease, background 0.08s ease, box-shadow 0.08s ease, color 0.08s ease;
       }
 
-      .mob-arrow.active {
+      .mob-web-arrow.active {
         background: linear-gradient(135deg, #38bdf8, #0284c7);
         border-color: #ffffff;
         color: #020617;
@@ -129,17 +126,19 @@ window.GTA7 = window.GTA7 || {};
         box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
       }
 
-      #mob-arrow-up    { top: 6px;    left: 50%; margin-left: -28px; }
-      #mob-arrow-down  { bottom: 6px; left: 50%; margin-left: -28px; }
-      #mob-arrow-left  { left: 6px;   top: 50%;  margin-top: -28px; }
-      #mob-arrow-right { right: 6px;  top: 50%;  margin-top: -28px; }
+      #mob-arrow-left  { left: 6px;  top: 50%; margin-top: -27px; }
+      #mob-arrow-right { right: 6px; top: 50%; margin-top: -27px; }
 
       /* Center Joystick Knob inside the Webbing */
       #mob-joy-knob {
-        position: relative;
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 52px;
+        height: 52px;
+        margin-left: -26px;
+        margin-top: -26px;
         z-index: 2;
-        width: 58px;
-        height: 58px;
         border-radius: 50%;
         background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7 65%, #0c4a6e);
         border: 2px solid #e0f2fe;
@@ -149,15 +148,103 @@ window.GTA7 = window.GTA7 || {};
         pointer-events: none;
       }
 
-      /* Action Cluster on the Left */
-      #mob-action-cluster {
+      /* Small Recycle Symbol Button built into the webbed pad */
+      #mob-btn-recycle-wpn {
+        position: absolute;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 4;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1.5px solid #38bdf8;
+        background: rgba(9, 15, 34, 0.92);
+        color: #38bdf8;
+        font-size: 16px;
+        line-height: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+      }
+      #mob-btn-recycle-wpn:active,
+      #mob-btn-recycle-wpn.active {
+        background: #38bdf8;
+        color: #020617;
+        transform: translateX(-50%) scale(0.9);
+      }
+
+      /* JUMP button built into the bottom of the webbed pad */
+      #mob-btn-jump-web {
+        position: absolute;
+        bottom: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 4;
+        min-width: 56px;
+        height: 34px;
+        padding: 0 10px;
+        border-radius: 999px;
+        border: 2px solid #6ee7b7;
+        background: rgba(16, 185, 129, 0.88);
+        color: #022c22;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: none;
+        box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
+      }
+      #mob-btn-jump-web:active,
+      #mob-btn-jump-web.active {
+        transform: translateX(-50%) scale(0.92);
+        filter: brightness(1.25);
+      }
+
+      /* Left Cluster: Forward/Back Arrows + Q, E, USE/CAR, NADE, Altitude */
+      #mob-left-cluster {
         position: fixed;
-        bottom: 22px;
-        left: 20px;
-        width: 215px;
-        height: 195px;
+        bottom: 18px;
+        left: 18px;
+        width: 224px;
+        height: 204px;
         pointer-events: none;
       }
+
+      .mob-fb-arrow {
+        position: absolute;
+        pointer-events: auto;
+        touch-action: none;
+        width: 62px;
+        height: 54px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.82);
+        border: 2px solid rgba(56, 189, 248, 0.72);
+        color: #e0f2fe;
+        font-size: 22px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+        transition: transform 0.08s ease, background 0.08s ease;
+      }
+
+      .mob-fb-arrow.active {
+        background: linear-gradient(135deg, #38bdf8, #0284c7);
+        border-color: #ffffff;
+        color: #020617;
+        transform: scale(0.92);
+      }
+
+      #mob-arrow-fwd  { left: 6px; bottom: 86px; }
+      #mob-arrow-back { left: 6px; bottom: 18px; }
 
       .mob-btn {
         position: absolute;
@@ -165,7 +252,7 @@ window.GTA7 = window.GTA7 || {};
         touch-action: none;
         border-radius: 50%;
         border: 2px solid rgba(255, 255, 255, 0.35);
-        background: rgba(15, 23, 42, 0.72);
+        background: rgba(15, 23, 42, 0.76);
         color: #fff;
         font-weight: 900;
         font-size: 11px;
@@ -185,82 +272,63 @@ window.GTA7 = window.GTA7 || {};
         filter: brightness(1.3);
       }
 
-      #mob-btn-fire {
-        left: 4px;
-        bottom: 58px;
-        width: 68px;
-        height: 68px;
-        background: rgba(225, 29, 72, 0.85);
-        border-color: #fda4af;
+      #mob-btn-q {
+        left: 82px;
+        bottom: 78px;
+        width: 54px;
+        height: 54px;
+        background: rgba(139, 92, 246, 0.85);
+        border-color: #c4b5fd;
+        font-size: 12px;
+      }
+
+      #mob-btn-e {
+        left: 82px;
+        bottom: 14px;
+        width: 54px;
+        height: 54px;
+        background: rgba(168, 85, 247, 0.85);
+        border-color: #d8b4fe;
         font-size: 12px;
       }
 
       #mob-btn-interact {
-        left: 84px;
-        bottom: 108px;
+        left: 148px;
+        bottom: 94px;
         width: 58px;
         height: 58px;
-        background: rgba(234, 179, 8, 0.85);
+        background: rgba(234, 179, 8, 0.88);
         border-color: #fef08a;
         color: #090d16;
       }
 
-      #mob-btn-jump {
-        left: 82px;
-        bottom: 34px;
-        width: 54px;
-        height: 54px;
-        background: rgba(16, 185, 129, 0.82);
-        border-color: #6ee7b7;
-      }
-
       #mob-btn-grenade {
-        left: 146px;
-        bottom: 76px;
-        width: 48px;
-        height: 48px;
-        background: rgba(249, 115, 22, 0.85);
+        left: 152px;
+        bottom: 26px;
+        width: 50px;
+        height: 50px;
+        background: rgba(249, 115, 22, 0.88);
         border-color: #fdba74;
         font-size: 10px;
       }
 
-      #mob-btn-punch {
-        left: 144px;
-        bottom: 14px;
-        width: 44px;
-        height: 44px;
-        background: rgba(139, 92, 246, 0.82);
-        border-color: #c4b5fd;
-        font-size: 9px;
-      }
-
-      #mob-btn-kick {
-        left: 16px;
-        bottom: 2px;
-        width: 44px;
-        height: 44px;
-        background: rgba(168, 85, 247, 0.82);
-        border-color: #d8b4fe;
-        font-size: 9px;
-      }
-
       #mob-btn-alt-up {
-        left: 144px;
-        bottom: 136px;
-        width: 46px;
-        height: 46px;
-        background: rgba(2, 132, 199, 0.88);
+        left: 152px;
+        bottom: 162px;
+        width: 44px;
+        height: 44px;
+        background: rgba(2, 132, 199, 0.9);
         border-color: #7dd3fc;
         font-size: 10px;
         display: none;
       }
 
       #mob-btn-alt-down {
-        left: 82px;
-        bottom: 174px;
-        width: 46px;
-        height: 46px;
-        background: rgba(2, 132, 199, 0.88);
+        left: 92px;
+        bottom: 162px;
+        width: 44px;
+        height: 44px;
+        background: rgba(2, 132, 199, 0.9);
         border-color: #7dd3fc;
         font-size: 10px;
         display: none;
@@ -299,7 +367,6 @@ window.GTA7 = window.GTA7 || {};
     root.innerHTML = `
       <div id="mob-utility-bar">
         <button class="mob-pill" id="mob-btn-map">🗺️ MAP</button>
-        <button class="mob-pill" id="mob-btn-weapon">🔫 WPN</button>
         <button class="mob-pill" id="mob-btn-throwtype">💣 TYPE</button>
         <button class="mob-pill" id="mob-btn-radio">📻 RADIO</button>
         <button class="mob-pill" id="mob-btn-horn">📣 HORN</button>
@@ -307,29 +374,29 @@ window.GTA7 = window.GTA7 || {};
       </div>
 
       <div id="mob-joy-zone">
-        <svg id="mob-joy-web" viewBox="0 0 188 188">
-          <circle cx="94" cy="94" r="64" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.55"/>
-          <circle cx="94" cy="94" r="40" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.45"/>
-          <line x1="94" y1="22" x2="94" y2="166" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
-          <line x1="22" y1="94" x2="166" y2="94" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
-          <line x1="42" y1="42" x2="146" y2="146" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
-          <line x1="146" y1="42" x2="42" y2="146" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
-          <line id="mob-web-tether" x1="94" y1="94" x2="94" y2="94" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+        <svg id="mob-joy-web" viewBox="0 0 196 196">
+          <circle cx="98" cy="98" r="68" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.55"/>
+          <circle cx="98" cy="98" r="42" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.45"/>
+          <line x1="98" y1="22" x2="98" y2="174" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+          <line x1="22" y1="98" x2="174" y2="98" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+          <line x1="44" y1="44" x2="152" y2="152" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+          <line x1="152" y1="44" x2="44" y2="152" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+          <line id="mob-web-tether" x1="98" y1="98" x2="98" y2="98" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
         </svg>
-        <div class="mob-arrow" id="mob-arrow-up">▲</div>
-        <div class="mob-arrow" id="mob-arrow-down">▼</div>
-        <div class="mob-arrow" id="mob-arrow-left">◄</div>
-        <div class="mob-arrow" id="mob-arrow-right">►</div>
+        <button id="mob-btn-recycle-wpn" title="Cycle Weapon">♻</button>
+        <div class="mob-web-arrow" id="mob-arrow-left">◄</div>
+        <div class="mob-web-arrow" id="mob-arrow-right">►</div>
         <div id="mob-joy-knob"></div>
+        <button id="mob-btn-jump-web">JUMP</button>
       </div>
 
-      <div id="mob-action-cluster">
-        <button class="mob-btn" id="mob-btn-fire">FIRE</button>
+      <div id="mob-left-cluster">
+        <button class="mob-fb-arrow" id="mob-arrow-fwd">▲</button>
+        <button class="mob-fb-arrow" id="mob-arrow-back">▼</button>
+        <button class="mob-btn" id="mob-btn-q">Q</button>
+        <button class="mob-btn" id="mob-btn-e">E</button>
         <button class="mob-btn" id="mob-btn-interact">USE /<br/>CAR</button>
-        <button class="mob-btn" id="mob-btn-jump">JUMP</button>
         <button class="mob-btn" id="mob-btn-grenade">NADE</button>
-        <button class="mob-btn" id="mob-btn-punch">Q</button>
-        <button class="mob-btn" id="mob-btn-kick">E</button>
         <button class="mob-btn" id="mob-btn-alt-up">UP</button>
         <button class="mob-btn" id="mob-btn-alt-down">DN</button>
       </div>
@@ -339,25 +406,35 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     if (!S) return;
 
-    // 3. Hybrid Arrow D-Pad + Joystick Webbing -> drives GTA7.State.keys w/a/s/d
+    const isMobileViewport = () =>
+      window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+
+    function fireWeaponOnce() {
+      if (typeof GTA7.firePlayerWeapon === 'function') {
+        GTA7.firePlayerWeapon(null);
+      }
+    }
+
+    function isArmed() {
+      const w = S.player && S.player.currentWeapon;
+      return Boolean(w && w !== 'fists');
+    }
+
+    // 3. Right Webbed Pad (Left/Right arrows + Joystick drag) -> drives a/d and optional w/s
     const joyZone = document.getElementById('mob-joy-zone');
     const joyKnob = document.getElementById('mob-joy-knob');
     const webTether = document.getElementById('mob-web-tether');
-    const arrowUp = document.getElementById('mob-arrow-up');
-    const arrowDown = document.getElementById('mob-arrow-down');
     const arrowLeft = document.getElementById('mob-arrow-left');
     const arrowRight = document.getElementById('mob-arrow-right');
 
     let joyTouchId = null;
-    const maxRadius = 60;
+    const maxRadius = 56;
 
-    function applyDir(up, down, left, right) {
-      S.keys['w'] = up;
-      S.keys['s'] = down;
+    function setStrafeState(left, right, upFromStick, downFromStick) {
       S.keys['a'] = left;
       S.keys['d'] = right;
-      arrowUp.classList.toggle('active', up);
-      arrowDown.classList.toggle('active', down);
+      if (upFromStick) S.keys['w'] = true;
+      if (downFromStick) S.keys['s'] = true;
       arrowLeft.classList.toggle('active', left);
       arrowRight.classList.toggle('active', right);
     }
@@ -365,9 +442,12 @@ window.GTA7 = window.GTA7 || {};
     function resetJoystick() {
       joyTouchId = null;
       joyKnob.style.transform = 'translate(0px, 0px)';
-      webTether.setAttribute('x2', '94');
-      webTether.setAttribute('y2', '94');
-      applyDir(false, false, false, false);
+      webTether.setAttribute('x2', '98');
+      webTether.setAttribute('y2', '98');
+      S.keys['a'] = false;
+      S.keys['d'] = false;
+      arrowLeft.classList.remove('active');
+      arrowRight.classList.remove('active');
     }
 
     function updateJoystick(clientX, clientY) {
@@ -384,19 +464,20 @@ window.GTA7 = window.GTA7 || {};
       }
 
       joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-      webTether.setAttribute('x2', String(94 + dx));
-      webTether.setAttribute('y2', String(94 + dy));
+      webTether.setAttribute('x2', String(98 + dx));
+      webTether.setAttribute('y2', String(98 + dy));
 
       const threshold = 14;
-      applyDir(
-        dy < -threshold,
-        dy > threshold,
+      setStrafeState(
         dx < -threshold,
-        dx > threshold
+        dx > threshold,
+        dy < -threshold * 1.4,
+        dy > threshold * 1.4
       );
     }
 
     joyZone.addEventListener('touchstart', (e) => {
+      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-jump-web')) return;
       e.preventDefault();
       if (joyTouchId === null) {
         const t = e.changedTouches[0];
@@ -422,26 +503,37 @@ window.GTA7 = window.GTA7 || {};
     });
     joyZone.addEventListener('touchcancel', resetJoystick);
 
-    // 4. Touch Camera Look (drag anywhere on open canvas)
+    // 4. Touch Camera Look + Tap-to-Fire on Mobile Canvas
     let lookTouchId = null;
+    let lookStartX = 0;
+    let lookStartY = 0;
     let lastLookX = 0;
     let lastLookY = 0;
+    let movedDuringTouch = false;
+
     const canvasWrap = document.getElementById('canvas-container');
     if (canvasWrap) {
       canvasWrap.addEventListener('touchstart', (e) => {
+        if (!isMobileViewport()) return;
         if (e.target.closest('#gta7-mobile-controls')) return;
         const t = e.changedTouches[0];
         lookTouchId = t.identifier;
+        lookStartX = t.clientX;
+        lookStartY = t.clientY;
         lastLookX = t.clientX;
         lastLookY = t.clientY;
+        movedDuringTouch = false;
       }, { passive: true });
 
       canvasWrap.addEventListener('touchmove', (e) => {
-        if (lookTouchId === null) return;
+        if (!isMobileViewport() || lookTouchId === null) return;
         for (const t of e.changedTouches) {
           if (t.identifier === lookTouchId) {
             const dx = t.clientX - lastLookX;
             const dy = t.clientY - lastLookY;
+            if (Math.hypot(t.clientX - lookStartX, t.clientY - lookStartY) > 10) {
+              movedDuringTouch = true;
+            }
             lastLookX = t.clientX;
             lastLookY = t.clientY;
             S.mouse.lookOffset -= dx * 0.008;
@@ -451,15 +543,29 @@ window.GTA7 = window.GTA7 || {};
         }
       }, { passive: true });
 
-      const endLook = () => {
+      const endLookOrTapFire = (e) => {
+        if (!isMobileViewport()) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookTouchId) {
+            const wasTap = !movedDuringTouch;
+            lookTouchId = null;
+            S.mouse.lookOffset = 0;
+            if (wasTap && !(S.player && S.player.activeModal)) {
+              fireWeaponOnce();
+            }
+            break;
+          }
+        }
+      };
+
+      canvasWrap.addEventListener('touchend', endLookOrTapFire, { passive: true });
+      canvasWrap.addEventListener('touchcancel', () => {
         lookTouchId = null;
         S.mouse.lookOffset = 0;
-      };
-      canvasWrap.addEventListener('touchend', endLook, { passive: true });
-      canvasWrap.addEventListener('touchcancel', endLook, { passive: true });
+      }, { passive: true });
     }
 
-    // 5. Hold-to-repeat / Tap button bindings
+    // 5. Button Bindings
     const bindHoldKey = (id, keyName) => {
       const btn = document.getElementById(id);
       if (!btn) return;
@@ -494,45 +600,84 @@ window.GTA7 = window.GTA7 || {};
       btn.addEventListener('mousedown', trigger);
     };
 
-    // Action Buttons
-    let fireInterval = null;
-    const fireBtn = document.getElementById('mob-btn-fire');
-    const startFire = (e) => {
+    // Left Forward / Back arrows
+    bindHoldKey('mob-arrow-fwd', 'w');
+    bindHoldKey('mob-arrow-back', 's');
+
+    // Jump built into webbed pad
+    bindHoldKey('mob-btn-jump-web', ' ');
+
+    // Small recycle weapon-cycle button built into webbed pad
+    bindTap('mob-btn-recycle-wpn', () => {
+      const p = S.player;
+      if (!p) return;
+      const list = p.weapons && p.weapons.length ? p.weapons : ['fists'];
+      const next = (list.indexOf(p.currentWeapon) + 1) % list.length;
+      p.currentWeapon = list[next];
+    });
+
+    // Q and E buttons: punch/kick when unarmed, fire weapon when armed
+    let qFireInterval = null;
+    const qBtn = document.getElementById('mob-btn-q');
+    const startQ = (e) => {
       e.preventDefault();
-      fireBtn.classList.add('active');
-      if (typeof GTA7.firePlayerWeapon === 'function') GTA7.firePlayerWeapon(null);
-      if (!fireInterval) {
-        fireInterval = setInterval(() => {
-          if (typeof GTA7.firePlayerWeapon === 'function') GTA7.firePlayerWeapon(null);
-        }, 120);
+      qBtn.classList.add('active');
+      if (isArmed()) {
+        fireWeaponOnce();
+        if (!qFireInterval) {
+          qFireInterval = setInterval(fireWeaponOnce, 120);
+        }
+      } else if (typeof GTA7.triggerMelee === 'function') {
+        GTA7.triggerMelee('punch');
       }
     };
-    const stopFire = () => {
-      fireBtn.classList.remove('active');
-      if (fireInterval) {
-        clearInterval(fireInterval);
-        fireInterval = null;
+    const stopQ = () => {
+      qBtn.classList.remove('active');
+      if (qFireInterval) {
+        clearInterval(qFireInterval);
+        qFireInterval = null;
       }
     };
-    fireBtn.addEventListener('touchstart', startFire, { passive: false });
-    fireBtn.addEventListener('touchend', stopFire);
-    fireBtn.addEventListener('touchcancel', stopFire);
-    fireBtn.addEventListener('mousedown', startFire);
-    fireBtn.addEventListener('mouseup', stopFire);
-    fireBtn.addEventListener('mouseleave', stopFire);
+    qBtn.addEventListener('touchstart', startQ, { passive: false });
+    qBtn.addEventListener('touchend', stopQ);
+    qBtn.addEventListener('touchcancel', stopQ);
+    qBtn.addEventListener('mousedown', startQ);
+    qBtn.addEventListener('mouseup', stopQ);
+    qBtn.addEventListener('mouseleave', stopQ);
+
+    let eFireInterval = null;
+    const eBtn = document.getElementById('mob-btn-e');
+    const startE = (e) => {
+      e.preventDefault();
+      eBtn.classList.add('active');
+      if (isArmed()) {
+        fireWeaponOnce();
+        if (!eFireInterval) {
+          eFireInterval = setInterval(fireWeaponOnce, 120);
+        }
+      } else if (typeof GTA7.triggerMelee === 'function') {
+        GTA7.triggerMelee('kick');
+      }
+    };
+    const stopE = () => {
+      eBtn.classList.remove('active');
+      if (eFireInterval) {
+        clearInterval(eFireInterval);
+        eFireInterval = null;
+      }
+    };
+    eBtn.addEventListener('touchstart', startE, { passive: false });
+    eBtn.addEventListener('touchend', stopE);
+    eBtn.addEventListener('touchcancel', stopE);
+    eBtn.addEventListener('mousedown', startE);
+    eBtn.addEventListener('mouseup', stopE);
+    eBtn.addEventListener('mouseleave', stopE);
 
     bindTap('mob-btn-interact', () => {
       if (typeof GTA7.handleInteract === 'function') GTA7.handleInteract();
     });
-    bindHoldKey('mob-btn-jump', ' ');
     bindTap('mob-btn-grenade', () => {
       if (typeof GTA7.throwGrenade === 'function') GTA7.throwGrenade();
-    });
-    bindTap('mob-btn-punch', () => {
-      if (typeof GTA7.triggerMelee === 'function') GTA7.triggerMelee('punch');
-    });
-    bindTap('mob-btn-kick', () => {
-      if (typeof GTA7.triggerMelee === 'function') GTA7.triggerMelee('kick');
     });
 
     // Aircraft altitude buttons
@@ -542,12 +687,6 @@ window.GTA7 = window.GTA7 || {};
     // Utility Bar
     bindTap('mob-btn-map', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
-    });
-    bindTap('mob-btn-weapon', () => {
-      const p = S.player;
-      const list = p.weapons || ['fists'];
-      const next = (list.indexOf(p.currentWeapon) + 1) % list.length;
-      p.currentWeapon = list[next];
     });
     bindTap('mob-btn-throwtype', () => {
       const types = ['frag', 'flash', 'smoke'];
@@ -573,9 +712,9 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    // 6. Dynamic Context Labels (On-Foot vs Driving vs Flying vs Freefall)
+    // 6. Dynamic Context Labels (On-Foot vs Driving vs Flying vs Freefall + Armed vs Unarmed)
     const interactBtn = document.getElementById('mob-btn-interact');
-    const jumpBtn = document.getElementById('mob-btn-jump');
+    const jumpWebBtn = document.getElementById('mob-btn-jump-web');
     const altUpBtn = document.getElementById('mob-btn-alt-up');
     const altDnBtn = document.getElementById('mob-btn-alt-down');
     const radioBtn = document.getElementById('mob-btn-radio');
@@ -587,24 +726,28 @@ window.GTA7 = window.GTA7 || {};
 
       root.classList.toggle('hidden', Boolean(p.activeModal));
 
+      const armed = isArmed();
+      qBtn.textContent = armed ? 'Q 🔥' : 'Q';
+      eBtn.textContent = armed ? 'E 🔥' : 'E';
+
       if (p.inVehicle) {
         const isAir = ['plane', 'jet', 'helicopter'].includes(p.inVehicle.type);
         interactBtn.innerHTML = 'EXIT<br/>CAR';
-        jumpBtn.textContent = isAir ? 'TRIM' : 'BRAKE';
+        jumpWebBtn.textContent = isAir ? 'TRIM' : 'BRAKE';
         altUpBtn.style.display = isAir ? 'flex' : 'none';
         altDnBtn.style.display = isAir ? 'flex' : 'none';
         radioBtn.style.display = 'inline-block';
         hornBtn.style.display = 'inline-block';
       } else if (p.isFreefalling) {
         interactBtn.innerHTML = p.parachuteOpen ? 'GLIDE' : 'PULL<br/>CHUTE';
-        jumpBtn.textContent = 'DROP';
+        jumpWebBtn.textContent = 'DROP';
         altUpBtn.style.display = 'none';
         altDnBtn.style.display = 'none';
         radioBtn.style.display = 'none';
         hornBtn.style.display = 'none';
       } else {
         interactBtn.innerHTML = 'USE /<br/>CAR';
-        jumpBtn.textContent = 'JUMP';
+        jumpWebBtn.textContent = 'JUMP';
         altUpBtn.style.display = 'none';
         altDnBtn.style.display = 'none';
         radioBtn.style.display = 'none';
