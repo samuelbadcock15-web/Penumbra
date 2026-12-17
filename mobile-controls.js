@@ -566,7 +566,9 @@ window.GTA7 = window.GTA7 || {};
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
 
+    // Strip "[TAB] MAP" / "TAB: MAP" / "TAB MAP" from the time/daytime HUD line on mobile only
     function stripTabMapHint() {
+      if (!isMobileViewport()) return;
       const hud = document.getElementById('hud') || document.body;
       const candidates = hud.querySelectorAll('span, div, small, p');
       for (const el of candidates) {
@@ -627,12 +629,6 @@ window.GTA7 = window.GTA7 || {};
     function ensureKeysObject() {
       if (!S.keys || typeof S.keys !== 'object') {
         S.keys = {};
-      }
-    }
-
-    function ensureMouseObject() {
-      if (!S.mouse || typeof S.mouse !== 'object') {
-        S.mouse = {};
       }
     }
 
@@ -765,77 +761,6 @@ window.GTA7 = window.GTA7 || {};
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
     mapCloseBtn.addEventListener('click', closeMapOverlay);
 
-    const canvasWrap = document.getElementById('canvas-container');
-
-    function syncMouseToTap(clientX, clientY) {
-      ensureMouseObject();
-      const rect = canvasWrap
-        ? canvasWrap.getBoundingClientRect()
-        : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-      const w = rect.width || window.innerWidth;
-      const h = rect.height || window.innerHeight;
-      const ndcX = ((clientX - rect.left) / w) * 2 - 1;
-      const ndcY = -((clientY - rect.top) / h) * 2 + 1;
-
-      S.mouse.x = clientX;
-      S.mouse.y = clientY;
-      S.mouse.clientX = clientX;
-      S.mouse.clientY = clientY;
-      S.mouse.ndcX = ndcX;
-      S.mouse.ndcY = ndcY;
-
-      return { clientX, clientY, ndcX, ndcY };
-    }
-
-    function getAimTargetFromTap(clientX, clientY) {
-      const coords = syncMouseToTap(clientX, clientY);
-      const target = {
-        screenX: coords.clientX,
-        screenY: coords.clientY,
-        ndcX: coords.ndcX,
-        ndcY: coords.ndcY,
-        worldPoint: null
-      };
-
-      const cam = (S && S.camera) || (window.GTA7 && window.GTA7.camera);
-      const scene = (S && S.scene) || (window.GTA7 && window.GTA7.scene);
-
-      if (window.THREE && cam && typeof cam.getWorldDirection === 'function') {
-        const raycaster = new THREE.Raycaster();
-        raycaster.setFromCamera({ x: coords.ndcX, y: coords.ndcY }, cam);
-
-        let hitPoint = null;
-        if (scene && Array.isArray(scene.children)) {
-          const hits = raycaster.intersectObjects(scene.children, true);
-          const validHit = hits.find((hItem) => hItem.distance > 1.2);
-          if (validHit) {
-            hitPoint = validHit.point.clone();
-          }
-        }
-
-        if (!hitPoint) {
-          hitPoint = new THREE.Vector3();
-          raycaster.ray.at(60, hitPoint);
-        }
-
-        target.worldPoint = hitPoint;
-      }
-
-      S.mobileAimTarget = target;
-      return target;
-    }
-
-    function fireWeaponAtTap(clientX, clientY) {
-      if (typeof GTA7.firePlayerWeapon !== 'function') return;
-
-      if (typeof clientX === 'number' && typeof clientY === 'number') {
-        const aim = getAimTargetFromTap(clientX, clientY);
-        GTA7.firePlayerWeapon(aim.worldPoint || aim);
-      } else {
-        GTA7.firePlayerWeapon(null);
-      }
-    }
-
     function fireWeaponOnce() {
       if (typeof GTA7.firePlayerWeapon === 'function') {
         GTA7.firePlayerWeapon(null);
@@ -925,7 +850,8 @@ window.GTA7 = window.GTA7 || {};
     });
     joyZone.addEventListener('touchcancel', resetJoystick);
 
-    // 4. Touch Camera Look + Tap-to-Fire at Tapped Coordinates on Mobile Canvas
+    // 4. Touch Camera Look + Tap-to-Fire on Mobile Canvas
+    const canvasWrap = document.getElementById('canvas-container');
     if (canvasWrap) {
       canvasWrap.addEventListener('touchstart', (e) => {
         if (!isMobileViewport()) return;
@@ -939,7 +865,6 @@ window.GTA7 = window.GTA7 || {};
         lastLookX = t.clientX;
         lastLookY = t.clientY;
         movedDuringTouch = false;
-        syncMouseToTap(t.clientX, t.clientY);
       }, { passive: false });
 
       canvasWrap.addEventListener('touchmove', (e) => {
@@ -955,10 +880,8 @@ window.GTA7 = window.GTA7 || {};
             }
             lastLookX = t.clientX;
             lastLookY = t.clientY;
-            ensureMouseObject();
             S.mouse.lookOffset -= dx * 0.008;
             S.mouse.pitch = Math.max(0.12, Math.min(1.1, S.mouse.pitch + dy * 0.005));
-            syncMouseToTap(t.clientX, t.clientY);
             break;
           }
         }
@@ -971,14 +894,10 @@ window.GTA7 = window.GTA7 || {};
         for (const t of e.changedTouches) {
           if (t.identifier === lookTouchId) {
             const wasTap = !movedDuringTouch;
-            const tapX = t.clientX;
-            const tapY = t.clientY;
             lookTouchId = null;
-            if (S.mouse) {
-              S.mouse.lookOffset = 0;
-            }
+            S.mouse.lookOffset = 0;
             if (wasTap && !(S.player && S.player.activeModal)) {
-              fireWeaponAtTap(tapX, tapY);
+              fireWeaponOnce();
             }
             break;
           }
@@ -988,9 +907,7 @@ window.GTA7 = window.GTA7 || {};
       canvasWrap.addEventListener('touchend', endLookOrTapFire, { passive: false });
       canvasWrap.addEventListener('touchcancel', () => {
         lookTouchId = null;
-        if (S.mouse) {
-          S.mouse.lookOffset = 0;
-        }
+        S.mouse.lookOffset = 0;
       }, { passive: true });
     }
 
