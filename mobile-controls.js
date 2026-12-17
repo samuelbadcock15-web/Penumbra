@@ -550,7 +550,6 @@ window.GTA7 = window.GTA7 || {};
     }
 
     function findActiveMapBox() {
-      // Look for any visible element that contains "tab" or "esc" to close, or is a visible map container/canvas
       const allEls = document.querySelectorAll('div, section, aside, canvas');
       for (const el of allEls) {
         if (el === root || root.contains(el) || el === mapCloseBtn || el.id === 'radar-canvas') continue;
@@ -588,7 +587,6 @@ window.GTA7 = window.GTA7 || {};
         mapCloseBtn.style.left = 'auto';
         return;
       }
-      // Place red X right at the top-right corner of the minimap / map box
       const topPos = Math.max(8, Math.round(box.rect.top - 8));
       const rightPos = Math.max(8, Math.round(window.innerWidth - box.rect.right - 8));
       mapCloseBtn.style.top = `${topPos}px`;
@@ -597,18 +595,42 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const closeMapOverlay = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       clearTextSelection();
       resetAllMovementInputs();
 
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
-
+      // Clear state flags commonly used for map / modal overlays
       if (S.player) S.player.activeModal = null;
+      if (S.mapOpen !== undefined) S.mapOpen = false;
+      if (S.isMapOpen !== undefined) S.isMapOpen = false;
+      if (S.showMap !== undefined) S.showMap = false;
+
+      // Dispatch keydown/keyup for Escape and Tab
+      for (const k of [
+        { key: 'Escape', code: 'Escape', keyCode: 27, which: 27 },
+        { key: 'Tab', code: 'Tab', keyCode: 9, which: 9 }
+      ]) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { ...k, bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { ...k, bubbles: true }));
+      }
+
+      // Hide any active map overlay element if still visible
+      const box = findActiveMapBox();
+      if (box && box.el && box.el.tagName !== 'CANVAS') {
+        box.el.classList.remove('open', 'active', 'visible', 'show');
+        box.el.style.display = 'none';
+      }
+
       resetAllMovementInputs();
       mapCloseBtn.classList.remove('show');
     };
+
+    GTA7.forceCloseMap = closeMapOverlay;
+
+    mapCloseBtn.addEventListener('pointerdown', closeMapOverlay);
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
     mapCloseBtn.addEventListener('click', closeMapOverlay);
 
