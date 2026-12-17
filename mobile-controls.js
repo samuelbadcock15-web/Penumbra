@@ -474,6 +474,64 @@ window.GTA7 = window.GTA7 || {};
       }
     }, { passive: false });
 
+    // 3. Right Webbed Pad (Left/Right arrows + Joystick drag) -> drives a/d and optional w/s
+    const joyZone = document.getElementById('mob-joy-zone');
+    const joyKnob = document.getElementById('mob-joy-knob');
+    const webTether = document.getElementById('mob-web-tether');
+    const arrowLeft = document.getElementById('mob-arrow-left');
+    const arrowRight = document.getElementById('mob-arrow-right');
+    const arrowFwd = document.getElementById('mob-arrow-fwd');
+    const arrowBack = document.getElementById('mob-arrow-back');
+    const jumpWebBtn = document.getElementById('mob-btn-jump-web');
+
+    let joyTouchId = null;
+    const maxRadius = 56;
+
+    let lookTouchId = null;
+    let lookStartX = 0;
+    let lookStartY = 0;
+    let lastLookX = 0;
+    let lastLookY = 0;
+    let movedDuringTouch = false;
+
+    function resetJoystick() {
+      joyTouchId = null;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      webTether.setAttribute('x2', '98');
+      webTether.setAttribute('y2', '98');
+      S.keys['a'] = false;
+      S.keys['d'] = false;
+      arrowLeft.classList.remove('active');
+      arrowRight.classList.remove('active');
+    }
+
+    // Reset all movement keys and active touch controls whenever opening/closing modals or map
+    function resetAllMovementInputs() {
+      joyTouchId = null;
+      lookTouchId = null;
+      movedDuringTouch = false;
+      if (S && S.keys) {
+        S.keys['w'] = false;
+        S.keys['s'] = false;
+        S.keys['a'] = false;
+        S.keys['d'] = false;
+        S.keys[' '] = false;
+        S.keys['q'] = false;
+        S.keys['e'] = false;
+      }
+      if (S && S.mouse) {
+        S.mouse.lookOffset = 0;
+      }
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      webTether.setAttribute('x2', '98');
+      webTether.setAttribute('y2', '98');
+      arrowLeft.classList.remove('active');
+      arrowRight.classList.remove('active');
+      arrowFwd.classList.remove('active');
+      arrowBack.classList.remove('active');
+      jumpWebBtn.classList.remove('active');
+    }
+
     function getVisibleMapElements() {
       const found = [];
       const candidates = document.querySelectorAll(
@@ -505,6 +563,7 @@ window.GTA7 = window.GTA7 || {};
       e.preventDefault();
       e.stopPropagation();
       clearTextSelection();
+      resetAllMovementInputs();
 
       // 1. Try native key listeners first
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
@@ -519,6 +578,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       if (S.player) S.player.activeModal = null;
+      resetAllMovementInputs();
       mapCloseBtn.classList.remove('show');
     };
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
@@ -535,16 +595,6 @@ window.GTA7 = window.GTA7 || {};
       return Boolean(w && w !== 'fists');
     }
 
-    // 3. Right Webbed Pad (Left/Right arrows + Joystick drag) -> drives a/d and optional w/s
-    const joyZone = document.getElementById('mob-joy-zone');
-    const joyKnob = document.getElementById('mob-joy-knob');
-    const webTether = document.getElementById('mob-web-tether');
-    const arrowLeft = document.getElementById('mob-arrow-left');
-    const arrowRight = document.getElementById('mob-arrow-right');
-
-    let joyTouchId = null;
-    const maxRadius = 56;
-
     function setStrafeState(left, right, upFromStick, downFromStick) {
       S.keys['a'] = left;
       S.keys['d'] = right;
@@ -552,17 +602,6 @@ window.GTA7 = window.GTA7 || {};
       if (downFromStick) S.keys['s'] = true;
       arrowLeft.classList.toggle('active', left);
       arrowRight.classList.toggle('active', right);
-    }
-
-    function resetJoystick() {
-      joyTouchId = null;
-      joyKnob.style.transform = 'translate(0px, 0px)';
-      webTether.setAttribute('x2', '98');
-      webTether.setAttribute('y2', '98');
-      S.keys['a'] = false;
-      S.keys['d'] = false;
-      arrowLeft.classList.remove('active');
-      arrowRight.classList.remove('active');
     }
 
     function updateJoystick(clientX, clientY) {
@@ -619,13 +658,6 @@ window.GTA7 = window.GTA7 || {};
     joyZone.addEventListener('touchcancel', resetJoystick);
 
     // 4. Touch Camera Look + Tap-to-Fire on Mobile Canvas (with preventDefault to avoid long-press vibrate)
-    let lookTouchId = null;
-    let lookStartX = 0;
-    let lookStartY = 0;
-    let lastLookX = 0;
-    let lastLookY = 0;
-    let movedDuringTouch = false;
-
     const canvasWrap = document.getElementById('canvas-container');
     if (canvasWrap) {
       canvasWrap.addEventListener('touchstart', (e) => {
@@ -807,6 +839,7 @@ window.GTA7 = window.GTA7 || {};
 
     // Utility Bar
     bindTap('mob-btn-map', () => {
+      resetAllMovementInputs();
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
     });
     bindTap('mob-btn-throwtype', () => {
@@ -835,17 +868,23 @@ window.GTA7 = window.GTA7 || {};
 
     // 6. Dynamic Context Labels (On-Foot vs Driving vs Flying vs Freefall + Armed vs Unarmed)
     const interactBtn = document.getElementById('mob-btn-interact');
-    const jumpWebBtn = document.getElementById('mob-btn-jump-web');
     const altUpBtn = document.getElementById('mob-btn-alt-up');
     const altDnBtn = document.getElementById('mob-btn-alt-down');
     const radioBtn = document.getElementById('mob-btn-radio');
     const hornBtn = document.getElementById('mob-btn-horn');
+
+    let wasModalOpen = false;
 
     setInterval(() => {
       const p = S.player;
       if (!p) return;
 
       const modalOpen = Boolean(p.activeModal) || isMapOverlayVisible();
+      if (modalOpen !== wasModalOpen) {
+        wasModalOpen = modalOpen;
+        resetAllMovementInputs();
+      }
+
       root.classList.toggle('hidden', modalOpen);
       mapCloseBtn.classList.toggle('show', isMobileViewport() && modalOpen);
 
