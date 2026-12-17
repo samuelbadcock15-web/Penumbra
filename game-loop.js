@@ -99,7 +99,6 @@ window.GTA7 = window.GTA7 || {};
     }
   });
 
-  // Click on a Police / Ambulance vehicle on PC to toggle its siren
   renderer.domElement.addEventListener('click', (e) => {
     if (e.button !== 0 || worldMapOpen) return;
     const S = GTA7.State;
@@ -776,18 +775,20 @@ window.GTA7 = window.GTA7 || {};
           const canLandOnRoof = v.type === 'jet' || v.type === 'helicopter';
           const craftHeight = v.type === 'plane' ? 9.0 : v.type === 'helicopter' || v.type === 'jet' ? 5.5 : 3.5;
 
-          if (typeof v.baseMaxSpeed !== 'number') v.baseMaxSpeed = v.maxSpeed;
+          if (typeof v.baseMaxSpeed !== 'number' || v.baseMaxSpeed <= 0) {
+            v.baseMaxSpeed = Math.min(2.4, Math.max(0.6, v.maxSpeed || 1.1));
+          }
           if (typeof v.engineTier !== 'number') v.engineTier = 0;
           if (typeof v.turboTier !== 'number') v.turboTier = 0;
 
-          // If your Customs wall sets v.hasNitro = true, promote n2oTier instead of wiping it!
           if (v.hasNitro && (!v.n2oTier || v.n2oTier <= 0)) {
             v.n2oTier = 1;
             v.maxNitro = 100;
-            v.nitro = 100;
+            if (typeof v.nitro !== 'number') v.nitro = 100;
           }
 
           if (typeof v.n2oTier !== 'number') v.n2oTier = v.hasNitro ? 1 : 0;
+          v.n2oLevel = v.n2oTier;
 
           if (v.n2oTier > 0) {
             v.hasNitro = true;
@@ -834,9 +835,11 @@ window.GTA7 = window.GTA7 || {};
           } else {
             v.stalledInWater = false;
 
-            const engineMult = 1 + (v.engineTier || 0) * 0.12;
-            const turboMult = 1 + (v.turboTier || 0) * 0.08;
-            const effectiveMaxSpeed = v.baseMaxSpeed * engineMult * turboMult;
+            // Tuned 5-tier progression so max speed at Lv 5 is fast yet controllable (~1.65x base)
+            const clampedEngine = Math.max(0, Math.min(5, v.engineTier || 0));
+            const clampedTurbo = Math.max(0, Math.min(5, v.turboTier || 0));
+            const speedMult = Math.min(1.65, 1 + clampedEngine * 0.08 + clampedTurbo * 0.04);
+            const effectiveMaxSpeed = v.baseMaxSpeed * speedMult;
 
             const accel =
               v.type === 'jet'
@@ -847,13 +850,13 @@ window.GTA7 = window.GTA7 || {};
                 ? 0.026
                 : isQuad
                 ? 0.064
-                : 0.045 * (1 + (v.engineTier || 0) * 0.1 + (v.turboTier || 0) * 0.1);
+                : 0.045 * (1 + clampedEngine * 0.07 + clampedTurbo * 0.07);
             const coastDrag = isBoat ? 0.986 : isQuad ? 0.968 : 0.97;
             const brakeDrag = isBoat ? 0.93 : isQuad ? 0.78 : 0.85;
 
             if (wantsNitro) {
-              const boostTopSpeed = effectiveMaxSpeed * (1.35 + (v.n2oTier || 1) * 0.05);
-              v.speed = Math.min(boostTopSpeed, v.speed + accel * 2.25);
+              const boostTopSpeed = effectiveMaxSpeed * (1.22 + (v.n2oTier || 1) * 0.035);
+              v.speed = Math.min(boostTopSpeed, v.speed + accel * 2.0);
               // Drains N2O while boosting — NO auto-replenish
               v.nitro = Math.max(0, v.nitro - 1.15);
             } else {
@@ -862,7 +865,6 @@ window.GTA7 = window.GTA7 || {};
               else v.speed *= coastDrag;
 
               if (brakingNow) v.speed *= brakeDrag;
-              // Intentionally NO v.nitro regen here so N2O is finite until refilled
             }
 
             const baseFloorY = GTA7.getAircraftSupportY(v.x, v.z, v.y, canLandOnRoof);
@@ -1424,11 +1426,12 @@ window.GTA7 = window.GTA7 || {};
       const isAir = p.inVehicle.type === 'plane' || p.inVehicle.type === 'jet' || p.inVehicle.type === 'helicopter';
       const alt = isAir ? ` • ALT ${Math.round(p.inVehicle.y * 10)} FT [Q/E]` : '';
       const waterTag = p.inVehicle.stalledInWater ? ' • STALLED IN WATER' : '';
+      const n2oLv = p.inVehicle.n2oLevel || p.inVehicle.n2oTier || 1;
       const nitroPct =
         p.inVehicle.hasNitro && (p.inVehicle.maxNitro || 0) > 0
           ? Math.round((Math.max(0, p.inVehicle.nitro || 0) / p.inVehicle.maxNitro) * 100)
           : 0;
-      const nitroTag = p.inVehicle.hasNitro ? ` • N2O ${nitroPct}% (T${p.inVehicle.n2oTier || 1})` : '';
+      const nitroTag = p.inVehicle.hasNitro ? ` • N2O ${nitroPct}% (T${n2oLv})` : '';
       document.getElementById('vehicle-info').textContent = `${p.inVehicle.name.toUpperCase()} • ${mph} MPH${alt}${nitroTag}${waterTag}`;
     } else if (p.isFreefalling) {
       const mode = p.parachuteOpen ? 'PARACHUTE GLIDING' : 'FREEFALL [R: CHUTE]';
