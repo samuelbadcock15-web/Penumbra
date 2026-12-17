@@ -18,6 +18,8 @@ window.GTA7 = window.GTA7 || {};
     wokeUpAlone: false,
     crowdSpawned: false,
     mUpdatedToCasino: false,
+    prevInVehicle: null,
+    carRadioCooldown: 0,
     crowdMeshes: [],
     casinoBeacon: null,
     bannerEl: null,
@@ -98,6 +100,43 @@ window.GTA7 = window.GTA7 || {};
     if (S.marcusMesh) {
       S.marcusMesh.visible = false;
     }
+  }
+
+  function triggerCarRadioChatter(p) {
+    if (!p || !p.inVehicle || p.activeModal) return;
+    if (Story.carRadioCooldown > 0) return;
+
+    const audio = GTA7.Audio;
+    if (!audio) return;
+
+    if (typeof audio.ensureRunning === 'function') {
+      audio.ensureRunning();
+    }
+    if (Array.isArray(audio.stations) && typeof audio.stationIdx === 'number') {
+      const st = audio.stations[audio.stationIdx];
+      if (!st || st.id === 'off') {
+        audio.stationIdx = 3; // 100.1 STORYLINE CHRONICLES
+        if (typeof audio.updateRadioHud === 'function') {
+          audio.updateRadioHud();
+        }
+      }
+    }
+    if (typeof audio.speakRadioSegment === 'function') {
+      audio.speakRadioSegment('fourYears', false, true);
+      Story.carRadioCooldown = 250;
+    }
+  }
+
+  function updateCarEntryRadioTrigger(p) {
+    if (!p) return;
+    if (Story.carRadioCooldown > 0) {
+      Story.carRadioCooldown--;
+    }
+    const currentVeh = p.inVehicle || null;
+    if (currentVeh && currentVeh !== Story.prevInVehicle) {
+      triggerCarRadioChatter(p);
+    }
+    Story.prevInVehicle = currentVeh;
   }
 
   function syncFourYearsLaterState(S, p) {
@@ -296,6 +335,7 @@ window.GTA7 = window.GTA7 || {};
 
     if (shouldStartFourYearsLater(S, p)) {
       Story.wokeUpAlone = true;
+      Story.prevInVehicle = p.inVehicle || null;
       syncFourYearsLaterState(S, p);
       spawnCheeringCrowd(S.scene, p);
       spawnRoyalMirageCasinoBeacon(S.scene);
@@ -311,6 +351,7 @@ window.GTA7 = window.GTA7 || {};
     if (Story.wokeUpAlone) {
       clearWantedLevel(S, p);
       updateCrowdCheers();
+      updateCarEntryRadioTrigger(p);
       if (Story.mUpdatedToCasino) {
         syncFourYearsLaterState(S, p);
       }
