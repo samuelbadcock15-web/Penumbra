@@ -1,186 +1,224 @@
-* {
+- {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
   user-select: none;
-  -webkit-user-select: none;
 }
 
-html, body {
-  width: 100%;
-  height: 100%;
+body {
+  background: #04060b;
+  color: #ffffff;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   overflow: hidden;
-  background: #070a14;
-  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-  color: #f8fafc;
+  width: 100vw;
+  height: 100vh;
 }
 
 #canvas-container {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
   z-index: 1;
-}
-
-#canvas-container canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
 }
 
 #hud {
   position: fixed;
   inset: 0;
-  z-index: 10;
   pointer-events: none;
+  z-index: 10;
 }
 
-.hidden {
-  display: none !important;
-}
-
-/* Top-Left HUD */
 .hud-top-left {
-  position: fixed;
-  top: 16px;
-  left: 16px;
+  position: absolute;
+  top: 22px;
+  left: 26px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  gap: 5px;
 }
 
 #district-name {
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 1.5px;
-  color: #ff2a85;
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: 2.5px;
+  background: linear-gradient(90deg, #ff2a85, #38bdf8, #a78bfa);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.95));
 }
 
 #time-display {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 1.5px;
   color: #e2e8f0;
-  letter-spacing: 0.5px;
+  text-shadow: 1px 1px 4px #000;
 }
 
 #wanted-stars {
-  font-size: 20px;
-  letter-spacing: 3px;
+  font-size: 26px;
+  letter-spacing: 5px;
   color: #facc15;
-  text-shadow: 0 0 10px rgba(250, 204, 21, 0.65);
+  text-shadow: 0 0 14px rgba(250, 204, 21, 0.75), 2px 2px 0 #000;
 }
 
 #dispatch-alert {
-  background: rgba(220, 38, 38, 0.88);
+  background: rgba(220, 38, 38, 0.9);
   border: 1px solid #fca5a5;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 10px;
+  padding: 5px 12px;
   border-radius: 6px;
-  letter-spacing: 0.6px;
-  animation: pulseAlert 0.85s infinite alternate;
-  width: fit-content;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fff;
+  animation: pulseAlert 0.8s infinite alternate;
+}
+
+#chute-warning {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(185, 28, 28, 0.94);
+  border: 2px solid #facc15;
+  padding: 14px 28px;
+  border-radius: 12px;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: #ffffff;
+  text-shadow: 0 2px 6px #000;
+  box-shadow: 0 0 35px rgba(239, 68, 68, 0.85);
+  animation: pulseAlert 0.35s infinite alternate;
+  z-index: 15;
+}
+
+@keyframes pulseAlert {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
 }
 
 #money-display {
-  font-size: 22px;
-  font-weight: 800;
+  font-size: 29px;
+  font-weight: 900;
   color: #4ade80;
-  letter-spacing: 0.5px;
-  margin-top: 2px;
+  text-shadow: 0 0 12px rgba(74, 222, 128, 0.35), 2px 2px 0 #000;
 }
 
-/* Top-Right HUD */
 .hud-top-right {
-  position: fixed;
-  top: 16px;
-  right: 16px;
+  position: absolute;
+  top: 22px;
+  right: 26px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  gap: 7px;
 }
 
 #health-bar-wrap,
 #armor-bar-wrap {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 11px;
+  justify-content: space-between;
+  width: 245px;
+  gap: 10px;
+  background: rgba(8, 13, 24, 0.78);
+  backdrop-filter: blur(12px);
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+#health-bar-wrap span {
   font-weight: 800;
-  letter-spacing: 1px;
+  font-size: 12px;
+  color: #fb7185;
+}
+
+#armor-bar-wrap span {
+  font-weight: 800;
+  font-size: 12px;
+  color: #38bdf8;
 }
 
 .bar-bg {
-  width: 150px;
-  height: 10px;
-  background: rgba(15, 23, 42, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 999px;
+  width: 155px;
+  height: 11px;
+  background: #1e293b;
+  border-radius: 6px;
   overflow: hidden;
 }
 
 #health-bar {
   height: 100%;
-  background: linear-gradient(90deg, #ef4444, #22c55e);
-  transition: width 0.15s ease-out;
+  background: linear-gradient(90deg, #f43f5e, #fb923c, #10b981);
+  transition: width 0.12s ease;
 }
 
 #armor-bar {
   height: 100%;
-  background: linear-gradient(90deg, #0ea5e9, #38bdf8);
-  transition: width 0.15s ease-out;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  transition: width 0.12s ease;
 }
 
 #weapon-info,
-#throwable-info,
+#throwable-info {
+  background: rgba(8, 13, 24, 0.78);
+  backdrop-filter: blur(12px);
+  padding: 6px 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #facc15;
+  border: 1px solid rgba(250, 204, 21, 0.4);
+}
+
+#throwable-info {
+  color: #fb923c;
+  border-color: rgba(251, 146, 60, 0.4);
+}
+
 #vehicle-info {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  color: #f1f5f9;
-  background: rgba(15, 23, 42, 0.65);
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(8, 13, 24, 0.78);
+  backdrop-filter: blur(12px);
+  padding: 7px 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.45);
 }
 
 #prompt-banner {
-  margin-top: 6px;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid #38bdf8;
-  color: #e0f2fe;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 7px 14px;
-  border-radius: 8px;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
-}
-
-/* Chute Warning */
-#chute-warning {
-  position: fixed;
-  top: 22%;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(220, 38, 38, 0.92);
-  border: 2px solid #fef08a;
-  color: #fff;
-  font-size: 18px;
-  font-weight: 900;
-  letter-spacing: 1.5px;
-  padding: 12px 24px;
+  background: linear-gradient(90deg, #ff2a85, #db2777);
+  padding: 9px 18px;
   border-radius: 10px;
-  box-shadow: 0 0 24px rgba(239, 68, 68, 0.85);
-  animation: pulseAlert 0.45s infinite alternate;
-  z-index: 30;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #fff;
+  box-shadow: 0 6px 22px rgba(255, 42, 133, 0.55);
 }
 
-/* Modals */
+#radar-canvas {
+  position: fixed;
+  bottom: 58px;
+  left: 26px;
+  width: 176px;
+  height: 176px;
+  border-radius: 50%;
+  border: 3px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 25px rgba(0, 0, 0, 0.85), inset 0 0 18px rgba(15, 23, 42, 0.9);
+  background: rgba(6, 11, 20, 0.88);
+  z-index: 12;
+}
+
+.hidden {
+  display: none !important;
+}
+
 #house-modal,
 #gunstore-modal,
 #style-modal,
@@ -188,52 +226,47 @@ html, body {
 #shop-modal {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.72);
-  backdrop-filter: blur(6px);
+  background: rgba(4, 7, 15, 0.82);
+  backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 50;
   pointer-events: auto;
-  padding: 16px;
+  z-index: 20;
 }
 
 .modal-card {
-  width: min(560px, 95vw);
-  max-height: 90vh;
-  overflow-y: auto;
-  background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(30, 27, 75, 0.95));
-  border: 1px solid rgba(255, 42, 133, 0.6);
-  border-radius: 14px;
-  padding: 22px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 28px rgba(255, 42, 133, 0.25);
+  background: #0b1220;
+  border: 2px solid #38bdf8;
+  border-radius: 18px;
+  padding: 28px;
+  width: 490px;
   text-align: center;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
 }
 
-.modal-card.gun-card {
-  border-color: rgba(248, 113, 113, 0.75);
+.gun-card {
+  border-color: #f43f5e;
 }
 
-.modal-card.style-card {
-  border-color: rgba(192, 132, 252, 0.75);
+.style-card {
+  border-color: #c084fc;
 }
 
-.modal-card.customs-card {
-  border-color: rgba(56, 189, 248, 0.75);
+.customs-card {
+  border-color: #facc15;
 }
 
 .modal-card h2 {
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: 1.2px;
-  color: #f8fafc;
+  font-size: 22px;
   margin-bottom: 6px;
+  color: #f8fafc;
 }
 
 .modal-card p {
-  font-size: 13px;
-  color: #cbd5e1;
-  margin-bottom: 16px;
+  color: #94a3b8;
+  margin-bottom: 18px;
+  font-size: 13.5px;
 }
 
 .modal-actions {
@@ -242,75 +275,285 @@ html, body {
   gap: 10px;
 }
 
-.modal-actions.grid-actions {
+.grid-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
 
-.modal-card button {
-  cursor: pointer;
-  background: linear-gradient(135deg, #ff2a85, #be185d);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  padding: 11px 14px;
+.modal-actions button {
+  padding: 11px 10px;
+  border-radius: 10px;
+  border: none;
+  font-weight: 800;
   font-size: 13px;
-  font-weight: 700;
-  transition: transform 0.12s ease, filter 0.12s ease;
+  cursor: pointer;
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  color: #060b14;
+  transition: transform 0.12s ease;
 }
 
-.modal-card button:hover {
-  filter: brightness(1.12);
-  transform: translateY(-1px);
+.gun-card .modal-actions button {
+  background: linear-gradient(90deg, #f43f5e, #fb923c);
+  color: #fff;
 }
 
-.modal-card button:active {
-  transform: translateY(0);
+.style-card .modal-actions button {
+  background: linear-gradient(90deg, #a855f7, #ec4899);
+  color: #fff;
 }
 
-.modal-card .secondary-btn {
-  background: rgba(51, 65, 85, 0.9);
-  border-color: rgba(148, 163, 184, 0.4);
+.customs-card .modal-actions button {
+  background: linear-gradient(90deg, #eab308, #f97316);
+  color: #090d16;
 }
 
-/* Controls Hint */
+.modal-actions button.secondary-btn {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+.modal-actions button:hover {
+  transform: scale(1.02);
+}
+
 #controls-hint {
-  position: fixed;
-  bottom: 12px;
+  position: absolute;
+  bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  color: #e2e8f0;
+  background: rgba(8, 13, 24, 0.85);
+  backdrop-filter: blur(10px);
+  padding: 9px 20px;
+  border-radius: 24px;
   font-size: 12px;
-  padding: 6px 14px;
-  border-radius: 999px;
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.15);
   white-space: nowrap;
-  max-width: 96vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-#controls-hint b {
-  color: #38bdf8;
-}
+water-and-ui-patch.js
+window.GTA7 = window.GTA7 || {};
 
-@keyframes pulseAlert {
-  from { opacity: 0.78; transform: scale(0.99); }
-  to { opacity: 1; transform: scale(1.02); }
-}
+(function () {
+  const S = GTA7.State;
 
-@media (max-width: 720px) {
-  .bar-bg {
-    width: 110px;
+  // 1. Guard scene-dependent helpers
+  ['detonateVehicle', 'triggerExplosion', 'updateGrenadesAndSmoke', 'spawnBullet'].forEach((fnName) => {
+    const orig = GTA7[fnName];
+    if (typeof orig === 'function') {
+      GTA7[fnName] = function () {
+        if (!GTA7.State || !GTA7.State.scene) return;
+        return orig.apply(this, arguments);
+      };
+    }
+  });
+
+  // 2. Center #story-tab-btn on mobile viewports
+  const fixStyle = document.createElement('style');
+  fixStyle.textContent = `
+    @media (pointer: coarse) and (max-width: 900px) {
+      #story-tab-btn {
+        top: auto !important;
+        bottom: 12px !important;
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+      }
+    }
+  `;
+  document.head.appendChild(fixStyle);
+
+  // 3. Shared Modal & Overlay Manager
+  const MODAL_IDS = [
+    'house-modal',
+    'gunstore-modal',
+    'style-modal',
+    'customs-modal',
+    'shop-modal',
+    'casino-modal',
+    'gym-modal',
+    'gas-modal',
+    'bank-modal'
+  ];
+
+  GTA7.UI = {
+    isAnyOpen() {
+      const mapEl = document.getElementById('world-map-overlay');
+      const storyEl = document.getElementById('story-modal-overlay');
+      const mapOpen = mapEl && !mapEl.classList.contains('hidden');
+      const storyOpen = storyEl && storyEl.classList.contains('open');
+      return Boolean((S && S.player && S.player.activeModal) || mapOpen || storyOpen);
+    },
+    openModal(modalName) {
+      if (!S || !S.player) return;
+      this.closeAll(false);
+      S.player.activeModal = modalName;
+      const el = document.getElementById(`${modalName}-modal`);
+      if (el) {
+        el.style.display = 'flex';
+        el.classList.remove('hidden');
+      }
+    },
+    closeAll(clearActive = true) {
+      if (clearActive && S && S.player) S.player.activeModal = null;
+      MODAL_IDS.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.add('hidden');
+        if (['casino-modal', 'gym-modal', 'gas-modal', 'bank-modal'].includes(id)) {
+          el.style.display = 'none';
+        }
+      });
+    }
+  };
+
+  GTA7.closeAllModals = function () {
+    GTA7.UI.closeAll(true);
+  };
+
+  // 4. Water Detection: Block 2 River + Block 3 Open Ocean
+  GTA7.isWaterAt = function (x, z) {
+    // Block 2 river channel around x = -400 (width 140 => -470..-330), excluding twin road bridges at z = 0 and z = -600
+    if (x >= -470 && x <= -330 && Math.abs(z) <= 1600) {
+      const onBridge0 = Math.abs(z - 0) < 15;
+      const onBridge600 = Math.abs(z - -600) < 15;
+      if (!onBridge0 && !onBridge600) return true;
+    }
+
+    // Block 3 ocean west of shoreline (excluding Sunset Marina pier at x in [-5860..-5750], z in [-411..-389])
+    const coastX = GTA7.Block3 && typeof GTA7.Block3.COAST_X === 'number' ? GTA7.Block3.COAST_X : -5750;
+    if (x < coastX - 55 && Math.abs(z) <= 2500) {
+      const onPier = x >= coastX - 120 && Math.abs(z - -400) < 12;
+      if (!onPier) return true;
+    }
+
+    return false;
+  };
+
+  // 5. Swimming + Floating Stalled Cars + Smooth Quad/Boat Handling
+  const origGetSurface = GTA7.getSurfaceHeightAt;
+  GTA7.getSurfaceHeightAt = function (x, z, currentY = 0) {
+    const baseY = typeof origGetSurface === 'function' ? origGetSurface.call(this, x, z, currentY) : 0;
+    if (baseY <= 0 && GTA7.isWaterAt(x, z)) {
+      return -0.35; // Swim depth slightly submerged so player doesn't walk on water
+    }
+    return baseY;
+  };
+
+  // Prevent water-stalled cars from catching fire or exploding
+  const origDamageVeh = GTA7.damageVehicle;
+  if (typeof origDamageVeh === 'function') {
+    GTA7.damageVehicle = function (veh, amount) {
+      if (veh && veh.stalledInWater && veh.type !== 'boat') return;
+      return origDamageVeh.apply(this, arguments);
+    };
   }
 
-  #controls-hint {
-    display: none;
-  }
+  let lastTick = performance.now();
+  setInterval(() => {
+    if (!S || !S.player) return;
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - lastTick) / 1000);
+    lastTick = now;
 
-  .modal-actions.grid-actions {
-    grid-template-columns: 1fr;
-  }
-}
+    // Drive AudioEngine smoothly with real elapsed time
+    if (GTA7.Audio && GTA7.Audio.unlocked && typeof GTA7.Audio.tick === 'function') {
+      GTA7.Audio.tick();
+    }
+
+    const p = S.player;
+    const k = S.keys || {};
+    const inWater = !p.inVehicle && p.y <= 0.1 && GTA7.isWaterAt(p.x, p.z);
+
+    if (inWater && !p.activeModal) {
+      p.isFreefalling = false;
+      p.parachuteOpen = false;
+      p.vy = 0;
+      p.y = -0.35 + Math.sin(now * 0.004) * 0.08;
+
+      if (k['a'] || k['arrowleft']) p.yaw += p.turnSpeed * 0.75;
+      if (k['d'] || k['arrowright']) p.yaw -= p.turnSpeed * 0.75;
+
+      let swimDir = 0;
+      if (k['w'] || k['arrowup']) swimDir += 1;
+      if (k['s'] || k['arrowdown']) swimDir -= 0.5;
+
+      if (swimDir !== 0) {
+        const swimSpeed = p.speed * 0.52;
+        const nx = p.x + Math.sin(p.yaw) * swimSpeed * swimDir;
+        const nz = p.z + Math.cos(p.yaw) * swimSpeed * swimDir;
+        if (!GTA7.collidesWithWorld(nx, nz, 1.3, true)) {
+          p.x = nx;
+          p.z = nz;
+        }
+        p.walkCycle += 0.16;
+      }
+
+      if (p.mesh) {
+        p.mesh.position.set(p.x, p.y, p.z);
+        p.mesh.rotation.y = p.yaw;
+        p.mesh.rotation.x = swimDir > 0 ? 0.35 : 0.05;
+        const rig = p.mesh.userData && p.mesh.userData.rig;
+        if (rig) {
+          const stroke = Math.sin(p.walkCycle * 1.4) * 0.7;
+          rig.leftArm.rotation.x = -1.1 + stroke;
+          rig.rightArm.rotation.x = -1.1 - stroke;
+          rig.leftLeg.rotation.x = -stroke * 0.6;
+          rig.rightLeg.rotation.x = stroke * 0.6;
+        }
+      }
+    }
+
+    // Smooth Quad & Boat tuning + floating dead cars in water
+    if (Array.isArray(S.vehicles)) {
+      for (const v of S.vehicles) {
+        if (!v || v.exploded || !v.mesh) continue;
+        const vInWater = GTA7.isWaterAt(v.x, v.z);
+
+        if (v.type === 'boat') {
+          if (v === p.inVehicle && !p.activeModal) {
+            // Smooth acceleration, glide, and speed-linked rudder turn
+            if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + 0.028 * (dt * 60));
+            else if (k['s'] || k['arrowdown']) v.speed = Math.max(-v.maxSpeed * 0.35, v.speed - 0.024 * (dt * 60));
+            else v.speed *= Math.pow(0.986, dt * 60);
+
+            if (k[' ']) v.speed *= Math.pow(0.93, dt * 60);
+
+            const steerFactor = Math.min(1, Math.abs(v.speed) / 0.8 + 0.25);
+            const dir = v.speed >= -0.02 ? 1 : -1;
+            if (k['a'] || k['arrowleft']) v.yaw += 0.024 * steerFactor * dir;
+            if (k['d'] || k['arrowright']) v.yaw -= 0.024 * steerFactor * dir;
+          }
+          if (vInWater) {
+            v.y = Math.sin(now * 0.003 + v.x * 0.01) * 0.18;
+            v.mesh.position.y = v.y;
+          }
+        } else if (v.type === 'quad') {
+          if (v === p.inVehicle && !p.activeModal && !v.stalledInWater) {
+            if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + 0.068 * (dt * 60));
+            else if (k['s'] || k['arrowdown']) v.speed = Math.max(-v.maxSpeed * 0.45, v.speed - 0.06 * (dt * 60));
+            else v.speed *= Math.pow(0.968, dt * 60);
+
+            if (k[' ']) v.speed *= Math.pow(0.78, dt * 60);
+
+            const dir = v.speed >= 0 ? 1 : -1;
+            if (k['a'] || k['arrowleft']) v.yaw += 0.056 * dir;
+            if (k['d'] || k['arrowright']) v.yaw -= 0.056 * dir;
+          }
+        } else if (vInWater && !['plane', 'jet', 'helicopter'].includes(v.type)) {
+          // Ground vehicles float on water, stall out, and do not explode
+          v.stalledInWater = true;
+          v.onFire = false;
+          if (v.fireMesh && S.scene) {
+            S.scene.remove(v.fireMesh);
+            v.fireMesh = null;
+          }
+          v.speed *= Math.pow(0.88, dt * 60);
+          v.y = 0.12 + Math.sin(now * 0.0035 + v.z * 0.02) * 0.1;
+          v.mesh.position.y = v.y;
+          v.mesh.rotation.z = Math.sin(now * 0.0025 + v.x * 0.02) * 0.05;
+        }
+      }
+    }
+  }, 16);
+})();
