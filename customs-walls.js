@@ -37,6 +37,22 @@ window.GTA7 = window.GTA7 || {};
     initialized: false
   };
 
+  function blockCustomsPopup() {
+    const S = GTA7.State;
+    if (Array.isArray(S && S.interactiveSpots)) {
+      for (let i = S.interactiveSpots.length - 1; i >= 0; i--) {
+        if (S.interactiveSpots[i].modal === 'customs') {
+          S.interactiveSpots.splice(i, 1);
+        }
+      }
+    }
+    const modal = document.getElementById('customs-modal');
+    if (modal) modal.classList.add('hidden');
+    if (S && S.player && S.player.activeModal === 'customs') {
+      S.player.activeModal = null;
+    }
+  }
+
   function ensureToast() {
     if (CustomsWalls.toastEl) return CustomsWalls.toastEl;
     const hud = document.getElementById('hud');
@@ -91,7 +107,7 @@ window.GTA7 = window.GTA7 || {};
     if (!S || !p) return null;
     if (p.inVehicle && !p.inVehicle.exploded) return p.inVehicle;
     if (Array.isArray(S.vehicles)) {
-      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 18) || null;
+      return S.vehicles.find((veh) => !veh.exploded && Math.hypot(veh.x - p.x, veh.z - p.z) < 20) || null;
     }
     return null;
   }
@@ -104,8 +120,7 @@ window.GTA7 = window.GTA7 || {};
       const ghostMat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.42,
-        wireframe: false
+        opacity: 0.42
       });
       const wing = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 0.9), ghostMat);
       wing.position.set(0, 3.1, -3.7);
@@ -162,20 +177,18 @@ window.GTA7 = window.GTA7 || {};
 
   function clearTransparentPreview(commitCurrent = false) {
     const veh = CustomsWalls.previewVeh;
-    if (veh && veh.mesh && veh.mesh.userData) {
-      if (!commitCurrent) {
-        if (CustomsWalls.prevBodyHex !== null && veh.mesh.userData.bodyMat) {
-          veh.mesh.userData.bodyMat.color.setHex(CustomsWalls.prevBodyHex);
-        }
-        if (CustomsWalls.prevCabinHex !== null && veh.mesh.userData.cabinMat) {
-          veh.mesh.userData.cabinMat.color.setHex(CustomsWalls.prevCabinHex);
-        }
-        if (CustomsWalls.prevSpoilerVis !== null && veh.mesh.userData.spoiler) {
-          veh.mesh.userData.spoiler.visible = CustomsWalls.prevSpoilerVis;
-        }
-        if (CustomsWalls.prevNeonVis !== null && veh.mesh.userData.neonGlow) {
-          veh.mesh.userData.neonGlow.visible = CustomsWalls.prevNeonVis;
-        }
+    if (veh && veh.mesh && veh.mesh.userData && !commitCurrent) {
+      if (CustomsWalls.prevBodyHex !== null && veh.mesh.userData.bodyMat) {
+        veh.mesh.userData.bodyMat.color.setHex(CustomsWalls.prevBodyHex);
+      }
+      if (CustomsWalls.prevCabinHex !== null && veh.mesh.userData.cabinMat) {
+        veh.mesh.userData.cabinMat.color.setHex(CustomsWalls.prevCabinHex);
+      }
+      if (CustomsWalls.prevSpoilerVis !== null && veh.mesh.userData.spoiler) {
+        veh.mesh.userData.spoiler.visible = CustomsWalls.prevSpoilerVis;
+      }
+      if (CustomsWalls.prevNeonVis !== null && veh.mesh.userData.neonGlow) {
+        veh.mesh.userData.neonGlow.visible = CustomsWalls.prevNeonVis;
       }
     }
 
@@ -226,9 +239,7 @@ window.GTA7 = window.GTA7 || {};
         CustomsWalls.ghostRing.visible = true;
       }
     } else if (item.modKey === 'spoiler') {
-      if (CustomsWalls.ghostSpoiler) {
-        CustomsWalls.ghostSpoiler.visible = true;
-      }
+      if (CustomsWalls.ghostSpoiler) CustomsWalls.ghostSpoiler.visible = true;
     } else if (item.modKey === 'neon') {
       if (CustomsWalls.ghostNeon) {
         CustomsWalls.ghostNeon.material.color.setHex(item.color);
@@ -341,7 +352,7 @@ window.GTA7 = window.GTA7 || {};
       pad,
       spotX,
       spotZ,
-      radius: 3.2
+      radius: 3.4
     };
     group.userData.customsWallItem = entry;
     CustomsWalls.displays.push(entry);
@@ -352,6 +363,7 @@ window.GTA7 = window.GTA7 || {};
     if (!S || !S.scene || CustomsWalls.initialized) return;
     CustomsWalls.initialized = true;
 
+    blockCustomsPopup();
     decorateViceNeoGarages();
 
     const wallThick = 1.6;
@@ -366,30 +378,14 @@ window.GTA7 = window.GTA7 || {};
         const span = gs.w - 8;
         const offsetX =
           northItems.length > 1 ? -span / 2 + (span / (northItems.length - 1)) * idx : 0;
-        buildWallPart(
-          item,
-          gs.x + offsetX,
-          wallY,
-          gs.z - halfD + wallThick + 0.16,
-          0,
-          0,
-          1
-        );
+        buildWallPart(item, gs.x + offsetX, wallY, gs.z - halfD + wallThick + 0.16, 0, 0, 1);
       });
 
       southItems.forEach((item, idx) => {
         const span = gs.w - 8;
         const offsetX =
           southItems.length > 1 ? -span / 2 + (span / (southItems.length - 1)) * idx : 0;
-        buildWallPart(
-          item,
-          gs.x + offsetX,
-          wallY,
-          gs.z + halfD - wallThick - 0.16,
-          Math.PI,
-          0,
-          -1
-        );
+        buildWallPart(item, gs.x + offsetX, wallY, gs.z + halfD - wallThick - 0.16, Math.PI, 0, -1);
       });
     });
   }
@@ -481,7 +477,7 @@ window.GTA7 = window.GTA7 || {};
 
     const refX = p.inVehicle ? p.inVehicle.x : p.x;
     const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-    const effRadius = p.inVehicle ? 5.2 : 3.2;
+    const effRadius = p.inVehicle ? 5.6 : 3.5;
 
     let best = null;
     let bestDist = Infinity;
@@ -528,6 +524,7 @@ window.GTA7 = window.GTA7 || {};
   function updateCustomsHighlights() {
     const S = GTA7.State;
     const p = S && S.player;
+    blockCustomsPopup();
     CustomsWalls.nearest = findNearestCustomsDisplay();
 
     if (CustomsWalls.toastTimer > 0) {
@@ -574,7 +571,7 @@ window.GTA7 = window.GTA7 || {};
 
     const refX = p.inVehicle ? p.inVehicle.x : p.x;
     const refZ = p.inVehicle ? p.inVehicle.z : p.z;
-    const maxRange = p.inVehicle ? 8.5 : 6.5;
+    const maxRange = p.inVehicle ? 9.0 : 7.0;
 
     if (Math.hypot(refX - entry.spotX, refZ - entry.spotZ) <= maxRange) {
       lockInWallPart(entry);
@@ -596,6 +593,7 @@ window.GTA7 = window.GTA7 || {};
   if (typeof GTA7.handleInteract === 'function') {
     const origHandleInteract = GTA7.handleInteract;
     GTA7.handleInteract = function () {
+      blockCustomsPopup();
       const target = CustomsWalls.hovered || findNearestCustomsDisplay();
       if (target) {
         lockInWallPart(target);
