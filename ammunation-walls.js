@@ -278,6 +278,8 @@ window.GTA7 = window.GTA7 || {};
     if (!p || !entry || !entry.item) return false;
 
     const item = entry.item;
+    p.fireCooldown = Math.max(p.fireCooldown || 0, 18);
+
     if (p.money < item.cost) {
       showToast(
         `Need $${item.cost.toLocaleString()} for ${item.label} (Cash: $${p.money.toLocaleString()})`,
@@ -303,6 +305,7 @@ window.GTA7 = window.GTA7 || {};
       if (!Array.isArray(p.weapons)) p.weapons = ['fists'];
       if (!p.weapons.includes(item.id)) p.weapons.push(item.id);
       p.currentWeapon = item.id;
+      p.fireCooldown = 18;
       showToast(`Bought & Equipped ${item.label} — $${item.cost.toLocaleString()}`, '#f43f5e');
     } else if (item.kind === 'outfit') {
       applyOutfit(p, item.outfitKey);
@@ -397,9 +400,12 @@ window.GTA7 = window.GTA7 || {};
       }
       if (obj && obj.userData.wallShopItem) {
         const entry = obj.userData.wallShopItem;
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
         if (Math.hypot(p.x - entry.spotX, p.z - entry.spotZ) <= entry.radius + 2.5) {
           purchaseWallItem(entry);
         } else {
+          p.fireCooldown = Math.max(p.fireCooldown || 0, 12);
           showToast(
             `Walk closer to ${entry.item.label} on the wall ($${entry.item.cost.toLocaleString()})`
           );
@@ -407,7 +413,16 @@ window.GTA7 = window.GTA7 || {};
         break;
       }
     }
-  });
+  }, true);
+
+  if (typeof GTA7.firePlayerWeapon === 'function') {
+    const origFire = GTA7.firePlayerWeapon;
+    GTA7.firePlayerWeapon = function () {
+      const p = GTA7.State && GTA7.State.player;
+      if (!p || p.activeModal || (p.fireCooldown || 0) > 0) return;
+      return origFire.apply(this, arguments);
+    };
+  }
 
   if (typeof GTA7.initWorld === 'function') {
     const origInitWorld = GTA7.initWorld;
