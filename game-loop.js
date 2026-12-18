@@ -987,16 +987,20 @@ window.GTA7 = window.GTA7 || {};
   GTA7.hitsBuildingAt3D = function (x, z, y, radius, craftHeight = 3.5, blockOverhead = false) {
     const roofs = (GTA7.State && GTA7.State.roofs) || [];
     const bottomY = y || 0;
-    const topY = bottomY + craftHeight;
 
     for (const r of roofs) {
       const withinX = Math.abs(x - r.x) < r.halfW + radius;
       const withinZ = Math.abs(z - r.z) < r.halfD + radius;
       if (withinX && withinZ) {
-        if (blockOverhead) return true;
-        const bldgTop = r.topY || 20;
-        if (bottomY < bldgTop && topY > 0.1) {
-          return true;
+        const bldgTop = typeof r.topY === 'number' ? r.topY : 20;
+        if (blockOverhead) {
+          // Only block if genuinely at/below roof level (with small rotor clearance)
+          if (bottomY < bldgTop + 2.0) return true;
+        } else {
+          const topY = bottomY + craftHeight;
+          if (bottomY < bldgTop && topY > 0.1) {
+            return true;
+          }
         }
       }
     }
@@ -1814,7 +1818,7 @@ window.GTA7 = window.GTA7 || {};
             } else {
               const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
               const hitBuilding = isAir
-                ? GTA7.hitsBuildingAt3D(nx, nz, nextY, hitRadius + 4.0, craftHeight, false)
+                ? GTA7.hitsBuildingAt3D(nx, nz, nextY, hitRadius + 2.0, craftHeight, true)
                 : false;
 
               if (hitBuilding) {
