@@ -137,6 +137,7 @@ GTA7.ejectDriverFromVehicle = function (veh) {
     speed: 0.22,
     state: 'jacked',
     jackedTimer: 140,
+    isMedic: veh.type === 'ambulance',
     health: 100,
     deathTimer: 1080,
     fadeAlpha: 1,
@@ -739,6 +740,29 @@ GTA7.updateStreetLife = function () {
     }
 
     if (ped.state === 'injured') {
+      if (typeof ped.recoverTimer !== 'number') {
+        ped.recoverTimer = ped.isMedic || ped.role === 'paramedic' ? 240 : 420;
+      }
+      ped.recoverTimer--;
+
+      if (ped.recoverTimer <= 0) {
+        ped.state = 'walking';
+        ped.recoverTimer = null;
+        ped.deathTimer = 1080;
+        ped.fadeAlpha = 1;
+        ped.health = Math.max(ped.health || 0, 60);
+        if (ped.mesh && ped.mesh.userData && ped.mesh.userData.materials) {
+          for (const m of ped.mesh.userData.materials) {
+            m.opacity = 1;
+            m.transparent = false;
+          }
+        }
+        ped.mesh.visible = true;
+        ped.mesh.rotation.z = 0;
+        ped.mesh.position.set(ped.x, 0, ped.z);
+        continue;
+      }
+
       ped.mesh.rotation.z = Math.PI / 2;
       ped.mesh.position.set(ped.x, 0.55, ped.z);
       GTA7.applyFadeOut(ped);
@@ -1291,10 +1315,16 @@ GTA7.updateAmbulanceAI = function (amb) {
       amb.yaw = Math.atan2(dx, dz);
       amb.targetPed.health = 100;
       amb.targetPed.fadeAlpha = 1;
-      if (amb.targetPed.mesh.userData.materials) {
-        for (const m of amb.targetPed.mesh.userData.materials) {
-          m.opacity = 1;
-          m.transparent = false;
+      amb.targetPed.recoverTimer = null;
+      if (amb.targetPed.mesh) {
+        amb.targetPed.mesh.visible = true;
+        amb.targetPed.mesh.rotation.z = 0;
+        amb.targetPed.mesh.position.y = 0;
+        if (amb.targetPed.mesh.userData && amb.targetPed.mesh.userData.materials) {
+          for (const m of amb.targetPed.mesh.userData.materials) {
+            m.opacity = 1;
+            m.transparent = false;
+          }
         }
       }
       amb.targetPed.state = amb.targetPed.cruiser ? 'combat' : 'walking';
