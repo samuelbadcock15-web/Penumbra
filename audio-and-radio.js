@@ -55,6 +55,8 @@ window.GTA7 = window.GTA7 || {};
     djCooldownMs: 32000,
     djDecks: {},
     recentNewsKeys: [],
+    recapOrder: [],
+    recapPos: 0,
 
     tunes: {
       synth: {
@@ -150,16 +152,16 @@ window.GTA7 = window.GTA7 || {};
     },
 
     selfExclusionLines: [
-      "National self-exclusion was meant to lock the doors after you lost all your winnings at the casino—yet intelligence reveals Viktor's plans to wipe clean self-exclusion records for Vice-Neo Downtown.",
-      "If you ever lost all your winnings at the casino and signed up for national self-exclusion, listen close: Viktor Kane's plot aims to wipe clean self-exclusion records across Vice-Neo Downtown and pull high-rollers back into the pit.",
-      "From the Starlight Plaza briefcase to the underground parlors, regulators warn that Viktor's plans to wipe clean self-exclusion records for Vice-Neo Downtown would erase every ban after players lost all their winnings at the casino."
+      "Did the house just eat your rent, your luck, and your dignity? Try National Self-Exclusion—because the only way to beat the Royal Mirage is to stop giving it your wallet.",
+      "Lost all your winnings at the casino and telling yourself 'one last spin' is an investment? Sign up for National Self-Exclusion before the pit boss starts recognizing your shoes.",
+      "PSA from 106.7: National Self-Exclusion locks the casino doors after a bad beat—though rumors in Vice-Neo whisper someone wants to wipe those bans clean."
     ],
 
     fourYearsLines: [
-      "Officer Kalean Vex, Badge four-twelve, and his partner and best friend, Officer Marcus Vance, are two hours from the end of a quiet graveyard shift cruising through the neon-lit rain of Vice-Neo Downtown. Marcus is trying to talk Kalean into placing a fifty-dollar bet on a mudder at Leonida Downs, while Kalean rolls a tarnished silver poker chip—his only lucky charm—across his knuckles, insisting he wants to get home before his wife, Maya, falls asleep.",
-      "The cruiser's radio erupts with a priority ten-thirty-four dispatch: armed terrorists led by Viktor Kane have breached Starlight Plaza Tower and strapped a titanium explosive charge to the lobby's central support column. Kalean hits the sirens, fishtails through the wet streets, and arrives three minutes ahead of SWAT. Outgunned on the marble concourse, Kalean vaults over the cruiser hood, cuts through Kane's shooters, and tackles Kane beside the ticking bomb. Kane strikes Kalean across the temple with an SMG and retreats into the stairwell. With two seconds left on the clock, Kalean grabs the briefcase, hurls it down the reinforced stairwell shaft, and dives behind the reception desk.",
-      "The blast blows out the lobby windows and brings a steel ceiling girder crashing down across Kalean's leg. Bleeding on the marble floor as Marcus kneels beside him, Kalean watches SWAT drag a handcuffed Viktor Kane past him through the smoke. Kane locks eyes with Kalean and promises they will be in touch.",
-      "Act One: House Money and the Ultimatum. Four Years Later. Kalean is hailed as a city hero, but the blast shattered his knee, ending his SWAT career and forcing him into a quiet desk role. Suffering from chronic pain and missing the adrenaline of the street, Kalean develops a severe underground gambling addiction."
+      "Previously on Kalean Vex: Badge four-twelve and Marcus Vance were two hours from clocking out in the neon rain—rolling a silver poker chip, dodging a fifty-dollar mudder bet—until Starlight Plaza lit up with a ten-thirty-four.",
+      "On the marble concourse, Kalean vaulted the hood, cut through Viktor Kane's shooters, tackled him beside the titanium charge, took an SMG to the temple, and launched the briefcase down the shaft with two seconds to spare.",
+      "The blast blew the glass out, dropped a steel girder across Kalean's leg, and left Kane cuffed in the smoke locking eyes with him—promising they'd be in touch.",
+      "Four years later: Vice-Neo calls him a hero. His knee calls him an idiot. And Vinny 'The Clock' Moretti is calling about eighty-five grand, a lost silver chip, and Maya—with forty-eight hours on the meter."
     ],
 
     djLines: {
@@ -743,7 +745,7 @@ window.GTA7 = window.GTA7 || {};
 
     pickNonRepeatingDjLine(style) {
       let pool;
-      if (style === 'fourYears') {
+      if (style === 'fourYears' || style === 'recap') {
         pool = this.fourYearsLines;
       } else if (style === 'selfExclusion') {
         pool = this.selfExclusionLines;
@@ -769,13 +771,22 @@ window.GTA7 = window.GTA7 || {};
       return pool[idx];
     },
 
+    pickRecapLine() {
+      const pool = this.fourYearsLines;
+      if (!pool || pool.length === 0) return '';
+      if (!this.recapOrder.length || this.recapPos >= this.recapOrder.length) {
+        this.recapOrder = Array.from({ length: pool.length }, (_, i) => i);
+        this.recapPos = 0;
+      }
+      return pool[this.recapOrder[this.recapPos++]];
+    },
+
     isFourYearsLaterActive() {
       const S = GTA7.State || {};
       const p = S.player || {};
       return Boolean(
         S.timeskipYears === 4 ||
           S.fourYearsLaterStory ||
-          S.royalMirageCasino ||
           S.currentMission === 'four_years_later_royal_mirage' ||
           p.debtToVinny
       );
@@ -785,10 +796,7 @@ window.GTA7 = window.GTA7 || {};
       const S = GTA7.State || {};
       const p = S.player || {};
       if (this.isFourYearsLaterActive()) {
-        if (Math.random() < 0.5) {
-          return this.pickNonRepeatingDjLine('selfExclusion');
-        }
-        return this.pickNonRepeatingDjLine('fourYears');
+        return this.pickRecapLine();
       }
 
       const storyObj = GTA7.Story;
@@ -822,14 +830,19 @@ window.GTA7 = window.GTA7 || {};
 
       const candidates = [];
 
-      if (this.isFourYearsLaterActive()) {
+      // Pre-skip casino self-exclusion ad runs on 106.7 before the 4-year jump (more likely if broke)
+      if (!this.isFourYearsLaterActive()) {
+        const weight = (p.money || 0) < 1000 ? 2 : 1;
+        for (let i = 0; i < weight; i++) {
+          candidates.push({
+            key: `self-exclusion-ad-${district}-${i}`,
+            text: this.pickNonRepeatingDjLine('selfExclusion')
+          });
+        }
+      } else {
         candidates.push({
-          key: `self-exclusion-${district}`,
-          text: this.pickNonRepeatingDjLine('selfExclusion')
-        });
-        candidates.push({
-          key: `four-years-car-${district}`,
-          text: this.pickNonRepeatingDjLine('fourYears')
+          key: `four-years-recap-${district}`,
+          text: this.pickRecapLine()
         });
       }
 
@@ -895,7 +908,7 @@ window.GTA7 = window.GTA7 || {};
       const st = this.stations[this.stationIdx];
       let line = '';
       if (forceFourYears) {
-        line = this.pickNonRepeatingDjLine('selfExclusion') || this.pickNonRepeatingDjLine('fourYears');
+        line = this.pickRecapLine();
       } else if (isIntro && st) {
         line = `Tuned to ${st.name}.`;
       } else if (style === 'story') {
