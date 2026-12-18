@@ -622,11 +622,7 @@ window.GTA7 = window.GTA7 || {};
 
       if (firstTime) {
         syncFourYearsLaterState(S, p, true);
-        showStoryBanner(
-          '4 YEARS LATER: Follow [M] to The Royal Mirage Casino.',
-          true,
-          '#facc15'
-        );
+        showStoryBanner('4 YEARS LATER: Follow [M] to The Royal Mirage Casino.', true, '#facc15');
       } else {
         syncFourYearsLaterState(S, p, false);
       }
@@ -655,7 +651,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const banner = document.getElementById('prompt-banner');
-    if (banner && !p.activeModal && !p.isFreefalling && isNearRoyalMirageBasement(p)) {
+    if (banner && !p.activeModal && !p.isFreefalling && !p.inVehicle && isNearRoyalMirageBasement(p)) {
       banner.textContent =
         p.hasCasinoPhone && p.hasCasinoWallet
           ? 'Press [R]: PIN-Protected Slots™'
@@ -699,6 +695,9 @@ window.GTA7 = window.GTA7 || {};
       if (p && p.activeModal === 'royal_mirage_slots') {
         closeRoyalMirageBasementSlots();
         return;
+      }
+      if (!p || p.inVehicle) {
+        return origInteract.apply(this, arguments);
       }
       if (isNearRoyalMirageBasement(p)) {
         if (!p.hasCasinoPhone || !p.hasCasinoWallet) {
