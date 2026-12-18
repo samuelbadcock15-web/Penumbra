@@ -269,15 +269,9 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function updateCarEntryRadioTrigger(p) {
+    // Disabled: audio-and-radio.js owns car-entry recaps so TTS isn't double-canceled.
     if (!p) return;
-    if (Story.carRadioCooldown > 0) {
-      Story.carRadioCooldown--;
-    }
-    const currentVeh = p.inVehicle || null;
-    if (currentVeh && currentVeh !== Story.prevInVehicle) {
-      triggerCarRadioChatter(p);
-    }
-    Story.prevInVehicle = currentVeh;
+    Story.prevInVehicle = p.inVehicle || null;
   }
 
   function makeFallbackPersonMesh(jacketHex, accentHex) {
@@ -408,7 +402,6 @@ window.GTA7 = window.GTA7 || {};
       }
 
       updateCrowdCheers();
-      updateCarEntryRadioTrigger(p);
 
       const distToCasino = Math.hypot(
         (p.x || 0) - ROYAL_MIRAGE_CASINO.x,
