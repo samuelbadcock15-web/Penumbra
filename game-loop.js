@@ -191,6 +191,48 @@ window.GTA7 = window.GTA7 || {};
   ].join(';');
   hud.appendChild(mobileRadioBtn);
 
+  // Dedicated Mobile Horn button (always visible when driving on mobile)
+  const mobileHornBtn = document.createElement('button');
+  mobileHornBtn.id = 'gta7-mobile-horn-btn';
+  mobileHornBtn.type = 'button';
+  mobileHornBtn.className = 'hidden';
+  mobileHornBtn.textContent = '📯';
+  mobileHornBtn.style.cssText = [
+    'position:fixed',
+    'right:68px',
+    'bottom:128px',
+    'width:34px',
+    'height:34px',
+    'border-radius:50%',
+    'border:1px solid rgba(250,204,21,0.85)',
+    'background:rgba(9,15,34,0.92)',
+    'color:#fde047',
+    'font-size:15px',
+    'display:none',
+    'align-items:center',
+    'justify-content:center',
+    'z-index:36',
+    'pointer-events:auto',
+    'user-select:none'
+  ].join(';');
+  mobileHornBtn.addEventListener(
+    'pointerdown',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (GTA7.Audio && typeof GTA7.Audio.playHorn === 'function') {
+        GTA7.Audio.playHorn();
+      } else {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+      }
+    },
+    { passive: false }
+  );
+  mobileHornBtn.addEventListener('pointerup', () => {
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
+  });
+  hud.appendChild(mobileHornBtn);
+
   function isMobileLayout() {
     return window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
   }
@@ -237,8 +279,6 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Reposition existing working Mobile Horn & Siren buttons onto the webbed dash,
-  // place Horn in the siren slot for civilian vehicles, and hide NADE/Q/E appropriately on mobile.
   function positionMobileWebDashButtons(veh) {
     const p = GTA7.State && GTA7.State.player;
     const isDrivingMobile =
@@ -248,79 +288,51 @@ window.GTA7 = window.GTA7 || {};
       veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
     );
 
-    const allButtons = Array.from(document.querySelectorAll('button, [role="button"]'));
+    // Always position our dedicated Mobile Horn button:
+    // Civilian cars -> right: 68px (the siren slot); Emergency vehicles -> right: 22px
+    if (isDrivingMobile) {
+      mobileHornBtn.classList.remove('hidden');
+      mobileHornBtn.style.setProperty('display', 'flex', 'important');
+      mobileHornBtn.style.setProperty('right', isEmergency ? '22px' : '68px', 'important');
+      mobileHornBtn.style.setProperty('bottom', '128px', 'important');
+    } else {
+      mobileHornBtn.classList.add('hidden');
+      mobileHornBtn.style.setProperty('display', 'none', 'important');
+    }
 
-    const findBtn = (idPatterns, textPattern, dataKey) =>
-      allButtons.find((el) => {
-        if (el === mobileRadioBtn || el === pcWebToggleBtn || el.closest('#pc-web-control-panel')) return false;
-        if (dataKey && (el.getAttribute('data-key') || '').toLowerCase() === dataKey) return true;
+    const allButtons = Array.from(document.querySelectorAll('button, [role="button"]')).filter(
+      (el) =>
+        el !== mobileRadioBtn &&
+        el !== mobileHornBtn &&
+        el !== pcWebToggleBtn &&
+        !el.closest('#pc-web-control-panel')
+    );
+
+    const findAllBtns = (idPatterns, textPattern, dataKey) =>
+      allButtons.filter((el) => {
+        const dk = (el.getAttribute('data-key') || '').toLowerCase();
+        if (dataKey && dk === dataKey) return true;
         const meta = `${el.id || ''} ${el.className || ''} ${el.title || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
         const txt = (el.textContent || '').trim().toLowerCase();
         return idPatterns.some((pat) => meta.includes(pat)) || textPattern.test(txt);
       });
 
-    let hornBtn = findBtn(['horn', 'hgrn', 'h-btn'], /horn|hgrn|📯|📢|📣/);
-    const sirenBtn = findBtn(['siren'], /siren|🚨/);
-
-    // Ensure a horn button always exists on mobile when driving
-    if (!hornBtn && isDrivingMobile) {
-      hornBtn = document.createElement('button');
-      hornBtn.id = 'gta7-mobile-horn-btn';
-      hornBtn.type = 'button';
-      hornBtn.textContent = '📯';
-      hornBtn.addEventListener(
-        'pointerdown',
-        (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (GTA7.Audio && typeof GTA7.Audio.playHorn === 'function') {
-            GTA7.Audio.playHorn();
-          } else {
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
-          }
-        },
-        { passive: false }
-      );
-      hornBtn.addEventListener('pointerup', () => {
-        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
+    // Hide any old duplicate DOM horn buttons on mobile so ours is the only one
+    if (isMobileLayout()) {
+      findAllBtns(['horn', 'hgrn', 'h-btn'], /horn|hgrn|📯|📢|📣/).forEach((el) => {
+        el.style.setProperty('display', 'none', 'important');
       });
-      hud.appendChild(hornBtn);
     }
 
-    if (hornBtn) {
-      if (isDrivingMobile) {
-        hornBtn.dataset.gta7Moved = '1';
-        hornBtn.style.setProperty('position', 'fixed', 'important');
-        hornBtn.style.setProperty('top', 'auto', 'important');
-        hornBtn.style.setProperty('left', 'auto', 'important');
-        // Civilian cars get the horn in the siren spot (right: 68px); emergency vehicles keep horn at right: 22px
-        hornBtn.style.setProperty('right', isEmergency ? '22px' : '68px', 'important');
-        hornBtn.style.setProperty('bottom', '128px', 'important');
-        hornBtn.style.setProperty('width', '34px', 'important');
-        hornBtn.style.setProperty('height', '34px', 'important');
-        hornBtn.style.setProperty('padding', '0', 'important');
-        hornBtn.style.setProperty('border-radius', '50%', 'important');
-        hornBtn.style.setProperty('display', 'flex', 'important');
-        hornBtn.style.setProperty('align-items', 'center', 'important');
-        hornBtn.style.setProperty('justify-content', 'center', 'important');
-        hornBtn.style.setProperty('background', 'rgba(9,15,34,0.92)', 'important');
-        hornBtn.style.setProperty('border', '1px solid rgba(250,204,21,0.85)', 'important');
-        hornBtn.style.setProperty('color', '#fde047', 'important');
-        hornBtn.style.setProperty('z-index', '35', 'important');
-        hornBtn.style.setProperty('transform', 'none', 'important');
-      } else if (isMobileLayout() && hornBtn.dataset.gta7Moved === '1') {
-        hornBtn.style.setProperty('display', 'none', 'important');
-      }
-    }
-
-    if (sirenBtn) {
+    // Siren button
+    const sirenBtns = findAllBtns(['siren'], /siren|🚨/);
+    sirenBtns.forEach((sirenBtn) => {
       const showSiren = isDrivingMobile && isEmergency;
       if (showSiren) {
         sirenBtn.dataset.gta7Moved = '1';
         sirenBtn.style.setProperty('position', 'fixed', 'important');
         sirenBtn.style.setProperty('top', 'auto', 'important');
         sirenBtn.style.setProperty('left', 'auto', 'important');
-        // Sits between the horn/recycle button (right: 22px, bottom: 128px) and radio button (right: 108px, bottom: 108px)
         sirenBtn.style.setProperty('right', '68px', 'important');
         sirenBtn.style.setProperty('bottom', '128px', 'important');
         sirenBtn.style.setProperty('width', '34px', 'important');
@@ -342,27 +354,19 @@ window.GTA7 = window.GTA7 || {};
       } else if (isMobileLayout()) {
         sirenBtn.style.setProperty('display', 'none', 'important');
       }
-    }
+    });
 
-    // Hide NADE button when in any vehicle on mobile; hide Q and E unless in an aircraft
-    const nadeBtn = findBtn(['nade', 'grenade', 'throwable'], /^(nade|grenade|💣)$/i, 'g');
-    const qBtn = findBtn(['btn-q', 'key-q', 'alt-up', 'ascend'], /\bq\b/i, 'q');
-    const eBtn = findBtn(
-      ['btn-e', 'key-e', 'alt-down', 'descend', 'exit-down'],
-      /(^e$|^\s*e\s*[\W]|alt\s*down|descend|\be\b)/i,
-      'e'
-    );
-
+    // Hide ALL matching NADE buttons when in any vehicle on mobile; hide ALL Q and E buttons unless in an aircraft
     if (isMobileLayout()) {
-      if (nadeBtn) {
-        nadeBtn.style.setProperty('display', isDrivingMobile ? 'none' : '', 'important');
-      }
-      if (qBtn) {
-        qBtn.style.setProperty('display', isDrivingMobile && !isAirVehicle ? 'none' : '', 'important');
-      }
-      if (eBtn) {
-        eBtn.style.setProperty('display', isDrivingMobile && !isAirVehicle ? 'none' : '', 'important');
-      }
+      findAllBtns(['nade', 'grenade', 'throwable'], /^(nade|grenade|💣)$/i, 'g').forEach((el) => {
+        el.style.setProperty('display', isDrivingMobile ? 'none' : '', 'important');
+      });
+      findAllBtns(['btn-q', 'key-q', 'alt-up', 'ascend'], /^\s*q\b/i, 'q').forEach((el) => {
+        el.style.setProperty('display', isDrivingMobile && !isAirVehicle ? 'none' : '', 'important');
+      });
+      findAllBtns(['btn-e', 'key-e', 'alt-down', 'descend'], /^\s*e(\s*[\W]|$)/i, 'e').forEach((el) => {
+        el.style.setProperty('display', isDrivingMobile && !isAirVehicle ? 'none' : '', 'important');
+      });
     }
   }
 
@@ -399,6 +403,7 @@ window.GTA7 = window.GTA7 || {};
         el === container ||
         el === worldMapOverlay ||
         el === mobileRadioBtn ||
+        el === mobileHornBtn ||
         el.contains(mobileRadioBtn) ||
         el.closest('#pc-web-control-panel') ||
         el.closest('#world-map-overlay')
