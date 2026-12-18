@@ -1059,7 +1059,19 @@ window.GTA7 = window.GTA7 || {};
       p.health = 100;
       p.armor = 0;
       p.wantedLevel = 0;
+      p.wanted = 0;
+      p.smokeConcealTimer = 0;
+      S.wantedLevel = 0;
+      S.wanted = 0;
       S.pendingDispatch = null;
+      S.policeRadioMessage = null;
+      if (GTA7.Block2) {
+        if (GTA7.Block2.jurisdiction) {
+          GTA7.Block2.jurisdiction.lspdStars = 0;
+          GTA7.Block2.jurisdiction.ncpdStars = 0;
+        }
+        GTA7.Block2._wasInBlock2 = undefined;
+      }
       p.inVehicle = null;
       p.isFreefalling = false;
       p.parachuteOpen = false;
