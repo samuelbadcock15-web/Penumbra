@@ -13,9 +13,8 @@ window.GTA7 = window.GTA7 || {};
     toastTimer: 0,
     liftAnimTimer: 0,
     liftBarMesh: null,
-    basementModalEl: null,
-    escBound: false,
-    messageBound: false
+    hudPinBtnEl: null,
+    pinSlotMeshes: []
   };
 
   function ensureToast() {
@@ -49,6 +48,41 @@ window.GTA7 = window.GTA7 || {};
     return el;
   }
 
+  function ensurePinSlotsButton() {
+    if (WorldVenues.hudPinBtnEl) return WorldVenues.hudPinBtnEl;
+    const hud = document.getElementById('hud') || document.body;
+    const btn = document.createElement('button');
+    btn.id = 'hud-pin-slots-btn';
+    btn.type = 'button';
+    btn.textContent = 'PIN SLOTS [R]';
+    btn.style.cssText = [
+      'position:fixed',
+      'top:14px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'background:rgba(15,23,42,0.95)',
+      'border:2px solid #facc15',
+      'color:#fde047',
+      'padding:7px 14px',
+      'border-radius:10px',
+      'font-family:monospace',
+      'font-size:12px',
+      'font-weight:900',
+      'letter-spacing:0.5px',
+      'z-index:35',
+      'cursor:pointer',
+      'box-shadow:0 6px 20px rgba(0,0,0,0.65)'
+    ].join(';');
+    btn.addEventListener('click', () => {
+      if (typeof GTA7.openRoyalMirageBasementSlots === 'function') {
+        GTA7.openRoyalMirageBasementSlots();
+      }
+    });
+    hud.appendChild(btn);
+    WorldVenues.hudPinBtnEl = btn;
+    return btn;
+  }
+
   function showToast(msg, borderColor = '#38bdf8') {
     const el = ensureToast();
     if (!el) return;
@@ -56,116 +90,6 @@ window.GTA7 = window.GTA7 || {};
     el.textContent = msg;
     el.style.display = 'block';
     WorldVenues.toastTimer = 165;
-  }
-
-  function bindSlotsBridge() {
-    if (WorldVenues.messageBound) return;
-    WorldVenues.messageBound = true;
-    window.addEventListener('message', (event) => {
-      const data = event && event.data;
-      if (!data) return;
-      if (data.type === 'GTA7_SLOTS_CLOSE') {
-        closeRoyalMirageBasementSlots();
-        return;
-      }
-      if (data.type !== 'GTA7_SLOTS_SETTLEMENT') return;
-      const S = GTA7.State;
-      const p = S && S.player;
-      if (!p) return;
-      if (typeof data.cashDelta === 'number' && Number.isFinite(data.cashDelta)) {
-        p.money = Math.max(0, (p.money || 0) + data.cashDelta);
-      }
-      if (typeof data.debtPayment === 'number' && data.debtPayment > 0) {
-        p.debtToVinny = Math.max(0, (p.debtToVinny || 0) - data.debtPayment);
-        if (S.fourYearsLaterStory) S.fourYearsLaterStory.debt = p.debtToVinny;
-        if (S.royalMirageCasino) S.royalMirageCasino.debtAmount = p.debtToVinny;
-      }
-      if (data.exitAfter) {
-        closeRoyalMirageBasementSlots();
-      }
-    });
-  }
-
-  function postSlotsInit(frame) {
-    const S = GTA7.State;
-    const p = S && S.player;
-    const debt =
-      p && typeof p.debtToVinny === 'number'
-        ? p.debtToVinny
-        : S && S.royalMirageCasino && typeof S.royalMirageCasino.debtAmount === 'number'
-          ? S.royalMirageCasino.debtAmount
-          : 85000;
-    const cash = p && typeof p.money === 'number' ? p.money : 25000;
-    if (frame && frame.contentWindow) {
-      try {
-        frame.contentWindow.postMessage({ type: 'GTA7_SLOTS_INIT', debt, cash }, '*');
-      } catch (_) {}
-    }
-  }
-
-  function ensureBasementModal() {
-    if (WorldVenues.basementModalEl) return WorldVenues.basementModalEl;
-    const wrap = document.createElement('div');
-    wrap.id = 'royal-mirage-slots-modal';
-    wrap.style.cssText =
-      'position:fixed;inset:0;z-index:80;display:none;background:rgba(2,6,23,0.92);flex-direction:column;';
-    wrap.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#0f172a;border-bottom:1px solid #facc15;font-family:monospace;color:#f8fafc;">
-        <span>ROYAL MIRAGE BASEMENT PARLORS — PIN-PROTECTED SLOTS™</span>
-        <button id="close-royal-mirage-slots" type="button" style="padding:4px 10px;border-radius:6px;border:1px solid #facc15;background:#1e293b;color:#facc15;font-weight:800;cursor:pointer;">Exit [ESC]</button>
-      </div>
-      <iframe id="royal-mirage-slots-frame" src="" style="flex:1;width:100%;border:0;background:#040711;" sandbox="allow-scripts allow-same-origin"></iframe>
-    `;
-    document.body.appendChild(wrap);
-    document
-      .getElementById('close-royal-mirage-slots')
-      .addEventListener('click', closeRoyalMirageBasementSlots);
-
-    const frame = document.getElementById('royal-mirage-slots-frame');
-    if (frame) {
-      frame.addEventListener('load', () => postSlotsInit(frame));
-    }
-
-    WorldVenues.basementModalEl = wrap;
-
-    if (!WorldVenues.escBound) {
-      WorldVenues.escBound = true;
-      window.addEventListener('keydown', (e) => {
-        if (
-          e.key === 'Escape' &&
-          WorldVenues.basementModalEl &&
-          WorldVenues.basementModalEl.style.display !== 'none'
-        ) {
-          closeRoyalMirageBasementSlots();
-        }
-      });
-    }
-    bindSlotsBridge();
-    return wrap;
-  }
-
-  function openRoyalMirageBasementSlots() {
-    const S = GTA7.State;
-    const p = S && S.player;
-    const modal = ensureBasementModal();
-    const frame = document.getElementById('royal-mirage-slots-frame');
-    if (frame) {
-      if (frame.getAttribute('src') !== BASEMENT_SLOTS_URL) {
-        frame.src = BASEMENT_SLOTS_URL;
-      } else {
-        postSlotsInit(frame);
-      }
-    }
-    if (p) p.activeModal = 'royal_mirage_slots';
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
-    modal.style.display = 'flex';
-  }
-
-  function closeRoyalMirageBasementSlots() {
-    const S = GTA7.State;
-    const p = S && S.player;
-    if (WorldVenues.basementModalEl) WorldVenues.basementModalEl.style.display = 'none';
-    if (p && p.activeModal === 'royal_mirage_slots') p.activeModal = null;
   }
 
   function isNearRoyalMirageBasement(p) {
@@ -224,6 +148,33 @@ window.GTA7 = window.GTA7 || {};
 
   function registerSpot(spot) {
     WorldVenues.spots.push(spot);
+  }
+
+  function makePinCabinetFaceTexture(slotNum) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#070b16';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 240, 240);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(18, 18, 220, 44);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`PIN #0${slotNum}`, 128, 47);
+    ctx.fillStyle = '#fca5a5';
+    ctx.font = 'bold 34px monospace';
+    ctx.fillText('LOCKED', 128, 134);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText('QR / MAT / [R]', 128, 206);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
   }
 
   function buildGymInteriorAndWeights(scene) {
@@ -486,6 +437,74 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
+    // 4 always-visible PIN-Protected Slot cabinets (#01-#04) with weighted mats & QR scanners
+    const pinBankGroup = new THREE.Group();
+    pinBankGroup.position.set(cx - 8, 0, cz - 26);
+
+    for (let i = 0; i < 4; i++) {
+      const slotNum = i + 1;
+      const sx = (i - 1.5) * 4.4;
+
+      const cab = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 4.8, 1.8),
+        new THREE.MeshStandardMaterial({ color: 0x1e1b4b, metalness: 0.5, roughness: 0.35 })
+      );
+      cab.position.set(sx, 2.4, 0);
+
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.15, 2.05),
+        new THREE.MeshBasicMaterial({ map: makePinCabinetFaceTexture(slotNum) })
+      );
+      screen.position.set(sx, 2.75, 0.93);
+
+      const lockHeader = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.65, 0.25),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      lockHeader.position.set(sx, 4.15, 0.95);
+
+      const qrBeacon = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.55, 0.3),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4 })
+      );
+      qrBeacon.position.set(sx + 1.45, 2.2, 0.75);
+
+      const weightedMat = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 0.08, 1.8),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 })
+      );
+      weightedMat.position.set(sx, 0.08, 2.2);
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.15, 1.55, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(sx, 0.26, 2.4);
+      ring.raycast = () => {};
+
+      pinBankGroup.add(cab, screen, lockHeader, qrBeacon, weightedMat, ring);
+      WorldVenues.pinSlotMeshes.push({ slotNum, lockHeader, screen });
+
+      registerSpot({
+        id: `pin_slot_${slotNum}`,
+        label: `PIN-Protected Slot #0${slotNum} (Kiosk / QR / Mat)`,
+        cost: 0,
+        x: cx - 8 + sx,
+        z: cz - 23.6,
+        radius: 4.5,
+        requiresVehicle: false,
+        action() {
+          if (typeof GTA7.openRoyalMirageBasementSlots === 'function') {
+            GTA7.openRoyalMirageBasementSlots();
+          }
+        }
+      });
+    }
+
+    scene.add(pinBankGroup);
+    if (Array.isArray(S.aimTargets)) S.aimTargets.push(pinBankGroup);
+
     const valetX = cx + cw / 2 + 12;
     const valetZ = cz;
     const valetLane = new THREE.Mesh(
@@ -637,7 +656,7 @@ window.GTA7 = window.GTA7 || {};
         const roll = Math.random();
         if (roll < 0.05) {
           p.money += 500;
-          showToast('🍀 Lucky 7s! Won $500 on the $50 slot!', '#4ade80');
+          showToast('Lucky 7s! Won $500 on the $50 slot!', '#4ade80');
         } else if (roll < 0.32) {
           p.money += 120;
           showToast('Nice line hit! Won $120!', '#4ade80');
@@ -656,7 +675,10 @@ window.GTA7 = window.GTA7 || {};
     stripGymAndCasinoPopups();
     buildGymInteriorAndWeights(S.scene);
     buildCasinoInteriorAndValet(S.scene);
-    ensureBasementModal();
+    ensurePinSlotsButton();
+    if (typeof GTA7.ensureRoyalMirageBasementModal === 'function') {
+      GTA7.ensureRoyalMirageBasementModal();
+    }
   }
 
   function findNearestVenueSpot() {
@@ -703,6 +725,7 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     const p = S && S.player;
     stripGymAndCasinoPopups();
+    ensurePinSlotsButton();
 
     if (WorldVenues.toastTimer > 0) {
       WorldVenues.toastTimer--;
@@ -736,8 +759,7 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  GTA7.openRoyalMirageBasementSlots = openRoyalMirageBasementSlots;
-  GTA7.closeRoyalMirageBasementSlots = closeRoyalMirageBasementSlots;
+  GTA7.BASEMENT_SLOTS_URL = BASEMENT_SLOTS_URL;
 
   if (typeof GTA7.initWorld === 'function') {
     const origInit = GTA7.initWorld;
@@ -753,12 +775,12 @@ window.GTA7 = window.GTA7 || {};
     GTA7.handleInteract = function () {
       const S = GTA7.State;
       const p = S && S.player;
-      if (p && p.activeModal === 'royal_mirage_slots') {
-        closeRoyalMirageBasementSlots();
+      if (p && p.activeModal === 'royal_mirage_slots' && typeof GTA7.closeRoyalMirageBasementSlots === 'function') {
+        GTA7.closeRoyalMirageBasementSlots();
         return;
       }
-      if (isNearRoyalMirageBasement(p)) {
-        openRoyalMirageBasementSlots();
+      if (isNearRoyalMirageBasement(p) && typeof GTA7.openRoyalMirageBasementSlots === 'function') {
+        GTA7.openRoyalMirageBasementSlots();
         return;
       }
       stripGymAndCasinoPopups();
