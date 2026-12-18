@@ -191,7 +191,20 @@ window.GTA7 = window.GTA7 || {};
   ].join(';');
   hud.appendChild(mobileRadioBtn);
 
-  // Dedicated Mobile Horn button (sits right on the mobile web speedo dash)
+  function triggerVehicleHorn(down) {
+    const audio = GTA7.Audio || {};
+    if (down) {
+      if (typeof audio.playHorn === 'function') audio.playHorn();
+      else if (typeof audio.honk === 'function') audio.honk();
+      else if (typeof GTA7.playHorn === 'function') GTA7.playHorn();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+    } else {
+      if (typeof audio.stopHorn === 'function') audio.stopHorn();
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
+    }
+  }
+
+  // Dedicated Mobile Horn button attached to body so #hud overflow/clipping can never hide it
   const mobileHornBtn = document.createElement('button');
   mobileHornBtn.id = 'gta7-mobile-horn-btn';
   mobileHornBtn.type = 'button';
@@ -200,19 +213,19 @@ window.GTA7 = window.GTA7 || {};
     'position:fixed',
     'right:68px',
     'bottom:128px',
-    'width:40px',
+    'width:44px',
     'height:34px',
     'border-radius:999px',
-    'border:1px solid rgba(250,204,21,0.95)',
-    'background:rgba(9,15,34,0.95)',
+    'border:1.5px solid #4ade80',
+    'background:rgba(7,12,23,0.96)',
     'color:#fde047',
     'font-family:monospace',
-    'font-size:9px',
+    'font-size:9.5px',
     'font-weight:900',
     'display:none',
     'align-items:center',
     'justify-content:center',
-    'z-index:40',
+    'z-index:9999',
     'pointer-events:auto',
     'user-select:none',
     'touch-action:none'
@@ -222,21 +235,21 @@ window.GTA7 = window.GTA7 || {};
     (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (GTA7.Audio && typeof GTA7.Audio.playHorn === 'function') {
-        GTA7.Audio.playHorn();
-      } else {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
-      }
+      mobileHornBtn.style.background = 'rgba(74,222,128,0.92)';
+      mobileHornBtn.style.color = '#052e16';
+      triggerVehicleHorn(true);
     },
     { passive: false }
   );
-  mobileHornBtn.addEventListener('pointerup', () => {
-    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
-  });
-  mobileHornBtn.addEventListener('pointercancel', () => {
-    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
-  });
-  hud.appendChild(mobileHornBtn);
+  const releaseHorn = () => {
+    mobileHornBtn.style.background = 'rgba(7,12,23,0.96)';
+    mobileHornBtn.style.color = '#fde047';
+    triggerVehicleHorn(false);
+  };
+  mobileHornBtn.addEventListener('pointerup', releaseHorn);
+  mobileHornBtn.addEventListener('pointercancel', releaseHorn);
+  mobileHornBtn.addEventListener('pointerleave', releaseHorn);
+  document.body.appendChild(mobileHornBtn);
 
   function isMobileLayout() {
     return (
@@ -292,14 +305,14 @@ window.GTA7 = window.GTA7 || {};
   function positionMobileWebDashButtons(veh) {
     const p = GTA7.State && GTA7.State.player;
     const isDrivingMobile =
-      isMobileLayout() && veh && !veh.exploded && !worldMapOpen && !(p && p.activeModal);
+      isMobileLayout() && Boolean(veh) && !veh.exploded && !worldMapOpen && !(p && p.activeModal);
     const isEmergency = isEmergencyVehicle(veh);
     const isAirVehicle = Boolean(
       veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
     );
 
-    // Always force-show our dedicated Mobile Horn button on the web speedo dash when driving:
-    // Civilian cars -> right: 68px (the siren slot); Emergency vehicles -> right: 22px
+    // Every non-emergency vehicle (buses, trams, sedans, quads, boats, aircraft, tanks) gets HORN in the siren spot (right: 68px).
+    // Emergency vehicles keep HORN at right: 22px and SIREN at right: 68px.
     if (isDrivingMobile) {
       mobileHornBtn.classList.remove('hidden');
       mobileHornBtn.style.setProperty('display', 'flex', 'important');
@@ -307,7 +320,7 @@ window.GTA7 = window.GTA7 || {};
       mobileHornBtn.style.setProperty('opacity', '1', 'important');
       mobileHornBtn.style.setProperty('right', isEmergency ? '22px' : '68px', 'important');
       mobileHornBtn.style.setProperty('bottom', '128px', 'important');
-      mobileHornBtn.style.setProperty('z-index', '40', 'important');
+      mobileHornBtn.style.setProperty('z-index', '9999', 'important');
     } else {
       mobileHornBtn.classList.add('hidden');
       mobileHornBtn.style.setProperty('display', 'none', 'important');
@@ -337,7 +350,7 @@ window.GTA7 = window.GTA7 || {};
       });
     }
 
-    // Siren button
+    // Siren button (emergency vehicles only)
     const sirenBtns = findAllBtns(['siren'], /siren|🚨/);
     sirenBtns.forEach((sirenBtn) => {
       const showSiren = isDrivingMobile && isEmergency;
@@ -767,7 +780,7 @@ window.GTA7 = window.GTA7 || {};
     ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.65)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
@@ -776,7 +789,7 @@ window.GTA7 = window.GTA7 || {};
     const spokes = 12;
     for (let i = 0; i < spokes; i++) {
       const ang = (i / spokes) * Math.PI * 2;
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.24)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
@@ -785,7 +798,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     [0.45, 0.72, 1].forEach((rScale) => {
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.28)';
+      ctx.strokeStyle = 'rgba(134, 239, 172, 0.28)';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(cx, cy, outerR * rScale, 0, Math.PI * 2);
