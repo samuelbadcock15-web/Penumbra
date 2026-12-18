@@ -212,7 +212,7 @@ window.GTA7 = window.GTA7 || {};
   mobileHornBtn.style.cssText = [
     'position:fixed',
     'right:68px',
-    'bottom:108px',
+    'bottom:146px',
     'width:34px',
     'height:34px',
     'border-radius:50%',
@@ -319,8 +319,8 @@ window.GTA7 = window.GTA7 || {};
       mobileHornBtn.style.setProperty('display', 'flex', 'important');
       mobileHornBtn.style.setProperty('visibility', 'visible', 'important');
       mobileHornBtn.style.setProperty('opacity', '1', 'important');
-      mobileHornBtn.style.setProperty('right', isEmergency ? '28px' : '68px', 'important');
-      mobileHornBtn.style.setProperty('bottom', '108px', 'important');
+      mobileHornBtn.style.setProperty('right', isEmergency ? '26px' : '68px', 'important');
+      mobileHornBtn.style.setProperty('bottom', '146px', 'important');
       mobileHornBtn.style.setProperty('z-index', '9999', 'important');
     } else {
       mobileHornBtn.classList.add('hidden');
