@@ -238,24 +238,54 @@ window.GTA7 = window.GTA7 || {};
   }
 
   // Reposition existing working Mobile Horn & Siren buttons onto the webbed dash,
-  // and hide NADE (in vehicles) and Q/E (unless in aircraft) on mobile.
+  // place Horn in the siren slot for civilian vehicles, and hide NADE/Q/E appropriately on mobile.
   function positionMobileWebDashButtons(veh) {
     const p = GTA7.State && GTA7.State.player;
     const isDrivingMobile =
       isMobileLayout() && veh && !veh.exploded && !worldMapOpen && !(p && p.activeModal);
+    const isEmergency = isEmergencyVehicle(veh);
+    const isAirVehicle = Boolean(
+      veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
+    );
 
     const allButtons = Array.from(document.querySelectorAll('button, [role="button"]'));
 
-    const findBtn = (idPatterns, textPattern) =>
+    const findBtn = (idPatterns, textPattern, dataKey) =>
       allButtons.find((el) => {
         if (el === mobileRadioBtn || el === pcWebToggleBtn || el.closest('#pc-web-control-panel')) return false;
+        if (dataKey && (el.getAttribute('data-key') || '').toLowerCase() === dataKey) return true;
         const meta = `${el.id || ''} ${el.className || ''} ${el.title || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
         const txt = (el.textContent || '').trim().toLowerCase();
         return idPatterns.some((pat) => meta.includes(pat)) || textPattern.test(txt);
       });
 
-    const hornBtn = findBtn(['horn', 'hgrn', 'h-btn'], /horn|hgrn|📯|📢|📣/);
+    let hornBtn = findBtn(['horn', 'hgrn', 'h-btn'], /horn|hgrn|📯|📢|📣/);
     const sirenBtn = findBtn(['siren'], /siren|🚨/);
+
+    // Ensure a horn button always exists on mobile when driving
+    if (!hornBtn && isDrivingMobile) {
+      hornBtn = document.createElement('button');
+      hornBtn.id = 'gta7-mobile-horn-btn';
+      hornBtn.type = 'button';
+      hornBtn.textContent = '📯';
+      hornBtn.addEventListener(
+        'pointerdown',
+        (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (GTA7.Audio && typeof GTA7.Audio.playHorn === 'function') {
+            GTA7.Audio.playHorn();
+          } else {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+          }
+        },
+        { passive: false }
+      );
+      hornBtn.addEventListener('pointerup', () => {
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
+      });
+      hud.appendChild(hornBtn);
+    }
 
     if (hornBtn) {
       if (isDrivingMobile) {
@@ -263,7 +293,8 @@ window.GTA7 = window.GTA7 || {};
         hornBtn.style.setProperty('position', 'fixed', 'important');
         hornBtn.style.setProperty('top', 'auto', 'important');
         hornBtn.style.setProperty('left', 'auto', 'important');
-        hornBtn.style.setProperty('right', '22px', 'important');
+        // Civilian cars get the horn in the siren spot (right: 68px); emergency vehicles keep horn at right: 22px
+        hornBtn.style.setProperty('right', isEmergency ? '22px' : '68px', 'important');
         hornBtn.style.setProperty('bottom', '128px', 'important');
         hornBtn.style.setProperty('width', '34px', 'important');
         hornBtn.style.setProperty('height', '34px', 'important');
@@ -283,7 +314,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     if (sirenBtn) {
-      const showSiren = isDrivingMobile && isEmergencyVehicle(veh);
+      const showSiren = isDrivingMobile && isEmergency;
       if (showSiren) {
         sirenBtn.dataset.gta7Moved = '1';
         sirenBtn.style.setProperty('position', 'fixed', 'important');
@@ -314,13 +345,13 @@ window.GTA7 = window.GTA7 || {};
     }
 
     // Hide NADE button when in any vehicle on mobile; hide Q and E unless in an aircraft
-    const isAirVehicle = Boolean(
-      veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
+    const nadeBtn = findBtn(['nade', 'grenade', 'throwable'], /^(nade|grenade|💣)$/i, 'g');
+    const qBtn = findBtn(['btn-q', 'key-q', 'alt-up', 'ascend'], /\bq\b/i, 'q');
+    const eBtn = findBtn(
+      ['btn-e', 'key-e', 'alt-down', 'descend', 'exit-down'],
+      /(^e$|^\s*e\s*[\W]|alt\s*down|descend|\be\b)/i,
+      'e'
     );
-
-    const nadeBtn = findBtn(['nade', 'grenade', 'throwable'], /^(nade|grenade|💣)$/i);
-    const qBtn = findBtn(['btn-q', 'key-q', 'alt-up'], /^q$/i);
-    const eBtn = findBtn(['btn-e', 'key-e', 'alt-down'], /^e$/i);
 
     if (isMobileLayout()) {
       if (nadeBtn) {
