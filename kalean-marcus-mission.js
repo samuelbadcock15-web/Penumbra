@@ -15,7 +15,7 @@ window.GTA7 = window.GTA7 || {};
     markerMesh: null,
     bannerEl: null,
     bannerTimer: 0
-  };;
+  };
 
   function isFourYearsLaterRetired(S, p) {
     return Boolean(
