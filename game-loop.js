@@ -191,29 +191,31 @@ window.GTA7 = window.GTA7 || {};
   ].join(';');
   hud.appendChild(mobileRadioBtn);
 
-  // Dedicated Mobile Horn button (always visible when driving on mobile)
+  // Dedicated Mobile Horn button (sits right on the mobile web speedo dash)
   const mobileHornBtn = document.createElement('button');
   mobileHornBtn.id = 'gta7-mobile-horn-btn';
   mobileHornBtn.type = 'button';
-  mobileHornBtn.className = 'hidden';
-  mobileHornBtn.textContent = '📯';
+  mobileHornBtn.textContent = 'HORN';
   mobileHornBtn.style.cssText = [
     'position:fixed',
     'right:68px',
     'bottom:128px',
-    'width:34px',
+    'width:40px',
     'height:34px',
-    'border-radius:50%',
-    'border:1px solid rgba(250,204,21,0.85)',
-    'background:rgba(9,15,34,0.92)',
+    'border-radius:999px',
+    'border:1px solid rgba(250,204,21,0.95)',
+    'background:rgba(9,15,34,0.95)',
     'color:#fde047',
-    'font-size:15px',
+    'font-family:monospace',
+    'font-size:9px',
+    'font-weight:900',
     'display:none',
     'align-items:center',
     'justify-content:center',
-    'z-index:36',
+    'z-index:40',
     'pointer-events:auto',
-    'user-select:none'
+    'user-select:none',
+    'touch-action:none'
   ].join(';');
   mobileHornBtn.addEventListener(
     'pointerdown',
@@ -231,10 +233,18 @@ window.GTA7 = window.GTA7 || {};
   mobileHornBtn.addEventListener('pointerup', () => {
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
   });
+  mobileHornBtn.addEventListener('pointercancel', () => {
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
+  });
   hud.appendChild(mobileHornBtn);
 
   function isMobileLayout() {
-    return window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+    return (
+      window.matchMedia('(max-width: 900px), (pointer: coarse)').matches ||
+      window.innerWidth <= 900 ||
+      'ontouchstart' in window ||
+      (navigator.maxTouchPoints || 0) > 0
+    );
   }
 
   function isRadioOff() {
@@ -288,13 +298,16 @@ window.GTA7 = window.GTA7 || {};
       veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
     );
 
-    // Always position our dedicated Mobile Horn button:
+    // Always force-show our dedicated Mobile Horn button on the web speedo dash when driving:
     // Civilian cars -> right: 68px (the siren slot); Emergency vehicles -> right: 22px
     if (isDrivingMobile) {
       mobileHornBtn.classList.remove('hidden');
       mobileHornBtn.style.setProperty('display', 'flex', 'important');
+      mobileHornBtn.style.setProperty('visibility', 'visible', 'important');
+      mobileHornBtn.style.setProperty('opacity', '1', 'important');
       mobileHornBtn.style.setProperty('right', isEmergency ? '22px' : '68px', 'important');
       mobileHornBtn.style.setProperty('bottom', '128px', 'important');
+      mobileHornBtn.style.setProperty('z-index', '40', 'important');
     } else {
       mobileHornBtn.classList.add('hidden');
       mobileHornBtn.style.setProperty('display', 'none', 'important');
@@ -982,7 +995,6 @@ window.GTA7 = window.GTA7 || {};
     return false;
   };
 
-  // Hard no-fly-over-buildings ceiling for aircraft so they can't clear rooftops
   GTA7.getAircraftCeilingY = function (x, z, vehType) {
     const roofs = (GTA7.State && GTA7.State.roofs) || [];
     let maxRoof = 0;
