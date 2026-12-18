@@ -92,6 +92,22 @@ window.GTA7 = window.GTA7 || {};
     return Boolean(p && p.hasCasinoPhone && p.hasCasinoWallet);
   }
 
+  function clearCasinoModals() {
+    const p = GTA7.State && GTA7.State.player;
+    if (WorldVenues.terminalEl) WorldVenues.terminalEl.style.display = 'none';
+    if (WorldVenues.pocketDrawerEl) WorldVenues.pocketDrawerEl.style.display = 'none';
+    const basement = document.getElementById('royal-mirage-slots-modal');
+    if (basement) basement.style.display = 'none';
+    if (
+      p &&
+      (p.activeModal === 'pin_slot_quick' ||
+        p.activeModal === 'casino_pocket' ||
+        p.activeModal === 'royal_mirage_slots')
+    ) {
+      p.activeModal = null;
+    }
+  }
+
   function ensurePinSlotsButton() {
     if (WorldVenues.hudPinBtnEl) return WorldVenues.hudPinBtnEl;
     const hud = document.getElementById('hud') || document.body;
@@ -134,14 +150,7 @@ window.GTA7 = window.GTA7 || {};
     const hud = document.getElementById('hud') || document.body;
     const wrap = document.createElement('div');
     wrap.id = 'hud-casino-pocket';
-    wrap.style.cssText = [
-      'position:fixed',
-      'top:14px',
-      'left:322px',
-      'display:none',
-      'gap:6px',
-      'z-index:35'
-    ].join(';');
+    wrap.style.cssText = 'position:fixed;top:14px;left:322px;display:none;gap:6px;z-index:35;';
 
     const phoneBtn = document.createElement('button');
     phoneBtn.type = 'button';
@@ -164,7 +173,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function syncCasinoHudButtons(p) {
-    const inArea = Boolean(p && isPlayerInCasinoArea(p) && !p.activeModal);
+    const inArea = Boolean(p && !p.inVehicle && isPlayerInCasinoArea(p) && !p.activeModal);
     const pinBtn = ensurePinSlotsButton();
     const pocket = ensurePocketPill();
     pinBtn.style.display = inArea ? 'inline-flex' : 'none';
@@ -240,7 +249,6 @@ window.GTA7 = window.GTA7 || {};
         </div>
         <button id="pk-close" type="button" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:50%;width:28px;height:28px;cursor:pointer;">✕</button>
       </div>
-
       ${
         tab === 'phone'
           ? `
@@ -394,14 +402,12 @@ window.GTA7 = window.GTA7 || {};
         </div>
         <button id="pin-term-close" type="button" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:50%;width:30px;height:30px;cursor:pointer;">✕</button>
       </div>
-
       <div style="background:#070c17;border:2px solid ${unlocked ? '#10b981' : sess.matPaused ? '#f59e0b' : '#ef4444'};border-radius:14px;padding:12px;text-align:center;margin-bottom:12px;">
         <div style="font-size:11px;color:#cbd5e1;margin-bottom:4px;">${sess.statusText}</div>
         <div style="font-size:26px;font-weight:900;letter-spacing:0.22em;color:${unlocked ? '#6ee7b7' : '#f8fafc'};">
           ${unlocked ? `🔓 ${mins}:${secs}` : sess.enteredDigits.padEnd(4, '•')}
         </div>
       </div>
-
       ${
         !unlocked
           ? `
@@ -441,7 +447,7 @@ window.GTA7 = window.GTA7 || {};
             sess.secondsLeft = 30 * 60;
             sess.matPaused = false;
             sess.enteredDigits = '';
-            sess.statusText = `UNLOCKED — 30M SESSION`;
+            sess.statusText = 'UNLOCKED — 30M SESSION';
             syncPinCabinetVisuals();
           } else {
             sess.enteredDigits = '';
@@ -614,6 +620,10 @@ window.GTA7 = window.GTA7 || {};
       for (const entry of WorldVenues.pinSlotMeshes) {
         const hits = raycaster.intersectObjects([entry.screen, entry.lockHeader].filter(Boolean), false);
         if (hits.length > 0) {
+          if (!hasPocketGear(p)) {
+            showToast('Pick up mobile & wallet near the PIN slots first.', '#ef4444');
+            return;
+          }
           openPinSlotTerminal(entry.slotNum);
           return;
         }
@@ -1248,7 +1258,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const banner = document.getElementById('prompt-banner');
-    if (banner && p && !p.activeModal && !p.isFreefalling) {
+    if (banner && p && !p.activeModal && !p.isFreefalling && !p.inVehicle) {
       if (isNearRoyalMirageBasement(p)) {
         banner.textContent = hasPocketGear(p)
           ? 'Press [R]: PIN-Protected Slots™'
@@ -1269,6 +1279,7 @@ window.GTA7 = window.GTA7 || {};
   GTA7.closePinSlotOverlay = closePinSlotTerminal;
   GTA7.openCasinoGearOverlay = openPocketDrawer;
   GTA7.closeCasinoGearOverlay = closePocketDrawer;
+  GTA7.clearCasinoModals = clearCasinoModals;
 
   if (typeof GTA7.initWorld === 'function') {
     const origInit = GTA7.initWorld;
@@ -1296,15 +1307,16 @@ window.GTA7 = window.GTA7 || {};
         GTA7.closeRoyalMirageBasementSlots();
         return;
       }
-      if (isNearRoyalMirageBasement(p)) {
+      if (!p || p.inVehicle) {
+        return origInteract.apply(this, arguments);
+      }
+      if (isNearRoyalMirageBasement(p) && typeof GTA7.openRoyalMirageBasementSlots === 'function') {
         if (!hasPocketGear(p)) {
           collectCasinoPhoneAndWallet(p);
           return;
         }
-        if (typeof GTA7.openRoyalMirageBasementSlots === 'function') {
-          GTA7.openRoyalMirageBasementSlots();
-          return;
-        }
+        GTA7.openRoyalMirageBasementSlots();
+        return;
       }
       stripGymAndCasinoPopups();
       const near = findNearestVenueSpot();
