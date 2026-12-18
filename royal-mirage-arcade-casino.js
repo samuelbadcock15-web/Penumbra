@@ -636,6 +636,16 @@
       box._t = setTimeout(() => { box.style.display = 'none'; }, 3800);
     }
 
+    function cancelSelfieCapture() {
+      state.selfieStage = 'idle';
+      state.selfieHeadAngle = 0;
+      state.selfieCheckTimer = 0;
+      const overlay = document.getElementById('selfieHudOverlay');
+      if (overlay) overlay.classList.remove('open');
+      sfxClick();
+      showToast('Phone lowered.');
+    }
+
     function emitSettlement(exitAfter = false) {
       const cashDelta = Number((state.cashWallet + state.slotCredits - state.startingCash).toFixed(2));
       const payload = {
@@ -645,7 +655,9 @@
         exitAfter
       };
       if (window.parent && window.parent !== window) {
-        window.parent.postMessage(payload, '*');
+        try {
+          window.parent.postMessage(payload, '*');
+        } catch (_) {}
       }
       state.startingCash = state.cashWallet + state.slotCredits;
       state.debtPaidThisVisit = 0;
@@ -675,8 +687,15 @@
 
     function settleAndExitToCasino() {
       emitSettlement(true);
-      if (window.parent && window.parent.GTA7 && typeof window.parent.GTA7.closeRoyalMirageBasementSlots === 'function') {
-        window.parent.GTA7.closeRoyalMirageBasementSlots();
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage({ type: 'GTA7_SLOTS_CLOSE' }, '*');
+        } catch (_) {}
+        try {
+          if (window.parent.GTA7 && typeof window.parent.GTA7.closeRoyalMirageBasementSlots === 'function') {
+            window.parent.GTA7.closeRoyalMirageBasementSlots();
+          }
+        } catch (_) {}
       }
     }
 
