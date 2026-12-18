@@ -1159,14 +1159,15 @@ window.GTA7 = window.GTA7 || {};
         this.prevInVehicle = p.inVehicle;
       }
 
-      if (enteredVehicleThisTick && !p.activeModal && this.isFourYearsLaterActive()) {
-        const st = this.stations[this.stationIdx];
-        if (!st || st.id === 'off') {
-          this.stationIdx = 3; // 100.1 STORYLINE CHRONICLES
-          this.updateRadioHud();
-        }
-        this.speakRadioSegment('fourYears', false, true);
-      }
+     if (enteredVehicleThisTick && !p.activeModal && this.isFourYearsLaterActive()) {
+  const storyIdx = this.stations.findIndex((s) => s.id === 'story');
+  if (storyIdx !== -1) {
+    this.stationIdx = storyIdx;
+  }
+  this._playedFourYearsEntryRecap = true;
+  this.updateRadioHud();
+  this.speakRadioSegment('fourYears', false, true);
+}
 
       if (p.parachuteOpen && !this.prevParachute) {
         this.playParachuteSnap();
