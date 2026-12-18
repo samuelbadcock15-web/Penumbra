@@ -3,6 +3,15 @@ window.GTA7 = window.GTA7 || {};
 GTA7.ROAD_AXES = [-300, -100, 100, 300];
 GTA7.LANE_OFFSET = 6.5;
 
+function getCrowdTargetIndex(target) {
+  if (!target) return -1;
+  if (typeof target.index === 'number') return target.index;
+  if (target.mesh && target.mesh.userData && typeof target.mesh.userData.crowdIndex === 'number') {
+    return target.mesh.userData.crowdIndex;
+  }
+  return -1;
+}
+
 GTA7.applyFadeOut = function (entity) {
   entity.deathTimer--;
   if (entity.deathTimer < 240) {
@@ -367,6 +376,23 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
       cop.state = 'injured';
       cop.deathTimer = 1080;
       p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+    }
+  }
+  if (typeof GTA7.getCheeringCrowdTargets === 'function' && typeof GTA7.damageCheeringCrowdAt === 'function') {
+    const crowdTargets = GTA7.getCheeringCrowdTargets();
+    for (const c of crowdTargets) {
+      const cx = c.baseX ?? (c.mesh && c.mesh.position.x);
+      const cz = c.baseZ ?? (c.mesh && c.mesh.position.z);
+      const rad = c.radius || 1.4;
+      if (typeof cx === 'number' && typeof cz === 'number') {
+        const dist = Math.hypot(cx - x, cz - z);
+        if (dist < radius + rad) {
+          const idx = getCrowdTargetIndex(c);
+          if (idx !== -1) {
+            GTA7.damageCheeringCrowdAt(idx, damage, 'explosion');
+          }
+        }
+      }
     }
   }
   for (const v of S.vehicles) {
@@ -1363,6 +1389,25 @@ GTA7.updateBullets = function () {
               GTA7.safeReportCrimeAt(ped.x, ped.z);
             }
             break;
+          }
+        }
+      }
+
+      if (!hit && typeof GTA7.getCheeringCrowdTargets === 'function' && typeof GTA7.damageCheeringCrowdAt === 'function') {
+        const crowdTargets = GTA7.getCheeringCrowdTargets();
+        for (const c of crowdTargets) {
+          const cx = c.baseX ?? (c.mesh && c.mesh.position.x);
+          const cz = c.baseZ ?? (c.mesh && c.mesh.position.z);
+          const rad = c.radius || 1.4;
+          if (typeof cx === 'number' && typeof cz === 'number') {
+            if (Math.hypot(cx - b.x, cz - b.z) < rad + 0.5 && Math.abs(b.y - 2.6) < 3.0) {
+              hit = true;
+              const idx = getCrowdTargetIndex(c);
+              if (idx !== -1) {
+                GTA7.damageCheeringCrowdAt(idx, b.damage, 'gun');
+              }
+              break;
+            }
           }
         }
       }
