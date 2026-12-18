@@ -47,9 +47,25 @@ window.GTA7 = window.GTA7 || {};
       if (S.marcusMesh) {
         S.marcusMesh.visible = false;
       }
+
+      let tx = S.royalMirageCasino && typeof S.royalMirageCasino.x === 'number'
+        ? S.royalMirageCasino.x
+        : ROYAL_MIRAGE_CASINO.x;
+      let tz = S.royalMirageCasino && typeof S.royalMirageCasino.z === 'number'
+        ? S.royalMirageCasino.z
+        : ROYAL_MIRAGE_CASINO.z;
+
+      try {
+        const saved = JSON.parse(localStorage.getItem('gta7_royal_mirage_coords_v1') || 'null');
+        if (saved && typeof saved.x === 'number' && typeof saved.z === 'number') {
+          tx = saved.x;
+          tz = saved.z;
+        }
+      } catch (_) {}
+
       S.marcusMission = {
-        x: ROYAL_MIRAGE_CASINO.x,
-        z: ROYAL_MIRAGE_CASINO.z,
+        x: tx,
+        z: tz,
         label: ROYAL_MIRAGE_CASINO.label,
         stage: 'royal_mirage_casino',
         active: true
