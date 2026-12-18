@@ -225,12 +225,31 @@ window.GTA7 = window.GTA7 || {};
   });
 
   if (pcWebSirenBtn) {
+    pcWebSirenBtn.type = 'button';
+    pcWebSirenBtn.tabIndex = -1;
+
+    const triggerSiren = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') {
+        e.stopImmediatePropagation();
+      }
+      if (document.activeElement === pcWebSirenBtn) {
+        pcWebSirenBtn.blur();
+      }
+      if (window.GTA7 && typeof GTA7.toggleEmergencySiren === 'function') {
+        GTA7.toggleEmergencySiren();
+      }
+    };
+
+    pcWebSirenBtn.addEventListener('pointerdown', triggerSiren, { passive: false });
     pcWebSirenBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      GTA7.toggleEmergencySiren();
     });
   }
+
+  let activeWebPad = null;
 
   pcWebPanel.querySelectorAll('button[data-pc-key]').forEach((btn) => {
     const keyChar = btn.getAttribute('data-pc-key');
@@ -242,20 +261,27 @@ window.GTA7 = window.GTA7 || {};
       btn.style.background = down ? 'rgba(56,189,248,0.9)' : 'rgba(9,15,34,0.88)';
       btn.style.color = down ? '#020617' : '#e0f2fe';
     };
-    btn.addEventListener('mousedown', (e) => {
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
+      e.stopPropagation();
+      activeWebPad = { keyChar, setKey };
       setKey(true);
+    }, { passive: false });
+
+    btn.addEventListener('pointerleave', () => {
+      if (activeWebPad && activeWebPad.keyChar === keyChar) {
+        setKey(false);
+        activeWebPad = null;
+      }
     });
-    window.addEventListener('mouseup', () => setKey(false));
-    btn.addEventListener('mouseleave', () => setKey(false));
   });
 
-  window.addEventListener('keydown', (e) => {
-    const k = e.key.toLowerCase();
-    const p = GTA7.State && GTA7.State.player;
-    if (!p || p.activeModal) return;
-    if (k === 'i' && p.inVehicle && isEmergencyVehicle(p.inVehicle)) {
-      GTA7.toggleEmergencySiren(p.inVehicle);
+  window.addEventListener('pointerup', () => {
+    if (activeWebPad) {
+      activeWebPad.setKey(false);
+      activeWebPad = null;
     }
   });
 
@@ -1435,7 +1461,13 @@ window.GTA7 = window.GTA7 || {};
               }
 
               const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
-              const hitWall = GTA7.collidesWithWorld(nx, nz, hitRadius, true, nextY, craftHeight);
+              const overRoof = (GTA7.State.roofs || []).some(
+  (r) =>
+    Math.abs(nx - r.x) < r.halfW + hitRadius &&
+    Math.abs(nz - r.z) < r.halfD + hitRadius &&
+    nextY >= (r.topY || 20)
+);
+const hitWall = !overRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true, nextY, craftHeight);
 
               let hitVeh = null;
               if (!inAir) {
