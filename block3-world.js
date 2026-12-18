@@ -331,8 +331,15 @@ GTA7.injectBlock3BankModal = function () {
   });
 
   document.getElementById('btn-bank-heist').addEventListener('click', () => {
-    p.money += 25000;
-    p.wantedLevel = Math.min(5, Math.max(3, p.wantedLevel + 3));
+    const S = GTA7.State;
+    p.money = (p.money || 0) + 25000;
+    const nextStars = Math.min(5, Math.max(3, (p.wantedLevel || 0) + 3));
+    p.wantedLevel = nextStars;
+    p.wanted = nextStars;
+    if (S) {
+      S.wantedLevel = nextStars;
+      S.wanted = nextStars;
+    }
     refreshBankText('VAULT CRACKED! Grabbed $25,000 — alarms triggered (+3 Stars)!');
   });
 
