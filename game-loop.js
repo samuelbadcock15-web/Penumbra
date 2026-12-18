@@ -237,28 +237,163 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  // Reposition existing working Mobile Horn & Siren buttons onto the webbed dash
+  function positionMobileWebDashButtons(veh) {
+    const p = GTA7.State && GTA7.State.player;
+    const isDrivingMobile =
+      isMobileLayout() && veh && !veh.exploded && !worldMapOpen && !(p && p.activeModal);
+
+    const allButtons = Array.from(document.querySelectorAll('button, [role="button"]'));
+
+    const findBtn = (idPatterns, textPattern) =>
+      allButtons.find((el) => {
+        if (el === mobileRadioBtn || el === pcWebToggleBtn || el.closest('#pc-web-control-panel')) return false;
+        const meta = `${el.id || ''} ${el.className || ''} ${el.title || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
+        const txt = (el.textContent || '').trim().toLowerCase();
+        return idPatterns.some((pat) => meta.includes(pat)) || textPattern.test(txt);
+      });
+
+    const hornBtn = findBtn(['horn'], /horn|📯|📢|📣/);
+    const sirenBtn = findBtn(['siren'], /siren|🚨/);
+
+    if (hornBtn) {
+      if (isDrivingMobile) {
+        hornBtn.style.setProperty('position', 'fixed', 'important');
+        hornBtn.style.setProperty('top', 'auto', 'important');
+        hornBtn.style.setProperty('left', 'auto', 'important');
+        hornBtn.style.setProperty('right', '22px', 'important');
+        hornBtn.style.setProperty('bottom', '128px', 'important');
+        hornBtn.style.setProperty('width', '34px', 'important');
+        hornBtn.style.setProperty('height', '34px', 'important');
+        hornBtn.style.setProperty('padding', '0', 'important');
+        hornBtn.style.setProperty('border-radius', '50%', 'important');
+        hornBtn.style.setProperty('display', 'flex', 'important');
+        hornBtn.style.setProperty('align-items', 'center', 'important');
+        hornBtn.style.setProperty('justify-content', 'center', 'important');
+        hornBtn.style.setProperty('background', 'rgba(9,15,34,0.92)', 'important');
+        hornBtn.style.setProperty('border', '1px solid rgba(250,204,21,0.85)', 'important');
+        hornBtn.style.setProperty('color', '#fde047', 'important');
+        hornBtn.style.setProperty('z-index', '35', 'important');
+        hornBtn.style.setProperty('transform', 'none', 'important');
+      } else if (isMobileLayout()) {
+        hornBtn.style.setProperty('display', 'none', 'important');
+      }
+    }
+
+    if (sirenBtn) {
+      const showSiren = isDrivingMobile && isEmergencyVehicle(veh);
+      if (showSiren) {
+        sirenBtn.style.setProperty('position', 'fixed', 'important');
+        sirenBtn.style.setProperty('top', 'auto', 'important');
+        sirenBtn.style.setProperty('left', 'auto', 'important');
+        sirenBtn.style.setProperty('right', '130px', 'important');
+        sirenBtn.style.setProperty('bottom', '62px', 'important');
+        sirenBtn.style.setProperty('width', '34px', 'important');
+        sirenBtn.style.setProperty('height', '34px', 'important');
+        sirenBtn.style.setProperty('padding', '0', 'important');
+        sirenBtn.style.setProperty('border-radius', '50%', 'important');
+        sirenBtn.style.setProperty('display', 'flex', 'important');
+        sirenBtn.style.setProperty('align-items', 'center', 'important');
+        sirenBtn.style.setProperty('justify-content', 'center', 'important');
+        sirenBtn.style.setProperty(
+          'background',
+          veh.sirenOn ? 'rgba(220,38,38,0.95)' : 'rgba(9,15,34,0.92)',
+          'important'
+        );
+        sirenBtn.style.setProperty('border', '1px solid rgba(248,113,113,0.85)', 'important');
+        sirenBtn.style.setProperty('color', '#fca5a5', 'important');
+        sirenBtn.style.setProperty('z-index', '35', 'important');
+        sirenBtn.style.setProperty('transform', 'none', 'important');
+      } else if (isMobileLayout()) {
+        sirenBtn.style.setProperty('display', 'none', 'important');
+      }
+    }
+  }
+
   function hideMobileRadioBanner() {
     if (!isMobileLayout()) return;
+
     const selectors = [
       '#radio-banner',
       '#radio-info',
       '#radio-hud',
       '#radio-controls-hint',
+      '#radio-station',
+      '#station-display',
       '.radio-banner',
-      '.radio-info'
+      '.radio-info',
+      '.radio-hud',
+      '.radio-station'
     ];
     document.querySelectorAll(selectors.join(',')).forEach((el) => {
       if (el !== mobileRadioBtn && !mobileRadioBtn.contains(el)) {
         el.style.setProperty('display', 'none', 'important');
+        el.style.setProperty('visibility', 'hidden', 'important');
+        el.style.setProperty('opacity', '0', 'important');
       }
     });
-    hud.querySelectorAll('div, span, p').forEach((el) => {
-      if (el === mobileRadioBtn || el.contains(mobileRadioBtn) || el.children.length > 0) return;
+
+    const radioTextRegex =
+      /(\b\d{2,3}\.\d\b|westside|radio\s*station|fm\b|am\b|v\s*tune|m\s*mute)/i;
+
+    document.querySelectorAll('body *').forEach((el) => {
+      if (
+        el === document.body ||
+        el === hud ||
+        el === container ||
+        el === worldMapOverlay ||
+        el === mobileRadioBtn ||
+        el.contains(mobileRadioBtn) ||
+        el.closest('#pc-web-control-panel') ||
+        el.closest('#world-map-overlay')
+      ) {
+        return;
+      }
+
+      if (
+        el.id === 'district-name' ||
+        el.id === 'money-display' ||
+        el.id === 'time-display' ||
+        el.id === 'weapon-info' ||
+        el.id === 'throwable-info' ||
+        el.id === 'vehicle-info' ||
+        el.id === 'wanted-stars' ||
+        el.id === 'prompt-banner'
+      ) {
+        return;
+      }
+
       const txt = (el.textContent || '').trim();
-      if (/radio\s*station/i.test(txt) && /v\s*tune/i.test(txt) && /m\s*mute/i.test(txt)) {
-        el.style.setProperty('display', 'none', 'important');
+      if (!txt || txt.length > 90) return;
+
+      if (radioTextRegex.test(txt)) {
+        const rect = el.getBoundingClientRect();
+        const isSmallBanner =
+          rect.width > 0 && rect.width < window.innerWidth * 0.85 && rect.height < 110;
+        if (isSmallBanner || el.children.length === 0) {
+          el.style.setProperty('display', 'none', 'important');
+          el.style.setProperty('visibility', 'hidden', 'important');
+          el.style.setProperty('opacity', '0', 'important');
+        }
       }
     });
+  }
+
+  if (!document.getElementById('gta7-mobile-radio-kill-style')) {
+    const mobileRadioKillStyle = document.createElement('style');
+    mobileRadioKillStyle.id = 'gta7-mobile-radio-kill-style';
+    mobileRadioKillStyle.textContent = `
+      @media (max-width: 900px), (pointer: coarse) {
+        #radio-banner, #radio-info, #radio-hud, #radio-controls-hint,
+        #radio-station, #station-display, .radio-banner, .radio-info,
+        .radio-hud, .radio-station {
+          display: none !important;
+          visibility: hidden !important;
+          opacity: 0 !important;
+        }
+      }
+    `;
+    document.head.appendChild(mobileRadioKillStyle);
   }
 
   mobileRadioBtn.addEventListener(
@@ -281,6 +416,7 @@ window.GTA7 = window.GTA7 || {};
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
       }
       syncMobileRadioButton();
+      hideMobileRadioBanner();
     },
     { passive: false }
   );
@@ -384,13 +520,17 @@ window.GTA7 = window.GTA7 || {};
       btn.style.color = down ? '#020617' : '#e0f2fe';
     };
 
-    btn.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      activeWebPad = { keyChar, setKey };
-      setKey(true);
-    }, { passive: false });
+    btn.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        activeWebPad = { keyChar, setKey };
+        setKey(true);
+      },
+      { passive: false }
+    );
 
     btn.addEventListener('pointerleave', () => {
       if (activeWebPad && activeWebPad.keyChar === keyChar) {
@@ -686,10 +826,12 @@ window.GTA7 = window.GTA7 || {};
     if (!isMobileLayout() || !veh || veh.exploded) {
       mobileSpeedoCanvas.classList.add('hidden');
       syncMobileRadioButton();
+      positionMobileWebDashButtons(null);
       return;
     }
     mobileSpeedoCanvas.classList.remove('hidden');
     syncMobileRadioButton();
+    positionMobileWebDashButtons(veh);
     drawWebHubDial(
       mSpeedoCtx,
       mobileSpeedoCanvas.width,
@@ -2239,6 +2381,7 @@ window.GTA7 = window.GTA7 || {};
       } else {
         mobileSpeedoCanvas.classList.add('hidden');
         syncMobileRadioButton();
+        positionMobileWebDashButtons(null);
         document.querySelectorAll('.eng-tier-readout').forEach((el) => {
           el.textContent = '';
         });
@@ -2263,6 +2406,7 @@ window.GTA7 = window.GTA7 || {};
       engineBadge.style.display = 'none';
       mobileSpeedoCanvas.classList.add('hidden');
       syncMobileRadioButton();
+      positionMobileWebDashButtons(null);
       document.querySelectorAll('.eng-tier-readout').forEach((el) => {
         el.textContent = '';
       });
