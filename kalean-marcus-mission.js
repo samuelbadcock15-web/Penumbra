@@ -2,11 +2,7 @@ window.GTA7 = window.GTA7 || {};
 
 (function () {
   const MARCUS_PICKUP = { x: -165, z: -55, label: 'Near LSPD Central HQ (Vice-Neo)' };
-  const ROYAL_MIRAGE_CASINO = {
-    x: 260,
-    z: -340,
-    label: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)'
-  };
+  // Removed dead ROYAL_MIRAGE_CASINO constant; royal-mirage-arcade-casino.js owns the 4-years-later target.
 
   const Mission = {
     initialized: false,
@@ -19,7 +15,7 @@ window.GTA7 = window.GTA7 || {};
     markerMesh: null,
     bannerEl: null,
     bannerTimer: 0
-  };
+  };;
 
   function isFourYearsLaterRetired(S, p) {
     return Boolean(
@@ -47,10 +43,11 @@ window.GTA7 = window.GTA7 || {};
       if (S.marcusMesh) {
         S.marcusMesh.visible = false;
       }
+      const fallbackPos = S.royalMirageCasino || { x: -1425, z: -312 };
       S.marcusMission = {
-        x: ROYAL_MIRAGE_CASINO.x,
-        z: ROYAL_MIRAGE_CASINO.z,
-        label: ROYAL_MIRAGE_CASINO.label,
+        x: fallbackPos.x,
+        z: fallbackPos.z,
+        label: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)',
         stage: 'royal_mirage_casino',
         active: true
       };
