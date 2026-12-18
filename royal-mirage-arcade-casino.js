@@ -243,31 +243,6 @@ window.GTA7 = window.GTA7 || {};
     );
   }
 
-  function triggerCarRadioChatter(p) {
-    if (!p || !p.inVehicle || p.activeModal) return;
-    if (Story.carRadioCooldown > 0) return;
-
-    const audio = GTA7.Audio;
-    if (!audio) return;
-
-    if (typeof audio.ensureRunning === 'function') {
-      audio.ensureRunning();
-    }
-    if (Array.isArray(audio.stations) && typeof audio.stationIdx === 'number') {
-      const st = audio.stations[audio.stationIdx];
-      if (!st || st.id === 'off') {
-        audio.stationIdx = 3;
-        if (typeof audio.updateRadioHud === 'function') {
-          audio.updateRadioHud();
-        }
-      }
-    }
-    if (typeof audio.speakRadioSegment === 'function') {
-      audio.speakRadioSegment('fourYears', false, true);
-      Story.carRadioCooldown = 250;
-    }
-  }
-
   function updateCarEntryRadioTrigger(p) {
     // Disabled: audio-and-radio.js owns car-entry recaps so TTS isn't double-canceled.
     if (!p) return;
@@ -336,14 +311,96 @@ window.GTA7 = window.GTA7 || {};
           : ay;
       m.position.set(baseX, baseY, baseZ);
       m.rotation.y = Math.atan2(ax - baseX, az - baseZ);
+      m.userData = m.userData || {};
+      m.userData.crowdIndex = idx;
+      m.traverse((child) => {
+        child.userData = child.userData || {};
+        child.userData.crowdIndex = idx;
+      });
       scene.add(m);
-      Story.crowdMeshes.push({ mesh: m, baseX, baseY, baseZ, phase: idx * 0.9 });
+      Story.crowdMeshes.push({
+        mesh: m,
+        baseX,
+        baseY,
+        baseZ,
+        phase: idx * 0.9,
+        radius: 0.95,
+        hp: 100,
+        alive: true
+      });
     });
+  }
+
+  function escalateCrowdHeat(S, p, lethal) {
+    if (!S || !p) return;
+    if (typeof GTA7.reportCrimeAt === 'function') {
+      GTA7.reportCrimeAt(p.x, p.z);
+    }
+    const currentStars = Math.max(p.wantedLevel || 0, S.wantedLevel || 0);
+    const nextStars = Math.min(5, Math.max(currentStars + (lethal ? 2 : 1), lethal ? 4 : 2));
+    p.wantedLevel = nextStars;
+    p.wanted = nextStars;
+    S.wantedLevel = nextStars;
+    S.wanted = nextStars;
+  }
+
+  function damageCrowdMember(S, p, c, amount, source = 'gun') {
+    if (!c || !c.alive) return;
+    c.hp -= amount;
+    if (c.hp <= 0) {
+      c.alive = false;
+      if (c.mesh) {
+        c.mesh.rotation.x = Math.PI / 2;
+        c.mesh.position.y = c.baseY + 0.35;
+      }
+      escalateCrowdHeat(S, p, true);
+    } else if (source === 'gun' || source === 'explosion') {
+      escalateCrowdHeat(S, p, false);
+    }
+  }
+
+  function resolveCrowdCollisions(S, p) {
+    if (!p || !Array.isArray(Story.crowdMeshes)) return;
+    const vehicles = S && Array.isArray(S.vehicles) ? S.vehicles : [];
+    const activeVeh = p.inVehicle || null;
+
+    for (const c of Story.crowdMeshes) {
+      if (!c || !c.alive || !c.mesh) continue;
+
+      const body = activeVeh || p;
+      const bodyRadius = activeVeh ? activeVeh.radius || 2.4 : 0.75;
+      const dx = (body.x || 0) - c.baseX;
+      const dz = (body.z || 0) - c.baseZ;
+      const dist = Math.hypot(dx, dz) || 0.0001;
+      const minDist = bodyRadius + (c.radius || 0.95);
+
+      if (dist < minDist) {
+        const push = (minDist - dist) / dist;
+        body.x = (body.x || 0) + dx * push;
+        body.z = (body.z || 0) + dz * push;
+        if (activeVeh && Math.abs(activeVeh.speed || 0) > 0.35) {
+          damageCrowdMember(S, p, c, 120, 'vehicle');
+        }
+      }
+
+      for (const v of vehicles) {
+        if (!v || v === activeVeh || v.exploded) continue;
+        const vdx = (v.x || 0) - c.baseX;
+        const vdz = (v.z || 0) - c.baseZ;
+        const vDist = Math.hypot(vdx, vdz) || 0.0001;
+        const vMin = (v.radius || 2.4) + (c.radius || 0.95);
+        if (vDist < vMin) {
+          const vPush = (vMin - vDist) / vDist;
+          v.x = (v.x || 0) + vdx * vPush;
+          v.z = (v.z || 0) + vdz * vPush;
+        }
+      }
+    }
   }
 
   function updateCrowdCheers() {
     for (const c of Story.crowdMeshes) {
-      if (!c || !c.mesh) continue;
+      if (!c || !c.mesh || !c.alive) continue;
       c.phase += 0.28;
       c.mesh.position.set(c.baseX, c.baseY + Math.abs(Math.sin(c.phase)) * 0.35, c.baseZ);
       const rig = c.mesh.userData && c.mesh.userData.rig;
@@ -402,6 +459,8 @@ window.GTA7 = window.GTA7 || {};
       }
 
       updateCrowdCheers();
+      resolveCrowdCollisions(S, p);
+      updateCarEntryRadioTrigger(p);
 
       const distToCasino = Math.hypot(
         (p.x || 0) - ROYAL_MIRAGE_CASINO.x,
@@ -419,25 +478,24 @@ window.GTA7 = window.GTA7 || {};
   }
 
   GTA7.updateFourYearsLater = tick;
-GTA7.setCasinoLocation = function (x, z) {
-  if (typeof x === 'number') ROYAL_MIRAGE_CASINO.x = x;
-  if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
-  Story.arrivedAtCasino = false;
-  const S = GTA7.State;
-  syncFourYearsLaterState(S, S && S.player, false);
-  syncBeaconPosition(S && S.scene);
-};
-
-  if (typeof GTA7.updateStreetLife === 'function') {
-    const origLife = GTA7.updateStreetLife;
-    GTA7.updateStreetLife = function () {
-      const res = origLife.apply(this, arguments);
-      tick();
-      return res;
-    };
-  }
-
-  setInterval(() => {
-    tick();
-  }, 150);
+  GTA7.setCasinoLocation = function (x, z) {
+    if (typeof x === 'number') ROYAL_MIRAGE_CASINO.x = x;
+    if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
+    Story.arrivedAtCasino = false;
+    const S = GTA7.State;
+    syncFourYearsLaterState(S, S && S.player, false);
+    syncBeaconPosition(S && S.scene);
+  };
+  GTA7.getCheeringCrowdTargets = function () {
+    return Story.crowdMeshes
+      .map((c, index) => ({ ...c, index }))
+      .filter((c) => c && c.alive && c.mesh);
+  };
+  GTA7.damageCheeringCrowdAt = function (index, amount, source) {
+    const S = GTA7.State;
+    const c = Story.crowdMeshes[index];
+    if (!c) return false;
+    damageCrowdMember(S, S && S.player, c, amount, source);
+    return true;
+  };
 })();
