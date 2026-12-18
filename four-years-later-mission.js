@@ -1,11 +1,12 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
+  // Matches the area under your cursor on the map (New Leonida grid)
   const ROYAL_MIRAGE_CASINO = {
     name: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)',
-    x: -1425,
-    z: -312,
-    marker: 'M'
+    x: -1200,
+    z: 120,
+    marker: 'G'
   };
 
   const Story = {
@@ -113,9 +114,9 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function setMarkerTarget(S, p, targetX, targetZ, label, stage) {
+  function setMarkerTarget(S, p, markerChar, targetX, targetZ, label, stage) {
     if (!S) return;
-    S.missionMarker = 'M';
+    S.missionMarker = markerChar;
     S.missionStage = stage;
 
     S.marcusMission = {
@@ -127,8 +128,8 @@ window.GTA7 = window.GTA7 || {};
     };
     S.activeObjective = {
       id: 'four_years_later',
-      marker: 'M',
-      label: `M — ${label}`,
+      marker: markerChar,
+      label: `${markerChar} — ${label}`,
       x: targetX,
       z: targetZ,
       targetName: label
@@ -136,17 +137,17 @@ window.GTA7 = window.GTA7 || {};
     S.waypoint = {
       x: targetX,
       z: targetZ,
-      label: `M: ${label}`
+      label: `${markerChar}: ${label}`
     };
     S.mMarker = {
-      letter: 'M',
+      letter: markerChar,
       x: targetX,
       z: targetZ,
       title: label
     };
 
     if (p) {
-      p.objectiveMarker = 'M';
+      p.objectiveMarker = markerChar;
       p.objectiveTarget = {
         x: targetX,
         z: targetZ,
@@ -159,7 +160,7 @@ window.GTA7 = window.GTA7 || {};
       document.getElementById('m-marker') ||
       document.querySelector('[data-mission-marker]');
     if (markerEl) {
-      markerEl.textContent = `M: ${label}`;
+      markerEl.textContent = `${markerChar}: ${label}`;
     }
   }
 
@@ -202,23 +203,21 @@ window.GTA7 = window.GTA7 || {};
       p.hasSilverLuckyChip = false;
     }
 
-    if (typeof GTA7.setMiragePinOrigin === 'function') {
-      GTA7.setMiragePinOrigin(ROYAL_MIRAGE_CASINO.x, ROYAL_MIRAGE_CASINO.z);
-    }
-
     if (!Story.initialMReached) {
       setMarkerTarget(
         S,
         p,
+        'M',
         Story.initialMSpot.x,
         Story.initialMSpot.z,
-        'REACH [M] TO SHIFT TO THE ROYAL MIRAGE CASINO',
+        'REACH [M] TO SHIFT TO [G] THE ROYAL MIRAGE CASINO',
         'reach_initial_m'
       );
     } else {
       setMarkerTarget(
         S,
         p,
+        ROYAL_MIRAGE_CASINO.marker,
         ROYAL_MIRAGE_CASINO.x,
         ROYAL_MIRAGE_CASINO.z,
         ROYAL_MIRAGE_CASINO.name,
@@ -411,7 +410,7 @@ window.GTA7 = window.GTA7 || {};
       }
       syncFourYearsLaterState(S, p);
       showStoryBanner(
-        '[M] moved to THE ROYAL MIRAGE CASINO! Head over to the basement parlors.',
+        'Shifted to [G] THE ROYAL MIRAGE CASINO! Head over to the basement parlors.',
         true,
         '#38bdf8'
       );
@@ -452,7 +451,7 @@ window.GTA7 = window.GTA7 || {};
       syncFourYearsLaterState(S, p);
 
       showStoryBanner(
-        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Reach [M] right ahead to shift it to The Royal Mirage Casino!',
+        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Reach [M] right ahead to shift to [G] The Royal Mirage Casino!',
         true,
         '#facc15'
       );
