@@ -1,12 +1,13 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  const CASINO_CENTER = { x: -1700, z: -300 };
-  const PARLOR_CENTER = { x: -1700, z: -292 };
+  let CASINO_CENTER = { x: -1700, z: -300 };
+  let PARLOR_CENTER = { x: -1700, z: -292 };
   const REEL_SYMBOLS = ['🍒', '🍋', '🔔', 'BAR', '7️⃣', '💎'];
 
   const Arcade = {
     initialized: false,
+    arcadeGroup: null,
     cabinets: [],
     interactables: [],
     toastEl: null,
@@ -786,6 +787,7 @@ window.GTA7 = window.GTA7 || {};
     const { x: cx, z: cz } = CASINO_CENTER;
     const arcadeGroup = new THREE.Group();
     arcadeGroup.position.set(cx, 0, cz);
+    Arcade.arcadeGroup = arcadeGroup;
 
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(36, 36),
@@ -1061,6 +1063,25 @@ window.GTA7 = window.GTA7 || {};
       banner.classList.remove('hidden');
     }
   }
+
+  GTA7.setRoyalMirageCasinoCenter = function (x, z) {
+    if (typeof x !== 'number' || typeof z !== 'number') return;
+    const prevX = CASINO_CENTER.x;
+    const prevZ = CASINO_CENTER.z;
+    CASINO_CENTER = { x, z };
+    PARLOR_CENTER = { x, z: z + 8 };
+
+    const dx = x - prevX;
+    const dz = z - prevZ;
+
+    if (Arcade.arcadeGroup) {
+      Arcade.arcadeGroup.position.set(x, 0, z);
+    }
+    for (const spot of Arcade.interactables) {
+      spot.x += dx;
+      spot.z += dz;
+    }
+  };
 
   window.addEventListener('keydown', (e) => {
     const p = GTA7.State && GTA7.State.player;
