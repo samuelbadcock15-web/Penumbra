@@ -204,23 +204,23 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Dedicated Mobile Horn button attached to body so #hud overflow/clipping can never hide it
+  // Dedicated Mobile Horn button (sits between the recycle/radio icon and the world map icon)
   const mobileHornBtn = document.createElement('button');
   mobileHornBtn.id = 'gta7-mobile-horn-btn';
   mobileHornBtn.type = 'button';
-  mobileHornBtn.textContent = 'HORN';
+  mobileHornBtn.textContent = '📯';
   mobileHornBtn.style.cssText = [
     'position:fixed',
     'right:68px',
-    'bottom:128px',
-    'width:44px',
+    'bottom:108px',
+    'width:34px',
     'height:34px',
-    'border-radius:999px',
+    'border-radius:50%',
     'border:1.5px solid #4ade80',
     'background:rgba(7,12,23,0.96)',
     'color:#fde047',
     'font-family:monospace',
-    'font-size:9.5px',
+    'font-size:14px',
     'font-weight:900',
     'display:none',
     'align-items:center',
@@ -311,15 +311,16 @@ window.GTA7 = window.GTA7 || {};
       veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
     );
 
-    // Every non-emergency vehicle (buses, trams, sedans, quads, boats, aircraft, tanks) gets HORN in the siren spot (right: 68px).
-    // Emergency vehicles keep HORN at right: 22px and SIREN at right: 68px.
+    // Every non-emergency vehicle (buses, trams, sedans, quads, boats, aircraft, tanks) gets HORN
+    // inline between the radio/recycle icon and the world map icon (right: 68px, bottom: 108px).
+    // Emergency vehicles keep HORN at right: 28px and SIREN at right: 68px.
     if (isDrivingMobile) {
       mobileHornBtn.classList.remove('hidden');
       mobileHornBtn.style.setProperty('display', 'flex', 'important');
       mobileHornBtn.style.setProperty('visibility', 'visible', 'important');
       mobileHornBtn.style.setProperty('opacity', '1', 'important');
-      mobileHornBtn.style.setProperty('right', isEmergency ? '22px' : '68px', 'important');
-      mobileHornBtn.style.setProperty('bottom', '128px', 'important');
+      mobileHornBtn.style.setProperty('right', isEmergency ? '28px' : '68px', 'important');
+      mobileHornBtn.style.setProperty('bottom', '108px', 'important');
       mobileHornBtn.style.setProperty('z-index', '9999', 'important');
     } else {
       mobileHornBtn.classList.add('hidden');
@@ -360,7 +361,7 @@ window.GTA7 = window.GTA7 || {};
         sirenBtn.style.setProperty('top', 'auto', 'important');
         sirenBtn.style.setProperty('left', 'auto', 'important');
         sirenBtn.style.setProperty('right', '68px', 'important');
-        sirenBtn.style.setProperty('bottom', '128px', 'important');
+        sirenBtn.style.setProperty('bottom', '108px', 'important');
         sirenBtn.style.setProperty('width', '34px', 'important');
         sirenBtn.style.setProperty('height', '34px', 'important');
         sirenBtn.style.setProperty('padding', '0', 'important');
