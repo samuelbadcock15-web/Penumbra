@@ -121,13 +121,14 @@ window.GTA7 = window.GTA7 || {};
 
   function clearOldBodiesOnTimeskip(S) {
     if (!S) return;
-    const lists = [S.pedestrians, S.cops];
+    const lists = [S.pedestrians, S.cops, S.enemies].filter(Array.isArray);
     for (const list of lists) {
-      if (!Array.isArray(list)) continue;
-      for (const entity of list) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const entity = list[i];
         if (!entity) continue;
         const isDeadOrInjured =
           entity.state === 'injured' ||
+          entity.state === 'dead' ||
           entity.state === 'faded' ||
           (typeof entity.health === 'number' && entity.health <= 0);
         if (isDeadOrInjured) {
@@ -135,6 +136,9 @@ window.GTA7 = window.GTA7 || {};
           entity.deathTimer = 0;
           if (entity.mesh) {
             entity.mesh.visible = false;
+            if (S.scene && entity.mesh.parent === S.scene) {
+              S.scene.remove(entity.mesh);
+            }
           }
         }
       }
