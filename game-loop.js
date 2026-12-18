@@ -984,24 +984,25 @@ window.GTA7 = window.GTA7 || {};
     return vehType === 'boat' || vehType === 'jet';
   };
 
-  GTA7.hitsBuildingAt3D = function (x, z, y, radius, craftHeight = 3.5, blockOverhead = false) {
+ GTA7.hitsBuildingAt3D = function (x, z, y, radius, craftHeight = 3.5, blockOverhead = false) {
     const roofs = (GTA7.State && GTA7.State.roofs) || [];
-    const bottomY = y || 0;
+    const bottomY = typeof y === 'number' ? y : 0;
+    const topY = bottomY + craftHeight;
 
     for (const r of roofs) {
-      const withinX = Math.abs(x - r.x) < r.halfW + radius;
-      const withinZ = Math.abs(z - r.z) < r.halfD + radius;
-      if (withinX && withinZ) {
-        const bldgTop = typeof r.topY === 'number' ? r.topY : 20;
-        if (blockOverhead) {
-          // Only block if genuinely at/below roof level (with small rotor clearance)
-          if (bottomY < bldgTop + 2.0) return true;
-        } else {
-          const topY = bottomY + craftHeight;
-          if (bottomY < bldgTop && topY > 0.1) {
-            return true;
-          }
-        }
+      if (!r) continue;
+      const halfW = r.halfW || 0;
+      const halfD = r.halfD || 0;
+      const withinX = Math.abs(x - r.x) < halfW + radius;
+      const withinZ = Math.abs(z - r.z) < halfD + radius;
+      if (!withinX || !withinZ) continue;
+
+      const bldgTop = typeof r.topY === 'number' ? r.topY : 20;
+      if (blockOverhead) {
+        // Only block if genuinely below the roof surface (never turn the whole sky into a wall)
+        if (bottomY < bldgTop) return true;
+      } else {
+        if (bottomY < bldgTop && topY > 0.1) return true;
       }
     }
     return false;
@@ -1016,16 +1017,16 @@ window.GTA7 = window.GTA7 || {};
       return true;
     }
 
-    if (altitudeY > 0.5 && GTA7.hitsBuildingAt3D(x, z, altitudeY, radius, craftHeight)) {
-      return true;
-    }
-
-    const p = GTA7.State.player;
+    const p = GTA7.State && GTA7.State.player;
     const inDeepOcean =
       GTA7.Block3 && typeof GTA7.Block3.COAST_X === 'number' && x < GTA7.Block3.COAST_X - 55;
     const isFloatingVeh = p && p.inVehicle && GTA7.canFloatOnWater(p.inVehicle.type);
     if (inDeepOcean && (isFloatingVeh || (!p.inVehicle && GTA7.isWaterAt(x, z)))) {
       return false;
+    }
+
+    if (altitudeY > 0.5 && GTA7.hitsBuildingAt3D(x, z, altitudeY, radius, craftHeight)) {
+      return true;
     }
 
     for (const c of GTA7.State.colliders || []) {
@@ -1818,7 +1819,7 @@ window.GTA7 = window.GTA7 || {};
             } else {
               const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
               const hitBuilding = isAir
-                ? GTA7.hitsBuildingAt3D(nx, nz, nextY, hitRadius + 2.0, craftHeight, true)
+                ? GTA7.hitsBuildingAt3D(nx, nz, nextY, hitRadius, craftHeight, false)
                 : false;
 
               if (hitBuilding) {
