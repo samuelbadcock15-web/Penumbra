@@ -222,7 +222,6 @@ syncJurisdiction(player) {
   }
 };
 
-block2-life.js
 window.GTA7 = window.GTA7 || {};
 
 GTA7.updateBlock2Life = function () {
