@@ -257,17 +257,24 @@ GTA7.Audio.djLines.gfunk = [
 
 // Auto-tune to County Radio on first entry into Block 2 while driving
 const inBlock2 = p.x <= B2.BORDER_X;
-if (inBlock2 && !B2._enteredOnce) {
-B2._enteredOnce = true;
-if (p.inVehicle && GTA7.Audio && GTA7.Audio.stations) {
-const idx = GTA7.Audio.stations.findIndex((st) => st.id === 'ncpd_country');
-if (idx !== -1) {
-GTA7.Audio.stationIdx = idx;
-GTA7.Audio.updateRadioHud();
-GTA7.Audio.speakRadioSegment('ncpd_country', true);
-}
-}
-}
+  if (inBlock2 && !B2._enteredOnce) {
+    B2._enteredOnce = true;
+    const audio = GTA7.Audio;
+    const recapActive =
+      audio &&
+      typeof audio.isFourYearsLaterActive === 'function' &&
+      audio.isFourYearsLaterActive() &&
+      !audio._playedFourYearsEntryRecap;
+
+    if (p.inVehicle && audio && Array.isArray(audio.stations) && !recapActive) {
+      const idx = audio.stations.findIndex((st) => st.id === 'ncpd_country');
+      if (idx !== -1 && !(window.speechSynthesis && window.speechSynthesis.speaking)) {
+        audio.stationIdx = idx;
+        audio.updateRadioHud();
+        audio.speakRadioSegment('ncpd_country', true);
+      }
+    }
+  }
 
 // 3. Animate Elevated Monorail Sky-Train
 const train = B2.monorailTrain;
