@@ -894,22 +894,69 @@ window.GTA7 = window.GTA7 || {};
 
       return picked.text;
     },
+_speechQueueId: 0,
 
+    speakQueuedLines(lines, rate = 1.02, pitch = 0.94, volume = 0.85) {
+      if (this.muted || !('speechSynthesis' in window) || !Array.isArray(lines) || lines.length === 0) {
+        return;
+      }
+
+      const queueId = ++this._speechQueueId;
+      window.speechSynthesis.cancel();
+
+      const speakAt = (idx) => {
+        if (queueId !== this._speechQueueId || this.muted || idx >= lines.length) return;
+        const text = lines[idx];
+        if (!text) {
+          speakAt(idx + 1);
+          return;
+        }
+
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = rate;
+        utter.pitch = pitch;
+        utter.volume = volume;
+        utter.onend = () => {
+          if (queueId === this._speechQueueId) {
+            speakAt(idx + 1);
+          }
+        };
+        utter.onerror = () => {
+          if (queueId === this._speechQueueId) {
+            speakAt(idx + 1);
+          }
+        };
+        window.speechSynthesis.speak(utter);
+      };
+
+      speakAt(0);
+    },
     speakRadioSegment(style, isIntro = false, forceFourYears = false) {
       if (this.muted || !('speechSynthesis' in window)) return;
       if (window.speechSynthesis.speaking && !forceFourYears) return;
       if (forceFourYears && window.speechSynthesis.speaking) {
+        this._speechQueueId = (this._speechQueueId || 0) + 1;
         window.speechSynthesis.cancel();
       }
 
       const now = Date.now();
       if (!isIntro && !forceFourYears && now - this.lastSpokeAt < this.djCooldownMs) return;
 
+      if (forceFourYears || style === 'fourYears') {
+        const recapPool = this.fourYearsLines || [];
+        if (recapPool.length === 0) return;
+        const startIdx = (this.recapPos || 0) % recapPool.length;
+        const ordered = recapPool.slice(startIdx).concat(recapPool.slice(0, startIdx));
+        this.recapPos = 0;
+        this.recapOrder = [];
+        this.lastSpokeAt = now;
+        this.speakQueuedLines(ordered, 1.02, 0.94, 0.85);
+        return;
+      }
+
       const st = this.stations[this.stationIdx];
       let line = '';
-      if (forceFourYears) {
-        line = this.pickRecapLine();
-      } else if (isIntro && st) {
+      if (isIntro && st) {
         line = `Tuned to ${st.name}.`;
       } else if (style === 'story') {
         line = this.getStoryLine();
@@ -1063,6 +1110,7 @@ window.GTA7 = window.GTA7 || {};
 
       if (!p.inVehicle || p.activeModal || !st || st.id === 'off' || this.muted) {
         if ('speechSynthesis' in window && window.speechSynthesis.speaking && !p.inVehicle && p.wantedLevel === 0) {
+          this._speechQueueId = (this._speechQueueId || 0) + 1;
           window.speechSynthesis.cancel();
         }
         if (this.ctx) {
@@ -1279,6 +1327,7 @@ window.GTA7 = window.GTA7 || {};
     if (!p) return;
 
     if (k === 'm') {
+      AudioEngine._speechQueueId = (AudioEngine._speechQueueId || 0) + 1;
       AudioEngine.toggleMute();
       return;
     }
@@ -1286,6 +1335,7 @@ window.GTA7 = window.GTA7 || {};
     if (p.activeModal) return;
 
     if (k === 'v' && p.inVehicle) {
+      AudioEngine._speechQueueId = (AudioEngine._speechQueueId || 0) + 1;
       AudioEngine.cycleRadioStation();
     } else if (k === 'h' && p.inVehicle) {
       AudioEngine.playHorn();
