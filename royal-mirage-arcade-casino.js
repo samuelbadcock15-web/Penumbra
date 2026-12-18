@@ -154,19 +154,12 @@ window.GTA7 = window.GTA7 || {};
     S.marcusActive = false;
     S.marcusCompanion = null;
     if (S.marcusMesh) S.marcusMesh.visible = false;
-    if (Array.isArray(S.pedestrians)) {
-      for (const ped of S.pedestrians) {
+    for (const list of [S.pedestrians, S.cops]) {
+      if (!Array.isArray(list)) continue;
+      for (const ped of list) {
         if (ped && (ped.isMarcus || ped.name === 'Marcus' || ped.id === 'marcus')) {
           ped.state = 'faded';
           if (ped.mesh) ped.mesh.visible = false;
-        }
-      }
-    }
-    if (Array.isArray(S.cops)) {
-      for (const cop of S.cops) {
-        if (cop && (cop.isMarcus || cop.name === 'Marcus' || cop.id === 'marcus')) {
-          cop.state = 'faded';
-          if (cop.mesh) cop.mesh.visible = false;
         }
       }
     }
