@@ -186,28 +186,40 @@ return 'NEW LEONIDA COUNTY (NCPD)';
 },
 
 syncJurisdiction(player) {
-if (!player) return;
-const inBlock2 = player.x <= this.BORDER_X;
+    if (!player) return;
+    const S = GTA7.State;
+    const inBlock2 = player.x <= this.BORDER_X;
+    const currentStars = Math.max(player.wantedLevel || 0, (S && S.wantedLevel) || 0);
 
-if (this._wasInBlock2 === undefined) {
-this._wasInBlock2 = inBlock2;
-return;
-}
+    if (this._wasInBlock2 === undefined) {
+      this._wasInBlock2 = inBlock2;
+      return;
+    }
 
-if (inBlock2 !== this._wasInBlock2) {
-if (inBlock2) {
-this.jurisdiction.lspdStars = player.wantedLevel;
-player.wantedLevel = this.jurisdiction.lspdStars >= 4 ? 2 : this.jurisdiction.ncpdStars;
-} else {
-this.jurisdiction.ncpdStars = player.wantedLevel;
-player.wantedLevel = this.jurisdiction.ncpdStars >= 4 ? 2 : this.jurisdiction.lspdStars;
-}
-this._wasInBlock2 = inBlock2;
-} else {
-if (inBlock2) this.jurisdiction.ncpdStars = player.wantedLevel;
-else this.jurisdiction.lspdStars = player.wantedLevel;
-}
-}
+    if (inBlock2 !== this._wasInBlock2) {
+      if (inBlock2) {
+        this.jurisdiction.lspdStars = currentStars;
+        const carryover = currentStars >= 4 ? 2 : Math.max(this.jurisdiction.ncpdStars, currentStars > 0 ? 1 : 0);
+        player.wantedLevel = carryover;
+      } else {
+        this.jurisdiction.ncpdStars = currentStars;
+        const carryover = currentStars >= 4 ? 2 : Math.max(this.jurisdiction.lspdStars, currentStars > 0 ? 1 : 0);
+        player.wantedLevel = carryover;
+      }
+      this._wasInBlock2 = inBlock2;
+    } else if (inBlock2) {
+      this.jurisdiction.ncpdStars = currentStars;
+      player.wantedLevel = currentStars;
+    } else {
+      this.jurisdiction.lspdStars = currentStars;
+      player.wantedLevel = currentStars;
+    }
+
+    if (S) {
+      S.wantedLevel = player.wantedLevel;
+      S.wanted = player.wantedLevel;
+    }
+  }
 };
 
 block2-life.js
