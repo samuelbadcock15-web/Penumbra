@@ -25,7 +25,9 @@ window.GTA7 = window.GTA7 || {};
     escBound: false,
     messageBound: false,
     hudBridgeEl: null,
-    clockPhase: 0
+    clockPhase: 0,
+    gearPickupGroup: null,
+    gearPickupPos: { x: ROYAL_MIRAGE_CASINO.x - 6, z: ROYAL_MIRAGE_CASINO.z + 5 }
   };
 
   function ensureBanner() {
@@ -102,7 +104,7 @@ window.GTA7 = window.GTA7 || {};
     const dist = p
       ? Math.round(Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z))
       : 0;
-    const gearTag = p && p.hasCasinoPhone && p.hasCasinoWallet ? 'GEAR: OK' : 'GEAR: PICK UP';
+    const gearTag = p && p.hasCasinoPhone && p.hasCasinoWallet ? 'GEAR: READY' : 'GEAR: FIND AT SLOTS';
     el.textContent = `VINNY DEBT: $${Math.round(debt).toLocaleString()} • [M] ${dist}m • ${gearTag}`;
     el.style.display = 'block';
   }
@@ -190,7 +192,14 @@ window.GTA7 = window.GTA7 || {};
     S.missionMarker = 'M';
     S.missionStage = stage;
     S.marcusMission = { active: true, stage, x: targetX, z: targetZ, label };
-    S.activeObjective = { id: 'four_years_later', marker: 'M', label: `M — ${label}`, x: targetX, z: targetZ, targetName: label };
+    S.activeObjective = {
+      id: 'four_years_later',
+      marker: 'M',
+      label: `M — ${label}`,
+      x: targetX,
+      z: targetZ,
+      targetName: label
+    };
     S.waypoint = { x: targetX, z: targetZ, label: `M: ${label}` };
     S.mMarker = { letter: 'M', x: targetX, z: targetZ, title: label };
     if (p) {
@@ -239,6 +248,31 @@ window.GTA7 = window.GTA7 || {};
     if (Story.casinoBeacon) {
       Story.casinoBeacon.position.set(ROYAL_MIRAGE_CASINO.x, 0, ROYAL_MIRAGE_CASINO.z);
     }
+
+    if (!Story.gearPickupGroup && scene && window.THREE) {
+      const grp = new THREE.Group();
+      const phone = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 1.35, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      phone.position.set(-0.65, 1.35, 0);
+      const wallet = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 0.8, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.5 })
+      );
+      wallet.position.set(0.65, 1.2, 0);
+      const pad = new THREE.Mesh(
+        new THREE.RingGeometry(1.4, 2.0, 24),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.22;
+      pad.raycast = () => {};
+      grp.add(phone, wallet, pad);
+      grp.position.set(Story.gearPickupPos.x, 0, Story.gearPickupPos.z);
+      scene.add(grp);
+      Story.gearPickupGroup = grp;
+    }
   }
 
   function animateBeacon() {
@@ -248,6 +282,9 @@ window.GTA7 = window.GTA7 || {};
     if (Story.beaconRing) Story.beaconRing.scale.set(pulse, pulse, 1);
     if (Story.beaconPillar && Story.beaconPillar.material) {
       Story.beaconPillar.material.opacity = 0.24 + Math.abs(Math.sin(Story.clockPhase)) * 0.16;
+    }
+    if (Story.gearPickupGroup && Story.gearPickupGroup.visible) {
+      Story.gearPickupGroup.rotation.y += 0.025;
     }
   }
 
@@ -613,7 +650,18 @@ window.GTA7 = window.GTA7 || {};
     const center = (GTA7.State && GTA7.State.royalMirageCasino) || ROYAL_MIRAGE_CASINO;
     const cx = typeof center.x === 'number' ? center.x : ROYAL_MIRAGE_CASINO.x;
     const cz = typeof center.z === 'number' ? center.z : ROYAL_MIRAGE_CASINO.z;
-    return Math.hypot((p.x || 0) - cx, (p.z || 0) - cz) < ROYAL_MIRAGE_POS.radius;
+    return Math.hypot((p.x || 0) - cx, (p.z || 0) - cz) < ROYAL_MIRAGE_CASINO.radius;
+  }
+
+  function collectGearNearSlots(p) {
+    if (!p || (p.hasCasinoPhone && p.hasCasinoWallet)) return false;
+    p.hasCasinoPhone = true;
+    p.hasCasinoWallet = true;
+    p.casinoPhoneNumber = p.casinoPhoneNumber || '07700 900482';
+    p.money = (p.money || 0) + 250;
+    if (Story.gearPickupGroup) Story.gearPickupGroup.visible = false;
+    showStoryBanner('Picked up Phone & Wallet (+$250) near the PIN slots — tap a cabinet to unlock & spin!', true, '#4ade80');
+    return true;
   }
 
   function tick() {
@@ -653,16 +701,28 @@ window.GTA7 = window.GTA7 || {};
       if (!Story.arrivedAtCasino && distToCasino < 24) {
         Story.arrivedAtCasino = true;
         showStoryBanner(
-          'THE ROYAL MIRAGE CASINO: Press [R] to enter the basement parlors (Pin-Protected Slots™) and settle your debt with Vinny.',
+          'THE ROYAL MIRAGE CASINO: Grab the Phone & Wallet by the PIN slots, then press [R] to unlock & spin.',
           true,
           '#4ade80'
         );
+      }
+
+      if (
+        !p.inVehicle &&
+        Story.gearPickupGroup &&
+        Story.gearPickupGroup.visible &&
+        Math.hypot((p.x || 0) - Story.gearPickupPos.x, (p.z || 0) - Story.gearPickupPos.z) < 3.4
+      ) {
+        collectGearNearSlots(p);
       }
     }
 
     const banner = document.getElementById('prompt-banner');
     if (banner && !p.activeModal && !p.isFreefalling && isNearRoyalMirageBasement(p)) {
-      banner.textContent = 'Press [R]: Enter Basement Parlors (Pin-Protected Slots™)';
+      banner.textContent =
+        p.hasCasinoPhone && p.hasCasinoWallet
+          ? 'Press [R]: Unlock & Spin PIN-Protected Slots™'
+          : 'Press [R]: Pick Up Phone & Wallet / Enter PIN Slots™';
       banner.classList.remove('hidden');
     }
   }
@@ -674,6 +734,10 @@ window.GTA7 = window.GTA7 || {};
   GTA7.setCasinoLocation = function (x, z) {
     if (typeof x === 'number') ROYAL_MIRAGE_CASINO.x = x;
     if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
+    Story.gearPickupPos = { x: ROYAL_MIRAGE_CASINO.x - 6, z: ROYAL_MIRAGE_CASINO.z + 5 };
+    if (Story.gearPickupGroup) {
+      Story.gearPickupGroup.position.set(Story.gearPickupPos.x, 0, Story.gearPickupPos.z);
+    }
     Story.arrivedAtCasino = false;
     const S = GTA7.State;
     syncFourYearsLaterState(S, S && S.player, false);
@@ -700,7 +764,14 @@ window.GTA7 = window.GTA7 || {};
         return;
       }
       if (isNearRoyalMirageBasement(p)) {
-        openRoyalMirageBasementSlots();
+        if (!p.hasCasinoPhone || !p.hasCasinoWallet) {
+          collectGearNearSlots(p);
+        }
+        if (typeof GTA7.openPinSlotOverlay === 'function') {
+          GTA7.openPinSlotOverlay(1);
+        } else {
+          openRoyalMirageBasementSlots();
+        }
         return;
       }
       return origInteract.apply(this, arguments);
