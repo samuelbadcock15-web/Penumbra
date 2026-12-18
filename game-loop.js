@@ -311,8 +311,6 @@ window.GTA7 = window.GTA7 || {};
       veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
     );
 
-    // Every non-emergency vehicle gets HORN at right: 68px, bottom: 146px (clear of right arrow & engine readout).
-    // Emergency vehicles keep HORN at right: 26px and SIREN at right: 68px on the same row.
     if (isDrivingMobile) {
       mobileHornBtn.classList.remove('hidden');
       mobileHornBtn.style.setProperty('display', 'flex', 'important');
@@ -343,14 +341,12 @@ window.GTA7 = window.GTA7 || {};
         return idPatterns.some((pat) => meta.includes(pat)) || textPattern.test(txt);
       });
 
-    // Hide any old duplicate DOM horn buttons on mobile so ours is the only one
     if (isMobileLayout()) {
       findAllBtns(['horn', 'hgrn', 'h-btn'], /horn|hgrn|📯|📢|📣/).forEach((el) => {
         el.style.setProperty('display', 'none', 'important');
       });
     }
 
-    // Siren button (emergency vehicles only)
     const sirenBtns = findAllBtns(['siren'], /siren|🚨/);
     sirenBtns.forEach((sirenBtn) => {
       const showSiren = isDrivingMobile && isEmergency;
@@ -382,7 +378,6 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    // Hide ALL matching NADE buttons when in any vehicle on mobile; hide ALL Q and E buttons unless in an aircraft
     if (isMobileLayout()) {
       findAllBtns(['nade', 'grenade', 'throwable'], /^(nade|grenade|💣)$/i, 'g').forEach((el) => {
         el.style.setProperty('display', isDrivingMobile ? 'none' : '', 'important');
@@ -508,7 +503,6 @@ window.GTA7 = window.GTA7 || {};
     { passive: false }
   );
 
-  // Full World Map Modal ([Tab] to toggle)
   let worldMapOpen = false;
   const worldMapOverlay = document.createElement('div');
   worldMapOverlay.id = 'world-map-overlay';
@@ -1824,7 +1818,6 @@ window.GTA7 = window.GTA7 || {};
                 : false;
 
               if (hitBuilding) {
-                // Hard stop / bounce back — do NOT pull aircraft down to roof level
                 v.speed *= -0.35;
               } else {
                 const nextFloorY = GTA7.getAircraftSupportY(nx, nz, nextY, canLandOnRoof);
