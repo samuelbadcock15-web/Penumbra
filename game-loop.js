@@ -2052,7 +2052,8 @@ window.GTA7 = window.GTA7 || {};
       ctx.fill();
     }
 
-    ctx.rotate(-yaw);
+    // Flip 180 deg (+ Math.PI) so local -Y matches the world forward (+Z) direction
+    ctx.rotate(-yaw + Math.PI);
 
     if (sirenOn) {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
