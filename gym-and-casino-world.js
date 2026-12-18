@@ -63,7 +63,12 @@ window.GTA7 = window.GTA7 || {};
     WorldVenues.messageBound = true;
     window.addEventListener('message', (event) => {
       const data = event && event.data;
-      if (!data || data.type !== 'GTA7_SLOTS_SETTLEMENT') return;
+      if (!data) return;
+      if (data.type === 'GTA7_SLOTS_CLOSE') {
+        closeRoyalMirageBasementSlots();
+        return;
+      }
+      if (data.type !== 'GTA7_SLOTS_SETTLEMENT') return;
       const S = GTA7.State;
       const p = S && S.player;
       if (!p) return;
@@ -75,15 +80,26 @@ window.GTA7 = window.GTA7 || {};
         if (S.fourYearsLaterStory) S.fourYearsLaterStory.debt = p.debtToVinny;
         if (S.royalMirageCasino) S.royalMirageCasino.debtAmount = p.debtToVinny;
       }
+      if (data.exitAfter) {
+        closeRoyalMirageBasementSlots();
+      }
     });
   }
 
   function postSlotsInit(frame) {
     const S = GTA7.State;
     const p = S && S.player;
-    const debt = p && typeof p.debtToVinny === 'number' ? p.debtToVinny : 85000;
+    const debt =
+      p && typeof p.debtToVinny === 'number'
+        ? p.debtToVinny
+        : S && S.royalMirageCasino && typeof S.royalMirageCasino.debtAmount === 'number'
+          ? S.royalMirageCasino.debtAmount
+          : 85000;
+    const cash = p && typeof p.money === 'number' ? p.money : 25000;
     if (frame && frame.contentWindow) {
-      frame.contentWindow.postMessage({ type: 'GTA7_SLOTS_INIT', debt }, '*');
+      try {
+        frame.contentWindow.postMessage({ type: 'GTA7_SLOTS_INIT', debt, cash }, '*');
+      } catch (_) {}
     }
   }
 
