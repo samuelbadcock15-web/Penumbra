@@ -419,14 +419,14 @@ window.GTA7 = window.GTA7 || {};
   }
 
   GTA7.updateFourYearsLater = tick;
-  GTA7.setCasinoLocation = function (x, z) {
-    if (typeof x === 'number') ROYAL_MIRAGE_CASINO.x = x;
-    if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
-    Story.arrivedAtCasino = false;
-    const S = GTA7.State;
-    syncFourYearsLaterState(S, S && S.player, false);
-    syncBeaconPosition(S && S.scene);
-  };
+GTA7.setCasinoLocation = function (x, z) {
+  if (typeof x === 'number') ROYAL_MIRAGE_CASINO.x = x;
+  if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
+  Story.arrivedAtCasino = false;
+  const S = GTA7.State;
+  syncFourYearsLaterState(S, S && S.player, false);
+  syncBeaconPosition(S && S.scene);
+};
 
   if (typeof GTA7.updateStreetLife === 'function') {
     const origLife = GTA7.updateStreetLife;
