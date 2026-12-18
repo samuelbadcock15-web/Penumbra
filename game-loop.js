@@ -204,7 +204,7 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Dedicated Mobile Horn button (sits between the recycle/radio icon and the world map icon)
+  // Dedicated Mobile Horn button (sits clear above the right arrow, between recycle/radio and world map)
   const mobileHornBtn = document.createElement('button');
   mobileHornBtn.id = 'gta7-mobile-horn-btn';
   mobileHornBtn.type = 'button';
@@ -311,9 +311,8 @@ window.GTA7 = window.GTA7 || {};
       veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
     );
 
-    // Every non-emergency vehicle (buses, trams, sedans, quads, boats, aircraft, tanks) gets HORN
-    // inline between the radio/recycle icon and the world map icon (right: 68px, bottom: 108px).
-    // Emergency vehicles keep HORN at right: 28px and SIREN at right: 68px.
+    // Every non-emergency vehicle gets HORN at right: 68px, bottom: 146px (clear of right arrow & engine readout).
+    // Emergency vehicles keep HORN at right: 26px and SIREN at right: 68px on the same row.
     if (isDrivingMobile) {
       mobileHornBtn.classList.remove('hidden');
       mobileHornBtn.style.setProperty('display', 'flex', 'important');
@@ -361,7 +360,7 @@ window.GTA7 = window.GTA7 || {};
         sirenBtn.style.setProperty('top', 'auto', 'important');
         sirenBtn.style.setProperty('left', 'auto', 'important');
         sirenBtn.style.setProperty('right', '68px', 'important');
-        sirenBtn.style.setProperty('bottom', '108px', 'important');
+        sirenBtn.style.setProperty('bottom', '146px', 'important');
         sirenBtn.style.setProperty('width', '34px', 'important');
         sirenBtn.style.setProperty('height', '34px', 'important');
         sirenBtn.style.setProperty('padding', '0', 'important');
@@ -991,7 +990,7 @@ window.GTA7 = window.GTA7 || {};
     return vehType === 'boat' || vehType === 'jet';
   };
 
-  GTA7.hitsBuildingAt3D = function (x, z, y, radius, craftHeight = 3.5) {
+  GTA7.hitsBuildingAt3D = function (x, z, y, radius, craftHeight = 3.5, blockOverhead = false) {
     const roofs = (GTA7.State && GTA7.State.roofs) || [];
     const bottomY = y || 0;
     const topY = bottomY + craftHeight;
@@ -1000,6 +999,7 @@ window.GTA7 = window.GTA7 || {};
       const withinX = Math.abs(x - r.x) < r.halfW + radius;
       const withinZ = Math.abs(z - r.z) < r.halfD + radius;
       if (withinX && withinZ) {
+        if (blockOverhead) return true;
         const bldgTop = r.topY || 20;
         if (bottomY < bldgTop && topY > 0.1) {
           return true;
@@ -1383,7 +1383,7 @@ window.GTA7 = window.GTA7 || {};
         const nz = v.z + Math.cos(v.yaw || 0) * v.speed;
         const ceilingY = GTA7.getAircraftCeilingY(nx, nz, v.type);
         const ny = Math.min(ceilingY, Math.max(floorY, v.y - 0.75));
-        if (!GTA7.hitsBuildingAt3D(nx, nz, ny, 4.5, 6.0)) {
+        if (!GTA7.hitsBuildingAt3D(nx, nz, ny, 4.5, 6.0, true)) {
           v.x = nx;
           v.z = nz;
           v.y = ny;
@@ -1836,7 +1836,7 @@ window.GTA7 = window.GTA7 || {};
 
               const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
               const hitBuilding = isAir
-                ? GTA7.hitsBuildingAt3D(nx, nz, nextY, hitRadius + 4.0, craftHeight)
+                ? GTA7.hitsBuildingAt3D(nx, nz, nextY, hitRadius + 4.0, craftHeight, true)
                 : false;
               const overRoof =
                 !isAir &&
