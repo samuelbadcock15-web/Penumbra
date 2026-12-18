@@ -17,11 +17,15 @@ window.GTA7 = window.GTA7 || {};
     prevInVehicle: null,
     crowdMeshes: [],
     casinoBeacon: null,
+    beaconRing: null,
+    beaconPillar: null,
     bannerEl: null,
     bannerTimer: 0,
     basementModalEl: null,
     escBound: false,
-    messageBound: false
+    messageBound: false,
+    hudBridgeEl: null,
+    clockPhase: 0
   };
 
   function ensureBanner() {
@@ -34,11 +38,11 @@ window.GTA7 = window.GTA7 || {};
       'top:126px',
       'left:50%',
       'transform:translateX(-50%)',
-      'background:rgba(15,23,42,0.95)',
+      'background:rgba(10,16,32,0.96)',
       'border:2px solid #facc15',
       'color:#f8fafc',
       'padding:10px 18px',
-      'border-radius:10px',
+      'border-radius:12px',
       'font-family:monospace',
       'font-size:12px',
       'font-weight:800',
@@ -48,11 +52,58 @@ window.GTA7 = window.GTA7 || {};
       'display:none',
       'max-width:94vw',
       'text-align:center',
-      'box-shadow:0 8px 24px rgba(0,0,0,0.75)'
+      'box-shadow:0 10px 28px rgba(0,0,0,0.78)'
     ].join(';');
     hud.appendChild(el);
     Story.bannerEl = el;
     return el;
+  }
+
+  function ensureStoryHudBridge() {
+    if (Story.hudBridgeEl) return Story.hudBridgeEl;
+    const hud = document.getElementById('hud') || document.body;
+    const el = document.createElement('div');
+    el.id = 'royal-mirage-story-hud';
+    el.style.cssText = [
+      'position:fixed',
+      'top:54px',
+      'right:14px',
+      'background:rgba(9,15,34,0.92)',
+      'border:1px solid rgba(250,204,21,0.65)',
+      'color:#fef08a',
+      'padding:6px 12px',
+      'border-radius:10px',
+      'font-family:monospace',
+      'font-size:11px',
+      'font-weight:800',
+      'z-index:31',
+      'pointer-events:none',
+      'display:none',
+      'box-shadow:0 6px 18px rgba(0,0,0,0.55)'
+    ].join(';');
+    hud.appendChild(el);
+    Story.hudBridgeEl = el;
+    return el;
+  }
+
+  function syncStoryHudBridge(S, p) {
+    const el = ensureStoryHudBridge();
+    if (!el) return;
+    if (!Story.wokeUpAlone) {
+      el.style.display = 'none';
+      return;
+    }
+    const debt =
+      p && typeof p.debtToVinny === 'number'
+        ? p.debtToVinny
+        : S && S.royalMirageCasino && typeof S.royalMirageCasino.debtAmount === 'number'
+          ? S.royalMirageCasino.debtAmount
+          : 85000;
+    const dist = p
+      ? Math.round(Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z))
+      : 0;
+    el.textContent = `VINNY DEBT: $${Math.round(debt).toLocaleString()} • [M] ${dist}m • LSPD CHIP: LOST`;
+    el.style.display = 'block';
   }
 
   function showStoryBanner(text, speak = true, borderHex = '#facc15') {
@@ -127,7 +178,10 @@ window.GTA7 = window.GTA7 || {};
       if (!Array.isArray(list)) continue;
       for (const entity of list) {
         if (!entity) continue;
-        const dead = entity.state === 'injured' || entity.state === 'faded' || (typeof entity.health === 'number' && entity.health <= 0);
+        const dead =
+          entity.state === 'injured' ||
+          entity.state === 'faded' ||
+          (typeof entity.health === 'number' && entity.health <= 0);
         if (dead) {
           entity.state = 'faded';
           entity.deathTimer = 0;
@@ -149,7 +203,10 @@ window.GTA7 = window.GTA7 || {};
       p.objectiveMarker = 'M';
       p.objectiveTarget = { x: targetX, z: targetZ, label };
     }
-    const markerEl = document.getElementById('mission-marker') || document.getElementById('m-marker') || document.querySelector('[data-mission-marker]');
+    const markerEl =
+      document.getElementById('mission-marker') ||
+      document.getElementById('m-marker') ||
+      document.querySelector('[data-mission-marker]');
     if (markerEl) markerEl.textContent = `M: ${label}`;
   }
 
@@ -171,12 +228,32 @@ window.GTA7 = window.GTA7 || {};
       pillar.position.y = 19;
       pillar.raycast = () => {};
 
-      beaconGroup.add(ring, pillar);
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(7.2, 8.1, 32),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+      );
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = 0.3;
+      halo.raycast = () => {};
+
+      beaconGroup.add(ring, pillar, halo);
       scene.add(beaconGroup);
       Story.casinoBeacon = beaconGroup;
+      Story.beaconRing = ring;
+      Story.beaconPillar = pillar;
     }
     if (Story.casinoBeacon) {
       Story.casinoBeacon.position.set(ROYAL_MIRAGE_CASINO.x, 0, ROYAL_MIRAGE_CASINO.z);
+    }
+  }
+
+  function animateBeacon() {
+    if (!Story.casinoBeacon) return;
+    Story.clockPhase += 0.06;
+    const pulse = 1 + Math.sin(Story.clockPhase) * 0.08;
+    if (Story.beaconRing) Story.beaconRing.scale.set(pulse, pulse, 1);
+    if (Story.beaconPillar && Story.beaconPillar.material) {
+      Story.beaconPillar.material.opacity = 0.24 + Math.abs(Math.sin(Story.clockPhase)) * 0.16;
     }
   }
 
@@ -308,7 +385,10 @@ window.GTA7 = window.GTA7 || {};
   function escalateCrowdHeat(S, p, lethal) {
     if (!S || !p) return;
     if (typeof GTA7.reportCrimeAt === 'function') GTA7.reportCrimeAt(p.x, p.z);
-    const nextStars = Math.min(5, Math.max(Math.max(p.wantedLevel || 0, S.wantedLevel || 0) + (lethal ? 2 : 1), lethal ? 4 : 2));
+    const nextStars = Math.min(
+      5,
+      Math.max(Math.max(p.wantedLevel || 0, S.wantedLevel || 0) + (lethal ? 2 : 1), lethal ? 4 : 2)
+    );
     p.wantedLevel = nextStars;
     p.wanted = nextStars;
     S.wantedLevel = nextStars;
@@ -451,6 +531,7 @@ window.GTA7 = window.GTA7 || {};
         if (S.fourYearsLaterStory) S.fourYearsLaterStory.debt = p.debtToVinny;
         if (S.royalMirageCasino) S.royalMirageCasino.debtAmount = p.debtToVinny;
       }
+      syncStoryHudBridge(S, p);
       if (data.exitAfter) {
         closeRoyalMirageBasementSlots();
       }
@@ -499,6 +580,9 @@ window.GTA7 = window.GTA7 || {};
   function openRoyalMirageBasementSlots() {
     const S = GTA7.State;
     const p = S && S.player;
+    if (typeof GTA7.closePinSlotOverlay === 'function') {
+      GTA7.closePinSlotOverlay();
+    }
     const modal = ensureBasementModal();
     const frame = document.getElementById('royal-mirage-slots-frame');
     const url = GTA7.BASEMENT_SLOTS_URL || BASEMENT_SLOTS_URL;
@@ -516,6 +600,7 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (Story.basementModalEl) Story.basementModalEl.style.display = 'none';
     if (p && p.activeModal === 'royal_mirage_slots') p.activeModal = null;
+    syncStoryHudBridge(S, p);
   }
 
   function isNearRoyalMirageBasement(p) {
@@ -542,6 +627,7 @@ window.GTA7 = window.GTA7 || {};
       Story.prevInVehicle = p.inVehicle || null;
       spawnCheeringCrowd(S.scene, p);
       syncBeaconPosition(S.scene);
+      animateBeacon();
 
       if (firstTime) {
         syncFourYearsLaterState(S, p, true);
@@ -556,6 +642,7 @@ window.GTA7 = window.GTA7 || {};
 
       updateCrowdCheers();
       resolveCrowdCollisions(S, p);
+      syncStoryHudBridge(S, p);
 
       const distToCasino = Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z);
       if (!Story.arrivedAtCasino && distToCasino < 24) {
