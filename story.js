@@ -300,7 +300,8 @@ GTA7.initStoryTab = function () {
       };
       u.onerror = () => stopNarration();
 
-      window.speechSynthesis.speak(u);
+      window.speechSynthesis.cancel();
+      speakNext();
     }
 
     window.speechSynthesis.cancel();
