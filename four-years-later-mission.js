@@ -3,8 +3,8 @@ window.GTA7 = window.GTA7 || {};
 (function () {
   const ROYAL_MIRAGE_CASINO = {
     name: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)',
-    x: -1600,
-    z: -300,
+    x: -1425,
+    z: -312,
     marker: 'M'
   };
 
@@ -442,8 +442,6 @@ window.GTA7 = window.GTA7 || {};
   }
 
   setInterval(() => {
-    if (typeof GTA7.updateStreetLife !== 'function') {
-      tick();
-    }
-  }, 100);
+    tick();
+  }, 150);
 })();
