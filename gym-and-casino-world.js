@@ -78,6 +78,15 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
+  function postSlotsInit(frame) {
+    const S = GTA7.State;
+    const p = S && S.player;
+    const debt = p && typeof p.debtToVinny === 'number' ? p.debtToVinny : 85000;
+    if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: 'GTA7_SLOTS_INIT', debt }, '*');
+    }
+  }
+
   function ensureBasementModal() {
     if (WorldVenues.basementModalEl) return WorldVenues.basementModalEl;
     const wrap = document.createElement('div');
@@ -95,6 +104,12 @@ window.GTA7 = window.GTA7 || {};
     document
       .getElementById('close-royal-mirage-slots')
       .addEventListener('click', closeRoyalMirageBasementSlots);
+
+    const frame = document.getElementById('royal-mirage-slots-frame');
+    if (frame) {
+      frame.addEventListener('load', () => postSlotsInit(frame));
+    }
+
     WorldVenues.basementModalEl = wrap;
 
     if (!WorldVenues.escBound) {
@@ -118,8 +133,12 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     const modal = ensureBasementModal();
     const frame = document.getElementById('royal-mirage-slots-frame');
-    if (frame && frame.getAttribute('src') !== BASEMENT_SLOTS_URL) {
-      frame.src = BASEMENT_SLOTS_URL;
+    if (frame) {
+      if (frame.getAttribute('src') !== BASEMENT_SLOTS_URL) {
+        frame.src = BASEMENT_SLOTS_URL;
+      } else {
+        postSlotsInit(frame);
+      }
     }
     if (p) p.activeModal = 'royal_mirage_slots';
     if (window.speechSynthesis) window.speechSynthesis.cancel();
