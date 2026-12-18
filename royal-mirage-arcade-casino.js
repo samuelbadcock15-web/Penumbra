@@ -1,138 +1,163 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  let CASINO_CENTER = { x: -1700, z: -300 };
-  let PARLOR_CENTER = { x: -1700, z: -292 };
   const REEL_SYMBOLS = ['🍒', '🍋', '🔔', 'BAR', '7️⃣', '💎'];
+  const SLOT_OFFSETS = [
+    { id: 1, x: -6.2, z: -12.0, seatX: -6.2, seatZ: -10.4 },
+    { id: 2, x: -2.0, z: -12.0, seatX: -2.0, seatZ: -10.4 },
+    { id: 3, x: 2.0, z: -12.0, seatX: 2.0, seatZ: -10.4 },
+    { id: 4, x: 6.2, z: -12.0, seatX: 6.2, seatZ: -10.4 }
+  ];
 
-  const Arcade = {
-    initialized: false,
-    arcadeGroup: null,
+  const PinSim = {
+    built: false,
+    rootGroup: null,
+    origin: { x: 0, z: 0 },
     cabinets: [],
     interactables: [],
     toastEl: null,
-    toastTimer: 0,
-    modalBackdrop: null,
-    modalTitle: null,
-    modalBody: null,
-    staffMesh: null,
-    staffTask: 'atDesk',
-    staffBrewTimer: 0,
-    staffTargetDrink: 'Caramel Latte',
-    vinnyMesh: null,
-    clockHandMesh: null,
-    slotTimer: 0,
+    modalEl: null,
+    modalTitleEl: null,
+    modalBodyEl: null,
+    audioCtx: null,
     sim: {
       cashWallet: 100,
       bankBalance: 450,
-      mobileAccountBalance: 0,
+      pendingBankAmount: 20,
+      selectedBankName: 'Barclays UK Open Banking',
+      guestCashVoucher: null,
+      isRegisteredMember: false,
+      checkedInAsMember: false,
       monthlyLimit28d: 100,
       monthlyDeposited28d: 0,
+      mobileAccountBalance: 0,
       limitLocked28d: false,
-      isRegisteredMember: false,
+      qrCodeActive: false,
+      isSelfExcluded: false,
+      excludedIdentityLocked: false,
+      satseDuration: '1 Year',
+      satseExpiryStr: '',
+      satseCustomVenues: ['Royal Mirage Casino', 'Current System', 'Lucky Star Arcade'],
+      satseHistory: [],
+      satseTrack: [],
+      satseSupportMsgs: [],
+      satseAdsConsent: 'yes',
+      memberName: 'Kalean Vex',
+      phoneScreen: 'phoneHome',
+      satseTab: 'dash',
       checkedIn: false,
-      checkedInAsMember: false,
+      checkInSource: null,
       issuedPin: null,
       pinConsumedOnce: false,
       pinExpiredFromSystem: false,
       reentryWindowSeconds: 0,
       pinBoundSlot: null,
-      pinSessionSecondsRemaining: 0,
       slotUnlocked: false,
       matPausedSlot: null,
-      slotCredits: 0,
-      guestCashVoucher: null,
-      isSelfExcluded: false,
-      excludedIdentityLocked: false,
-      satseDuration: '1 Year',
-      satseExpiryStr: '',
-      satseHistory: [],
-      phoneScreen: 'phoneHome',
-      satseTab: 'dash',
+      seatedAtSlot: null,
+      matAlertActive: false,
+      matAlertSlot: null,
+      pinSessionSecondsRemaining: 0,
       enteredPin: '',
-      qrActive: false,
-      // Basement Parlors & Vinny "The Clock" Moretti state
-      vinnyDebt: 85000,
-      vinnyHoursLeft: 48,
-      lostSilverChip: true,
-      mayaApartmentAlert: true,
-      parlorHandsPlayed: 0
+      slotCredits: 0,
+      currentSystemCredits: 0,
+      luckyStarCredits: 0,
+      staffTask: 'atDesk',
+      staffTargetDrink: 'Caramel Latte',
+      staffBrewTimer: 0
     }
   };
 
-  function syncCashFromPlayer() {
-    const p = GTA7.State && GTA7.State.player;
-    if (p && typeof p.money === 'number') {
-      Arcade.sim.cashWallet = Math.max(0, Math.floor(p.money));
-    }
+  function playTone(freq, type = 'sine', duration = 0.14, gainVal = 0.07) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!PinSim.audioCtx) PinSim.audioCtx = new AC();
+      if (PinSim.audioCtx.state === 'suspended') PinSim.audioCtx.resume().catch(() => {});
+      const osc = PinSim.audioCtx.createOscillator();
+      const gain = PinSim.audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, PinSim.audioCtx.currentTime);
+      gain.gain.setValueAtTime(gainVal, PinSim.audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, PinSim.audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(PinSim.audioCtx.destination);
+      osc.start();
+      osc.stop(PinSim.audioCtx.currentTime + duration);
+    } catch (_) {}
   }
 
-  function syncCashToPlayer() {
-    const p = GTA7.State && GTA7.State.player;
-    if (p) {
-      p.money = Math.max(0, Math.round(Arcade.sim.cashWallet));
-      p.debtToVinny = Arcade.sim.vinnyDebt;
-      p.vinnyDeadlineHours = Arcade.sim.vinnyHoursLeft;
-      p.hasSilverLuckyChip = !Arcade.sim.lostSilverChip;
-    }
-    const S = GTA7.State;
-    if (S) {
-      S.vinnyMoretti = {
-        name: 'Vinny "The Clock" Moretti',
-        debt: Arcade.sim.vinnyDebt,
-        hoursLeft: Arcade.sim.vinnyHoursLeft,
-        lostChipHeld: Arcade.sim.lostSilverChip,
-        mayaEstranged: Arcade.sim.mayaApartmentAlert,
-        settled: Arcade.sim.vinnyDebt <= 0
-      };
-    }
+  function sfxSuccess() {
+    playTone(587.33, 'triangle', 0.12);
+    setTimeout(() => playTone(880, 'triangle', 0.2), 90);
   }
 
-  function showArcadeToast(msg, borderColor = '#06b6d4') {
-    if (!Arcade.toastEl) {
-      const hud = document.getElementById('hud') || document.body;
+  function sfxBlocked() {
+    playTone(180, 'sawtooth', 0.22, 0.09);
+    setTimeout(() => playTone(135, 'sawtooth', 0.28, 0.09), 130);
+  }
+
+  function sfxClick() {
+    playTone(520, 'sine', 0.06, 0.05);
+  }
+
+  function showPinToast(msg) {
+    if (!PinSim.toastEl) {
       const el = document.createElement('div');
-      el.id = 'mirage-arcade-toast';
+      el.id = 'gta7-pin-casino-toast';
       el.style.cssText = [
         'position:fixed',
-        'top:118px',
+        'top:132px',
         'left:50%',
         'transform:translateX(-50%)',
-        'z-index:92',
-        'background:rgba(15,23,42,0.95)',
-        `border:1.5px solid ${borderColor}`,
-        'color:#f8fafc',
+        'z-index:90',
+        'background:#0f172a',
+        'border:1px solid #06b6d4',
+        'color:#fff',
         'padding:9px 16px',
         'border-radius:12px',
-        'font-family:monospace',
-        'font-size:12.5px',
-        'font-weight:800',
-        'max-width:90vw',
-        'text-align:center',
+        'font-size:0.78rem',
+        'font-weight:700',
         'box-shadow:0 12px 28px rgba(0,0,0,0.75)',
+        'display:none',
+        'text-align:center',
+        'max-width:90vw',
         'pointer-events:none'
       ].join(';');
-      hud.appendChild(el);
-      Arcade.toastEl = el;
+      (document.getElementById('hud') || document.body).appendChild(el);
+      PinSim.toastEl = el;
     }
-    Arcade.toastEl.style.borderColor = borderColor;
-    Arcade.toastEl.textContent = msg;
-    Arcade.toastEl.style.display = 'block';
-    clearTimeout(Arcade.toastEl._timer);
-    Arcade.toastEl._timer = setTimeout(() => {
-      if (Arcade.toastEl) Arcade.toastEl.style.display = 'none';
-    }, 3800);
+    PinSim.toastEl.textContent = msg;
+    PinSim.toastEl.style.display = 'block';
+    clearTimeout(PinSim.toastEl._timer);
+    PinSim.toastEl._timer = setTimeout(() => {
+      if (PinSim.toastEl) PinSim.toastEl.style.display = 'none';
+    }, 4000);
   }
 
-  function ensureArcadeModal() {
-    if (Arcade.modalBackdrop) return;
+  function syncPlayerMoneyFromSim() {
+    const p = GTA7.State && GTA7.State.player;
+    if (p && typeof p.money === 'number') {
+      p.money = Math.max(0, Math.round(PinSim.sim.cashWallet));
+    }
+  }
+
+  function syncSimMoneyFromPlayer() {
+    const p = GTA7.State && GTA7.State.player;
+    if (p && typeof p.money === 'number') {
+      PinSim.sim.cashWallet = Math.max(0, Math.floor(p.money));
+    }
+  }
+
+  function ensurePinModal() {
+    if (PinSim.modalEl) return;
     const style = document.createElement('style');
     style.textContent = `
-      #mirageArcadeBackdrop {
+      #gta7PinModalBackdrop {
         position: fixed;
         inset: 0;
-        z-index: 82;
-        background: rgba(3, 7, 18, 0.84);
+        z-index: 80;
+        background: rgba(3, 7, 18, 0.82);
         backdrop-filter: blur(8px);
         display: none;
         align-items: center;
@@ -141,8 +166,8 @@ window.GTA7 = window.GTA7 || {};
         font-family: system-ui, -apple-system, sans-serif;
         color: #f8fafc;
       }
-      #mirageArcadeBackdrop.open { display: flex; }
-      #mirageArcadeCard {
+      #gta7PinModalBackdrop.open { display: flex; }
+      #gta7PinModalCard {
         width: 100%;
         max-width: 520px;
         max-height: 88vh;
@@ -153,7 +178,7 @@ window.GTA7 = window.GTA7 || {};
         padding: 18px;
         box-shadow: 0 24px 60px rgba(0,0,0,0.85);
       }
-      .ma-head {
+      .gpm-head {
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -161,8 +186,8 @@ window.GTA7 = window.GTA7 || {};
         padding-bottom: 10px;
         margin-bottom: 12px;
       }
-      .ma-head h3 { font-size: 0.95rem; font-weight: 900; }
-      .ma-close {
+      .gpm-head h3 { font-size: 0.95rem; font-weight: 900; }
+      .gpm-close {
         background: #1e293b;
         border: 1px solid rgba(148,163,184,0.3);
         color: #f8fafc;
@@ -171,7 +196,7 @@ window.GTA7 = window.GTA7 || {};
         cursor: pointer;
         font-weight: 800;
       }
-      .ma-box {
+      .gpm-box {
         background: #1e293b;
         border: 1px solid rgba(148,163,184,0.22);
         border-radius: 12px;
@@ -181,7 +206,40 @@ window.GTA7 = window.GTA7 || {};
         color: #cbd5e1;
         margin-bottom: 10px;
       }
-      .ma-btn {
+      .gpm-pin-box {
+        background: #070c17;
+        border: 2px solid #ef4444;
+        border-radius: 14px;
+        padding: 12px;
+        text-align: center;
+        margin-bottom: 10px;
+      }
+      .gpm-pin-big {
+        font-family: ui-monospace, monospace;
+        font-size: 1.9rem;
+        font-weight: 900;
+        letter-spacing: 0.22em;
+        margin: 4px 0;
+      }
+      .gpm-pad {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 7px;
+        max-width: 230px;
+        margin: 8px auto;
+      }
+      .gpm-key {
+        background: #1e293b;
+        border: 1px solid rgba(148,163,184,0.3);
+        color: #fff;
+        font-family: ui-monospace, monospace;
+        font-size: 1.02rem;
+        font-weight: 800;
+        padding: 9px 0;
+        border-radius: 9px;
+        cursor: pointer;
+      }
+      .gpm-btn {
         width: 100%;
         border: none;
         border-radius: 10px;
@@ -190,127 +248,88 @@ window.GTA7 = window.GTA7 || {};
         font-weight: 800;
         cursor: pointer;
         margin-bottom: 7px;
-        text-align: left;
         background: linear-gradient(135deg, #06b6d4, #0284c7);
         color: #03151c;
-      }
-      .ma-btn.center { text-align: center; }
-      .ma-btn.emerald { background: linear-gradient(135deg, #10b981, #059669); color: #021a11; }
-      .ma-btn.amber { background: linear-gradient(135deg, #f59e0b, #d97706); color: #1c1002; }
-      .ma-btn.danger { background: linear-gradient(135deg, #dc2626, #991b1b); color: #fff; }
-      .ma-btn.secondary { background: #1e293b; border: 1px solid rgba(148,163,184,0.3); color: #f8fafc; }
-      .ma-pin {
-        font-family: monospace;
-        font-size: 1.8rem;
-        font-weight: 900;
-        letter-spacing: 0.22em;
         text-align: center;
-        padding: 8px;
-        background: #070c17;
-        border-radius: 10px;
-        border: 1px solid rgba(239,68,68,0.55);
-        margin-bottom: 10px;
       }
-      .ma-pad {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 7px;
-        max-width: 230px;
-        margin: 0 auto 8px;
-      }
-      .ma-key {
-        background: #1e293b;
-        border: 1px solid rgba(148,163,184,0.3);
-        color: #fff;
-        font-family: monospace;
-        font-size: 1rem;
-        font-weight: 800;
-        padding: 9px 0;
-        border-radius: 9px;
-        cursor: pointer;
-      }
-      .ma-phone {
-        background: #050805;
+      .gpm-btn.emerald { background: linear-gradient(135deg, #10b981, #059669); color: #021a11; }
+      .gpm-btn.amber { background: linear-gradient(135deg, #f59e0b, #d97706); color: #1c1002; }
+      .gpm-btn.danger { background: linear-gradient(135deg, #dc2626, #991b1b); color: #fff; }
+      .gpm-btn.secondary { background: #1e293b; border: 1px solid rgba(148,163,184,0.3); color: #f8fafc; }
+      .gpm-phone {
+        background: #050505;
         border: 2px solid #20C20E;
-        border-radius: 20px;
-        padding: 12px;
-        font-family: monospace;
+        border-radius: 22px;
+        padding: 14px;
+        font-family: ui-monospace, monospace;
         color: #20C20E;
-        max-width: 360px;
+        max-width: 370px;
         margin: 0 auto;
       }
     `;
     document.head.appendChild(style);
 
     const backdrop = document.createElement('div');
-    backdrop.id = 'mirageArcadeBackdrop';
+    backdrop.id = 'gta7PinModalBackdrop';
     backdrop.innerHTML = `
-      <div id="mirageArcadeCard">
-        <div class="ma-head">
-          <h3 id="mirageArcadeTitle">Royal Mirage Arcade</h3>
-          <button class="ma-close" id="mirageArcadeCloseBtn">✕</button>
+      <div id="gta7PinModalCard">
+        <div class="gpm-head">
+          <h3 id="gta7PinModalTitle">PIN-Protected Slots™</h3>
+          <button class="gpm-close" id="gta7PinModalClose">✕</button>
         </div>
-        <div id="mirageArcadeBody"></div>
+        <div id="gta7PinModalBody"></div>
       </div>
     `;
     document.body.appendChild(backdrop);
 
-    Arcade.modalBackdrop = backdrop;
-    Arcade.modalTitle = document.getElementById('mirageArcadeTitle');
-    Arcade.modalBody = document.getElementById('mirageArcadeBody');
+    PinSim.modalEl = backdrop;
+    PinSim.modalTitleEl = document.getElementById('gta7PinModalTitle');
+    PinSim.modalBodyEl = document.getElementById('gta7PinModalBody');
 
-    document.getElementById('mirageArcadeCloseBtn').addEventListener('click', closeArcadeModal);
+    document.getElementById('gta7PinModalClose').addEventListener('click', closePinModal);
     backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) closeArcadeModal();
+      if (e.target === backdrop) closePinModal();
     });
   }
 
-  function openArcadeModal(title, renderFn) {
-    ensureArcadeModal();
-    syncCashFromPlayer();
-    Arcade.modalTitle.textContent = title;
-    renderFn(Arcade.modalBody);
-    Arcade.modalBackdrop.classList.add('open');
-    if (GTA7.State && GTA7.State.player) {
-      GTA7.State.player.activeModal = 'mirage_arcade';
-    }
+  function closePinModal() {
+    if (PinSim.modalEl) PinSim.modalEl.classList.remove('open');
+    const p = GTA7.State && GTA7.State.player;
+    if (p && p.activeModal === 'mirage_pin_casino') p.activeModal = null;
   }
 
-  function closeArcadeModal() {
-    if (Arcade.modalBackdrop) {
-      Arcade.modalBackdrop.classList.remove('open');
-    }
-    if (GTA7.State && GTA7.State.player && GTA7.State.player.activeModal === 'mirage_arcade') {
-      GTA7.State.player.activeModal = null;
-    }
+  function openPinModal(title, renderFn) {
+    ensurePinModal();
+    syncSimMoneyFromPlayer();
+    PinSim.modalTitleEl.textContent = title;
+    renderFn(PinSim.modalBodyEl);
+    PinSim.modalEl.classList.add('open');
+    const p = GTA7.State && GTA7.State.player;
+    if (p) p.activeModal = 'mirage_pin_casino';
   }
 
-  function makeBannerTexture(title, subtitle, borderCol = '#10b981', titleCol = '#6ee7b7', subCol = '#38bdf8') {
-    const c = document.createElement('canvas');
-    c.width = 1024;
-    c.height = 256;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.strokeStyle = borderCol;
-    ctx.lineWidth = 14;
-    ctx.strokeRect(12, 12, c.width - 24, c.height - 24);
-    ctx.fillStyle = titleCol;
-    ctx.font = 'bold 44px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(title, 512, 110);
-    ctx.fillStyle = subCol;
-    ctx.font = 'bold 25px monospace';
-    ctx.fillText(subtitle, 512, 182);
-    const tex = new THREE.CanvasTexture(c);
-    tex.needsUpdate = true;
-    return tex;
+  function isExcluded() {
+    return Boolean(PinSim.sim.isSelfExcluded || PinSim.sim.excludedIdentityLocked);
+  }
+
+  function issueFreshPin(pin) {
+    const s = PinSim.sim;
+    s.issuedPin = pin;
+    s.pinConsumedOnce = false;
+    s.pinExpiredFromSystem = false;
+    s.reentryWindowSeconds = 0;
+    s.pinBoundSlot = null;
+    s.slotUnlocked = false;
+    s.matPausedSlot = null;
+    s.seatedAtSlot = null;
+    s.pinSessionSecondsRemaining = 0;
   }
 
   function drawCabinet(cab) {
     const ctx = cab.ctx;
-    const unlocked = Arcade.sim.slotUnlocked;
-    const paused = Arcade.sim.matPausedSlot === cab.slotNumber;
+    const s = PinSim.sim;
+    const unlocked = s.slotUnlocked;
+    const paused = s.matPausedSlot === cab.slotNumber;
 
     ctx.fillStyle = '#070b16';
     ctx.fillRect(0, 0, 512, 512);
@@ -319,7 +338,7 @@ window.GTA7 = window.GTA7 || {};
     ctx.strokeRect(10, 10, 492, 492);
 
     ctx.fillStyle = unlocked ? cab.accentHex : paused ? '#f59e0b' : '#dc2626';
-    ctx.fillRect(22, 22, 468, 62);
+    ctx.fillRect(22, 22, 468, 64);
     ctx.fillStyle = unlocked ? '#050811' : '#ffffff';
     ctx.font = 'bold 26px sans-serif';
     ctx.textAlign = 'center';
@@ -328,68 +347,68 @@ window.GTA7 = window.GTA7 || {};
     for (let i = 0; i < 3; i++) {
       const rx = 36 + i * 152;
       ctx.fillStyle = unlocked ? '#f8fafc' : '#1e293b';
-      ctx.fillRect(rx, 110, 136, 225);
+      ctx.fillRect(rx, 112, 136, 228);
       ctx.strokeStyle = '#334155';
       ctx.lineWidth = 4;
-      ctx.strokeRect(rx, 110, 136, 225);
+      ctx.strokeRect(rx, 112, 136, 228);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       if (unlocked) {
         ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 58px sans-serif';
-        ctx.fillText(REEL_SYMBOLS[cab.reelIndices[i]], rx + 68, 222);
+        ctx.font = 'bold 60px sans-serif';
+        ctx.fillText(REEL_SYMBOLS[cab.reelIndices[i]], rx + 68, 226);
       } else {
-        ctx.fillStyle = '#fca5a5';
-        ctx.font = 'bold 46px sans-serif';
+        ctx.fillStyle = paused ? '#fde68a' : '#fca5a5';
+        ctx.font = 'bold 48px sans-serif';
         ctx.fillText(paused ? '⏸️' : '🔒', rx + 68, 214);
         ctx.font = 'bold 18px monospace';
-        ctx.fillText(paused ? 'PAUSED' : 'PIN', rx + 68, 268);
+        ctx.fillText(paused ? 'MAT PAUSED' : 'PIN LOCK', rx + 68, 268);
       }
       ctx.textBaseline = 'alphabetic';
     }
 
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(26, 354, 460, 62);
+    ctx.fillRect(26, 356, 460, 62);
     ctx.fillStyle = unlocked ? '#6ee7b7' : '#fca5a5';
     ctx.font = 'bold 21px monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
       unlocked
-        ? `CREDIT: £${Arcade.sim.slotCredits.toFixed(2)} • £2 SPIN`
+        ? `CREDIT: £${s.slotCredits.toFixed(2)} • £2 SPIN`
         : paused
         ? 'STEP BACK ON MAT TO RESUME'
-        : 'PIN LOCKED — TAP TO UNLOCK',
+        : 'PIN LOCKED — TAP FOR PIN',
       256,
-      392
+      394
     );
 
-    ctx.fillStyle = unlocked ? '#10b981' : '#ef4444';
-    ctx.fillRect(60, 432, 392, 52);
+    ctx.fillStyle = unlocked ? '#10b981' : paused ? '#d97706' : '#ef4444';
+    ctx.fillRect(60, 434, 392, 52);
     ctx.fillStyle = unlocked ? '#03151c' : '#ffffff';
     ctx.font = 'bold 21px sans-serif';
-    ctx.fillText(unlocked ? '▶ TAP TO SPIN (£2)' : '🔒 ENTER 4-DIGIT PIN', 256, 465);
+    ctx.fillText(unlocked ? '▶ TAP TO SPIN (£2)' : paused ? '⏸️ PAUSED OFF MAT' : '🔒 ENTER 4-DIGIT PIN', 256, 467);
 
     cab.texture.needsUpdate = true;
   }
 
   function refreshCabinets() {
-    Arcade.cabinets.forEach(drawCabinet);
+    PinSim.cabinets.forEach(drawCabinet);
   }
 
   function spinCabinet(cab) {
-    if (!Arcade.sim.slotUnlocked) {
-      Arcade.sim.enteredPin = '';
-      openArcadeModal(`🔒 Slot #0${cab.slotNumber} — PIN Lock`, renderSlotModal);
+    const s = PinSim.sim;
+    if (!s.slotUnlocked) {
+      s.enteredPin = '';
+      openPinModal(`🔒 PIN-Protected #0${cab.slotNumber}`, (el) => renderSlotModal(el, cab.slotNumber));
       return;
     }
     if (cab.spinning) return;
-    if (Arcade.sim.slotCredits < 2) {
-      openArcadeModal(`🎰 Slot #0${cab.slotNumber} — Session & Credit`, renderSlotModal);
+    if (s.slotCredits < 2) {
+      openPinModal(`🎰 PIN-Protected #0${cab.slotNumber}`, (el) => renderSlotModal(el, cab.slotNumber));
       return;
     }
-
-    Arcade.sim.slotCredits -= 2;
+    s.slotCredits -= 2;
     const win = Math.random() < 0.35;
     if (win) {
       const sym = Math.floor(Math.random() * REEL_SYMBOLS.length);
@@ -402,46 +421,53 @@ window.GTA7 = window.GTA7 || {};
       cab.targetIndices = [a, b, c];
       cab.pendingPayout = 0;
     }
-
     cab.spinning = true;
     cab.spinElapsed = 0;
-    cab.spinBtn.position.y = 1.32;
+    sfxClick();
     drawCabinet(cab);
   }
 
-  function renderSlotModal(body) {
-    const s = Arcade.sim;
+  function renderSlotModal(el, slotNum) {
+    const s = PinSim.sim;
     if (!s.slotUnlocked) {
-      body.innerHTML = `
-        <div class="ma-box">
-          <strong>Slot Locked:</strong> Enter your 4-digit check-in PIN to start a 30-minute session.<br/>
-          ${s.issuedPin ? `Issued PIN: <strong>${s.issuedPin}</strong>` : 'No PIN issued yet — use the Check-In Kiosk or Reception Desk.'}
+      const reEntry = s.pinConsumedOnce && !s.pinExpiredFromSystem && s.reentryWindowSeconds > 0;
+      const paused = s.matPausedSlot === slotNum;
+      el.innerHTML = `
+        <div class="gpm-pin-box">
+          <div style="font-size:0.74rem; font-weight:800; color:#fca5a5;">
+            ${paused ? `⏸️ SLOT #0${slotNum} PAUSED OFF WEIGHTED MAT` : s.pinExpiredFromSystem ? '⌛ PIN EXPIRED — CHECK IN AGAIN' : reEntry ? `🔁 30m RE-ENTRY (${Math.ceil(s.reentryWindowSeconds)}s)` : `🔒 SLOT #0${slotNum} LOCKED — ENTER PIN`}
+          </div>
+          <div class="gpm-pin-big">${s.enteredPin.padEnd(4, '•')}</div>
+          <div style="font-size:0.72rem; color:#cbd5e1;">30-minute timer starts when you unlock a machine.</div>
         </div>
-        <div class="ma-pin">${s.enteredPin.padEnd(4, '•')}</div>
-        ${s.issuedPin && !s.pinExpiredFromSystem ? `<button class="ma-btn emerald center" id="maQuickPinBtn">⚡ Auto-Fill PIN (${s.issuedPin})</button>` : ''}
-        <div class="ma-pad" id="maKeypad"></div>
+        ${!paused && !s.pinExpiredFromSystem && s.checkedIn && s.issuedPin && (!s.pinConsumedOnce || reEntry)
+          ? `<button class="gpm-btn emerald" id="gpmQuickPin">⚡ Enter PIN (${s.issuedPin})</button>`
+          : ''}
+        <div class="gpm-pad" id="gpmPad"></div>
       `;
-      if (s.issuedPin && !s.pinExpiredFromSystem) {
-        document.getElementById('maQuickPinBtn').addEventListener('click', () => {
+      const qBtn = document.getElementById('gpmQuickPin');
+      if (qBtn) {
+        qBtn.addEventListener('click', () => {
           s.enteredPin = s.issuedPin;
-          verifyPin();
+          verifySlotPin(slotNum, el);
         });
       }
-      const pad = document.getElementById('maKeypad');
+      const pad = document.getElementById('gpmPad');
       ['1','2','3','4','5','6','7','8','9','CLR','0','OK'].forEach((k) => {
         const b = document.createElement('button');
-        b.className = 'ma-key';
+        b.className = 'gpm-key';
         b.textContent = k;
         b.addEventListener('click', () => {
+          sfxClick();
           if (k === 'CLR') {
             s.enteredPin = '';
-            renderSlotModal(body);
+            renderSlotModal(el, slotNum);
           } else if (k === 'OK') {
-            verifyPin();
+            verifySlotPin(slotNum, el);
           } else if (s.enteredPin.length < 4) {
             s.enteredPin += k;
-            if (s.enteredPin.length === 4) verifyPin();
-            else renderSlotModal(body);
+            if (s.enteredPin.length === 4) verifySlotPin(slotNum, el);
+            else renderSlotModal(el, slotNum);
           }
         });
         pad.appendChild(b);
@@ -451,521 +477,391 @@ window.GTA7 = window.GTA7 || {};
 
     const mins = Math.floor(s.pinSessionSecondsRemaining / 60);
     const secs = Math.floor(s.pinSessionSecondsRemaining % 60).toString().padStart(2, '0');
-    body.innerHTML = `
-      <div class="ma-box">
-        <strong>Unlocked (${s.checkedInAsMember ? 'Member' : 'Guest'})</strong> • Timer: <strong>${mins}:${secs}</strong><br/>
-        <strong>Machine Credit:</strong> £${s.slotCredits.toFixed(2)} • <strong>Cash:</strong> £${s.cashWallet} • <strong>eWallet:</strong> £${s.mobileAccountBalance}
+    el.innerHTML = `
+      <div class="gpm-box" style="border-color:rgba(16,185,129,0.55);">
+        <strong>🔓 Slot #0${slotNum} Unlocked (${s.checkedInAsMember ? 'Member' : 'Guest'})</strong> • Timer: <strong>${mins}:${secs}</strong><br/>
+        <strong>Credit:</strong> £${s.slotCredits.toFixed(2)} • <strong>Cash:</strong> £${s.cashWallet} • <strong>eWallet:</strong> £${s.mobileAccountBalance}
       </div>
-      <button class="ma-btn amber center" id="maInsertCashBtn">💷 Insert Cash (+£10)</button>
-      ${s.checkedInAsMember ? `<button class="ma-btn center" id="maPushWalletBtn">📲 Push £25 from Penumbra eWallet</button>` : ''}
-      <button class="ma-btn emerald center" id="maSpinBtn">🎰 Spin Reels (£2)</button>
-      ${!s.checkedInAsMember && s.slotCredits > 0 ? `<button class="ma-btn secondary center" id="maVoucherBtn">🎟️ Cash Out to Guest Voucher</button>` : ''}
-      <button class="ma-btn danger center" id="maLockBtn">🔒 End &amp; Lock Session</button>
+      <button class="gpm-btn amber" id="gpmCashBtn">💷 Insert Cash (+£10)</button>
+      ${s.checkedInAsMember ? `<button class="gpm-btn" id="gpmPushBtn">📲 Push £25 from Penumbra eWallet</button>` : ''}
+      <button class="gpm-btn emerald" id="gpmSpinBtn">🎰 Spin Reels (£2)</button>
+      ${!s.checkedInAsMember && s.slotCredits > 0 ? `<button class="gpm-btn secondary" id="gpmVchBtn">🎟️ Cash Out to Guest Voucher</button>` : ''}
+      <button class="gpm-btn danger" id="gpmLockBtn">🔒 End Session</button>
     `;
 
-    document.getElementById('maInsertCashBtn').addEventListener('click', () => {
-      if (s.cashWallet < 10) {
-        showArcadeToast('Not enough cash on hand!', '#ef4444');
-        return;
-      }
+    document.getElementById('gpmCashBtn').addEventListener('click', () => {
+      if (s.cashWallet < 10) { showPinToast('Not enough cash!'); return; }
       s.cashWallet -= 10;
       s.slotCredits += 10;
-      syncCashToPlayer();
+      syncPlayerMoneyFromSim();
       refreshCabinets();
-      renderSlotModal(body);
+      renderSlotModal(el, slotNum);
     });
 
-    const pushBtn = document.getElementById('maPushWalletBtn');
+    const pushBtn = document.getElementById('gpmPushBtn');
     if (pushBtn) {
       pushBtn.addEventListener('click', () => {
-        if (s.mobileAccountBalance < 25) {
-          showArcadeToast('Top up your Penumbra eWallet first!', '#f59e0b');
-          return;
-        }
+        if (s.mobileAccountBalance < 25) { showPinToast('Top up Penumbra eWallet first!'); return; }
         s.mobileAccountBalance -= 25;
         s.slotCredits += 25;
         refreshCabinets();
-        renderSlotModal(body);
+        renderSlotModal(el, slotNum);
       });
     }
 
-    document.getElementById('maSpinBtn').addEventListener('click', () => {
-      const cab = Arcade.cabinets[0];
-      closeArcadeModal();
+    document.getElementById('gpmSpinBtn').addEventListener('click', () => {
+      const cab = PinSim.cabinets[slotNum - 1] || PinSim.cabinets[0];
+      closePinModal();
       if (cab) spinCabinet(cab);
     });
 
-    const vBtn = document.getElementById('maVoucherBtn');
-    if (vBtn) {
-      vBtn.addEventListener('click', () => {
+    const vchBtn = document.getElementById('gpmVchBtn');
+    if (vchBtn) {
+      vchBtn.addEventListener('click', () => {
         const code = 'VCH-' + Math.floor(100000 + Math.random() * 900000);
-        s.guestCashVoucher = { code, amount: Number(s.slotCredits.toFixed(2)) };
+        s.guestCashVoucher = { code, amount: Number(s.slotCredits.toFixed(2)), slotNumber: slotNum };
         s.slotCredits = 0;
         s.slotUnlocked = false;
         s.pinSessionSecondsRemaining = 0;
+        s.pinExpiredFromSystem = true;
+        s.issuedPin = null;
         refreshCabinets();
-        closeArcadeModal();
-        showArcadeToast(`🎟️ Printed Guest Voucher ${code} (£${s.guestCashVoucher.amount.toFixed(2)}) — redeem at Cash-Out Machine!`, '#f59e0b');
+        closePinModal();
+        showPinToast(`🎟️ Guest Voucher ${code} (£${s.guestCashVoucher.amount.toFixed(2)}) printed!`);
       });
     }
 
-    document.getElementById('maLockBtn').addEventListener('click', () => {
-      if (s.checkedInAsMember && s.slotCredits > 0) {
-        s.mobileAccountBalance += s.slotCredits;
-      }
+    document.getElementById('gpmLockBtn').addEventListener('click', () => {
+      if (s.checkedInAsMember && s.slotCredits > 0) s.mobileAccountBalance += s.slotCredits;
       s.slotCredits = 0;
       s.slotUnlocked = false;
       s.matPausedSlot = null;
+      s.seatedAtSlot = null;
       s.pinSessionSecondsRemaining = 0;
+      s.reentryWindowSeconds = 0;
+      s.pinExpiredFromSystem = true;
+      s.pinBoundSlot = null;
       s.enteredPin = '';
       refreshCabinets();
-      closeArcadeModal();
+      closePinModal();
     });
   }
 
-  function verifyPin() {
-    const s = Arcade.sim;
-    if (s.issuedPin && !s.pinExpiredFromSystem && s.enteredPin === s.issuedPin) {
-      s.slotUnlocked = true;
-      s.matPausedSlot = null;
-      s.pinConsumedOnce = true;
-      s.pinBoundSlot = 1;
-      s.pinSessionSecondsRemaining = 30 * 60;
+  function verifySlotPin(slotNum, el) {
+    const s = PinSim.sim;
+    if (s.pinExpiredFromSystem || !s.issuedPin) {
+      sfxBlocked();
       s.enteredPin = '';
-      refreshCabinets();
-      showArcadeToast('🔓 Slot unlocked! 30-minute timer active.', '#10b981');
-      renderSlotModal(Arcade.modalBody);
-    } else {
-      s.enteredPin = '';
-      showArcadeToast('🚫 Invalid or expired PIN.', '#ef4444');
-      renderSlotModal(Arcade.modalBody);
-    }
-  }
-
-  function renderKioskModal(body) {
-    const s = Arcade.sim;
-    if (s.isSelfExcluded || s.excludedIdentityLocked) {
-      body.innerHTML = `<div class="ma-box" style="border-color:#ef4444;color:#fca5a5;">🚫 Flagged: Self-excluded account matched — check-in blocked.</div>`;
+      showPinToast('⌛ PIN expired — check in again for a fresh PIN.');
+      renderSlotModal(el, slotNum);
       return;
     }
-    body.innerHTML = `
-      <div class="ma-box">
-        <strong>Royal Mirage Check-In Kiosk:</strong> Check in as a Guest or Registered Member to receive a 4-digit slot PIN.
+    if (s.pinConsumedOnce && s.reentryWindowSeconds <= 0) {
+      sfxBlocked();
+      s.enteredPin = '';
+      showPinToast('🚫 PIN already used once!');
+      renderSlotModal(el, slotNum);
+      return;
+    }
+    if (s.enteredPin === s.issuedPin) {
+      const wasReentry = s.pinConsumedOnce && s.reentryWindowSeconds > 0;
+      s.slotUnlocked = true;
+      s.matPausedSlot = null;
+      s.pinBoundSlot = slotNum;
+      s.pinConsumedOnce = true;
+      s.reentryWindowSeconds = 0;
+      s.pinSessionSecondsRemaining = 30 * 60;
+      s.enteredPin = '';
+      if (wasReentry) {
+        s.pinExpiredFromSystem = true;
+        s.issuedPin = null;
+      }
+      sfxSuccess();
+      refreshCabinets();
+      showPinToast(`🔓 Slot #0${slotNum} unlocked — 30m timer started!`);
+    } else {
+      sfxBlocked();
+      s.enteredPin = '';
+      showPinToast('🚫 Invalid 4-digit PIN.');
+    }
+    renderSlotModal(el, slotNum);
+  }
+
+  function renderKioskModal(el) {
+    const s = PinSim.sim;
+    if (isExcluded()) {
+      el.innerHTML = `<div class="gpm-pin-box"><div style="color:#fca5a5; font-weight:900;">🚫 FLAGGED — SELF-EXCLUDED ACCOUNT MATCHED</div></div>`;
+      return;
+    }
+    el.innerHTML = `
+      <div class="gpm-box">
+        <strong>Self-Service Check-In Kiosk:</strong> Check in as a Guest or Registered Member to receive a 4-digit slot PIN (30-minute timer starts on machine unlock).
       </div>
-      <button class="ma-btn emerald center" id="maKioskGuest">🎟️ Check In as Guest (Get 4-Digit PIN)</button>
-      <button class="ma-btn center" id="maKioskMember">🪪 Check In as Member (Get 4-Digit PIN)</button>
+      <button class="gpm-btn emerald" id="gpmKioskGuest">🎟️ Log In as Guest (Get 4-Digit PIN)</button>
+      <button class="gpm-btn" id="gpmKioskMember">🪪 Log In as Member (Get 4-Digit PIN)</button>
     `;
     const issue = (asMember) => {
       if (asMember && !s.isRegisteredMember) {
-        showArcadeToast('Register as a member at Reception or Penumbra OS first!', '#f59e0b');
+        sfxBlocked();
+        showPinToast('Register on Penumbra OS or Reception first!');
         return;
       }
       const pin = Math.floor(1000 + Math.random() * 9000).toString();
       s.checkedIn = true;
       s.checkedInAsMember = asMember;
-      s.issuedPin = pin;
-      s.pinConsumedOnce = false;
-      s.pinExpiredFromSystem = false;
-      s.slotUnlocked = false;
+      s.checkInSource = asMember ? `Kiosk (${s.memberName})` : 'Kiosk (Guest)';
+      issueFreshPin(pin);
       s.enteredPin = pin;
+      sfxSuccess();
       refreshCabinets();
-      closeArcadeModal();
-      showArcadeToast(`✅ Checked in! Your 4-digit PIN is ${pin}.`, '#10b981');
+      closePinModal();
+      showPinToast(`✅ Checked in! PIN: ${pin} — 30m timer starts on machine unlock.`);
     };
-    document.getElementById('maKioskGuest').addEventListener('click', () => issue(false));
-    document.getElementById('maKioskMember').addEventListener('click', () => issue(true));
+    document.getElementById('gpmKioskGuest').addEventListener('click', () => issue(false));
+    document.getElementById('gpmKioskMember').addEventListener('click', () => issue(true));
   }
 
-  function renderReceptionModal(body) {
-    const s = Arcade.sim;
-    body.innerHTML = `
-      <div class="ma-box">
-        <strong>Casino Reception Desk:</strong> "Welcome to The Royal Mirage Arcade. Need a coffee, membership, guest PIN, or self-exclusion?"
+  function renderReceptionModal(el) {
+    const s = PinSim.sim;
+    el.innerHTML = `
+      <div class="gpm-box">
+        <strong>Casino Reception Desk:</strong> Order coffee, check in as guest/member, register membership, or self-exclude.
       </div>
-      <button class="ma-btn amber center" id="maRecCoffee">☕ Order Coffee (Staff Brews &amp; Delivers)</button>
-      <button class="ma-btn emerald center" id="maRecGuest">🎟️ Quick Guest Check-In (4-Digit PIN)</button>
-      <button class="ma-btn center" id="maRecReg">🪪 Register Membership (Kalean Vex)</button>
-      <button class="ma-btn danger center" id="maRecExcl">🚫 Self-Exclude (1 Year)</button>
+      <button class="gpm-btn amber" id="gpmRecCoffee">☕ Coffee (Staff Brews &amp; Delivers)</button>
+      <button class="gpm-btn emerald" id="gpmRecGuest">🎟️ Check In as Guest (4-Digit PIN)</button>
+      <button class="gpm-btn" id="gpmRecReg">🪪 Register Membership (${s.memberName})</button>
+      <button class="gpm-btn danger" id="gpmRecExcl">🚫 Self-Exclude (1 Year)</button>
     `;
-    document.getElementById('maRecCoffee').addEventListener('click', () => {
-      Arcade.staffTask = 'toCoffee';
-      Arcade.staffBrewTimer = 1.5;
-      closeArcadeModal();
-      showArcadeToast('☕ Receptionist is brewing your coffee...', '#f59e0b');
+    document.getElementById('gpmRecCoffee').addEventListener('click', () => {
+      s.staffTask = 'toCoffee';
+      s.staffBrewTimer = 1.5;
+      sfxSuccess();
+      closePinModal();
+      showPinToast(`☕ Receptionist brewing ${s.staffTargetDrink}...`);
     });
-    document.getElementById('maRecGuest').addEventListener('click', () => {
-      if (s.isSelfExcluded) { showArcadeToast('Self-excluded account blocked.', '#ef4444'); return; }
+    document.getElementById('gpmRecGuest').addEventListener('click', () => {
+      if (isExcluded()) { sfxBlocked(); showPinToast('Self-excluded account blocked.'); return; }
       const pin = Math.floor(1000 + Math.random() * 9000).toString();
       s.checkedIn = true;
       s.checkedInAsMember = false;
-      s.issuedPin = pin;
-      s.pinConsumedOnce = false;
-      s.pinExpiredFromSystem = false;
+      issueFreshPin(pin);
       s.enteredPin = pin;
+      sfxSuccess();
       refreshCabinets();
-      closeArcadeModal();
-      showArcadeToast(`✅ Reception Guest PIN: ${pin}`, '#10b981');
+      closePinModal();
+      showPinToast(`✅ Guest PIN issued: ${pin}`);
     });
-    document.getElementById('maRecReg').addEventListener('click', () => {
-      if (s.isSelfExcluded) { showArcadeToast('Self-excluded account blocked.', '#ef4444'); return; }
+    document.getElementById('gpmRecReg').addEventListener('click', () => {
+      if (isExcluded()) { sfxBlocked(); showPinToast('Self-excluded account blocked.'); return; }
       const pin = Math.floor(1000 + Math.random() * 9000).toString();
       s.isRegisteredMember = true;
       s.checkedIn = true;
       s.checkedInAsMember = true;
-      s.issuedPin = pin;
-      s.pinConsumedOnce = false;
-      s.pinExpiredFromSystem = false;
+      issueFreshPin(pin);
       s.enteredPin = pin;
+      sfxSuccess();
       refreshCabinets();
-      closeArcadeModal();
-      showArcadeToast(`✅ Member Registered (Kalean Vex) — PIN: ${pin}`, '#10b981');
+      closePinModal();
+      showPinToast(`✅ Member enrolled (${s.memberName}) — PIN: ${pin}`);
     });
-    document.getElementById('maRecExcl').addEventListener('click', () => {
+    document.getElementById('gpmRecExcl').addEventListener('click', () => {
       s.isSelfExcluded = true;
       s.excludedIdentityLocked = true;
       s.slotUnlocked = false;
       s.checkedIn = false;
       s.issuedPin = null;
+      sfxBlocked();
       refreshCabinets();
-      closeArcadeModal();
-      showArcadeToast('🚫 Self-exclusion activated across casino terminals.', '#ef4444');
+      closePinModal();
+      showPinToast('🚫 Self-exclusion activated across casino terminals.');
     });
   }
 
-  function renderVinnyParlorModal(body) {
-    const s = Arcade.sim;
-    const chipStatus = s.lostSilverChip
-      ? 'Held by Vinny (Silver LSPD Lucky Chip)'
-      : 'Recovered by Kalean';
-
-    body.innerHTML = `
-      <div class="ma-box" style="border-color:rgba(244,63,94,0.55);">
-        <strong style="color:#fda4af;">Vinny "The Clock" Moretti — Basement Parlor:</strong><br/>
-        "Four years of medals don't cover a marker, Kalean. Your knee aches, Maya's across town, and the clock is ticking."<br/><br/>
-        <strong>Marker Debt:</strong> $${Number(s.vinnyDebt).toLocaleString()} • <strong>Clock:</strong> ${s.vinnyHoursLeft}h left<br/>
-        <strong>Lucky Chip:</strong> ${chipStatus} • <strong>Cash on Hand:</strong> $${Number(s.cashWallet).toLocaleString()}
-      </div>
-      <button class="ma-btn emerald center" id="maVinnyPay5k">💵 Pay $5,000 Toward Debt</button>
-      <button class="ma-btn amber center" id="maVinnyPoker">♠️ High-Stakes Parlor Hand ($2,500 Buy-In)</button>
-      <button class="ma-btn secondary center" id="maVinnyBargain">⏱️ Negotiate 12 Extra Hours on the Clock</button>
-    `;
-
-    document.getElementById('maVinnyPay5k').addEventListener('click', () => {
-      if (s.vinnyDebt <= 0) {
-        showArcadeToast('Your $85,000 debt to Vinny is already cleared!', '#10b981');
-        return;
-      }
-      if (s.cashWallet < 5000) {
-        showArcadeToast('Need $5,000 cash on hand to make that payment!', '#ef4444');
-        return;
-      }
-      const paid = Math.min(5000, s.vinnyDebt);
-      s.cashWallet -= paid;
-      s.vinnyDebt = Math.max(0, s.vinnyDebt - paid);
-      if (s.vinnyDebt === 0) s.lostSilverChip = false;
-      syncCashToPlayer();
-      showArcadeToast(
-        s.vinnyDebt === 0
-          ? '🏆 Debt paid in full! Vinny tosses back your Silver LSPD Lucky Chip.'
-          : `💵 Paid $${paid.toLocaleString()} — $${s.vinnyDebt.toLocaleString()} left on Vinny's ledger.`,
-        '#10b981'
-      );
-      renderVinnyParlorModal(body);
-    });
-
-    document.getElementById('maVinnyPoker').addEventListener('click', () => {
-      if (s.cashWallet < 2500) {
-        showArcadeToast('Need $2,500 cash on hand for a basement parlor hand!', '#ef4444');
-        return;
-      }
-      s.cashWallet -= 2500;
-      s.parlorHandsPlayed += 1;
-      const wonHand = Math.random() < 0.45;
-      if (wonHand) {
-        const pot = 7500;
-        s.cashWallet += pot;
-        const debtCut = 2500;
-        s.vinnyDebt = Math.max(0, s.vinnyDebt - debtCut);
-        if (s.vinnyDebt <= 60000 && s.lostSilverChip) {
-          s.lostSilverChip = false;
-          showArcadeToast('♠️ You took the parlor pot (+$7,500) & won back your Silver LSPD Lucky Chip!', '#10b981');
-        } else {
-          showArcadeToast('♠️ Full house! Won $7,500 and knocked $2,500 off Vinny’s marker.', '#10b981');
-        }
-      } else {
-        s.vinnyDebt += 2500;
-        showArcadeToast('♠️ Vinny’s clock runs cold—lost the $2,500 buy-in and added $2,500 to your marker.', '#f43f5e');
-      }
-      syncCashToPlayer();
-      renderVinnyParlorModal(body);
-    });
-
-    document.getElementById('maVinnyBargain').addEventListener('click', () => {
-      s.vinnyHoursLeft += 12;
-      syncCashToPlayer();
-      showArcadeToast(`⏱️ Vinny taps his pocket watch: +12 hours (${s.vinnyHoursLeft}h remaining) before he visits Maya.`, '#f59e0b');
-      renderVinnyParlorModal(body);
-    });
-  }
-
-  function renderCashOutModal(body) {
-    const s = Arcade.sim;
+  function renderCashOutModal(el) {
+    const s = PinSim.sim;
     if (!s.guestCashVoucher) {
-      body.innerHTML = `<div class="ma-box">No guest voucher held. Cash out on a Guest slot machine first to print a voucher.</div>`;
+      el.innerHTML = `<div class="gpm-box">No guest voucher held. Cash out on a Guest slot machine first.</div>`;
       return;
     }
     const v = s.guestCashVoucher;
-    body.innerHTML = `
-      <div class="ma-box">
-        <strong>Voucher ${v.code}</strong> • Amount: <strong>£${v.amount.toFixed(2)}</strong>
-      </div>
-      <button class="ma-btn emerald center" id="maRedeemBtn">💵 Redeem £${v.amount.toFixed(2)} Cash</button>
+    el.innerHTML = `
+      <div class="gpm-box">Voucher <strong>${v.code}</strong> • Amount: <strong>£${v.amount.toFixed(2)}</strong></div>
+      <button class="gpm-btn emerald" id="gpmRedeemBtn">💵 Redeem £${v.amount.toFixed(2)} Cash</button>
     `;
-    document.getElementById('maRedeemBtn').addEventListener('click', () => {
+    document.getElementById('gpmRedeemBtn').addEventListener('click', () => {
       s.cashWallet += v.amount;
       s.guestCashVoucher = null;
-      syncCashToPlayer();
-      closeArcadeModal();
-      showArcadeToast(`💵 Redeemed £${v.amount.toFixed(2)} cash!`, '#10b981');
+      syncPlayerMoneyFromSim();
+      sfxSuccess();
+      closePinModal();
+      showPinToast(`💵 Redeemed £${v.amount.toFixed(2)} cash!`);
     });
   }
 
-  function renderPenumbraPhoneModal(body) {
-    const s = Arcade.sim;
+  function renderPenumbraPhoneModal(el) {
+    const s = PinSim.sim;
     const rem = Math.max(0, s.monthlyLimit28d - s.monthlyDeposited28d);
-    body.innerHTML = `
-      <div class="ma-phone">
-        <div style="font-size:0.75rem; font-weight:900; margin-bottom:8px;">PENUMBRA OS // eWALLET &amp; S.A.S.E</div>
-        <div style="font-size:0.68rem; color:#00ffff; margin-bottom:8px;">
-          eWallet: £${s.mobileAccountBalance} • Bank: £${s.bankBalance} • 28d Left: £${rem}<br/>
-          Vinny Debt: $${Number(s.vinnyDebt).toLocaleString()} (${s.vinnyHoursLeft}h) • Status: ${s.isSelfExcluded ? 'SELF-EXCLUDED' : 'ACTIVE'}
+    if (isExcluded()) {
+      el.innerHTML = `
+        <div class="gpm-phone" style="border-color:#ff3b30; color:#ff8877;">
+          <div style="font-weight:900; margin-bottom:6px;">FLAGGED — SELF-EXCLUDED ACCOUNT</div>
+          <div style="font-size:0.68rem; margin-bottom:10px;">Exclusion active (${s.satseDuration}).</div>
+          <button class="gpm-btn secondary" id="gpmResetDemo">Reset Exclusion (Demo)</button>
         </div>
-        <button class="ma-btn emerald center" id="maTopUp20">🏦 Bank Transfer +£20 to eWallet</button>
-        <button class="ma-btn center" id="maShowQr">📲 Toggle Slot QR Code</button>
-        <button class="ma-btn danger center" id="maPhoneExcl">🛡️ S.A.S.E Self-Exclude (1 Yr)</button>
+      `;
+      document.getElementById('gpmResetDemo').addEventListener('click', () => {
+        s.isSelfExcluded = false;
+        s.excludedIdentityLocked = false;
+        s.phoneScreen = 'phoneHome';
+        sfxSuccess();
+        renderPenumbraPhoneModal(el);
+      });
+      return;
+    }
+
+    if (s.phoneScreen === 'phoneHome') {
+      el.innerHTML = `
+        <div class="gpm-phone">
+          <div style="font-size:0.78rem; font-weight:900; margin-bottom:8px;">PHONE HOME // IE &amp; PENUMBRA OS</div>
+          <button class="gpm-btn emerald" id="gpmOpenPenumbra">🌐 PENUMBRA OS v70.1 (eWallet &amp; S.A.S.E)</button>
+          <button class="gpm-btn secondary" id="gpmClosePhone">Lock Phone</button>
+        </div>
+      `;
+      document.getElementById('gpmOpenPenumbra').addEventListener('click', () => {
+        s.phoneScreen = 'dashboard';
+        renderPenumbraPhoneModal(el);
+      });
+      document.getElementById('gpmClosePhone').addEventListener('click', closePinModal);
+      return;
+    }
+
+    el.innerHTML = `
+      <div class="gpm-phone">
+        <div style="font-size:0.76rem; font-weight:900; color:#00FFFF; margin-bottom:8px;">PENUMBRA OS v70.1</div>
+        <div style="font-size:0.68rem; margin-bottom:8px; line-height:1.45;">
+          Member: <strong>${s.memberName}</strong><br/>
+          eWallet: <strong>£${s.mobileAccountBalance}</strong> • Bank: <strong>£${s.bankBalance}</strong><br/>
+          28d Limit: <strong>£${s.monthlyDeposited28d} / £${s.monthlyLimit28d}</strong> (Left: £${rem})<br/>
+          ${s.issuedPin ? `PIN: <strong>${s.issuedPin}</strong>` : 'No active PIN'}
+        </div>
+        <button class="gpm-btn emerald" id="gpmTopUp20">🏦 Bank Transfer +£20 to eWallet</button>
+        <button class="gpm-btn" id="gpmCheckInWifi">📍 Check In via Penumbra OS</button>
+        <button class="gpm-btn danger" id="gpmSatseExcl">🛡️ S.A.S.E Self-Exclude (1 Yr)</button>
+        <button class="gpm-btn secondary" id="gpmBackHome">◀ Phone Home</button>
       </div>
     `;
-    document.getElementById('maTopUp20').addEventListener('click', () => {
-      if (s.isSelfExcluded) { showArcadeToast('Excluded — transfers blocked.', '#ef4444'); return; }
+
+    document.getElementById('gpmTopUp20').addEventListener('click', () => {
       if (s.monthlyDeposited28d + 20 > s.monthlyLimit28d || s.bankBalance < 20) {
-        showArcadeToast('Limit or bank balance reached.', '#f59e0b');
+        sfxBlocked();
+        showPinToast('28-day limit or bank balance reached.');
         return;
       }
       s.bankBalance -= 20;
       s.monthlyDeposited28d += 20;
       s.mobileAccountBalance += 20;
-      renderPenumbraPhoneModal(body);
+      sfxSuccess();
+      renderPenumbraPhoneModal(el);
     });
-    document.getElementById('maShowQr').addEventListener('click', () => {
-      s.qrActive = !s.qrActive;
-      showArcadeToast(s.qrActive ? '📲 QR Code ready for machine scanner!' : 'QR Code hidden.', '#20C20E');
+
+    document.getElementById('gpmCheckInWifi').addEventListener('click', () => {
+      const pin = (!s.pinExpiredFromSystem && s.issuedPin)
+        ? s.issuedPin
+        : Math.floor(1000 + Math.random() * 9000).toString();
+      s.isRegisteredMember = true;
+      s.checkedIn = true;
+      s.checkedInAsMember = true;
+      issueFreshPin(pin);
+      s.enteredPin = pin;
+      sfxSuccess();
+      refreshCabinets();
+      renderPenumbraPhoneModal(el);
+      showPinToast(`✅ Checked in! PIN: ${pin} — 30m timer starts on machine unlock.`);
     });
-    document.getElementById('maPhoneExcl').addEventListener('click', () => {
+
+    document.getElementById('gpmSatseExcl').addEventListener('click', () => {
       s.isSelfExcluded = true;
       s.excludedIdentityLocked = true;
       s.slotUnlocked = false;
       s.checkedIn = false;
       s.issuedPin = null;
+      sfxBlocked();
       refreshCabinets();
-      renderPenumbraPhoneModal(body);
+      renderPenumbraPhoneModal(el);
+    });
+
+    document.getElementById('gpmBackHome').addEventListener('click', () => {
+      s.phoneScreen = 'phoneHome';
+      renderPenumbraPhoneModal(el);
     });
   }
 
-  function buildArcadeInsideCasino(scene) {
-    if (!scene || !window.THREE || Arcade.initialized) return;
-    Arcade.initialized = true;
-    Arcade.cabinets = [];
-    Arcade.interactables = [];
-
+  function buildPinCasinoInScene(scene) {
     const S = GTA7.State;
-    if (S && Array.isArray(S.interactiveSpots)) {
-      for (let i = S.interactiveSpots.length - 1; i >= 0; i--) {
-        if (S.interactiveSpots[i].modal === 'casino') {
-          S.interactiveSpots.splice(i, 1);
-        }
-      }
-    }
+    if (!scene || !window.THREE || PinSim.built) return;
+    PinSim.built = true;
 
-    const { x: cx, z: cz } = CASINO_CENTER;
-    const arcadeGroup = new THREE.Group();
-    arcadeGroup.position.set(cx, 0, cz);
-    Arcade.arcadeGroup = arcadeGroup;
+    const casinoSpot = (S && S.royalMirageCasino) || { x: 0, z: 0 };
+    const ox = typeof casinoSpot.x === 'number' ? casinoSpot.x : 0;
+    const oz = typeof casinoSpot.z === 'number' ? casinoSpot.z : 0;
+    PinSim.origin = { x: ox, z: oz };
+
+    const group = new THREE.Group();
+    group.position.set(ox, 0, oz);
+    PinSim.rootGroup = group;
 
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(36, 36),
-      new THREE.MeshStandardMaterial({ color: 0x0b1222, roughness: 0.45 })
+      new THREE.PlaneGeometry(24, 20),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = 0.28;
+    floor.position.set(0, 0.28, -5);
     floor.raycast = () => {};
-    arcadeGroup.add(floor);
+    group.add(floor);
 
-    const sign = new THREE.Mesh(
-      new THREE.BoxGeometry(16, 2.2, 0.3),
-      new THREE.MeshBasicMaterial({
-        map: makeBannerTexture('ROYAL MIRAGE ARCADE & BASEMENT PARLORS', 'KIOSK • RECEPTION • VINNY "THE CLOCK" MORETTI')
-      })
-    );
-    sign.position.set(0, 7.6, -12.5);
-    arcadeGroup.add(sign);
-
-    // Check-In Kiosk
-    const kioskStand = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 2.8, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a })
-    );
-    kioskStand.position.set(-8, 1.65, -4);
-    arcadeGroup.add(kioskStand);
-    Arcade.interactables.push({
-      x: cx - 8,
-      z: cz - 2.2,
-      radius: 3.4,
-      title: '🖥️ Royal Mirage Check-In Kiosk',
-      render: renderKioskModal
-    });
-
-    // Reception Desk & Staff
-    const desk = new THREE.Mesh(
-      new THREE.BoxGeometry(4.4, 1.2, 1.5),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b })
-    );
-    desk.position.set(7, 0.85, -4);
-    arcadeGroup.add(desk);
-
-    const staff = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 2.2, 0.6),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8 })
-    );
-    staff.position.set(7, 1.35, -5.3);
-    arcadeGroup.add(staff);
-    Arcade.staffMesh = staff;
-
-    Arcade.interactables.push({
-      x: cx + 7,
-      z: cz - 2.2,
-      radius: 3.6,
-      title: '💬 Casino Reception & Coffee Desk',
-      render: renderReceptionModal
-    });
-
-    // Cash-Out Machine
-    const cashOutMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 2.6, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b })
-    );
-    cashOutMesh.position.set(12.5, 1.55, -8);
-    arcadeGroup.add(cashOutMesh);
-    Arcade.interactables.push({
-      x: cx + 10.8,
-      z: cz - 8,
-      radius: 3.2,
-      title: '💵 Guest Voucher Cash-Out Machine',
-      render: renderCashOutModal
-    });
-
-    // Basement Parlors (High-Stakes Poker Table + Pocket Clock + Vinny "The Clock" Moretti)
-    const parlorCarpet = new THREE.Mesh(
-      new THREE.PlaneGeometry(18, 10),
-      new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.7 })
-    );
-    parlorCarpet.rotation.x = -Math.PI / 2;
-    parlorCarpet.position.set(0, 0.3, 8);
-    parlorCarpet.raycast = () => {};
-    arcadeGroup.add(parlorCarpet);
-
-    const parlorSign = new THREE.Mesh(
-      new THREE.BoxGeometry(12, 1.5, 0.25),
-      new THREE.MeshBasicMaterial({
-        map: makeBannerTexture('BASEMENT PARLORS — HIGH STAKES', 'VINNY "THE CLOCK" MORETTI • $85,000 MARKER', '#f43f5e', '#fda4af', '#facc15')
-      })
-    );
-    parlorSign.position.set(0, 4.2, 12.2);
-    arcadeGroup.add(parlorSign);
-
-    const pokerTable = new THREE.Mesh(
-      new THREE.BoxGeometry(5.2, 1.0, 2.8),
-      new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.5 })
-    );
-    pokerTable.position.set(-2.5, 0.8, 8);
-    arcadeGroup.add(pokerTable);
-
-    const clockStand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.9, 1.1, 3.6, 16),
-      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.4, metalness: 0.5 })
-    );
-    clockStand.position.set(5.2, 2.1, 9.5);
-    arcadeGroup.add(clockStand);
-
-    const clockHand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.85, 0.12),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-    );
-    clockHand.position.set(5.2, 3.3, 8.9);
-    clockHand.raycast = () => {};
-    arcadeGroup.add(clockHand);
-    Arcade.clockHandMesh = clockHand;
-
-    const vinny = new THREE.Mesh(
-      new THREE.BoxGeometry(1.15, 2.25, 0.75),
-      new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.45 })
-    );
-    vinny.position.set(2.5, 1.4, 8);
-    arcadeGroup.add(vinny);
-    Arcade.vinnyMesh = vinny;
-
-    Arcade.interactables.push({
-      x: PARLOR_CENTER.x + 2.5,
-      z: PARLOR_CENTER.z + 2.2,
-      radius: 4.2,
-      title: '🕰️ Vinny "The Clock" Moretti — Basement Parlor',
-      render: renderVinnyParlorModal
-    });
-
-    // 4 PIN-Protected Slot Cabinets + Weighted Mats
-    [-4.5, -1.5, 1.5, 4.5].forEach((ox, idx) => {
-      const slotNum = idx + 1;
+    SLOT_OFFSETS.forEach((slot) => {
       const cabGrp = new THREE.Group();
-      cabGrp.position.set(ox, 0.28, -10.5);
+      cabGrp.position.set(slot.x, 0.28, slot.z);
 
       const body = new THREE.Mesh(
-        new THREE.BoxGeometry(1.8, 3.2, 1.2),
+        new THREE.BoxGeometry(1.85, 3.35, 1.3),
         new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.35 })
       );
-      body.position.y = 1.6;
+      body.position.y = 1.675;
 
       const scrCanvas = document.createElement('canvas');
       scrCanvas.width = 512;
       scrCanvas.height = 512;
       const ctx = scrCanvas.getContext('2d');
       const texture = new THREE.CanvasTexture(scrCanvas);
-      const scr = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.48, 1.5),
+
+      const screenMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.52, 1.56),
         new THREE.MeshBasicMaterial({ map: texture })
       );
-      scr.position.set(0, 2.15, 0.62);
+      screenMesh.position.set(0, 2.25, 0.665);
 
-      const spinBtn = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.16, 0.18, 0.1, 14),
-        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      const matBorder = new THREE.Mesh(
+        new THREE.BoxGeometry(1.81, 0.045, 1.51),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b })
       );
-      spinBtn.position.set(0.42, 1.25, 0.78);
+      matBorder.position.set(0, 0.02, 1.55);
 
-      const matMesh = new THREE.Mesh(
+      const weightedMat = new THREE.Mesh(
         new THREE.BoxGeometry(1.75, 0.04, 1.45),
-        new THREE.MeshStandardMaterial({ color: 0x334155 })
+        new THREE.MeshStandardMaterial({ color: 0x1e293b })
       );
-      matMesh.position.set(0, 0.02, 1.45);
+      weightedMat.position.set(0, 0.025, 1.55);
 
-      cabGrp.add(body, scr, spinBtn, matMesh);
-      arcadeGroup.add(cabGrp);
+      cabGrp.add(body, screenMesh, matBorder, weightedMat);
+      group.add(cabGrp);
 
       const cab = {
-        slotNumber: slotNum,
-        headerTitle: `MIRAGE SLOT #0${slotNum}`,
-        accentHex: slotNum === 2 ? '#f59e0b' : '#10b981',
+        slotNumber: slot.id,
+        headerTitle: `PIN-PROTECTED #0${slot.id}`,
+        accentHex: slot.id === 2 ? '#f59e0b' : '#10b981',
         ctx,
         texture,
-        spinBtn,
         reelIndices: [0, 2, 4],
         targetIndices: [0, 2, 4],
         spinning: false,
@@ -973,74 +869,122 @@ window.GTA7 = window.GTA7 || {};
         pendingPayout: 0
       };
       drawCabinet(cab);
-      Arcade.cabinets.push(cab);
+      PinSim.cabinets.push(cab);
 
-      Arcade.interactables.push({
-        x: cx + ox,
-        z: cz - 9.0,
+      PinSim.interactables.push({
+        x: ox + slot.x,
+        z: oz + slot.seatZ,
         radius: 2.6,
-        cabinet: cab,
         title: `🎰 ${cab.headerTitle}`,
-        render: renderSlotModal
+        render: (el) => renderSlotModal(el, slot.id)
       });
     });
 
-    scene.add(arcadeGroup);
-    syncCashToPlayer();
+    // Check-In Kiosk
+    const kioskMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 2.8, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0x06b6d4 })
+    );
+    kioskMesh.position.set(-5.2, 1.68, -4.5);
+    group.add(kioskMesh);
+    PinSim.interactables.push({
+      x: ox - 5.2,
+      z: oz - 3.0,
+      radius: 3.2,
+      title: '🖥️ Self-Service Check-In Kiosk',
+      render: renderKioskModal
+    });
+
+    // Reception Desk
+    const deskMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 1.25, 1.5),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b })
+    );
+    deskMesh.position.set(5.2, 0.9, -4.5);
+    group.add(deskMesh);
+    PinSim.interactables.push({
+      x: ox + 5.2,
+      z: oz - 3.0,
+      radius: 3.5,
+      title: '💬 Casino Reception Desk',
+      render: renderReceptionModal
+    });
+
+    // Guest Voucher Cash-Out Machine
+    const cashOutMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 2.6, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+    );
+    cashOutMesh.position.set(9.2, 1.58, -8.5);
+    group.add(cashOutMesh);
+    PinSim.interactables.push({
+      x: ox + 9.2,
+      z: oz - 7.0,
+      radius: 3.0,
+      title: '💵 Guest Voucher Cash-Out Machine',
+      render: renderCashOutModal
+    });
+
+    scene.add(group);
   }
 
-  function findNearestArcadeSpot() {
+  function findNearestSpot() {
     const p = GTA7.State && GTA7.State.player;
     if (!p || p.inVehicle || p.isFreefalling || p.activeModal) return null;
-    for (const spot of Arcade.interactables) {
-      if (Math.hypot(p.x - spot.x, p.z - spot.z) <= spot.radius) {
+    for (const spot of PinSim.interactables) {
+      if (Math.hypot((p.x || 0) - spot.x, (p.z || 0) - spot.z) <= spot.radius) {
         return spot;
       }
     }
     return null;
   }
 
-  function tickArcade(dt = 0.033) {
-    buildArcadeInsideCasino(GTA7.State && GTA7.State.scene);
-    const p = GTA7.State && GTA7.State.player;
+  function tickPinCasino(dt = 0.033) {
+    const S = GTA7.State;
+    buildPinCasinoInScene(S && S.scene);
+    const p = S && S.player;
     if (!p) return;
 
-    const s = Arcade.sim;
-    if (Arcade.clockHandMesh) {
-      Arcade.clockHandMesh.rotation.z -= dt * 0.65;
-    }
-    if (Arcade.vinnyMesh) {
-      Arcade.vinnyMesh.rotation.y = Math.atan2(p.x - (CASINO_CENTER.x + 2.5), p.z - (CASINO_CENTER.z + 8));
-    }
-
+    const s = PinSim.sim;
     if (s.slotUnlocked && s.pinSessionSecondsRemaining > 0) {
       s.pinSessionSecondsRemaining = Math.max(0, s.pinSessionSecondsRemaining - dt);
       if (s.pinSessionSecondsRemaining === 0) {
         s.slotUnlocked = false;
-        s.pinSessionSecondsRemaining = 0;
+        s.reentryWindowSeconds = 120;
+        sfxBlocked();
         refreshCabinets();
-        showArcadeToast('🔒 30-minute slot session ended — re-enter PIN to continue.', '#f59e0b');
+        showPinToast('🔒 30 minutes reached — slot locked! Re-enter PIN once within 2m.');
+      }
+    } else if (!s.slotUnlocked && s.reentryWindowSeconds > 0) {
+      s.reentryWindowSeconds = Math.max(0, s.reentryWindowSeconds - dt);
+      if (s.reentryWindowSeconds === 0) {
+        s.pinExpiredFromSystem = true;
+        s.issuedPin = null;
+        refreshCabinets();
       }
     }
 
-    if (Arcade.staffTask === 'toCoffee') {
-      Arcade.staffBrewTimer -= dt;
-      if (Arcade.staffMesh) {
-        Arcade.staffMesh.position.x = THREE.MathUtils.lerp(Arcade.staffMesh.position.x, 3.5, dt * 3);
-      }
-      if (Arcade.staffBrewTimer <= 0) {
-        Arcade.staffTask = 'returning';
-        showArcadeToast(`☕ Receptionist brewed your ${Arcade.staffTargetDrink}!`, '#10b981');
-      }
-    } else if (Arcade.staffTask === 'returning' && Arcade.staffMesh) {
-      Arcade.staffMesh.position.x = THREE.MathUtils.lerp(Arcade.staffMesh.position.x, 7.0, dt * 3);
-      if (Math.abs(Arcade.staffMesh.position.x - 7.0) < 0.08) {
-        Arcade.staffMesh.position.x = 7.0;
-        Arcade.staffTask = 'atDesk';
-      }
+    const onMat = SLOT_OFFSETS.some(
+      (slot) =>
+        Math.abs((p.x || 0) - (PinSim.origin.x + slot.seatX)) < 1.2 &&
+        Math.abs((p.z || 0) - (PinSim.origin.z + slot.seatZ)) < 1.2
+    );
+    if (s.slotUnlocked && !onMat && s.pinBoundSlot) {
+      s.matPausedSlot = s.pinBoundSlot;
+      s.slotUnlocked = false;
+      sfxBlocked();
+      refreshCabinets();
+      showPinToast(`⏸️ Stepped off weighted mat — Slot #0${s.matPausedSlot} paused!`);
+    } else if (s.matPausedSlot && onMat) {
+      const resumed = s.matPausedSlot;
+      s.matPausedSlot = null;
+      s.slotUnlocked = true;
+      sfxSuccess();
+      refreshCabinets();
+      showPinToast(`✅ Back on weighted mat — Slot #0${resumed} resumed!`);
     }
 
-    Arcade.cabinets.forEach((cab) => {
+    PinSim.cabinets.forEach((cab) => {
       if (!cab.spinning) return;
       cab.spinElapsed += dt;
       cab.reelIndices = cab.reelIndices.map((idx, i) =>
@@ -1048,17 +992,17 @@ window.GTA7 = window.GTA7 || {};
       );
       if (cab.spinElapsed >= 1.15) {
         cab.spinning = false;
-        cab.spinBtn.position.y = 1.25;
         if (cab.pendingPayout > 0) {
           if (s.checkedInAsMember) s.mobileAccountBalance += cab.pendingPayout;
           else s.slotCredits += cab.pendingPayout;
-          showArcadeToast(`🎉 Win line +£${cab.pendingPayout.toFixed(2)}!`, '#10b981');
+          sfxSuccess();
+          showPinToast(`🎉 Win line +£${cab.pendingPayout.toFixed(2)}!`);
         }
       }
       drawCabinet(cab);
     });
 
-    const near = findNearestArcadeSpot();
+    const near = findNearestSpot();
     const banner = document.getElementById('prompt-banner');
     if (banner && near && !p.activeModal && !p.isFreefalling && !p.inVehicle) {
       banner.textContent = `Press [R]: ${near.title}  •  [P]: Penumbra OS Phone`;
@@ -1066,49 +1010,33 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  GTA7.setRoyalMirageCasinoCenter = function (x, z) {
+  GTA7.openMiragePinPhone = function () {
+    openPinModal('📱 Penumbra OS // eWallet & S.A.S.E', renderPenumbraPhoneModal);
+  };
+
+  GTA7.openMiragePinSlot = function (slotNum = 1) {
+    openPinModal(`🔒 PIN-Protected #0${slotNum}`, (el) => renderSlotModal(el, slotNum));
+  };
+
+  GTA7.setMiragePinOrigin = function (x, z) {
     if (typeof x !== 'number' || typeof z !== 'number') return;
-    const prevX = CASINO_CENTER.x;
-    const prevZ = CASINO_CENTER.z;
-    CASINO_CENTER = { x, z };
-    PARLOR_CENTER = { x, z: z + 8 };
-
-    const dx = x - prevX;
-    const dz = z - prevZ;
-
-    if (Arcade.arcadeGroup) {
-      Arcade.arcadeGroup.position.set(x, 0, z);
-    }
-    for (const spot of Arcade.interactables) {
+    const dx = x - PinSim.origin.x;
+    const dz = z - PinSim.origin.z;
+    PinSim.origin = { x, z };
+    if (PinSim.rootGroup) PinSim.rootGroup.position.set(x, 0, z);
+    for (const spot of PinSim.interactables) {
       spot.x += dx;
       spot.z += dz;
     }
-  };
-
-  GTA7.goToMirageSlots = function () {
-    const S = GTA7.State;
-    buildArcadeInsideCasino(S && S.scene);
-    const p = S && S.player;
-    if (!p) return;
-    p.inVehicle = null;
-    p.x = CASINO_CENTER.x - 4.5;
-    p.y = 0.28;
-    p.z = CASINO_CENTER.z - 9.0;
-    p.yaw = Math.PI;
-    if (p.mesh) {
-      p.mesh.position.set(p.x, p.y, p.z);
-      p.mesh.rotation.y = p.yaw;
-    }
-    showArcadeToast('🎰 Snapped to MIRAGE SLOT #01 — press [R] to enter PIN.', '#10b981');
   };
 
   window.addEventListener('keydown', (e) => {
     const p = GTA7.State && GTA7.State.player;
     if (!p) return;
     if (e.key.toLowerCase() === 'p' && !p.activeModal && !p.isFreefalling) {
-      openArcadeModal('📱 Penumbra OS // eWallet & S.A.S.E', renderPenumbraPhoneModal);
-    } else if (e.key === 'Escape' && Arcade.modalBackdrop && Arcade.modalBackdrop.classList.contains('open')) {
-      closeArcadeModal();
+      GTA7.openMiragePinPhone();
+    } else if (e.key === 'Escape' && PinSim.modalEl && PinSim.modalEl.classList.contains('open')) {
+      closePinModal();
     }
   });
 
@@ -1116,7 +1044,7 @@ window.GTA7 = window.GTA7 || {};
     const origInit = GTA7.initWorld;
     GTA7.initWorld = function () {
       const r = origInit.apply(this, arguments);
-      buildArcadeInsideCasino(GTA7.State && GTA7.State.scene);
+      buildPinCasinoInScene(GTA7.State && GTA7.State.scene);
       return r;
     };
   }
@@ -1124,13 +1052,13 @@ window.GTA7 = window.GTA7 || {};
   if (typeof GTA7.handleInteract === 'function') {
     const origInteract = GTA7.handleInteract;
     GTA7.handleInteract = function () {
-      if (Arcade.modalBackdrop && Arcade.modalBackdrop.classList.contains('open')) {
-        closeArcadeModal();
+      if (PinSim.modalEl && PinSim.modalEl.classList.contains('open')) {
+        closePinModal();
         return;
       }
-      const near = findNearestArcadeSpot();
+      const near = findNearestSpot();
       if (near) {
-        openArcadeModal(near.title, near.render);
+        openPinModal(near.title, near.render);
         return;
       }
       return origInteract.apply(this, arguments);
@@ -1141,7 +1069,7 @@ window.GTA7 = window.GTA7 || {};
     const origLife = GTA7.updateStreetLife;
     GTA7.updateStreetLife = function () {
       const r = origLife.apply(this, arguments);
-      tickArcade(0.033);
+      tickPinCasino(0.033);
       return r;
     };
   }
