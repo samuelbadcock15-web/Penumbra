@@ -102,7 +102,8 @@ window.GTA7 = window.GTA7 || {};
     const dist = p
       ? Math.round(Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z))
       : 0;
-    el.textContent = `VINNY DEBT: $${Math.round(debt).toLocaleString()} • [M] ${dist}m • LSPD CHIP: LOST`;
+    const gearTag = p && p.hasCasinoPhone && p.hasCasinoWallet ? 'GEAR: OK' : 'GEAR: PICK UP';
+    el.textContent = `VINNY DEBT: $${Math.round(debt).toLocaleString()} • [M] ${dist}m • ${gearTag}`;
     el.style.display = 'block';
   }
 
@@ -495,9 +496,15 @@ window.GTA7 = window.GTA7 || {};
           ? S.royalMirageCasino.debtAmount
           : 85000;
     const cash = p && typeof p.money === 'number' ? p.money : 25000;
+    const hasPhone = Boolean(p && p.hasCasinoPhone);
+    const hasWallet = Boolean(p && p.hasCasinoWallet);
+    const phoneNumber = (p && p.casinoPhoneNumber) || '07700 900482';
     if (frame && frame.contentWindow) {
       try {
-        frame.contentWindow.postMessage({ type: 'GTA7_SLOTS_INIT', debt, cash }, '*');
+        frame.contentWindow.postMessage(
+          { type: 'GTA7_SLOTS_INIT', debt, cash, hasPhone, hasWallet, phoneNumber },
+          '*'
+        );
       } catch (_) {}
     }
   }
@@ -524,6 +531,8 @@ window.GTA7 = window.GTA7 || {};
         if (S.fourYearsLaterStory) S.fourYearsLaterStory.debt = p.debtToVinny;
         if (S.royalMirageCasino) S.royalMirageCasino.debtAmount = p.debtToVinny;
       }
+      if (data.hasPhone) p.hasCasinoPhone = true;
+      if (data.hasWallet) p.hasCasinoWallet = true;
       syncStoryHudBridge(S, p);
       if (data.exitAfter) {
         closeRoyalMirageBasementSlots();
@@ -576,6 +585,9 @@ window.GTA7 = window.GTA7 || {};
     if (typeof GTA7.closePinSlotOverlay === 'function') {
       GTA7.closePinSlotOverlay();
     }
+    if (typeof GTA7.closeCasinoGearOverlay === 'function') {
+      GTA7.closeCasinoGearOverlay();
+    }
     const modal = ensureBasementModal();
     const frame = document.getElementById('royal-mirage-slots-frame');
     const url = GTA7.BASEMENT_SLOTS_URL || BASEMENT_SLOTS_URL;
@@ -601,7 +613,7 @@ window.GTA7 = window.GTA7 || {};
     const center = (GTA7.State && GTA7.State.royalMirageCasino) || ROYAL_MIRAGE_CASINO;
     const cx = typeof center.x === 'number' ? center.x : ROYAL_MIRAGE_CASINO.x;
     const cz = typeof center.z === 'number' ? center.z : ROYAL_MIRAGE_CASINO.z;
-    return Math.hypot((p.x || 0) - cx, (p.z || 0) - cz) < ROYAL_MIRAGE_CASINO.radius;
+    return Math.hypot((p.x || 0) - cx, (p.z || 0) - cz) < ROYAL_MIRAGE_POS.radius;
   }
 
   function tick() {
