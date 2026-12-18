@@ -163,6 +163,128 @@ window.GTA7 = window.GTA7 || {};
   hud.appendChild(mobileSpeedoCanvas);
   const mSpeedoCtx = mobileSpeedoCanvas.getContext('2d');
 
+  // Mobile-only Radio Cycle button overlaid on the bottom-right web speedo
+  const mobileRadioBtn = document.createElement('button');
+  mobileRadioBtn.id = 'mobile-web-radio-btn';
+  mobileRadioBtn.type = 'button';
+  mobileRadioBtn.className = 'hidden';
+  mobileRadioBtn.textContent = '📻';
+  mobileRadioBtn.style.cssText = [
+    'position:fixed',
+    'right:108px',
+    'bottom:108px',
+    'width:34px',
+    'height:34px',
+    'border-radius:50%',
+    'border:1px solid rgba(56,189,248,0.85)',
+    'background:rgba(9,15,34,0.92)',
+    'color:#7dd3fc',
+    'font-family:monospace',
+    'font-size:14px',
+    'font-weight:900',
+    'display:flex',
+    'align-items:center',
+    'justify-content:center',
+    'z-index:35',
+    'pointer-events:auto',
+    'user-select:none'
+  ].join(';');
+  hud.appendChild(mobileRadioBtn);
+
+  function isMobileLayout() {
+    return window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+  }
+
+  function isRadioOff() {
+    const audio = GTA7.Audio || {};
+    const S = GTA7.State || {};
+    const stationName =
+      typeof audio.getStationName === 'function'
+        ? String(audio.getStationName() || '')
+        : String(S.radioStation || S.currentStation || '');
+
+    return Boolean(
+      audio.muted ||
+        audio.isMuted ||
+        audio.radioOff ||
+        S.radioMuted ||
+        S.radioOff ||
+        /^\s*(off|mute|muted)\s*$/i.test(stationName)
+    );
+  }
+
+  function syncMobileRadioButton() {
+    const p = GTA7.State && GTA7.State.player;
+    if (!isMobileLayout() || !p || !p.inVehicle || p.inVehicle.exploded || worldMapOpen || p.activeModal) {
+      mobileRadioBtn.classList.add('hidden');
+      mobileRadioBtn.style.display = 'none';
+      return;
+    }
+
+    mobileRadioBtn.classList.remove('hidden');
+    mobileRadioBtn.style.display = 'flex';
+
+    if (isRadioOff()) {
+      mobileRadioBtn.textContent = 'OFF';
+      mobileRadioBtn.style.fontSize = '9px';
+      mobileRadioBtn.style.color = '#fca5a5';
+      mobileRadioBtn.style.borderColor = 'rgba(248,113,113,0.85)';
+    } else {
+      mobileRadioBtn.textContent = '📻';
+      mobileRadioBtn.style.fontSize = '14px';
+      mobileRadioBtn.style.color = '#7dd3fc';
+      mobileRadioBtn.style.borderColor = 'rgba(56,189,248,0.85)';
+    }
+  }
+
+  function hideMobileRadioBanner() {
+    if (!isMobileLayout()) return;
+    const selectors = [
+      '#radio-banner',
+      '#radio-info',
+      '#radio-hud',
+      '#radio-controls-hint',
+      '.radio-banner',
+      '.radio-info'
+    ];
+    document.querySelectorAll(selectors.join(',')).forEach((el) => {
+      if (el !== mobileRadioBtn && !mobileRadioBtn.contains(el)) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+    });
+    hud.querySelectorAll('div, span, p').forEach((el) => {
+      if (el === mobileRadioBtn || el.contains(mobileRadioBtn) || el.children.length > 0) return;
+      const txt = (el.textContent || '').trim();
+      if (/radio\s*station/i.test(txt) && /v\s*tune/i.test(txt) && /m\s*mute/i.test(txt)) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+    });
+  }
+
+  mobileRadioBtn.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') {
+        e.stopImmediatePropagation();
+      }
+      const audio = GTA7.Audio;
+      if (audio && typeof audio.cycleStation === 'function') {
+        audio.cycleStation();
+      } else if (audio && typeof audio.nextStation === 'function') {
+        audio.nextStation();
+      } else if (typeof GTA7.cycleRadio === 'function') {
+        GTA7.cycleRadio();
+      } else {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
+      }
+      syncMobileRadioButton();
+    },
+    { passive: false }
+  );
+
   // Full World Map Modal ([Tab] to toggle)
   let worldMapOpen = false;
   const worldMapOverlay = document.createElement('div');
@@ -344,10 +466,6 @@ window.GTA7 = window.GTA7 || {};
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
-
-  function isMobileLayout() {
-    return window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
-  }
 
   function syncAndGetVehicleSpeedStats(v) {
     if (!v) return { level: 0, topMph: 0, effectiveMaxSpeed: 0 };
@@ -567,9 +685,11 @@ window.GTA7 = window.GTA7 || {};
     if (!mSpeedoCtx) return;
     if (!isMobileLayout() || !veh || veh.exploded) {
       mobileSpeedoCanvas.classList.add('hidden');
+      syncMobileRadioButton();
       return;
     }
     mobileSpeedoCanvas.classList.remove('hidden');
+    syncMobileRadioButton();
     drawWebHubDial(
       mSpeedoCtx,
       mobileSpeedoCanvas.width,
@@ -1462,12 +1582,12 @@ window.GTA7 = window.GTA7 || {};
 
               const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
               const overRoof = (GTA7.State.roofs || []).some(
-  (r) =>
-    Math.abs(nx - r.x) < r.halfW + hitRadius &&
-    Math.abs(nz - r.z) < r.halfD + hitRadius &&
-    nextY >= (r.topY || 20)
-);
-const hitWall = !overRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true, nextY, craftHeight);
+                (r) =>
+                  Math.abs(nx - r.x) < r.halfW + hitRadius &&
+                  Math.abs(nz - r.z) < r.halfD + hitRadius &&
+                  nextY >= (r.topY || 20)
+              );
+              const hitWall = !overRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true, nextY, craftHeight);
 
               let hitVeh = null;
               if (!inAir) {
@@ -1978,6 +2098,7 @@ const hitWall = !overRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true, nex
     if (!p) return;
 
     hideOversizedExternalNitroBars();
+    hideMobileRadioBanner();
     engineBadge.classList.add('hidden');
     engineBadge.style.display = 'none';
 
@@ -2117,6 +2238,7 @@ const hitWall = !overRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true, nex
         updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor);
       } else {
         mobileSpeedoCanvas.classList.add('hidden');
+        syncMobileRadioButton();
         document.querySelectorAll('.eng-tier-readout').forEach((el) => {
           el.textContent = '';
         });
@@ -2140,6 +2262,7 @@ const hitWall = !overRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true, nex
       engineBadge.classList.add('hidden');
       engineBadge.style.display = 'none';
       mobileSpeedoCanvas.classList.add('hidden');
+      syncMobileRadioButton();
       document.querySelectorAll('.eng-tier-readout').forEach((el) => {
         el.textContent = '';
       });
