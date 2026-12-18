@@ -1057,8 +1057,8 @@ window.GTA7 = window.GTA7 || {};
     if (t === 320 && !Siege.homeWakeupDone) {
       Siege.homeWakeupDone = true;
       dismissMarcusCompletely();
-
       const S = GTA7.State;
+      teardownStarlightTower(scene, S);
       if (S) {
         S.wantedLevel = 0;
         S.wanted = 0;
@@ -1648,11 +1648,115 @@ window.GTA7 = window.GTA7 || {};
     if (distToTower < TOWER.triggerRange) return true;
     return false;
   }
+function isFourYearsTimeskip(S, p) {
+  return Boolean(
+    (S &&
+      (S.homeWakeup ||
+        S.playerRetired ||
+        S.timeskipYears === 4 ||
+        S.fourYearsLater ||
+        S.fourYearsLaterStory ||
+        S.currentMission === 'four_years_later_royal_mirage' ||
+        S.storyChapter === 'RETIRED_AT_HOME_NO_MARCUS')) ||
+      (p && p.retired) ||
+      Siege.phase === 'RETIRED_HOME'
+  );
+}
 
+function removeFromAimTargets(S, obj) {
+  if (!S || !Array.isArray(S.aimTargets) || !obj) return;
+  const idx = S.aimTargets.indexOf(obj);
+  if (idx !== -1) S.aimTargets.splice(idx, 1);
+}
+
+function disposeEntityList(list, scene, S) {
+  if (!Array.isArray(list)) return;
+  for (const item of list) {
+    if (!item) continue;
+    item.alive = false;
+    item.fleeing = false;
+    if (item.mesh) {
+      item.mesh.visible = false;
+      removeFromAimTargets(S, item.mesh);
+      if (scene && item.mesh.parent === scene) scene.remove(item.mesh);
+      item.mesh = null;
+    }
+  }
+  list.length = 0;
+}
+
+function teardownStarlightTower(scene, S) {
+  stopHelicopterAudio();
+  dismissMarcusCompletely();
+
+  disposeEntityList(Siege.enemies, scene, S);
+  disposeEntityList(Siege.hostages, scene, S);
+  disposeEntityList(Siege.swatUnits, scene, S);
+  Siege.boss = null;
+
+  const soloMeshes = [
+    'towerGroup',
+    'ropeOperatorMesh',
+    'swatHeliGroup',
+    'swatRopeMesh',
+    'kanePrisonerMesh',
+    'girderMesh',
+    'suitcaseMesh',
+    'deviceCoreMesh',
+    'shaftHitBoxMesh',
+    'sparkMesh'
+  ];
+  for (const key of soloMeshes) {
+    const obj = Siege[key];
+    if (!obj) continue;
+    obj.visible = false;
+    removeFromAimTargets(S, obj);
+    if (scene && obj.parent === scene) scene.remove(obj);
+    Siege[key] = null;
+  }
+
+  if (S && Array.isArray(S.colliders)) {
+    for (const col of Siege.barrierColliders) {
+      const idx = S.colliders.indexOf(col);
+      if (idx !== -1) S.colliders.splice(idx, 1);
+    }
+    for (const sup of Siege.suppressedColliders) {
+      if (sup && !S.colliders.includes(sup)) S.colliders.push(sup);
+    }
+  }
+  Siege.barrierColliders = [];
+  Siege.suppressedColliders.length = 0;
+  Siege.coverPoints = [];
+
+  if (Siege.bannerEl) {
+    Siege.bannerEl.style.display = 'none';
+  }
+
+  Siege.armed = false;
+  Siege.barrierActive = false;
+  Siege.crewSpawned = false;
+  Siege.carryingSuitcase = false;
+  Siege.suitcaseFalling = false;
+  Siege.phase = 'RETIRED_HOME';
+}
   function tick() {
     const S = GTA7.State;
     const p = S && S.player;
     if (!p || !S.scene) return;
+
+    if (isFourYearsTimeskip(S, p)) {
+      if (
+        Siege.armed ||
+        Siege.barrierActive ||
+        Siege.towerGroup ||
+        Siege.enemies.length ||
+        Siege.hostages.length ||
+        Siege.swatUnits.length
+      ) {
+        teardownStarlightTower(S.scene, S);
+      }
+      return;
+    }
 
     bindTapOrClickInteractions();
 
@@ -1672,7 +1776,6 @@ window.GTA7 = window.GTA7 || {};
         '#f43f5e'
       );
     }
-
     if (Siege.armed) {
       if (!Siege.barrierActive || !Siege.crewSpawned) {
         buildMassiveTowerAndCrew(S.scene);
@@ -1691,7 +1794,10 @@ window.GTA7 = window.GTA7 || {};
   }
 
   GTA7.updateStarlight1034 = tick;
-
+GTA7.clearStarlightTower = function () {
+  const S = GTA7.State;
+  teardownStarlightTower(S && S.scene, S);
+};
   if (typeof GTA7.firePlayerWeapon === 'function') {
     const origFire = GTA7.firePlayerWeapon;
     GTA7.firePlayerWeapon = function () {
