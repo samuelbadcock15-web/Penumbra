@@ -258,12 +258,16 @@ window.GTA7 = window.GTA7 || {};
       ROYAL_MIRAGE_CASINO.z = wz;
       Story.arrivedAtCasino = false;
 
+      if (typeof GTA7.setRoyalMirageCasinoCenter === 'function') {
+        GTA7.setRoyalMirageCasinoCenter(wx, wz);
+      }
+
       const S = GTA7.State;
       const p = S && S.player;
       syncFourYearsLaterState(S, p);
       syncBeaconPosition(S && S.scene);
       showStoryBanner(
-        `[M] moved to casino spot (x: ${wx}, z: ${wz})!`,
+        `[M] & Casino moved to (x: ${wx}, z: ${wz})!`,
         false,
         '#38bdf8'
       );
@@ -462,6 +466,9 @@ window.GTA7 = window.GTA7 || {};
     if (typeof x === 'number') ROYAL_MIRAGE_CASINO.x = x;
     if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
     Story.arrivedAtCasino = false;
+    if (typeof GTA7.setRoyalMirageCasinoCenter === 'function') {
+      GTA7.setRoyalMirageCasinoCenter(ROYAL_MIRAGE_CASINO.x, ROYAL_MIRAGE_CASINO.z);
+    }
     const S = GTA7.State;
     syncFourYearsLaterState(S, S && S.player);
     syncBeaconPosition(S && S.scene);
