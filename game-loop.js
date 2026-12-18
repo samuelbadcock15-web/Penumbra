@@ -237,7 +237,8 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Reposition existing working Mobile Horn & Siren buttons onto the webbed dash
+  // Reposition existing working Mobile Horn & Siren buttons onto the webbed dash,
+  // and hide NADE (in vehicles) and Q/E (unless in aircraft) on mobile.
   function positionMobileWebDashButtons(veh) {
     const p = GTA7.State && GTA7.State.player;
     const isDrivingMobile =
@@ -288,8 +289,9 @@ window.GTA7 = window.GTA7 || {};
         sirenBtn.style.setProperty('position', 'fixed', 'important');
         sirenBtn.style.setProperty('top', 'auto', 'important');
         sirenBtn.style.setProperty('left', 'auto', 'important');
-        sirenBtn.style.setProperty('right', '130px', 'important');
-        sirenBtn.style.setProperty('bottom', '62px', 'important');
+        // Sits between the horn/recycle button (right: 22px, bottom: 128px) and radio button (right: 108px, bottom: 108px)
+        sirenBtn.style.setProperty('right', '68px', 'important');
+        sirenBtn.style.setProperty('bottom', '128px', 'important');
         sirenBtn.style.setProperty('width', '34px', 'important');
         sirenBtn.style.setProperty('height', '34px', 'important');
         sirenBtn.style.setProperty('padding', '0', 'important');
@@ -308,6 +310,27 @@ window.GTA7 = window.GTA7 || {};
         sirenBtn.style.setProperty('transform', 'none', 'important');
       } else if (isMobileLayout()) {
         sirenBtn.style.setProperty('display', 'none', 'important');
+      }
+    }
+
+    // Hide NADE button when in any vehicle on mobile; hide Q and E unless in an aircraft
+    const isAirVehicle = Boolean(
+      veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
+    );
+
+    const nadeBtn = findBtn(['nade', 'grenade', 'throwable'], /^(nade|grenade|💣)$/i);
+    const qBtn = findBtn(['btn-q', 'key-q', 'alt-up'], /^q$/i);
+    const eBtn = findBtn(['btn-e', 'key-e', 'alt-down'], /^e$/i);
+
+    if (isMobileLayout()) {
+      if (nadeBtn) {
+        nadeBtn.style.setProperty('display', isDrivingMobile ? 'none' : '', 'important');
+      }
+      if (qBtn) {
+        qBtn.style.setProperty('display', isDrivingMobile && !isAirVehicle ? 'none' : '', 'important');
+      }
+      if (eBtn) {
+        eBtn.style.setProperty('display', isDrivingMobile && !isAirVehicle ? 'none' : '', 'important');
       }
     }
   }
