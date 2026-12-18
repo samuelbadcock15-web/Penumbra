@@ -3,14 +3,13 @@ window.GTA7 = window.GTA7 || {};
 (function () {
   const ROYAL_MIRAGE_CASINO = {
     name: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)',
-    x: -1200,
-    z: 120,
+    x: -1600,
+    z: -300,
     marker: 'M'
   };
 
   const Story = {
     wokeUpAlone: false,
-    initialMReached: true,
     arrivedAtCasino: false,
     crowdSpawned: false,
     prevInVehicle: null,
@@ -18,8 +17,7 @@ window.GTA7 = window.GTA7 || {};
     crowdMeshes: [],
     casinoBeacon: null,
     bannerEl: null,
-    bannerTimer: 0,
-    mapClickBound: false
+    bannerTimer: 0
   };
 
   function ensureBanner() {
@@ -229,6 +227,10 @@ window.GTA7 = window.GTA7 || {};
       p.hasSilverLuckyChip = false;
     }
 
+    if (typeof GTA7.setRoyalMirageCasinoCenter === 'function') {
+      GTA7.setRoyalMirageCasinoCenter(ROYAL_MIRAGE_CASINO.x, ROYAL_MIRAGE_CASINO.z);
+    }
+
     setMarkerTarget(
       S,
       p,
@@ -237,41 +239,6 @@ window.GTA7 = window.GTA7 || {};
       ROYAL_MIRAGE_CASINO.name,
       Story.arrivedAtCasino ? 'enter_royal_mirage_casino' : 'drive_to_royal_mirage_casino'
     );
-  }
-
-  function bindWorldMapClick() {
-    if (Story.mapClickBound) return;
-    const wmCanvas = document.getElementById('world-map-canvas');
-    if (!wmCanvas) return;
-    Story.mapClickBound = true;
-
-    wmCanvas.addEventListener('click', (e) => {
-      const rect = wmCanvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const canvasX = ((e.clientX - rect.left) / rect.width) * wmCanvas.width;
-      const canvasY = ((e.clientY - rect.top) / rect.height) * wmCanvas.height;
-
-      const wx = Math.round((canvasX / wmCanvas.width) * 7340 - 6600);
-      const wz = Math.round((canvasY / wmCanvas.height) * 4800 - 2400);
-
-      ROYAL_MIRAGE_CASINO.x = wx;
-      ROYAL_MIRAGE_CASINO.z = wz;
-      Story.arrivedAtCasino = false;
-
-      if (typeof GTA7.setRoyalMirageCasinoCenter === 'function') {
-        GTA7.setRoyalMirageCasinoCenter(wx, wz);
-      }
-
-      const S = GTA7.State;
-      const p = S && S.player;
-      syncFourYearsLaterState(S, p);
-      syncBeaconPosition(S && S.scene);
-      showStoryBanner(
-        `[M] & Casino moved to (x: ${wx}, z: ${wz})!`,
-        false,
-        '#38bdf8'
-      );
-    });
   }
 
   function triggerCarRadioChatter(p) {
@@ -395,7 +362,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function shouldStartFourYearsLater(S, p) {
-    if (Story.wokeUpAlone || !p) return false;
+    if (!p) return false;
     return Boolean(
       (S &&
         (S.homeWakeup ||
@@ -413,8 +380,6 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!p || !S.scene) return;
 
-    bindWorldMapClick();
-
     if (Story.bannerTimer > 0) {
       Story.bannerTimer--;
       if (Story.bannerTimer === 0 && Story.bannerEl) {
@@ -423,28 +388,24 @@ window.GTA7 = window.GTA7 || {};
     }
 
     if (shouldStartFourYearsLater(S, p)) {
+      const firstTime = !Story.wokeUpAlone;
       Story.wokeUpAlone = true;
       Story.prevInVehicle = p.inVehicle || null;
       spawnCheeringCrowd(S.scene, p);
       syncBeaconPosition(S.scene);
       syncFourYearsLaterState(S, p);
 
-      showStoryBanner(
-        '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Click the casino on [TAB] map or follow [M]!',
-        true,
-        '#facc15'
-      );
-    }
-
-    if (Story.wokeUpAlone) {
-      clearWantedLevel(S, p);
-      if (!Story.crowdSpawned) {
-        spawnCheeringCrowd(S.scene, p);
+      if (firstTime) {
+        showStoryBanner(
+          '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Follow [M] to The Royal Mirage Casino!',
+          true,
+          '#facc15'
+        );
       }
-      syncBeaconPosition(S.scene);
+
+      clearWantedLevel(S, p);
       updateCrowdCheers();
       updateCarEntryRadioTrigger(p);
-      syncFourYearsLaterState(S, p);
 
       const distToCasino = Math.hypot(
         (p.x || 0) - ROYAL_MIRAGE_CASINO.x,
@@ -466,9 +427,6 @@ window.GTA7 = window.GTA7 || {};
     if (typeof x === 'number') ROYAL_MIRAGE_CASINO.x = x;
     if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
     Story.arrivedAtCasino = false;
-    if (typeof GTA7.setRoyalMirageCasinoCenter === 'function') {
-      GTA7.setRoyalMirageCasinoCenter(ROYAL_MIRAGE_CASINO.x, ROYAL_MIRAGE_CASINO.z);
-    }
     const S = GTA7.State;
     syncFourYearsLaterState(S, S && S.player);
     syncBeaconPosition(S && S.scene);
