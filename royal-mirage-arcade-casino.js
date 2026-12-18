@@ -82,7 +82,7 @@ window.GTA7 = window.GTA7 || {};
     if (p) {
       p.wantedLevel = 0;
       p.wanted = 0;
-      p.smokeConcealTimer = Math.max(p.smokeConcealTimer || 0, 120);
+      p.smokeConcealTimer = 0;
     }
   }
 
@@ -188,10 +188,12 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function syncFourYearsLaterState(S, p) {
+  function syncFourYearsLaterState(S, p, resetWanted = false) {
     if (!S) return;
     clearMarcusCompanion(S);
-    clearWantedLevel(S, p);
+    if (resetWanted) {
+      clearWantedLevel(S, p);
+    }
 
     S.currentMission = 'four_years_later_royal_mirage';
     S.missionName = 'FOUR YEARS LATER — THE ROYAL MIRAGE';
@@ -393,17 +395,18 @@ window.GTA7 = window.GTA7 || {};
       Story.prevInVehicle = p.inVehicle || null;
       spawnCheeringCrowd(S.scene, p);
       syncBeaconPosition(S.scene);
-      syncFourYearsLaterState(S, p);
 
       if (firstTime) {
+        syncFourYearsLaterState(S, p, true);
         showStoryBanner(
-          '4 YEARS LATER (ALONE): Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Follow [M] to The Royal Mirage Casino!',
+          '4 YEARS LATER: Shattered knee, desk job, $85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Follow [M] to The Royal Mirage Casino!',
           true,
           '#facc15'
         );
+      } else {
+        syncFourYearsLaterState(S, p, false);
       }
 
-      clearWantedLevel(S, p);
       updateCrowdCheers();
       updateCarEntryRadioTrigger(p);
 
@@ -428,7 +431,7 @@ window.GTA7 = window.GTA7 || {};
     if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
     Story.arrivedAtCasino = false;
     const S = GTA7.State;
-    syncFourYearsLaterState(S, S && S.player);
+    syncFourYearsLaterState(S, S && S.player, false);
     syncBeaconPosition(S && S.scene);
   };
 
