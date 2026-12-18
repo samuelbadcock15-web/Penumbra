@@ -1372,7 +1372,7 @@ window.GTA7 = window.GTA7 || {};
         const nz = v.z + Math.cos(v.yaw || 0) * v.speed;
         const ceilingY = GTA7.getAircraftCeilingY(nx, nz, v.type);
         const ny = Math.min(ceilingY, Math.max(floorY, v.y - 0.75));
-        if (!GTA7.hitsBuildingAt3D(nx, nz, ny, 4.5, 6.0, true)) {
+        if (!GTA7.hitsBuildingAt3D(nx, nz, ny, 4.5, 6.0, false)) {
           v.x = nx;
           v.z = nz;
           v.y = ny;
@@ -1820,7 +1820,7 @@ window.GTA7 = window.GTA7 || {};
             } else {
               const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
               const hitBuilding = isAir
-                ? GTA7.hitsBuildingAt3D(nx, nz, nextY, hitRadius + 4.0, craftHeight, true)
+                ? GTA7.hitsBuildingAt3D(nx, nz, nextY, hitRadius + 4.0, craftHeight, false)
                 : false;
 
               if (hitBuilding) {
