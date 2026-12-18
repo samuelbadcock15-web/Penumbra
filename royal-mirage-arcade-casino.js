@@ -84,6 +84,14 @@ window.GTA7 = window.GTA7 || {};
       p.wanted = 0;
       p.smokeConcealTimer = 0;
     }
+    const B2 = GTA7.Block2;
+    if (B2) {
+      if (B2.jurisdiction) {
+        B2.jurisdiction.lspdStars = 0;
+        B2.jurisdiction.ncpdStars = 0;
+      }
+      B2._wasInBlock2 = undefined;
+    }
   }
 
   function clearMarcusCompanion(S) {
@@ -106,6 +114,28 @@ window.GTA7 = window.GTA7 || {};
         if (cop && (cop.isMarcus || cop.name === 'Marcus' || cop.id === 'marcus')) {
           cop.state = 'faded';
           if (cop.mesh) cop.mesh.visible = false;
+        }
+      }
+    }
+  }
+
+  function clearOldBodiesOnTimeskip(S) {
+    if (!S) return;
+    const lists = [S.pedestrians, S.cops];
+    for (const list of lists) {
+      if (!Array.isArray(list)) continue;
+      for (const entity of list) {
+        if (!entity) continue;
+        const isDeadOrInjured =
+          entity.state === 'injured' ||
+          entity.state === 'faded' ||
+          (typeof entity.health === 'number' && entity.health <= 0);
+        if (isDeadOrInjured) {
+          entity.state = 'faded';
+          entity.deathTimer = 0;
+          if (entity.mesh) {
+            entity.mesh.visible = false;
+          }
         }
       }
     }
@@ -192,6 +222,7 @@ window.GTA7 = window.GTA7 || {};
     if (!S) return;
     clearMarcusCompanion(S);
     if (resetWanted) {
+      clearOldBodiesOnTimeskip(S);
       clearWantedLevel(S, p);
     }
 
@@ -349,6 +380,8 @@ window.GTA7 = window.GTA7 || {};
     c.hp -= amount;
     if (c.hp <= 0) {
       c.alive = false;
+      c.vanishTimer = 180;
+      c.maxVanishTimer = 180;
       if (c.mesh) {
         c.mesh.rotation.x = Math.PI / 2;
         c.mesh.position.y = c.baseY + 0.35;
@@ -400,7 +433,28 @@ window.GTA7 = window.GTA7 || {};
 
   function updateCrowdCheers() {
     for (const c of Story.crowdMeshes) {
-      if (!c || !c.mesh || !c.alive) continue;
+      if (!c || !c.mesh) continue;
+
+      if (!c.alive) {
+        if (typeof c.vanishTimer === 'number' && c.vanishTimer > 0) {
+          c.vanishTimer--;
+          const alpha = Math.max(0, c.vanishTimer / (c.maxVanishTimer || 180));
+          c.mesh.traverse((child) => {
+            if (child.material) {
+              const mats = Array.isArray(child.material) ? child.material : [child.material];
+              for (const m of mats) {
+                m.transparent = true;
+                m.opacity = alpha;
+              }
+            }
+          });
+          if (c.vanishTimer === 0) {
+            c.mesh.visible = false;
+          }
+        }
+        continue;
+      }
+
       c.phase += 0.28;
       c.mesh.position.set(c.baseX, c.baseY + Math.abs(Math.sin(c.phase)) * 0.35, c.baseZ);
       const rig = c.mesh.userData && c.mesh.userData.rig;
