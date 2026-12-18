@@ -253,11 +253,12 @@ window.GTA7 = window.GTA7 || {};
         return idPatterns.some((pat) => meta.includes(pat)) || textPattern.test(txt);
       });
 
-    const hornBtn = findBtn(['horn'], /horn|📯|📢|📣/);
+    const hornBtn = findBtn(['horn', 'hgrn', 'h-btn'], /horn|hgrn|📯|📢|📣/);
     const sirenBtn = findBtn(['siren'], /siren|🚨/);
 
     if (hornBtn) {
       if (isDrivingMobile) {
+        hornBtn.dataset.gta7Moved = '1';
         hornBtn.style.setProperty('position', 'fixed', 'important');
         hornBtn.style.setProperty('top', 'auto', 'important');
         hornBtn.style.setProperty('left', 'auto', 'important');
@@ -275,7 +276,7 @@ window.GTA7 = window.GTA7 || {};
         hornBtn.style.setProperty('color', '#fde047', 'important');
         hornBtn.style.setProperty('z-index', '35', 'important');
         hornBtn.style.setProperty('transform', 'none', 'important');
-      } else if (isMobileLayout()) {
+      } else if (isMobileLayout() && hornBtn.dataset.gta7Moved === '1') {
         hornBtn.style.setProperty('display', 'none', 'important');
       }
     }
@@ -283,6 +284,7 @@ window.GTA7 = window.GTA7 || {};
     if (sirenBtn) {
       const showSiren = isDrivingMobile && isEmergencyVehicle(veh);
       if (showSiren) {
+        sirenBtn.dataset.gta7Moved = '1';
         sirenBtn.style.setProperty('position', 'fixed', 'important');
         sirenBtn.style.setProperty('top', 'auto', 'important');
         sirenBtn.style.setProperty('left', 'auto', 'important');
@@ -921,6 +923,22 @@ window.GTA7 = window.GTA7 || {};
     return false;
   };
 
+  // Hard no-fly-over-buildings ceiling for aircraft so they can't clear rooftops
+  GTA7.getAircraftCeilingY = function (x, z, vehType) {
+    const roofs = (GTA7.State && GTA7.State.roofs) || [];
+    let maxRoof = 0;
+    for (const r of roofs) {
+      if (Math.abs(x - r.x) < r.halfW + 18 && Math.abs(z - r.z) < r.halfD + 18) {
+        const top = r.topY || 20;
+        if (top > maxRoof) maxRoof = top;
+      }
+    }
+    if (maxRoof > 0) {
+      return Math.max(12, maxRoof - (vehType === 'helicopter' ? 2 : 4));
+    }
+    return vehType === 'plane' ? 260 : 320;
+  };
+
   GTA7.collidesWithWorld = function (x, z, radius, ignoreRoof = false, altitudeY = 0, craftHeight = 3.5) {
     if (Math.abs(z) > 2420 || x > 740 || x < -6620) {
       return true;
@@ -1278,7 +1296,8 @@ window.GTA7 = window.GTA7 || {};
         v.speed = (v.speed || 0) * 0.985;
         const nx = v.x + Math.sin(v.yaw || 0) * v.speed;
         const nz = v.z + Math.cos(v.yaw || 0) * v.speed;
-        const ny = Math.max(floorY, v.y - 0.75);
+        const ceilingY = GTA7.getAircraftCeilingY(nx, nz, v.type);
+        const ny = Math.min(ceilingY, Math.max(floorY, v.y - 0.75));
         if (!GTA7.hitsBuildingAt3D(nx, nz, ny, 4.5, 6.0)) {
           v.x = nx;
           v.z = nz;
@@ -1706,6 +1725,14 @@ window.GTA7 = window.GTA7 || {};
             const nx = v.x + Math.sin(v.yaw) * v.speed;
             const nz = v.z + Math.cos(v.yaw) * v.speed;
 
+            if (isAir) {
+              const ceilingY = GTA7.getAircraftCeilingY(nx, nz, v.type);
+              if (nextY > ceilingY) {
+                nextY = ceilingY;
+                v.speed = Math.min(v.speed, 0.55);
+              }
+            }
+
             if (!canFloat && !isAir && GTA7.isWaterAt(nx, nz) && nextY <= 0.5) {
               v.stalledInWater = true;
               v.speed = 0;
@@ -1723,13 +1750,20 @@ window.GTA7 = window.GTA7 || {};
               }
 
               const hitRadius = isQuad ? 2.2 : isBoat ? 3.6 : isTank ? 4.2 : 3.2;
-              const overRoof = (GTA7.State.roofs || []).some(
-                (r) =>
-                  Math.abs(nx - r.x) < r.halfW + hitRadius &&
-                  Math.abs(nz - r.z) < r.halfD + hitRadius &&
-                  nextY >= (r.topY || 20)
-              );
-              const hitWall = !overRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true, nextY, craftHeight);
+              const hitBuilding = isAir
+                ? GTA7.hitsBuildingAt3D(nx, nz, nextY, hitRadius + 4.0, craftHeight)
+                : false;
+              const overRoof =
+                !isAir &&
+                (GTA7.State.roofs || []).some(
+                  (r) =>
+                    Math.abs(nx - r.x) < r.halfW + hitRadius &&
+                    Math.abs(nz - r.z) < r.halfD + hitRadius &&
+                    nextY >= (r.topY || 20)
+                );
+              const hitWall =
+                hitBuilding ||
+                (!overRoof && GTA7.collidesWithWorld(nx, nz, hitRadius, true, nextY, craftHeight));
 
               let hitVeh = null;
               if (!inAir) {
@@ -1797,7 +1831,8 @@ window.GTA7 = window.GTA7 || {};
                   }
                 }
                 if (isAir) {
-                  v.speed *= 0.25;
+                  v.speed *= -0.25;
+                  v.y = Math.max(nextFloorY, v.y - 1.5);
                 } else {
                   v.speed *= -0.35;
                 }
