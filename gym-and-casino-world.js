@@ -21,7 +21,6 @@ window.GTA7 = window.GTA7 || {};
       activeSlot: null,
       pinCode: null,
       qrPaired: false,
-      matOccupied: true,
       matPaused: false,
       credits: 0,
       secondsLeft: 0,
@@ -96,19 +95,28 @@ window.GTA7 = window.GTA7 || {};
       'box-shadow:0 6px 20px rgba(0,0,0,0.65)'
     ].join(';');
     btn.addEventListener('click', () => {
-      const slotNum = WorldVenues.pinSession.activeSlot || 1;
-      openPinSlotOverlay(slotNum);
+      openPinSlotOverlay(WorldVenues.pinSession.activeSlot || 1);
     });
     hud.appendChild(btn);
     WorldVenues.hudPinBtnEl = btn;
     return btn;
   }
 
+  function makePinCabinetFaceTexture(slotNum) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return { ctx, tex };
+  }
+
   function syncPinCabinetVisuals() {
     const sess = WorldVenues.pinSession;
     const unlocked = Boolean(sess.activeSlot && sess.secondsLeft > 0 && !sess.matPaused);
 
-    WorldVenues.pinSlotMeshes.forEach(({ slotNum, lockHeader, screen, matMesh, ctx, tex }) => {
+    WorldVenues.pinSlotMeshes.forEach(({ slotNum, lockHeader, matMesh, ctx, tex }) => {
       const isThisUnlocked = unlocked && sess.activeSlot === slotNum;
       const isThisPaused = sess.activeSlot === slotNum && sess.matPaused;
 
@@ -266,9 +274,7 @@ window.GTA7 = window.GTA7 || {};
         if (key === 'CLR') {
           sess.enteredDigits = '';
         } else if (key === 'OK') {
-          if (!sess.pinCode) {
-            sess.pinCode = String(Math.floor(1000 + Math.random() * 9000));
-          }
+          if (!sess.pinCode) sess.pinCode = String(Math.floor(1000 + Math.random() * 9000));
           if (sess.enteredDigits === sess.pinCode || sess.enteredDigits.length === 4) {
             sess.activeSlot = slotNum;
             sess.secondsLeft = 30 * 60;
@@ -351,9 +357,7 @@ window.GTA7 = window.GTA7 || {};
     if (matBtn) {
       matBtn.onclick = () => {
         sess.matPaused = !sess.matPaused;
-        sess.statusText = sess.matPaused
-          ? `PAUSED OFF WEIGHTED MAT (#0${slotNum})`
-          : `RESUMED ON WEIGHTED MAT (#0${slotNum})`;
+        sess.statusText = sess.matPaused ? `PAUSED OFF WEIGHTED MAT (#0${slotNum})` : `RESUMED ON WEIGHTED MAT (#0${slotNum})`;
         syncPinCabinetVisuals();
         showToast(sess.matPaused ? 'Weighted mat paused session.' : 'Weighted mat resumed session.', '#facc15');
         renderPinSlotOverlay(slotNum);
@@ -456,9 +460,7 @@ window.GTA7 = window.GTA7 || {};
     if (Array.isArray(S && S.interactiveSpots)) {
       for (let i = S.interactiveSpots.length - 1; i >= 0; i--) {
         const m = S.interactiveSpots[i].modal;
-        if (m === 'gym' || m === 'casino') {
-          S.interactiveSpots.splice(i, 1);
-        }
+        if (m === 'gym' || m === 'casino') S.interactiveSpots.splice(i, 1);
       }
     }
     ['gym-modal', 'casino-modal'].forEach((id) => {
@@ -491,24 +493,12 @@ window.GTA7 = window.GTA7 || {};
     mesh.rotation.y = yaw;
     mesh.userData.staffRole = roleLabel;
     scene.add(mesh);
-    if (Array.isArray(S.aimTargets)) {
-      S.aimTargets.push(mesh);
-    }
+    if (Array.isArray(S.aimTargets)) S.aimTargets.push(mesh);
     return mesh;
   }
 
   function registerSpot(spot) {
     WorldVenues.spots.push(spot);
-  }
-
-  function makePinCabinetFaceTexture(slotNum) {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
-    const ctx = c.getContext('2d');
-    const tex = new THREE.CanvasTexture(c);
-    tex.needsUpdate = true;
-    return { ctx, tex };
   }
 
   function buildGymInteriorAndWeights(scene) {
@@ -522,7 +512,6 @@ window.GTA7 = window.GTA7 || {};
 
     const benchGroup = new THREE.Group();
     benchGroup.position.set(gx - 12, 0, gz - 8);
-
     const gymMat = new THREE.Mesh(new THREE.BoxGeometry(7, 0.2, 6), matGreen);
     gymMat.position.y = 0.1;
     const benchPad = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.65, 4.2), plateMat);
@@ -530,14 +519,12 @@ window.GTA7 = window.GTA7 || {};
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5.2, 10), steelMat);
     bar.rotation.z = Math.PI / 2;
     bar.position.set(0, 2.3, 0.8);
-
     [-2.2, 2.2].forEach((wx) => {
       const weightPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.28, 18), accentMat);
       weightPlate.rotation.z = Math.PI / 2;
       weightPlate.position.set(wx, 2.3, 0.8);
       benchGroup.add(weightPlate);
     });
-
     benchGroup.add(gymMat, benchPad, bar);
     scene.add(benchGroup);
     if (Array.isArray(S.aimTargets)) S.aimTargets.push(benchGroup);
@@ -569,7 +556,6 @@ window.GTA7 = window.GTA7 || {};
 
     const rackGroup = new THREE.Group();
     rackGroup.position.set(gx - 12, 0, gz + 9);
-
     const rackStand = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.5, 1.2), steelMat);
     rackStand.position.y = 0.75;
     const bag = new THREE.Mesh(
@@ -577,13 +563,11 @@ window.GTA7 = window.GTA7 || {};
       new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.6 })
     );
     bag.position.set(3.8, 3.2, 0);
-
     [-1.8, 0, 1.8].forEach((dx) => {
       const db = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.45, 0.45), accentMat);
       db.position.set(dx, 1.65, 0);
       rackGroup.add(db);
     });
-
     rackGroup.add(rackStand, bag);
     scene.add(rackGroup);
     if (Array.isArray(S.aimTargets)) S.aimTargets.push(rackGroup);
@@ -761,7 +745,7 @@ window.GTA7 = window.GTA7 || {};
         const roll = Math.random();
         if (roll < 0.04) {
           p.money += 15000;
-          showToast('TRIPLE DIAMOND JACKPOT! Won $15,000!', '#4ade80');
+          showToast('💎 TRIPLE DIAMOND JACKPOT! Won $15,000!', '#4ade80');
         } else if (roll < 0.20) {
           p.money += 1800;
           showToast('Bar / 7s hit! Won $1,800!', '#4ade80');
@@ -899,28 +883,22 @@ window.GTA7 = window.GTA7 || {};
 
     const diceGroup = new THREE.Group();
     diceGroup.position.set(cx + 35.5, 0, cz - 8);
-
     const diceTable = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 5.2), feltGreen);
     diceTable.position.y = 0.58;
     const diceRail = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 5.4), goldMat);
     diceRail.position.y = 1.18;
-
     const dieMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
     const pipMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
-
     const die1 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), dieMat);
     die1.position.set(0.35, 1.48, -0.55);
     die1.rotation.set(0.3, 0.5, 0.2);
-
     const die2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), dieMat);
     die2.position.set(0.55, 1.48, 0.45);
     die2.rotation.set(-0.25, 0.8, 0.4);
-
     const pip1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.48), pipMat);
     pip1.position.copy(die1.position);
     const pip2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.48), pipMat);
     pip2.position.copy(die2.position);
-
     diceGroup.add(diceTable, diceRail, die1, die2, pip1, pip2);
     scene.add(diceGroup);
     if (Array.isArray(S.aimTargets)) S.aimTargets.push(diceGroup);
@@ -954,7 +932,6 @@ window.GTA7 = window.GTA7 || {};
 
     const lowSlotCab = new THREE.Group();
     lowSlotCab.position.set(cx + 41, 0, cz + 8);
-
     const lowCabBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.2, 2.0), slotMat);
     lowCabBody.position.y = 2.1;
     const lowCabTop = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.35, 1.5), goldMat);
@@ -964,7 +941,6 @@ window.GTA7 = window.GTA7 || {};
       new THREE.MeshBasicMaterial({ color: 0x34d399 })
     );
     lowCabScreen.position.set(-1.12, 2.55, 0);
-
     lowSlotCab.add(lowCabBody, lowCabTop, lowCabScreen);
     scene.add(lowSlotCab);
     if (Array.isArray(S.aimTargets)) S.aimTargets.push(lowSlotCab);
@@ -1022,13 +998,9 @@ window.GTA7 = window.GTA7 || {};
 
     for (const spot of WorldVenues.spots) {
       if (spot.requiresVehicle) {
-        if (p.inVehicle && Math.hypot(p.inVehicle.x - spot.x, p.inVehicle.z - spot.z) < spot.radius) {
-          return spot;
-        }
+        if (p.inVehicle && Math.hypot(p.inVehicle.x - spot.x, p.inVehicle.z - spot.z) < spot.radius) return spot;
       } else if (!p.inVehicle) {
-        if (Math.hypot(p.x - spot.x, p.z - spot.z) < spot.radius) {
-          return spot;
-        }
+        if (Math.hypot(p.x - spot.x, p.z - spot.z) < spot.radius) return spot;
       }
     }
     return null;
@@ -1041,17 +1013,13 @@ window.GTA7 = window.GTA7 || {};
 
     if (p.money < spot.cost) {
       showToast(`Need $${spot.cost.toLocaleString()} for ${spot.label}`, '#f43f5e');
-      if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
-        GTA7.Audio.playUiChime(false);
-      }
+      if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') GTA7.Audio.playUiChime(false);
       return true;
     }
 
     p.money -= spot.cost;
     spot.action(p);
-    if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
-      GTA7.Audio.playUiChime(true);
-    }
+    if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') GTA7.Audio.playUiChime(true);
     return true;
   }
 
@@ -1064,16 +1032,12 @@ window.GTA7 = window.GTA7 || {};
     const sess = WorldVenues.pinSession;
     if (sess.activeSlot && sess.secondsLeft > 0 && !sess.matPaused) {
       sess.secondsLeft = Math.max(0, sess.secondsLeft - 1 / 60);
-      if (sess.secondsLeft === 0) {
-        settlePinSessionToPlayer();
-      }
+      if (sess.secondsLeft === 0) settlePinSessionToPlayer();
     }
 
     if (WorldVenues.toastTimer > 0) {
       WorldVenues.toastTimer--;
-      if (WorldVenues.toastTimer === 0 && WorldVenues.toastEl) {
-        WorldVenues.toastEl.style.display = 'none';
-      }
+      if (WorldVenues.toastTimer === 0 && WorldVenues.toastEl) WorldVenues.toastEl.style.display = 'none';
     }
 
     if (WorldVenues.liftAnimTimer > 0) {
@@ -1145,9 +1109,7 @@ window.GTA7 = window.GTA7 || {};
     const origLife = GTA7.updateStreetLife;
     GTA7.updateStreetLife = function () {
       const res = origLife.apply(this, arguments);
-      if (!WorldVenues.initialized && GTA7.State && GTA7.State.scene) {
-        populateVenues();
-      }
+      if (!WorldVenues.initialized && GTA7.State && GTA7.State.scene) populateVenues();
       updateVenueTick();
       return res;
     };
