@@ -337,8 +337,8 @@ body {
 @media (max-width: 900px) {
   #kalean-mission-banner {
     top: 156px !important;
-    background: rgba(11, 18, 32, 0.58) !important;
-    backdrop-filter: blur(4px);
+    background: rgba(11, 18, 32, 0.22) !important;
+    backdrop-filter: blur(2px);
     padding: 8px 12px !important;
     max-height: 92px;
     overflow-y: auto;
@@ -346,8 +346,8 @@ body {
 
   #starlight-1034-banner {
     top: 268px !important;
-    background: rgba(11, 18, 32, 0.58) !important;
-    backdrop-filter: blur(4px);
+    background: rgba(11, 18, 32, 0.22) !important;
+    backdrop-filter: blur(2px);
     padding: 8px 12px !important;
   }
 }
