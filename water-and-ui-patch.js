@@ -27,10 +27,18 @@ window.GTA7 = window.GTA7 || {};
     }
     @media (max-width: 900px) {
       #kalean-mission-banner {
-        top: 170px !important;
+        top: 156px !important;
+        background: rgba(11, 18, 32, 0.58) !important;
+        backdrop-filter: blur(4px);
+        padding: 8px 12px !important;
+        max-height: 92px;
+        overflow-y: auto;
       }
       #starlight-1034-banner {
-        top: 250px !important;
+        top: 268px !important;
+        background: rgba(11, 18, 32, 0.58) !important;
+        backdrop-filter: blur(4px);
+        padding: 8px 12px !important;
       }
     }
   `;
