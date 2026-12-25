@@ -1290,6 +1290,10 @@ window.GTA7 = window.GTA7 || {};
   GTA7.openCasinoGearOverlay = openPocketDrawer;
   GTA7.closeCasinoGearOverlay = closePocketDrawer;
   GTA7.clearCasinoModals = clearCasinoModals;
+  GTA7.collectCasinoPocketGear = function () {
+    const p = GTA7.State && GTA7.State.player;
+    if (p) collectCasinoPhoneAndWallet(p);
+  };
 
   if (typeof GTA7.initWorld === 'function') {
     const origInit = GTA7.initWorld;
