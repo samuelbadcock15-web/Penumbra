@@ -28,6 +28,10 @@ window.GTA7 = window.GTA7 || {};
     clockPhase: 0
   };
 
+  function hasPocketGear(p) {
+    return Boolean(p && p.hasCasinoPhone && p.hasCasinoWallet);
+  }
+
   function ensureBanner() {
     if (Story.bannerEl) return Story.bannerEl;
     const hud = document.getElementById('hud') || document.body;
@@ -511,9 +515,18 @@ window.GTA7 = window.GTA7 || {};
           ? S.royalMirageCasino.debtAmount
           : 85000;
     const cash = p && typeof p.money === 'number' ? p.money : 25000;
+    const pocket = {
+      hasPhone: Boolean(p && p.hasCasinoPhone),
+      hasWallet: Boolean(p && p.hasCasinoWallet),
+      phoneNumber: (p && p.casinoPhoneNumber) || '07700 900482',
+      bankCard: (p && p.casinoBankCard) || 'Barclays •••• 4829'
+    };
     if (frame && frame.contentWindow) {
       try {
-        frame.contentWindow.postMessage({ type: 'GTA7_SLOTS_INIT', debt, cash }, '*');
+        frame.contentWindow.postMessage(
+          { type: 'GTA7_SLOTS_INIT', debt, cash, pocket },
+          '*'
+        );
       } catch (_) {}
     }
   }
@@ -536,7 +549,13 @@ window.GTA7 = window.GTA7 || {};
         p.money = Math.max(0, (p.money || 0) + data.cashDelta);
       }
       if (typeof data.debtPayment === 'number' && data.debtPayment > 0) {
-        p.debtToVinny = Math.max(0, (p.debtToVinny || 0) - data.debtPayment);
+        const baseDebt =
+          typeof p.debtToVinny === 'number'
+            ? p.debtToVinny
+            : S && S.royalMirageCasino && typeof S.royalMirageCasino.debtAmount === 'number'
+              ? S.royalMirageCasino.debtAmount
+              : 85000;
+        p.debtToVinny = Math.max(0, baseDebt - data.debtPayment);
         if (S.fourYearsLaterStory) S.fourYearsLaterStory.debt = p.debtToVinny;
         if (S.royalMirageCasino) S.royalMirageCasino.debtAmount = p.debtToVinny;
       }
@@ -589,8 +608,23 @@ window.GTA7 = window.GTA7 || {};
   function openRoyalMirageBasementSlots() {
     const S = GTA7.State;
     const p = S && S.player;
+    if (!hasPocketGear(p)) {
+      if (typeof GTA7.collectCasinoPocketGear === 'function') {
+        GTA7.collectCasinoPocketGear();
+        return;
+      }
+      showStoryBanner(
+        'Pick up your mobile & wallet near the PIN slots before entering the basement parlors.',
+        false,
+        '#ef4444'
+      );
+      return;
+    }
     if (typeof GTA7.closePinSlotOverlay === 'function') {
       GTA7.closePinSlotOverlay();
+    }
+    if (typeof GTA7.closeCasinoGearOverlay === 'function') {
+      GTA7.closeCasinoGearOverlay();
     }
     const modal = ensureBasementModal();
     const frame = document.getElementById('royal-mirage-slots-frame');
@@ -673,7 +707,9 @@ window.GTA7 = window.GTA7 || {};
 
     const banner = document.getElementById('prompt-banner');
     if (banner && !p.activeModal && !p.isFreefalling && isNearRoyalMirageBasement(p)) {
-      banner.textContent = 'Press [R]: Enter Basement Parlors (Pin-Protected Slots™)';
+      banner.textContent = hasPocketGear(p)
+        ? 'Press [R]: Enter Basement Parlors (Pin-Protected Slots™)'
+        : 'Press [R]: Pick Up Mobile & Wallet First';
       banner.classList.remove('hidden');
     }
   }
@@ -713,7 +749,7 @@ window.GTA7 = window.GTA7 || {};
       if (!p || p.activeModal || p.inVehicle || isNearAnyVehicle(S, p)) {
         return origInteract.apply(this, arguments);
       }
-      if (isNearRoyalMirageBasement(p)) {
+      if (isNearRoyalMirageBasement(p) && hasPocketGear(p)) {
         openRoyalMirageBasementSlots();
         return;
       }
