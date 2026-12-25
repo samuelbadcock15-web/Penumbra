@@ -183,7 +183,7 @@ GTA7.initWorld = function (scene) {
     { name: 'STARLIGHT PLAZA', x: 0, z: -200, w: 64, h: 140, d: 64, color: '#334155', sky: true, neon: 0xff2a85, interiorType: 'office' },
     { name: 'FIB HEADQUARTERS', x: 0, z: 0, w: 72, h: 205, d: 72, color: '#0f172a', sky: true, neon: 0x38bdf8, interiorType: 'office' },
     { name: 'LSPD CENTRAL HQ', x: -200, z: 0, w: 72, h: 44, d: 64, color: '#1d4ed8', sky: false, neon: 0x60a5fa, interiorType: 'office' },
-    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 76, h: 50, d: 68, color: '#dc2626', sky: false, neon: 0xf87171, interiorType: 'hospital' },
+    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 76, h: 50, d: 68, color: '#dc2626', sky: false, neon: 0xf87171, interiorType: 'hospital', yaw: Math.PI },
     { name: 'GTA 7 AIRBASE TERMINAL', x: 430, z: 0, w: 58, h: 38, d: 180, color: '#0f766e', sky: false, neon: 0x2dd4bf, interiorType: 'office' },
     { name: 'AMMU-NATION DOWNTOWN', x: -200, z: -134, w: 46, h: 22, d: 42, color: '#450a0a', sky: false, neon: 0xf43f5e, interiorType: 'gunstore', modal: 'gunstore' },
     { name: 'VICE STYLE HAIR & CLOTHING', x: -200, z: 135, w: 46, h: 22, d: 42, color: '#3b0764', sky: false, neon: 0xc084fc, interiorType: 'style', modal: 'style' },
@@ -376,7 +376,7 @@ GTA7.initWorld = function (scene) {
   spawnVehicle('sedan', 'Downtown Taxi', 93.5, -50, 0, 0xfacc15, 1.45);
   spawnVehicle('police', 'LSPD Interceptor #1', -100, 15, Math.PI / 2, 0x0f172a, 1.9);
   spawnVehicle('police', 'LSPD Interceptor #2', 100, 140, Math.PI, 0x0f172a, 1.9);
-  spawnVehicle('ambulance', 'All Saints EMS', 100, -165, 0, 0xf8fafc, 1.75);
+  spawnVehicle('ambulance', 'All Saints EMS', 100, -165, Math.PI, 0xf8fafc, 1.75);
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -106.5, -106.5, Math.PI / 2, 0xf59e0b, 0.85);
 
