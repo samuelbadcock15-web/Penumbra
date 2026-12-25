@@ -11,6 +11,13 @@ window.GTA7 = window.GTA7 || {};
   };
   const BASEMENT_SLOTS_URL = 'royal-mirage-basement-slots.html';
 
+  const PREFILLED_MEMBER = {
+    name: 'Kalean Vex',
+    dob: '1996-04-18',
+    phone: '07700 900482',
+    address: '14 High Street, Gateshead, NE8 1EP'
+  };
+
   const Story = {
     wokeUpAlone: false,
     arrivedAtCasino: false,
@@ -25,10 +32,25 @@ window.GTA7 = window.GTA7 || {};
     bannerEl: null,
     bannerTimer: 0,
     basementModalEl: null,
+    pocketUiEl: null,
     escBound: false,
     messageBound: false,
+    pointerBound: false,
     hudBridgeEl: null,
-    clockPhase: 0
+    clockPhase: 0,
+    phoneFlow: {
+      step: 'id', // 'id' | 'selfie' | 'pin' | 'remote'
+      selfieLeft: false,
+      selfieRight: false,
+      idVerified: false,
+      issuedPin: null,
+      selectedSlot: 2,
+      unlockedSlot: null,
+      matPaused: false,
+      secondsRemaining: 0,
+      credits: 0,
+      lastAction: 'Ready for registration'
+    }
   };
 
   function hasPocketGear(p) {
@@ -42,6 +64,43 @@ window.GTA7 = window.GTA7 || {};
     return null;
   }
 
+  function findCamera(S) {
+    if (S && S.camera && S.camera.isCamera) return S.camera;
+    if (window.GTA7 && window.GTA7.camera && window.GTA7.camera.isCamera) return window.GTA7.camera;
+    return null;
+  }
+
+  function getCanvasEl() {
+    return (
+      document.getElementById('gameCanvas') ||
+      document.querySelector('#canvas-container canvas') ||
+      document.querySelector('canvas')
+    );
+  }
+
+  function suppressLegacySlotScreen() {
+    if (typeof window.GTA7.closePinSlotOverlay === 'function') {
+      try { window.GTA7.closePinSlotOverlay(); } catch (_) {}
+    }
+    const selectors = [
+      '#pin-slot-modal',
+      '#pin-slot-overlay',
+      '[data-pin-slot-modal]',
+      '.pin-slot-modal'
+    ];
+    selectors.forEach((sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        el.style.display = 'none';
+        el.classList.add('hidden');
+      });
+    });
+  }
+
+  window.GTA7.openPinSlotOverlay = function () {
+    suppressLegacySlotScreen();
+    openPocketUi('phone');
+  };
+
   function ensureBackPocketGear(S, p) {
     if (!window.THREE || !p) return null;
     const playerMesh = findPlayerMesh(S, p);
@@ -49,15 +108,15 @@ window.GTA7 = window.GTA7 || {};
 
     if (!Story.pocketRig || Story.pocketRig.parent !== playerMesh) {
       if (Story.pocketRig && Story.pocketRig.parent) {
-        Story.pocketRig.parent.remove(Story.pocketRig);
+        Story.pocketRig.parent.remove(Story.pocketRig.group);
       }
 
       const rig = new THREE.Group();
       rig.name = 'backPocketGearRig';
 
-      // Left back pocket: smartphone
+      // Left back pocket: smartphone (clickable/tappable)
       const phoneMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 0.28, 0.04),
+        new THREE.BoxGeometry(0.18, 0.34, 0.06),
         new THREE.MeshStandardMaterial({
           color: 0x0f172a,
           roughness: 0.25,
@@ -65,20 +124,20 @@ window.GTA7 = window.GTA7 || {};
         })
       );
       const phoneScreen = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.1, 0.22),
+        new THREE.PlaneGeometry(0.13, 0.27),
         new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
       );
-      phoneScreen.position.z = -0.022;
+      phoneScreen.position.z = -0.032;
       phoneScreen.rotation.y = Math.PI;
       phoneMesh.add(phoneScreen);
-      phoneMesh.position.set(-0.22, 0.92, -0.24);
+      phoneMesh.position.set(-0.24, 0.92, -0.26);
       phoneMesh.rotation.set(0.08, 0, -0.08);
-      phoneMesh.raycast = () => {};
-      phoneScreen.raycast = () => {};
+      phoneMesh.userData.pocketTarget = 'phone';
+      phoneScreen.userData.pocketTarget = 'phone';
 
-      // Right back pocket: leather wallet
+      // Right back pocket: wallet (clickable/tappable, view-only cash + card)
       const walletMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, 0.17, 0.06),
+        new THREE.BoxGeometry(0.26, 0.2, 0.08),
         new THREE.MeshStandardMaterial({
           color: 0x451a03,
           roughness: 0.78,
@@ -86,15 +145,15 @@ window.GTA7 = window.GTA7 || {};
         })
       );
       const walletClasp = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.05, 0.015),
+        new THREE.BoxGeometry(0.07, 0.06, 0.02),
         new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 })
       );
-      walletClasp.position.z = -0.035;
+      walletClasp.position.z = -0.045;
       walletMesh.add(walletClasp);
-      walletMesh.position.set(0.22, 0.91, -0.24);
+      walletMesh.position.set(0.24, 0.91, -0.26);
       walletMesh.rotation.set(-0.05, 0, 0.06);
-      walletMesh.raycast = () => {};
-      walletClasp.raycast = () => {};
+      walletMesh.userData.pocketTarget = 'wallet';
+      walletClasp.userData.pocketTarget = 'wallet';
 
       rig.add(phoneMesh, walletMesh);
       playerMesh.add(rig);
@@ -116,16 +175,336 @@ window.GTA7 = window.GTA7 || {};
     if (phoneBadge) {
       phoneBadge.textContent = hasPhone ? '📱 PHONE (BACK POCKET)' : '📱 NO PHONE';
       phoneBadge.classList.toggle('active', hasPhone);
+      phoneBadge.onclick = () => openPocketUi('phone');
     }
     if (walletBadge) {
       walletBadge.textContent = hasWallet ? '👛 WALLET (BACK POCKET)' : '👛 NO WALLET';
       walletBadge.classList.toggle('active', hasWallet);
+      walletBadge.onclick = () => openPocketUi('wallet');
     }
     if (pinBadge) {
-      const pinCode = GTA7.PinSlots && GTA7.PinSlots.session && GTA7.PinSlots.session.pinCode;
+      const pinCode =
+        Story.phoneFlow.issuedPin ||
+        (GTA7.PinSlots && GTA7.PinSlots.session && GTA7.PinSlots.session.pinCode);
       pinBadge.textContent = pinCode ? `🔓 PIN:${pinCode}` : '🔒 NO PIN';
       pinBadge.classList.toggle('active', Boolean(pinCode));
     }
+  }
+
+  function ensurePocketUiModal() {
+    if (Story.pocketUiEl) return Story.pocketUiEl;
+    const wrap = document.createElement('div');
+    wrap.id = 'pocket-gear-modal';
+    wrap.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:950',
+      'display:none',
+      'align-items:center',
+      'justify-content:center',
+      'background:rgba(2,6,16,0.78)',
+      'backdrop-filter:blur(6px)',
+      'padding:14px',
+      'font-family:ui-monospace,SFMono-Regular,Menlo,monospace'
+    ].join(';');
+    wrap.innerHTML = `
+      <div id="pocket-gear-card" style="width:100%;max-width:440px;background:#0b1222;border:2px solid #38bdf8;border-radius:18px;padding:16px;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.88);">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(148,163,184,0.25);padding-bottom:10px;margin-bottom:12px;">
+          <strong id="pocket-gear-title" style="font-size:14px;color:#38bdf8;">BACK POCKET</strong>
+          <button id="pocket-gear-close" type="button" style="background:#1e293b;border:1px solid #475569;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-weight:800;">✕</button>
+        </div>
+        <div id="pocket-gear-body"></div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) closePocketUi();
+    });
+    document.getElementById('pocket-gear-close').addEventListener('click', closePocketUi);
+    Story.pocketUiEl = wrap;
+    return wrap;
+  }
+
+  function closePocketUi() {
+    if (Story.pocketUiEl) Story.pocketUiEl.style.display = 'none';
+    const p = GTA7.State && GTA7.State.player;
+    if (p && p.activeModal === 'pocket_gear') p.activeModal = null;
+  }
+
+  function renderWalletView(p) {
+    const cash = Math.round((p && typeof p.money === 'number') ? p.money : 25000);
+    const card = (p && p.casinoBankCard) || 'Barclays •••• 4829';
+    return `
+      <div style="background:#120b05;border:1px solid #b45309;border-radius:12px;padding:14px;margin-bottom:10px;">
+        <div style="font-size:11px;color:#fbbf24;font-weight:800;margin-bottom:8px;">VIEW-ONLY BACK-POCKET WALLET</div>
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(251,191,36,0.2);">
+          <span style="color:#cbd5e1;font-size:12px;">CASH</span>
+          <strong style="color:#4ade80;font-size:16px;">$${cash.toLocaleString()}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:8px 0;">
+          <span style="color:#cbd5e1;font-size:12px;">CARD</span>
+          <strong style="color:#fef08a;font-size:13px;">${card}</strong>
+        </div>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;text-align:center;">Wallet is read-only. Tap your back-pocket Phone for registration &amp; remote slot access.</div>
+    `;
+  }
+
+  function renderPhoneView(p) {
+    const f = Story.phoneFlow;
+    const cash = Math.round((p && typeof p.money === 'number') ? p.money : 25000);
+    const card = (p && p.casinoBankCard) || 'Barclays •••• 4829';
+
+    if (f.step === 'id') {
+      return `
+        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">STEP 1/3 • MEMBER REGISTRATION</div>
+        <div style="background:#070d19;border:1px solid #334155;border-radius:10px;padding:10px;font-size:12px;line-height:1.6;margin-bottom:10px;">
+          <div><strong>Name:</strong> ${PREFILLED_MEMBER.name}</div>
+          <div><strong>DOB:</strong> ${PREFILLED_MEMBER.dob}</div>
+          <div><strong>Mobile:</strong> ${PREFILLED_MEMBER.phone}</div>
+          <div><strong>Address:</strong> ${PREFILLED_MEMBER.address}</div>
+          <div><strong>Linked Card:</strong> ${card}</div>
+        </div>
+        <button id="pf-verify-id" type="button" style="width:100%;padding:10px;border-radius:10px;border:none;background:#38bdf8;color:#04151c;font-weight:900;cursor:pointer;">Confirm ID &amp; Start Selfie Check →</button>
+      `;
+    }
+
+    if (f.step === 'selfie') {
+      return `
+        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">STEP 2/3 • LIVENESS SELFIE</div>
+        <div style="background:#070d19;border:1px solid #334155;border-radius:10px;padding:10px;font-size:12px;margin-bottom:10px;">
+          <div>Left Pose: <strong style="color:${f.selfieLeft ? '#4ade80' : '#facc15'}">${f.selfieLeft ? 'CAPTURED' : 'PENDING'}</strong></div>
+          <div>Right Pose: <strong style="color:${f.selfieRight ? '#4ade80' : '#facc15'}">${f.selfieRight ? 'CAPTURED' : 'PENDING'}</strong></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <button id="pf-snap-left" type="button" style="padding:9px;border-radius:8px;border:1px solid #38bdf8;background:#0f172a;color:#e0f2fe;font-weight:800;cursor:pointer;">Snap Left</button>
+          <button id="pf-snap-right" type="button" style="padding:9px;border-radius:8px;border:1px solid #38bdf8;background:#0f172a;color:#e0f2fe;font-weight:800;cursor:pointer;">Snap Right</button>
+        </div>
+        <button id="pf-issue-pin" type="button" ${f.selfieLeft && f.selfieRight ? '' : 'disabled'} style="width:100%;padding:10px;border-radius:10px;border:none;background:${f.selfieLeft && f.selfieRight ? '#10b981' : '#334155'};color:#04151c;font-weight:900;cursor:pointer;">Issue Single-Use 4-Digit PIN →</button>
+      `;
+    }
+
+    if (f.step === 'pin') {
+      return `
+        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">STEP 3/3 • PIN ISSUED</div>
+        <div style="background:#070d19;border:2px solid #10b981;border-radius:12px;padding:12px;text-align:center;margin-bottom:10px;">
+          <div style="font-size:11px;color:#6ee7b7;">SINGLE-USE SESSION PIN</div>
+          <div style="font-size:28px;font-weight:900;letter-spacing:0.24em;color:#f8fafc;">${f.issuedPin}</div>
+        </div>
+        <button id="pf-go-remote" type="button" style="width:100%;padding:10px;border-radius:10px;border:none;background:#facc15;color:#090d16;font-weight:900;cursor:pointer;">Open Machine Remote Access →</button>
+      `;
+    }
+
+    const mins = String(Math.floor(f.secondsRemaining / 60)).padStart(2, '0');
+    const secs = String(Math.floor(f.secondsRemaining % 60)).padStart(2, '0');
+    return `
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:8px;">
+        <span>PIN: <strong style="color:#fef08a;">${f.issuedPin || '----'}</strong></span>
+        <span>CASH: <strong style="color:#4ade80;">$${cash.toLocaleString()}</strong></span>
+      </div>
+      <div style="background:#070d19;border:1px solid #38bdf8;border-radius:12px;padding:10px;margin-bottom:10px;font-size:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span>Target Slot:</span>
+          <select id="pf-slot-select" style="background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px 8px;">
+            ${[1, 2, 3, 4].map((n) => `<option value="${n}" ${f.selectedSlot === n ? 'selected' : ''}>Slot #0${n}</option>`).join('')}
+          </select>
+        </div>
+        <div>Status: <strong style="color:${f.unlockedSlot ? '#4ade80' : '#fbbf24'}">${f.unlockedSlot ? `UNLOCKED #0${f.unlockedSlot} (${mins}:${secs})` : 'LOCKED'}</strong></div>
+        <div style="color:#94a3b8;font-size:11px;margin-top:4px;">${f.lastAction}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button id="pf-remote-unlock" type="button" style="padding:9px;border-radius:8px;border:none;background:#38bdf8;color:#04151c;font-weight:900;cursor:pointer;">Remote Unlock</button>
+        <button id="pf-remote-topup" type="button" style="padding:9px;border-radius:8px;border:none;background:#f59e0b;color:#1c1002;font-weight:900;cursor:pointer;">Card/Cash +$500</button>
+        <button id="pf-remote-spin" type="button" style="padding:9px;border-radius:8px;border:none;background:#10b981;color:#021a11;font-weight:900;cursor:pointer;">Remote Spin ($100)</button>
+        <button id="pf-remote-pause" type="button" style="padding:9px;border-radius:8px;border:1px solid #64748b;background:#1e293b;color:#f8fafc;font-weight:800;cursor:pointer;">${f.matPaused ? 'Resume Mat' : 'Pause Mat'}</button>
+      </div>
+      <button id="pf-remote-settle" type="button" style="width:100%;margin-top:8px;padding:9px;border-radius:8px;border:none;background:#ef4444;color:#fff;font-weight:900;cursor:pointer;">Settle &amp; Lock</button>
+    `;
+  }
+
+  function openPocketUi(mode) {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!hasPocketGear(p)) {
+      grantCasinoPocketGear(S, p);
+    }
+    suppressLegacySlotScreen();
+
+    const modal = ensurePocketUiModal();
+    const titleEl = document.getElementById('pocket-gear-title');
+    const bodyEl = document.getElementById('pocket-gear-body');
+    if (!titleEl || !bodyEl) return;
+
+    if (mode === 'wallet') {
+      titleEl.textContent = '👛 BACK-POCKET WALLET';
+      bodyEl.innerHTML = renderWalletView(p);
+    } else {
+      titleEl.textContent = '📱 BACK-POCKET PHONE • REGISTRATION & REMOTE';
+      bodyEl.innerHTML = renderPhoneView(p);
+      bindPhoneHandlers(S, p);
+    }
+
+    if (p) p.activeModal = 'pocket_gear';
+    modal.style.display = 'flex';
+  }
+
+  function bindPhoneHandlers(S, p) {
+    const f = Story.phoneFlow;
+    const verifyBtn = document.getElementById('pf-verify-id');
+    if (verifyBtn) {
+      verifyBtn.onclick = () => {
+        f.idVerified = true;
+        f.step = 'selfie';
+        f.lastAction = 'ID verified — capture left & right selfie';
+        openPocketUi('phone');
+      };
+    }
+    const leftBtn = document.getElementById('pf-snap-left');
+    if (leftBtn) {
+      leftBtn.onclick = () => {
+        f.selfieLeft = true;
+        openPocketUi('phone');
+      };
+    }
+    const rightBtn = document.getElementById('pf-snap-right');
+    if (rightBtn) {
+      rightBtn.onclick = () => {
+        f.selfieRight = true;
+        openPocketUi('phone');
+      };
+    }
+    const issueBtn = document.getElementById('pf-issue-pin');
+    if (issueBtn) {
+      issueBtn.onclick = () => {
+        if (!(f.selfieLeft && f.selfieRight)) return;
+        f.issuedPin = String(Math.floor(1000 + Math.random() * 9000));
+        f.step = 'remote';
+        f.lastAction = `PIN ${f.issuedPin} issued via mobile registration`;
+        if (GTA7.PinSlots && GTA7.PinSlots.session) {
+          GTA7.PinSlots.session.pinCode = f.issuedPin;
+        }
+        syncPocketHudBadges(p);
+        openPocketUi('phone');
+      };
+    }
+    const goRemoteBtn = document.getElementById('pf-go-remote');
+    if (goRemoteBtn) {
+      goRemoteBtn.onclick = () => {
+        f.step = 'remote';
+        openPocketUi('phone');
+      };
+    }
+    const slotSelect = document.getElementById('pf-slot-select');
+    if (slotSelect) {
+      slotSelect.onchange = () => {
+        f.selectedSlot = Number(slotSelect.value) || 2;
+      };
+    }
+    const unlockBtn = document.getElementById('pf-remote-unlock');
+    if (unlockBtn) {
+      unlockBtn.onclick = () => {
+        if (!f.issuedPin) f.issuedPin = String(Math.floor(1000 + Math.random() * 9000));
+        f.unlockedSlot = f.selectedSlot;
+        f.matPaused = false;
+        f.secondsRemaining = 30 * 60;
+        f.lastAction = `Remote unlocked Slot #0${f.selectedSlot} with PIN ${f.issuedPin}`;
+        syncPocketHudBadges(p);
+        openPocketUi('phone');
+      };
+    }
+    const topupBtn = document.getElementById('pf-remote-topup');
+    if (topupBtn) {
+      topupBtn.onclick = () => {
+        if (!p || (p.money || 0) < 500) {
+          f.lastAction = 'Insufficient cash/card balance for +$500 transfer';
+          openPocketUi('phone');
+          return;
+        }
+        p.money -= 500;
+        f.credits += 500;
+        f.lastAction = 'Transferred $500 to remote slot credits';
+        openPocketUi('phone');
+      };
+    }
+    const spinBtn = document.getElementById('pf-remote-spin');
+    if (spinBtn) {
+      spinBtn.onclick = () => {
+        if (!f.unlockedSlot || f.matPaused) {
+          f.lastAction = 'Unlock slot & resume mat before remote spin';
+          openPocketUi('phone');
+          return;
+        }
+        if (f.credits < 100) {
+          if (!p || (p.money || 0) < 100) {
+            f.lastAction = 'Need $100 credits or cash to spin';
+            openPocketUi('phone');
+            return;
+          }
+          p.money -= 100;
+        } else {
+          f.credits -= 100;
+        }
+        const win = Math.random() < 0.35 ? 250 : 0;
+        if (win > 0 && p) p.money = (p.money || 0) + win;
+        f.lastAction = win > 0 ? `Remote spin WIN +$${win}` : 'Remote spin no match';
+        openPocketUi('phone');
+      };
+    }
+    const pauseBtn = document.getElementById('pf-remote-pause');
+    if (pauseBtn) {
+      pauseBtn.onclick = () => {
+        f.matPaused = !f.matPaused;
+        f.lastAction = f.matPaused ? 'Weighted mat PAUSED remotely' : 'Weighted mat RESUMED';
+        openPocketUi('phone');
+      };
+    }
+    const settleBtn = document.getElementById('pf-remote-settle');
+    if (settleBtn) {
+      settleBtn.onclick = () => {
+        if (f.credits > 0 && p) {
+          p.money = (p.money || 0) + f.credits;
+          f.credits = 0;
+        }
+        f.unlockedSlot = null;
+        f.secondsRemaining = 0;
+        f.lastAction = 'Session settled & locked';
+        openPocketUi('phone');
+      };
+    }
+  }
+
+  function bindPocketRaycast() {
+    if (Story.pointerBound) return;
+    Story.pointerBound = true;
+    const canvas = getCanvasEl();
+    if (!canvas || !window.THREE) return;
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    canvas.addEventListener('pointerdown', (ev) => {
+      const S = GTA7.State;
+      const p = S && S.player;
+      const cam = findCamera(S);
+      const rig = Story.pocketRig && Story.pocketRig.group;
+      if (!p || !cam || !rig || !hasPocketGear(p)) return;
+
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, cam);
+      const hits = raycaster.intersectObjects(rig.children, true);
+      if (!hits.length) return;
+
+      const target = hits[0].object && hits[0].object.userData && hits[0].object.userData.pocketTarget;
+      if (target === 'wallet') {
+        openPocketUi('wallet');
+      } else if (target === 'phone') {
+        openPocketUi('phone');
+      }
+    });
   }
 
   function ensureCasinoPickupProps(scene, p) {
@@ -168,16 +547,17 @@ window.GTA7 = window.GTA7 || {};
     const hadBoth = hasPocketGear(p);
     p.hasCasinoPhone = true;
     p.hasCasinoWallet = true;
-    if (!p.casinoPhoneNumber) p.casinoPhoneNumber = '07700 900482';
+    if (!p.casinoPhoneNumber) p.casinoPhoneNumber = PREFILLED_MEMBER.phone;
     if (!p.casinoBankCard) p.casinoBankCard = 'Barclays •••• 4829';
 
     ensureBackPocketGear(S, p);
+    bindPocketRaycast();
     syncPocketHudBadges(p);
     ensureCasinoPickupProps(S && S.scene, p);
 
     if (!hadBoth) {
       showStoryBanner(
-        'Phone & Wallet tucked into your back pockets! Press [R] at the parlors to enter.',
+        'Phone & Wallet tucked into your back pockets! Tap/click either pocket on Kalean.',
         true,
         '#4ade80'
       );
@@ -267,11 +647,7 @@ window.GTA7 = window.GTA7 || {};
     const dist = p
       ? Math.round(Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z))
       : 0;
-    const pinApi = GTA7.PinSlots;
-    const pinTag =
-      pinApi && pinApi.session && pinApi.session.pinCode
-        ? `PIN:${pinApi.session.pinCode}`
-        : 'NO PIN';
+    const pinTag = Story.phoneFlow.issuedPin ? `PIN:${Story.phoneFlow.issuedPin}` : 'NO PIN';
     el.textContent = `VINNY DEBT: $${Math.round(debt).toLocaleString()} • [M] ${dist}m • ${pinTag}`;
     el.style.display = 'block';
   }
@@ -684,10 +1060,10 @@ window.GTA7 = window.GTA7 || {};
     const pocket = {
       hasPhone: Boolean(p && p.hasCasinoPhone),
       hasWallet: Boolean(p && p.hasCasinoWallet),
-      phoneNumber: (p && p.casinoPhoneNumber) || '07700 900482',
+      phoneNumber: (p && p.casinoPhoneNumber) || PREFILLED_MEMBER.phone,
       bankCard: (p && p.casinoBankCard) || 'Barclays •••• 4829'
     };
-    const pinSession = GTA7.PinSlots ? Object.assign({}, GTA7.PinSlots.session) : null;
+    const pinSession = { pinCode: Story.phoneFlow.issuedPin };
     if (frame && frame.contentWindow) {
       try {
         frame.contentWindow.postMessage(
@@ -708,9 +1084,8 @@ window.GTA7 = window.GTA7 || {};
         closeRoyalMirageBasementSlots();
         return;
       }
-      if (data.type === 'GTA7_SLOTS_PIN_SYNC' && GTA7.PinSlots && data.pinSession) {
-        Object.assign(GTA7.PinSlots.session, data.pinSession);
-        if (typeof GTA7.PinSlots.syncVisuals === 'function') GTA7.PinSlots.syncVisuals();
+      if (data.type === 'GTA7_SLOTS_PIN_SYNC' && data.pinSession && data.pinSession.pinCode) {
+        Story.phoneFlow.issuedPin = data.pinSession.pinCode;
         syncStoryHudBridge(GTA7.State, GTA7.State && GTA7.State.player);
         return;
       }
@@ -769,8 +1144,14 @@ window.GTA7 = window.GTA7 || {};
     if (!Story.escBound) {
       Story.escBound = true;
       window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && Story.basementModalEl && Story.basementModalEl.style.display !== 'none') {
-          closeRoyalMirageBasementSlots();
+        if (e.key === 'Escape') {
+          if (Story.pocketUiEl && Story.pocketUiEl.style.display !== 'none') {
+            closePocketUi();
+            return;
+          }
+          if (Story.basementModalEl && Story.basementModalEl.style.display !== 'none') {
+            closeRoyalMirageBasementSlots();
+          }
         }
       });
     }
@@ -782,25 +1163,10 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     const p = S && S.player;
     if (!hasPocketGear(p)) {
-      if (typeof GTA7.collectCasinoPocketGear === 'function') {
-        GTA7.collectCasinoPocketGear();
-        ensureBackPocketGear(S, p);
-        syncPocketHudBadges(p);
-        return;
-      }
-      showStoryBanner(
-        'Pick up your mobile & wallet near the PIN slots before entering the basement parlors.',
-        false,
-        '#ef4444'
-      );
+      grantCasinoPocketGear(S, p);
       return;
     }
-    if (typeof GTA7.closePinSlotOverlay === 'function') {
-      GTA7.closePinSlotOverlay();
-    }
-    if (typeof GTA7.closeCasinoGearOverlay === 'function') {
-      GTA7.closeCasinoGearOverlay();
-    }
+    suppressLegacySlotScreen();
     const modal = ensureBasementModal();
     const frame = document.getElementById('royal-mirage-slots-frame');
     const url = GTA7.BASEMENT_SLOTS_URL || BASEMENT_SLOTS_URL;
@@ -841,9 +1207,15 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!p || !S.scene) return;
 
+    suppressLegacySlotScreen();
     ensureBackPocketGear(S, p);
+    bindPocketRaycast();
     ensureCasinoPickupProps(S.scene, p);
     syncPocketHudBadges(p);
+
+    if (Story.phoneFlow.unlockedSlot && !Story.phoneFlow.matPaused && Story.phoneFlow.secondsRemaining > 0) {
+      Story.phoneFlow.secondsRemaining = Math.max(0, Story.phoneFlow.secondsRemaining - 1 / 60);
+    }
 
     if (Story.bannerTimer > 0) {
       Story.bannerTimer--;
@@ -877,7 +1249,7 @@ window.GTA7 = window.GTA7 || {};
       if (!Story.arrivedAtCasino && distToCasino < 24) {
         Story.arrivedAtCasino = true;
         showStoryBanner(
-          'THE ROYAL MIRAGE CASINO: Press [R] to pick up your phone & wallet into your back pockets, then enter the basement parlors.',
+          'THE ROYAL MIRAGE CASINO: Press [R] to pick up your phone & wallet into your back pockets, then tap your pockets.',
           true,
           '#4ade80'
         );
@@ -891,7 +1263,7 @@ window.GTA7 = window.GTA7 || {};
         banner.classList.remove('hidden');
       } else if (isNearRoyalMirageBasement(p)) {
         banner.textContent = hasPocketGear(p)
-          ? 'Press [R]: Enter Basement Parlors (Pin-Protected Slots™)'
+          ? 'Tap Back-Pocket Phone (Register/Remote) or Wallet (View-Only)'
           : 'Press [R]: Pick Up Mobile & Wallet First';
         banner.classList.remove('hidden');
       }
@@ -902,10 +1274,13 @@ window.GTA7 = window.GTA7 || {};
   GTA7.ensureRoyalMirageBasementModal = ensureBasementModal;
   GTA7.openRoyalMirageBasementSlots = openRoyalMirageBasementSlots;
   GTA7.closeRoyalMirageBasementSlots = closeRoyalMirageBasementSlots;
+  GTA7.openPocketWallet = () => openPocketUi('wallet');
+  GTA7.openPocketPhone = () => openPocketUi('phone');
   GTA7.syncCasinoPocketGearVisuals = function () {
     const S = GTA7.State;
     const p = S && S.player;
     ensureBackPocketGear(S, p);
+    bindPocketRaycast();
     ensureCasinoPickupProps(S && S.scene, p);
     syncPocketHudBadges(p);
   };
@@ -936,6 +1311,10 @@ window.GTA7 = window.GTA7 || {};
     GTA7.handleInteract = function () {
       const S = GTA7.State;
       const p = S && S.player;
+      if (p && p.activeModal === 'pocket_gear') {
+        closePocketUi();
+        return;
+      }
       if (p && p.activeModal === 'royal_mirage_slots') {
         closeRoyalMirageBasementSlots();
         return;
@@ -944,14 +1323,11 @@ window.GTA7 = window.GTA7 || {};
         return origInteract.apply(this, arguments);
       }
       if (isNearCasinoPickup(p)) {
-        if (typeof GTA7.collectCasinoPocketGear === 'function') {
-          GTA7.collectCasinoPocketGear();
-        }
         grantCasinoPocketGear(S, p);
         return;
       }
       if (isNearRoyalMirageBasement(p) && hasPocketGear(p)) {
-        openRoyalMirageBasementSlots();
+        openPocketUi('phone');
         return;
       }
       return origInteract.apply(this, arguments);
