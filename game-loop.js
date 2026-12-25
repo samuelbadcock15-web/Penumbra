@@ -57,6 +57,91 @@ window.GTA7 = window.GTA7 || {};
     activeModal: false
   };
 
+  // --- Kalean Vex + Pin-Protected Slots Bridge ---
+  let pinHudEl = null;
+  let pinToastTimer = 0;
+
+  function ensurePinHudEl() {
+    if (pinHudEl) return pinHudEl;
+    pinHudEl = document.createElement('div');
+    pinHudEl.id = 'gta7-pin-bridge-hud';
+    pinHudEl.style.cssText = [
+      'position:fixed',
+      'left:18px',
+      'top:18px',
+      'z-index:40',
+      'padding:6px 10px',
+      'border-radius:8px',
+      'border:1px solid rgba(56,189,248,0.6)',
+      'background:rgba(7,12,23,0.88)',
+      'color:#e2e8f0',
+      'font-family:monospace',
+      'font-size:11px',
+      'pointer-events:none',
+      'white-space:nowrap'
+    ].join(';');
+    hud.appendChild(pinHudEl);
+    return pinHudEl;
+  }
+
+  function renderPinHud(snap) {
+    if (!snap) return;
+    const el = ensurePinHudEl();
+    const mins = Math.floor((snap.secondsRemaining || 0) / 60);
+    const secs = String(Math.floor((snap.secondsRemaining || 0) % 60)).padStart(2, '0');
+    const status = snap.excluded
+      ? 'EXCLUDED'
+      : snap.unlocked
+      ? `SLOT UNLOCKED (${mins}:${secs})`
+      : snap.matPausedSlot
+      ? `MAT PAUSED #${snap.matPausedSlot}`
+      : snap.issuedPin
+      ? `PIN ${snap.issuedPin}`
+      : snap.expired
+      ? 'PIN EXPIRED'
+      : 'IDLE';
+    el.textContent = `${snap.character} • ${status}`;
+    el.style.borderColor = snap.excluded
+      ? 'rgba(248,113,113,0.9)'
+      : snap.unlocked
+      ? 'rgba(74,222,128,0.9)'
+      : 'rgba(56,189,248,0.6)';
+  }
+
+  function initPinBridgeIfReady() {
+    const PinBridgeCtor = window.KaleanVexPinSlotsBridge;
+    if (!PinBridgeCtor || GTA7.pinBridge) return;
+
+    GTA7.pinBridge = new PinBridgeCtor({
+      onHudUpdate: (snap) => {
+        S0.pinBridgeHud = snap;
+        renderPinHud(snap);
+      },
+      onToast: (msg) => {
+        S0.pinBridgeToast = msg;
+        pinToastTimer = 240;
+        const banner = document.getElementById('prompt-banner');
+        if (banner && !S0.player.activeModal) {
+          banner.textContent = msg;
+          banner.classList.remove('hidden');
+        }
+        console.log('[PIN TOAST]', msg);
+      },
+      onLockdown: (ex) => {
+        S0.pinBridgeLockdown = ex;
+        console.warn('[PIN LOCKDOWN]', ex);
+      },
+      onMatAlert: (alert) => {
+        S0.pinBridgeMatAlert = alert;
+        console.warn('[MAT ALERT]', alert);
+      }
+    });
+    renderPinHud(GTA7.pinBridge.getHudSnapshot());
+  }
+
+  initPinBridgeIfReady();
+  window.addEventListener('DOMContentLoaded', initPinBridgeIfReady);
+
   // Ignore repeat keydowns and typing inside form fields
   window.addEventListener(
     'keydown',
@@ -670,7 +755,7 @@ window.GTA7 = window.GTA7 || {};
       if (p.isFreefalling || p.parachuteOpen) GTA7.toggleParachute();
       return;
     }
-if (p.isFreefalling || p.parachuteOpen) {
+    if (p.isFreefalling || p.parachuteOpen) {
       GTA7.toggleParachute();
     }
     const hitRoot = hits[0].object;
@@ -688,7 +773,8 @@ if (p.isFreefalling || p.parachuteOpen) {
       GTA7.toggleEmergencySiren(matchedVeh);
     }
   });
-let lastParachuteToggleAt = 0;
+
+  let lastParachuteToggleAt = 0;
 
   GTA7.toggleParachute = function (forceState = null) {
     const S = GTA7.State;
@@ -738,6 +824,7 @@ let lastParachuteToggleAt = 0;
     },
     true
   );
+
   const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.85);
   scene.add(hemiLight);
 
@@ -1069,7 +1156,7 @@ let lastParachuteToggleAt = 0;
 
     for (const r of roofs) {
       const bldgTop = typeof r.topY === 'number' ? r.topY : 20;
-      if (bottomY >= bldgTop - rimForgiveness) continue; // clearly above the roof
+      if (bottomY >= bldgTop - rimForgiveness) continue;
 
       const withinX = Math.abs(x - r.x) < r.halfW + radius;
       const withinZ = Math.abs(z - r.z) < r.halfD + radius;
@@ -1392,12 +1479,8 @@ let lastParachuteToggleAt = 0;
   let upgradeBannerTimer = 0;
   let upgradeBannerText = '';
 
-  function updateAtmosphere() {
+  function updateAtmosphere(dtSeconds) {
     const S = GTA7.State;
-    const now = performance.now();
-    const dtSeconds = Math.min(0.1, (now - lastFrameTime) / 1000);
-    lastFrameTime = now;
-
     S.timeOfDay = ((S.timeOfDay || 12) + dtSeconds / 60) % 24;
 
     const h = S.timeOfDay;
@@ -1447,6 +1530,20 @@ let lastParachuteToggleAt = 0;
         }
       }
     }
+  }
+
+  function updatePinBridge(dtSeconds) {
+    initPinBridgeIfReady();
+    if (!GTA7.pinBridge) return;
+
+    const p = S0.player || {};
+    const matSpot = (S0.interactiveSpots || []).find(
+      (sp) =>
+        (sp.modal === 'slots' || /slot|mat/i.test(sp.name || '')) &&
+        Math.hypot((p.x || 0) - sp.x, (p.z || 0) - sp.z) < (sp.radius || 4)
+    );
+    const activeMatSlotId = matSpot ? matSpot.slotId || 1 : null;
+    GTA7.pinBridge.tick(dtSeconds, activeMatSlotId);
   }
 
   function updateUnmannedAircraft() {
@@ -1719,7 +1816,7 @@ let lastParachuteToggleAt = 0;
               }
             }
           }
-if (p.parachuteMesh) p.parachuteMesh.visible = Boolean(p.parachuteOpen);
+          if (p.parachuteMesh) p.parachuteMesh.visible = Boolean(p.parachuteOpen);
           if (p.mesh) {
             p.mesh.position.set(p.x, p.y, p.z);
             p.mesh.rotation.y = p.yaw;
@@ -2109,7 +2206,6 @@ if (p.parachuteMesh) p.parachuteMesh.visible = Boolean(p.parachuteOpen);
       ctx.fill();
     }
 
-    // Flip 180 deg (+ Math.PI) so local -Y matches the world forward (+Z) direction
     ctx.rotate(-yaw + Math.PI);
 
     if (sirenOn) {
@@ -2636,17 +2732,31 @@ if (p.parachuteMesh) p.parachuteMesh.visible = Boolean(p.parachuteOpen);
       if (promptText) {
         banner.textContent = promptText;
         banner.classList.remove('hidden');
+        pinToastTimer = 0;
+      } else if (pinToastTimer > 0 && S.pinBridgeToast) {
+        pinToastTimer--;
+        banner.textContent = S.pinBridgeToast;
+        banner.classList.remove('hidden');
       } else {
         banner.classList.add('hidden');
       }
+    }
+
+    if (GTA7.pinBridge) {
+      renderPinHud(GTA7.pinBridge.getHudSnapshot());
     }
   }
 
   function animate() {
     requestAnimationFrame(animate);
     try {
+      const now = performance.now();
+      const dtSeconds = Math.min(0.1, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
       GTA7.State.camera = camera;
-      updateAtmosphere();
+      updateAtmosphere(dtSeconds);
+      updatePinBridge(dtSeconds);
       updateUnmannedAircraft();
       updatePlayerAndCamera();
       updateBurningVehicles();
