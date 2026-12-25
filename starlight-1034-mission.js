@@ -28,6 +28,19 @@ window.GTA7 = window.GTA7 || {};
     bottomY: -18
   };
 
+  // Solid perimeter walls for Starlight Plaza, with a drive-through lane on +X where the 2 guards stand
+  const TOWER_WALLS = {
+    halfW: 24,
+    halfD: 26,
+    wallT: 2.2,
+    guardGate: {
+      minX: TOWER.x + 18,
+      maxX: TOWER.x + 52,
+      minZ: TOWER.z - 16,
+      maxZ: TOWER.z + 16
+    }
+  };
+
   const WEAPON_RANGES = {
     fists: 3.8,
     pistol: 68,
@@ -101,6 +114,7 @@ window.GTA7 = window.GTA7 || {};
     homeWakeupDone: false,
     towerGroup: null,
     barrierColliders: [],
+    wallColliders: [],
     suppressedColliders: [],
     coverPoints: [],
     enemies: [],
@@ -141,6 +155,71 @@ window.GTA7 = window.GTA7 || {};
 
   function floorY(floorNum) {
     return (floorNum - 1) * TOWER.floorHeight;
+  }
+
+  function isInGuardDriveThrough(x, z, pad = 0) {
+    const g = TOWER_WALLS.guardGate;
+    return (
+      x >= g.minX - pad &&
+      x <= g.maxX + pad &&
+      z >= g.minZ - pad &&
+      z <= g.maxZ + pad
+    );
+  }
+
+  function hitsTowerWallCollider(x, z, radius = 1.2) {
+    if (!Siege.barrierActive || Siege.wallColliders.length === 0) return false;
+    if (isInGuardDriveThrough(x, z, 0)) return false;
+
+    for (let i = 0; i < Siege.wallColliders.length; i++) {
+      const c = Siege.wallColliders[i];
+      if (!c) continue;
+      if (Math.abs(x - c.x) < c.halfW + radius && Math.abs(z - c.z) < c.halfD + radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function registerTowerWallColliders(S) {
+    if (!S || !Array.isArray(S.colliders) || Siege.wallColliders.length > 0) return;
+
+    const { halfW, halfD, wallT } = TOWER_WALLS;
+    const h = wallT / 2;
+    const stairBack = SIDE_STAIRS.z - SIDE_STAIRS.halfD - 1.5;
+    const stairFront = SIDE_STAIRS.z + SIDE_STAIRS.halfD + 1.5;
+    const backLen = Math.max(0, stairBack - (TOWER.z - halfD));
+    const frontLen = Math.max(0, TOWER.z + halfD - stairFront);
+
+    const cols = [
+      // Front (+Z) & Back (-Z) solid walls
+      { x: TOWER.x, z: TOWER.z + halfD, halfW: halfW + h, halfD: h, isStarlightWall: true },
+      { x: TOWER.x, z: TOWER.z - halfD, halfW: halfW + h, halfD: h, isStarlightWall: true },
+      // Left (-X) solid wall
+      { x: TOWER.x - halfW, z: TOWER.z, halfW: h, halfD: halfD + h, isStarlightWall: true }
+    ];
+
+    if (backLen > 0.5) {
+      cols.push({
+        x: TOWER.x + halfW,
+        z: TOWER.z - halfD + backLen / 2,
+        halfW: h,
+        halfD: backLen / 2,
+        isStarlightWall: true
+      });
+    }
+    if (frontLen > 0.5) {
+      cols.push({
+        x: TOWER.x + halfW,
+        z: stairFront + frontLen / 2,
+        halfW: h,
+        halfD: frontLen / 2,
+        isStarlightWall: true
+      });
+    }
+
+    Siege.wallColliders = cols;
+    cols.forEach((c) => S.colliders.push(c));
   }
 
   function startHelicopterAudio() {
@@ -310,7 +389,7 @@ window.GTA7 = window.GTA7 || {};
 
     for (let i = S.colliders.length - 1; i >= 0; i--) {
       const c = S.colliders[i];
-      if (!c || Siege.barrierColliders.includes(c)) continue;
+      if (!c || Siege.barrierColliders.includes(c) || Siege.wallColliders.includes(c)) continue;
       if (Math.abs((c.x || 0) - TOWER.x) < 32 && Math.abs((c.z || 0) - TOWER.z) < 46) {
         Siege.suppressedColliders.push(c);
         S.colliders.splice(i, 1);
@@ -319,6 +398,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function canWalk(x, z, r = 1.35) {
+    if (hitsTowerWallCollider(x, z, r)) return false;
     if (Math.abs(x - TOWER.x) < 30 && Math.abs(z - TOWER.z) < 30) {
       return true;
     }
@@ -399,6 +479,13 @@ window.GTA7 = window.GTA7 || {};
     const origCollide = GTA7.collidesWithWorld;
     if (typeof origCollide === 'function') {
       GTA7.collidesWithWorld = function (x, z, radius, ignoreRoof, altitudeY, craftHeight) {
+        const r = typeof radius === 'number' ? radius : 1.2;
+        if (Siege.barrierActive && isInGuardDriveThrough(x, z, 0)) {
+          return false;
+        }
+        if (hitsTowerWallCollider(x, z, r)) {
+          return true;
+        }
         if (
           Siege.barrierActive &&
           Math.abs(x - TOWER.x) < 29 &&
@@ -407,6 +494,19 @@ window.GTA7 = window.GTA7 || {};
           return false;
         }
         return origCollide.apply(this, arguments);
+      };
+    }
+
+    const origCanVeh = GTA7.canVehicleMoveTo;
+    if (typeof origCanVeh === 'function') {
+      GTA7.canVehicleMoveTo = function (x, z, radius) {
+        if (Siege.barrierActive && isInGuardDriveThrough(x, z, 1.5)) {
+          return true;
+        }
+        if (hitsTowerWallCollider(x, z, (radius || 1.6) * 0.65)) {
+          return false;
+        }
+        return origCanVeh.apply(this, arguments);
       };
     }
   }
@@ -839,6 +939,7 @@ window.GTA7 = window.GTA7 || {};
       });
 
       suppressInteriorColliders();
+      registerTowerWallColliders(S);
       buildTopElevatorShaftAndSuitcase(group, S.aimTargets, floorY(4), SHAFT.x, SHAFT.z);
 
       scene.add(group);
@@ -1739,11 +1840,16 @@ window.GTA7 = window.GTA7 || {};
         const idx = S.colliders.indexOf(col);
         if (idx !== -1) S.colliders.splice(idx, 1);
       }
+      for (const col of Siege.wallColliders) {
+        const idx = S.colliders.indexOf(col);
+        if (idx !== -1) S.colliders.splice(idx, 1);
+      }
       for (const sup of Siege.suppressedColliders) {
         if (sup && !S.colliders.includes(sup)) S.colliders.push(sup);
       }
     }
     Siege.barrierColliders = [];
+    Siege.wallColliders = [];
     Siege.suppressedColliders.length = 0;
     Siege.coverPoints = [];
 
@@ -1807,6 +1913,7 @@ window.GTA7 = window.GTA7 || {};
         buildMassiveTowerAndCrew(S.scene);
       } else {
         suppressInteriorColliders();
+        registerTowerWallColliders(S);
       }
       applyAutomaticStairLift(p);
       updateSparkingShaft();
