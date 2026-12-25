@@ -1331,7 +1331,41 @@ window.GTA7 = window.GTA7 || {};
 
     bindHoldKey('mob-arrow-fwd', 'w');
     bindHoldKey('mob-arrow-back', 's');
-    bindHoldKey('mob-btn-jump-web', ' ');
+    const jumpWebBtnEl = document.getElementById('mob-btn-jump-web');
+    if (jumpWebBtnEl) {
+      const onJumpOrChute = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const p = S.player;
+        if (p && !p.inVehicle && (p.isFreefalling || p.parachuteOpen)) {
+          jumpWebBtnEl.classList.add('active');
+          if (typeof GTA7.toggleParachute === 'function') {
+            GTA7.toggleParachute();
+          }
+          setTimeout(() => jumpWebBtnEl.classList.remove('active'), 110);
+          return;
+        }
+        ensureKeysObject();
+        jumpWebBtnEl.classList.add('active');
+        S.keys[' '] = true;
+        if (p && p.inVehicle) {
+          S.mobileNitroHeld = getVehicleNitroInfo(p.inVehicle).hasCharge;
+        }
+      };
+      const releaseJumpOrChute = (e) => {
+        e.preventDefault();
+        ensureKeysObject();
+        jumpWebBtnEl.classList.remove('active');
+        S.keys[' '] = false;
+        S.mobileNitroHeld = false;
+      };
+      jumpWebBtnEl.addEventListener('touchstart', onJumpOrChute, { passive: false });
+      jumpWebBtnEl.addEventListener('touchend', releaseJumpOrChute, { passive: false });
+      jumpWebBtnEl.addEventListener('touchcancel', releaseJumpOrChute, { passive: false });
+      jumpWebBtnEl.addEventListener('mousedown', onJumpOrChute);
+      jumpWebBtnEl.addEventListener('mouseup', releaseJumpOrChute);
+      jumpWebBtnEl.addEventListener('mouseleave', releaseJumpOrChute);
+    }
 
     bindTap('mob-btn-recycle-wpn', () => {
       const p = S.player;
@@ -1427,6 +1461,13 @@ window.GTA7 = window.GTA7 || {};
     eBtn.addEventListener('mouseleave', stopE);
 
     bindTap('mob-btn-interact', () => {
+      const p = S.player;
+      if (p && !p.inVehicle && (p.isFreefalling || p.parachuteOpen)) {
+        if (typeof GTA7.toggleParachute === 'function') {
+          GTA7.toggleParachute();
+          return;
+        }
+      }
       if (typeof GTA7.handleInteract === 'function') GTA7.handleInteract();
     });
     bindTap('mob-btn-grenade', () => {
@@ -1491,8 +1532,8 @@ window.GTA7 = window.GTA7 || {};
         altDnBtn.style.display = isAir ? 'flex' : 'none';
         hornBtn.style.display = 'inline-block';
       } else if (p.isFreefalling) {
-        interactBtn.innerHTML = p.parachuteOpen ? 'GLIDE' : 'PULL<br/>CHUTE';
-        jumpWebBtn.textContent = 'DROP';
+        interactBtn.innerHTML = p.parachuteOpen ? 'DROP<br/>CHUTE' : 'OPEN<br/>CHUTE';
+        jumpWebBtn.textContent = p.parachuteOpen ? 'FALL' : 'CHUTE';
         altUpBtn.style.display = 'none';
         altDnBtn.style.display = 'none';
         hornBtn.style.display = 'none';
