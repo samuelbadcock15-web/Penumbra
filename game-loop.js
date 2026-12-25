@@ -661,10 +661,18 @@ window.GTA7 = window.GTA7 || {};
       .filter((veh) => veh && !veh.exploded && veh.mesh && isEmergencyVehicle(veh))
       .map((veh) => veh.mesh);
 
-    if (emergencyMeshes.length === 0) return;
+    if (emergencyMeshes.length === 0) {
+      if (p.isFreefalling || p.parachuteOpen) GTA7.toggleParachute();
+      return;
+    }
     const hits = raycaster.intersectObjects(emergencyMeshes, true);
-    if (hits.length === 0) return;
-
+    if (hits.length === 0) {
+      if (p.isFreefalling || p.parachuteOpen) GTA7.toggleParachute();
+      return;
+    }
+if (p.isFreefalling || p.parachuteOpen) {
+      GTA7.toggleParachute();
+    }
     const hitRoot = hits[0].object;
     const matchedVeh = S.vehicles.find((veh) => {
       if (!veh || !veh.mesh) return false;
@@ -680,7 +688,56 @@ window.GTA7 = window.GTA7 || {};
       GTA7.toggleEmergencySiren(matchedVeh);
     }
   });
+let lastParachuteToggleAt = 0;
 
+  GTA7.toggleParachute = function (forceState = null) {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || p.activeModal || p.inVehicle) return false;
+
+    const airborne = Boolean(p.isFreefalling || p.parachuteOpen || (typeof p.y === 'number' && p.y > 2.2));
+    if (!airborne) return false;
+
+    const now = performance.now();
+    if (forceState === null && now - lastParachuteToggleAt < 220) return false;
+    lastParachuteToggleAt = now;
+
+    const nextOpen = typeof forceState === 'boolean' ? forceState : !p.parachuteOpen;
+    p.isFreefalling = true;
+    p.parachuteOpen = nextOpen;
+
+    if (nextOpen) {
+      if (typeof p.vy === 'number' && p.vy < -0.32) p.vy = -0.32;
+      if (GTA7.Audio && typeof GTA7.Audio.playParachuteSnap === 'function') {
+        GTA7.Audio.playParachuteSnap();
+      }
+    } else {
+      if (typeof p.vy === 'number' && p.vy > -0.75) p.vy = -0.85;
+      if (GTA7.Audio && typeof GTA7.Audio.playUiChime === 'function') {
+        GTA7.Audio.playUiChime(false);
+      }
+    }
+
+    if (p.parachuteMesh) p.parachuteMesh.visible = nextOpen;
+    return true;
+  };
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const S = GTA7.State;
+      const p = S && S.player;
+      if (!p || p.activeModal || p.inVehicle || worldMapOpen) return;
+      const key = (e.key || '').toLowerCase();
+      if ((key === ' ' || key === 'p') && (p.isFreefalling || p.parachuteOpen)) {
+        if (GTA7.toggleParachute()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      }
+    },
+    true
+  );
   const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.85);
   scene.add(hemiLight);
 
