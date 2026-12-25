@@ -24,14 +24,21 @@ window.GTA7 = window.GTA7 || {};
     pickupCollected: false,
     pinSession: {
       activeSlot: null,
+      pinBoundSlot: null,
       pinCode: null,
+      pinConsumedOnce: false,
+      pinExpiredFromSystem: false,
+      reentryWindowSeconds: 0,
       qrPaired: false,
       matPaused: false,
+      matPausedSlot: null,
+      matAlertActive: false,
+      matAlertSlot: null,
       credits: 0,
       secondsLeft: 0,
       enteredDigits: '',
       checkedInVia: null,
-      statusText: 'LOCKED — ENTER 4-DIGIT PIN OR SCAN QR'
+      statusText: 'LOCKED — CHECK IN OR ENTER 4-DIGIT PIN'
     }
   };
 
@@ -70,6 +77,58 @@ window.GTA7 = window.GTA7 || {};
     el.textContent = msg;
     el.style.display = 'block';
     WorldVenues.toastTimer = 175;
+  }
+
+  function issueFreshPinSession(sourceLabel) {
+    const sess = WorldVenues.pinSession;
+    const pin = String(Math.floor(1000 + Math.random() * 9000));
+    sess.pinCode = pin;
+    sess.pinConsumedOnce = false;
+    sess.pinExpiredFromSystem = false;
+    sess.reentryWindowSeconds = 0;
+    sess.pinBoundSlot = null;
+    sess.activeSlot = null;
+    sess.matPaused = false;
+    sess.matPausedSlot = null;
+    sess.matAlertActive = false;
+    sess.matAlertSlot = null;
+    sess.secondsLeft = 0;
+    sess.enteredDigits = '';
+    sess.checkedInVia = sourceLabel;
+    sess.statusText = `ISSUED PIN ${pin} — ENTER AT SLOT`;
+    return pin;
+  }
+
+  function unlockSlotWithPinSession(slotNum, viaLabel) {
+    const sess = WorldVenues.pinSession;
+    sess.activeSlot = slotNum;
+    sess.pinBoundSlot = slotNum;
+    sess.pinConsumedOnce = true;
+    sess.pinExpiredFromSystem = false;
+    sess.reentryWindowSeconds = 0;
+    sess.matPaused = false;
+    sess.matPausedSlot = null;
+    sess.matAlertActive = false;
+    sess.matAlertSlot = null;
+    sess.secondsLeft = 30 * 60;
+    sess.enteredDigits = '';
+    if (viaLabel) sess.checkedInVia = viaLabel;
+    sess.statusText = 'UNLOCKED — 30M SESSION';
+    syncPinCabinetVisuals();
+  }
+
+  function triggerThirtyMinLock() {
+    const sess = WorldVenues.pinSession;
+    const slotNum = sess.pinBoundSlot || sess.activeSlot || 1;
+    sess.activeSlot = null;
+    sess.matPaused = false;
+    sess.matPausedSlot = null;
+    sess.secondsLeft = 0;
+    sess.enteredDigits = '';
+    sess.reentryWindowSeconds = 120;
+    sess.statusText = `30M LOCKED — RE-ENTER PIN WITHIN 2M (#0${slotNum})`;
+    syncPinCabinetVisuals();
+    showToast(`30 minutes reached — Slot #0${slotNum} locked. Re-enter PIN within 2m.`, '#f59e0b');
   }
 
   function isNearRoyalMirageBasement(p) {
@@ -148,7 +207,8 @@ window.GTA7 = window.GTA7 || {};
         showToast('Pick up your mobile & wallet near the PIN slots first.', '#ef4444');
         return;
       }
-      openPinSlotTerminal(WorldVenues.pinSession.activeSlot || 1);
+      const sess = WorldVenues.pinSession;
+      openPinSlotTerminal(sess.activeSlot || sess.pinBoundSlot || 1);
     });
     hud.appendChild(btn);
     WorldVenues.hudPinBtnEl = btn;
@@ -186,6 +246,24 @@ window.GTA7 = window.GTA7 || {};
     const inArea = Boolean(p && !p.inVehicle && isPlayerInCasinoArea(p) && !p.activeModal);
     const pinBtn = ensurePinSlotsButton();
     const pocket = ensurePocketPill();
+    const sess = WorldVenues.pinSession;
+
+    if (sess.pinExpiredFromSystem) {
+      pinBtn.textContent = 'PIN EXPIRED';
+    } else if (sess.activeSlot && sess.secondsLeft > 0 && !sess.matPaused) {
+      const m = Math.floor(sess.secondsLeft / 60);
+      const s = String(Math.floor(sess.secondsLeft % 60)).padStart(2, '0');
+      pinBtn.textContent = `🔓 ${m}:${s}`;
+    } else if (sess.matPausedSlot) {
+      pinBtn.textContent = `⏸️ MAT #0${sess.matPausedSlot}`;
+    } else if (sess.reentryWindowSeconds > 0 && sess.pinCode) {
+      pinBtn.textContent = `🔁 RE-PIN (${Math.ceil(sess.reentryWindowSeconds)}s)`;
+    } else if (sess.pinCode) {
+      pinBtn.textContent = `PIN ${sess.pinCode}`;
+    } else {
+      pinBtn.textContent = 'PIN SLOTS [R]';
+    }
+
     pinBtn.style.display = inArea ? 'inline-flex' : 'none';
     pocket.style.display = inArea && hasPocketGear(p) ? 'flex' : 'none';
   }
@@ -265,11 +343,11 @@ window.GTA7 = window.GTA7 || {};
         <div style="background:#050505;border:1px solid rgba(32,194,14,0.45);border-radius:16px;padding:12px;margin-bottom:10px;font-size:12px;line-height:1.6;color:#20C20E;">
           <div>LINE: <strong>${phoneNo}</strong> • WI-FI: <strong>ROYAL_MIRAGE</strong></div>
           <div>CHECK-IN: <strong>${sess.checkedInVia || 'NOT CHECKED IN'}</strong></div>
-          <div>PIN: <strong>${sess.pinCode || '----'}</strong> • QR: <strong>${sess.qrPaired ? 'PAIRED' : 'READY'}</strong></div>
+          <div>PIN: <strong>${sess.pinExpiredFromSystem ? 'EXPIRED' : sess.pinCode || '----'}</strong> • QR: <strong>${sess.qrPaired ? 'PAIRED' : 'READY'}</strong></div>
         </div>
-        <button id="pk-checkin-kiosk" type="button" style="width:100%;padding:10px;border-radius:10px;border:1px solid #06b6d4;background:#0f2942;color:#38bdf8;font-weight:900;cursor:pointer;margin-bottom:7px;">Kiosk Check-In (Issue PIN)</button>
+        <button id="pk-checkin-kiosk" type="button" style="width:100%;padding:10px;border-radius:10px;border:1px solid #06b6d4;background:#0f2942;color:#38bdf8;font-weight:900;cursor:pointer;margin-bottom:7px;">Kiosk Check-In (Issue Fresh PIN)</button>
         <button id="pk-checkin-desk" type="button" style="width:100%;padding:10px;border-radius:10px;border:1px solid #10b981;background:#064e3b;color:#6ee7b7;font-weight:900;cursor:pointer;margin-bottom:7px;">Reception Desk Check-In + QR Pair</button>
-        <button id="pk-open-slots" type="button" style="width:100%;padding:10px;border-radius:10px;border:0;background:#f59e0b;color:#1c1002;font-weight:900;cursor:pointer;">Unlock PIN Slot Terminal</button>
+        <button id="pk-open-slots" type="button" style="width:100%;padding:10px;border-radius:10px;border:0;background:#f59e0b;color:#1c1002;font-weight:900;cursor:pointer;">Open PIN Slot Terminal</button>
       `
           : `
         <div style="background:#451a03;border:2px solid #92400e;border-radius:16px;padding:12px;margin-bottom:10px;">
@@ -295,19 +373,20 @@ window.GTA7 = window.GTA7 || {};
     const kioskBtn = el.querySelector('#pk-checkin-kiosk');
     if (kioskBtn) {
       kioskBtn.onclick = () => {
-        sess.pinCode = String(Math.floor(1000 + Math.random() * 9000));
-        sess.checkedInVia = 'KIOSK';
-        showToast(`Kiosk check-in complete — PIN ${sess.pinCode}`, '#38bdf8');
+        const pin = issueFreshPinSession('KIOSK');
+        showToast(`Kiosk check-in complete — PIN ${pin}`, '#38bdf8');
+        syncPinCabinetVisuals();
         openPocketDrawer('phone');
       };
     }
     const deskBtn = el.querySelector('#pk-checkin-desk');
     if (deskBtn) {
       deskBtn.onclick = () => {
-        sess.pinCode = sess.pinCode || String(Math.floor(1000 + Math.random() * 9000));
+        const pin = !sess.pinCode || sess.pinExpiredFromSystem ? issueFreshPinSession('RECEPTION') : sess.pinCode;
         sess.qrPaired = true;
         sess.checkedInVia = 'RECEPTION';
-        showToast(`Reception check-in & QR paired — PIN ${sess.pinCode}`, '#10b981');
+        showToast(`Reception check-in & QR paired — PIN ${pin}`, '#10b981');
+        syncPinCabinetVisuals();
         openPocketDrawer('phone');
       };
     }
@@ -315,12 +394,12 @@ window.GTA7 = window.GTA7 || {};
     if (slotsBtn) {
       slotsBtn.onclick = () => {
         closePocketDrawer();
-        openPinSlotTerminal(sess.activeSlot || 1);
+        openPinSlotTerminal(sess.activeSlot || sess.pinBoundSlot || 1);
       };
     }
   }
 
-  function makePinCabinetFaceTexture(slotNum) {
+  function makePinCabinetFaceTexture() {
     const c = document.createElement('canvas');
     c.width = 256;
     c.height = 256;
@@ -336,7 +415,7 @@ window.GTA7 = window.GTA7 || {};
 
     WorldVenues.pinSlotMeshes.forEach(({ slotNum, lockHeader, matMesh, ctx, tex }) => {
       const isThisUnlocked = unlocked && sess.activeSlot === slotNum;
-      const isThisPaused = sess.activeSlot === slotNum && sess.matPaused;
+      const isThisPaused = (sess.matPausedSlot === slotNum) || (sess.matPaused && sess.pinBoundSlot === slotNum);
 
       if (lockHeader && lockHeader.material) {
         lockHeader.material.color.setHex(isThisUnlocked ? 0x10b981 : isThisPaused ? 0xf59e0b : 0xef4444);
@@ -359,12 +438,20 @@ window.GTA7 = window.GTA7 || {};
         ctx.fillText(`PIN #0${slotNum}`, 128, 47);
 
         ctx.fillStyle = isThisUnlocked ? '#6ee7b7' : isThisPaused ? '#fde68a' : '#fca5a5';
-        ctx.font = 'bold 30px monospace';
-        ctx.fillText(isThisUnlocked ? 'UNLOCKED' : isThisPaused ? 'MAT PAUSED' : 'LOCKED', 128, 130);
+        ctx.font = 'bold 28px monospace';
+        ctx.fillText(
+          isThisUnlocked ? 'UNLOCKED' : isThisPaused ? 'MAT PAUSED' : sess.pinExpiredFromSystem ? 'EXPIRED' : 'LOCKED',
+          128,
+          130
+        );
 
         ctx.fillStyle = '#38bdf8';
         ctx.font = 'bold 16px monospace';
-        ctx.fillText(isThisUnlocked ? `$${Math.round(sess.credits).toLocaleString()} CR` : 'MOBILE / PIN', 128, 204);
+        ctx.fillText(
+          isThisUnlocked ? `$${Math.round(sess.credits).toLocaleString()} CR` : sess.pinCode ? `PIN ${sess.pinCode}` : 'MOBILE / PIN',
+          128,
+          204
+        );
         tex.needsUpdate = true;
       }
     });
@@ -386,11 +473,15 @@ window.GTA7 = window.GTA7 || {};
       sess.credits = 0;
     }
     sess.activeSlot = null;
+    sess.pinBoundSlot = null;
     sess.secondsLeft = 0;
     sess.matPaused = false;
+    sess.matPausedSlot = null;
+    sess.matAlertActive = false;
+    sess.matAlertSlot = null;
     sess.qrPaired = false;
     sess.enteredDigits = '';
-    sess.statusText = 'LOCKED — ENTER 4-DIGIT PIN OR SCAN QR';
+    sess.statusText = 'LOCKED — CHECK IN OR ENTER 4-DIGIT PIN';
     syncPinCabinetVisuals();
   }
 
@@ -401,6 +492,7 @@ window.GTA7 = window.GTA7 || {};
     const p = (S && S.player) || {};
     const sess = WorldVenues.pinSession;
     const unlocked = Boolean(sess.activeSlot === slotNum && sess.secondsLeft > 0 && !sess.matPaused);
+    const pausedOnMat = sess.matPausedSlot === slotNum || (sess.matPaused && sess.pinBoundSlot === slotNum);
     const mins = Math.floor(sess.secondsLeft / 60);
     const secs = String(Math.floor(sess.secondsLeft % 60)).padStart(2, '0');
 
@@ -412,7 +504,7 @@ window.GTA7 = window.GTA7 || {};
         </div>
         <button id="pin-term-close" type="button" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:50%;width:30px;height:30px;cursor:pointer;">✕</button>
       </div>
-      <div style="background:#070c17;border:2px solid ${unlocked ? '#10b981' : sess.matPaused ? '#f59e0b' : '#ef4444'};border-radius:14px;padding:12px;text-align:center;margin-bottom:12px;">
+      <div style="background:#070c17;border:2px solid ${unlocked ? '#10b981' : pausedOnMat ? '#f59e0b' : '#ef4444'};border-radius:14px;padding:12px;text-align:center;margin-bottom:12px;">
         <div style="font-size:11px;color:#cbd5e1;margin-bottom:4px;">${sess.statusText}</div>
         <div style="font-size:26px;font-weight:900;letter-spacing:0.22em;color:${unlocked ? '#6ee7b7' : '#f8fafc'};">
           ${unlocked ? `🔓 ${mins}:${secs}` : sess.enteredDigits.padEnd(4, '•')}
@@ -437,7 +529,7 @@ window.GTA7 = window.GTA7 || {};
           <button id="pin-spin" type="button" style="padding:11px;border-radius:11px;border:0;background:linear-gradient(135deg,#10b981,#059669);color:#021a11;font-weight:900;cursor:pointer;">Spin ($100)</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button id="pin-mat" type="button" style="padding:10px;border-radius:11px;border:1px solid #475569;background:#1e293b;color:#fde68a;font-weight:800;cursor:pointer;">${sess.matPaused ? 'Resume Mat' : 'Pause Mat'}</button>
+          <button id="pin-mat" type="button" style="padding:10px;border-radius:11px;border:1px solid #475569;background:#1e293b;color:#fde68a;font-weight:800;cursor:pointer;">${pausedOnMat ? 'Resume Mat' : 'Pause Mat'}</button>
           <button id="pin-settle" type="button" style="padding:10px;border-radius:11px;border:0;background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff;font-weight:900;cursor:pointer;">Settle &amp; Lock</button>
         </div>
       `
@@ -446,40 +538,57 @@ window.GTA7 = window.GTA7 || {};
 
     el.querySelector('#pin-term-close').onclick = closePinSlotTerminal;
 
+    const commitPin = () => {
+      if (sess.pinExpiredFromSystem || !sess.pinCode) {
+        sess.enteredDigits = '';
+        sess.statusText = 'PIN EXPIRED — CHECK IN AT KIOSK OR DESK';
+        renderPinSlotTerminal(slotNum);
+        return;
+      }
+      if (sess.enteredDigits === sess.pinCode) {
+        if (sess.pinConsumedOnce && sess.reentryWindowSeconds <= 0 && sess.pinBoundSlot !== slotNum) {
+          sess.enteredDigits = '';
+          sess.statusText = 'PIN ALREADY CONSUMED — CHECK IN FOR NEW PIN';
+          renderPinSlotTerminal(slotNum);
+          return;
+        }
+        unlockSlotWithPinSession(slotNum, sess.checkedInVia || 'PIN');
+        showToast(`Unlocked Slot #0${slotNum} (30m session).`, '#10b981');
+      } else {
+        sess.enteredDigits = '';
+        sess.statusText = 'PIN MISMATCH — CHECK IN AT KIOSK OR MOBILE';
+      }
+      renderPinSlotTerminal(slotNum);
+    };
+
     el.querySelectorAll('[data-pin-key]').forEach((btn) => {
       btn.onclick = () => {
         const key = btn.getAttribute('data-pin-key');
         if (key === 'CLR') {
           sess.enteredDigits = '';
+          renderPinSlotTerminal(slotNum);
         } else if (key === 'OK') {
-          if (sess.pinCode && sess.enteredDigits === sess.pinCode) {
-            sess.activeSlot = slotNum;
-            sess.secondsLeft = 30 * 60;
-            sess.matPaused = false;
-            sess.enteredDigits = '';
-            sess.statusText = 'UNLOCKED — 30M SESSION';
-            syncPinCabinetVisuals();
-          } else {
-            sess.enteredDigits = '';
-            sess.statusText = 'PIN MISMATCH — CHECK IN AT KIOSK OR MOBILE';
-          }
+          commitPin();
         } else if (sess.enteredDigits.length < 4) {
           sess.enteredDigits += key;
+          if (sess.enteredDigits.length === 4) {
+            commitPin();
+          } else {
+            renderPinSlotTerminal(slotNum);
+          }
         }
-        renderPinSlotTerminal(slotNum);
       };
     });
 
     const mobileBtn = el.querySelector('#pin-use-mobile');
     if (mobileBtn) {
       mobileBtn.onclick = () => {
+        if (!sess.pinCode || sess.pinExpiredFromSystem) {
+          issueFreshPinSession('MOBILE QR');
+        }
         sess.qrPaired = true;
-        sess.checkedInVia = sess.checkedInVia || 'MOBILE QR';
-        sess.activeSlot = slotNum;
-        sess.secondsLeft = 30 * 60;
-        sess.matPaused = false;
-        sess.statusText = 'UNLOCKED VIA MOBILE QR';
-        syncPinCabinetVisuals();
+        unlockSlotWithPinSession(slotNum, 'MOBILE QR');
+        showToast(`Unlocked Slot #0${slotNum} via Mobile QR.`, '#06b6d4');
         renderPinSlotTerminal(slotNum);
       };
     }
@@ -487,11 +596,10 @@ window.GTA7 = window.GTA7 || {};
     const kioskBtn = el.querySelector('#pin-kiosk-pin');
     if (kioskBtn) {
       kioskBtn.onclick = () => {
-        const pin = String(Math.floor(1000 + Math.random() * 9000));
-        sess.pinCode = pin;
+        const pin = issueFreshPinSession('KIOSK / DESK');
         sess.enteredDigits = pin;
-        sess.checkedInVia = 'KIOSK / DESK';
         sess.statusText = `ISSUED PIN ${pin} — TAP OK`;
+        syncPinCabinetVisuals();
         renderPinSlotTerminal(slotNum);
       };
     }
@@ -505,6 +613,7 @@ window.GTA7 = window.GTA7 || {};
         }
         p.money -= 500;
         sess.credits += 500;
+        syncPinCabinetVisuals();
         renderPinSlotTerminal(slotNum);
       };
     }
@@ -512,7 +621,7 @@ window.GTA7 = window.GTA7 || {};
     const spinBtn = el.querySelector('#pin-spin');
     if (spinBtn) {
       spinBtn.onclick = () => {
-        if (sess.matPaused) {
+        if (sess.matPaused || sess.matPausedSlot === slotNum) {
           showToast('Step back onto the weighted mat to resume.', '#f59e0b');
           return;
         }
@@ -532,8 +641,12 @@ window.GTA7 = window.GTA7 || {};
     const matBtn = el.querySelector('#pin-mat');
     if (matBtn) {
       matBtn.onclick = () => {
-        sess.matPaused = !sess.matPaused;
-        sess.statusText = sess.matPaused ? 'PAUSED OFF WEIGHTED MAT' : 'UNLOCKED ON WEIGHTED MAT';
+        const nextPaused = !(sess.matPaused || sess.matPausedSlot === slotNum);
+        sess.matPaused = nextPaused;
+        sess.matPausedSlot = nextPaused ? slotNum : null;
+        sess.matAlertActive = nextPaused;
+        sess.matAlertSlot = nextPaused ? slotNum : null;
+        sess.statusText = nextPaused ? 'PAUSED OFF WEIGHTED MAT' : 'UNLOCKED ON WEIGHTED MAT';
         syncPinCabinetVisuals();
         renderPinSlotTerminal(slotNum);
       };
@@ -949,7 +1062,7 @@ window.GTA7 = window.GTA7 || {};
       );
       cab.position.set(sx, 2.4, 0);
 
-      const { ctx, tex } = makePinCabinetFaceTexture(slotNum);
+      const { ctx, tex } = makePinCabinetFaceTexture();
       const screen = new THREE.Mesh(
         new THREE.PlaneGeometry(2.15, 2.05),
         new THREE.MeshBasicMaterial({ map: tex })
@@ -1249,7 +1362,15 @@ window.GTA7 = window.GTA7 || {};
     const sess = WorldVenues.pinSession;
     if (sess.activeSlot && sess.secondsLeft > 0 && !sess.matPaused) {
       sess.secondsLeft = Math.max(0, sess.secondsLeft - 1 / 60);
-      if (sess.secondsLeft === 0) settlePinSessionToPlayer();
+      if (sess.secondsLeft === 0) triggerThirtyMinLock();
+    } else if (!sess.activeSlot && sess.reentryWindowSeconds > 0) {
+      sess.reentryWindowSeconds = Math.max(0, sess.reentryWindowSeconds - 1 / 60);
+      if (sess.reentryWindowSeconds === 0) {
+        sess.pinExpiredFromSystem = true;
+        sess.pinCode = null;
+        sess.statusText = 'PIN EXPIRED — CHECK IN AT KIOSK OR DESK';
+        syncPinCabinetVisuals();
+      }
     }
 
     if (WorldVenues.toastTimer > 0) {
@@ -1285,6 +1406,13 @@ window.GTA7 = window.GTA7 || {};
   }
 
   GTA7.BASEMENT_SLOTS_URL = BASEMENT_SLOTS_URL;
+  GTA7.PinSlots = {
+    session: WorldVenues.pinSession,
+    issueFreshPinSession,
+    unlockSlotWithPinSession,
+    settlePinSessionToPlayer,
+    syncVisuals: syncPinCabinetVisuals
+  };
   GTA7.openPinSlotOverlay = openPinSlotTerminal;
   GTA7.closePinSlotOverlay = closePinSlotTerminal;
   GTA7.openCasinoGearOverlay = openPocketDrawer;
