@@ -196,6 +196,20 @@ window.GTA7 = window.GTA7 || {};
       ]
     },
 
+    sanitizeSpeechText(text) {
+      if (!text) return '';
+      return String(text)
+        .replace(/\bGTA\s*7\s*AIRBASE\s*TERMINAL\b/gi, 'Airfield Terminal')
+        .replace(/\bGTA\s*7\s*AIRBASE\b/gi, 'Vice-Neo Airfield')
+        .replace(/\bGTA\s*7\b/gi, 'Vice-Neo');
+    },
+
+    formatDistrictForSpeech(rawDistrict) {
+      const cleaned = this.sanitizeSpeechText(rawDistrict || 'DOWNTOWN').trim();
+      if (!cleaned || /^airbase$/i.test(cleaned)) return 'Vice-Neo Airfield';
+      return cleaned;
+    },
+
     ensureRunning() {
       this.init();
       if (this.ctx && this.ctx.state === 'suspended') {
@@ -652,8 +666,9 @@ window.GTA7 = window.GTA7 || {};
       chirp.start(t + 0.14);
       chirp.stop(t + 0.27);
 
-      const district = typeof GTA7.getDistrictName === 'function' ? GTA7.getDistrictName(p.x, p.z) : 'DOWNTOWN';
-      const vehDesc = p.inVehicle ? `a ${p.inVehicle.name}` : 'foot';
+      const rawDistrict = typeof GTA7.getDistrictName === 'function' ? GTA7.getDistrictName(p.x, p.z) : 'DOWNTOWN';
+      const district = this.formatDistrictForSpeech(rawDistrict);
+      const vehDesc = p.inVehicle ? `a ${this.sanitizeSpeechText(p.inVehicle.name)}` : 'foot';
       const starAlerts = [
         `Dispatch to all units: ten-thirty-four in ${district}, suspect fleeing on ${vehDesc}.`,
         `LSPD Megaphone: Pull the vehicle over immediately! Do not attempt to flee ${district}!`,
@@ -662,7 +677,8 @@ window.GTA7 = window.GTA7 || {};
         `Officer needs assistance in ${district}! Suspect has hijacked ${vehDesc}!`
       ];
 
-      const u = new SpeechSynthesisUtterance(starAlerts[Math.floor(Math.random() * starAlerts.length)]);
+      const chosen = this.sanitizeSpeechText(starAlerts[Math.floor(Math.random() * starAlerts.length)]);
+      const u = new SpeechSynthesisUtterance(chosen);
       u.rate = 1.12;
       u.pitch = 0.88;
       u.volume = 0.82;
@@ -799,6 +815,9 @@ window.GTA7 = window.GTA7 || {};
         return this.pickRecapLine();
       }
 
+      const district = this.formatDistrictForSpeech(
+        typeof GTA7.getDistrictName === 'function' ? GTA7.getDistrictName(p.x || 0, p.z || 0) : 'Downtown'
+      );
       const storyObj = GTA7.Story;
       if (storyObj) {
         const activeText =
@@ -807,12 +826,14 @@ window.GTA7 = window.GTA7 || {};
           (storyObj.currentMission && (storyObj.currentMission.title || storyObj.currentMission.summary)) ||
           (Array.isArray(storyObj.missions) && storyObj.missions.find((m) => m && !m.completed)?.title);
         if (activeText) {
-          return `Storyline Chronicles: Current objective in focus—${activeText}. Every move in ${GTA7.getDistrictName(p.x || 0, p.z || 0)} raises the stakes.`;
+          return this.sanitizeSpeechText(
+            `Storyline Chronicles: Current objective in focus—${activeText}. Every move in ${district} raises the stakes.`
+          );
         }
       }
 
       if (p.wantedLevel >= 4) {
-        return `Storyline Chronicles: Heat is at ${p.wantedLevel} stars across ${GTA7.getDistrictName(p.x || 0, p.z || 0)}—lying low or changing cover could turn the tide.`;
+        return `Storyline Chronicles: Heat is at ${p.wantedLevel} stars across ${district}—lying low or changing cover could turn the tide.`;
       }
       if ((p.money || 0) >= 50000) {
         return `Storyline Chronicles: Bankroll up to $${Number(p.money).toLocaleString()}—big money draws bigger eyes across the county.`;
@@ -823,7 +844,8 @@ window.GTA7 = window.GTA7 || {};
     getLiveNewsBulletin() {
       const S = GTA7.State || {};
       const p = S.player || {};
-      const district = typeof GTA7.getDistrictName === 'function' ? GTA7.getDistrictName(p.x || 0, p.z || 0) : 'Downtown';
+      const rawDistrict = typeof GTA7.getDistrictName === 'function' ? GTA7.getDistrictName(p.x || 0, p.z || 0) : 'Downtown';
+      const district = this.formatDistrictForSpeech(rawDistrict);
       const v = p.inVehicle;
       const fireCar = Array.isArray(S.vehicles) ? S.vehicles.find((veh) => veh && veh.onFire && !veh.exploded) : null;
       const recentBoom = Date.now() - this.lastExplosionAt < 25000;
@@ -867,11 +889,12 @@ window.GTA7 = window.GTA7 || {};
 
       if (v) {
         const isAir = ['plane', 'jet', 'helicopter'].includes(v.type);
+        const vehName = this.sanitizeSpeechText(v.name || v.type);
         candidates.push({
           key: `veh-${v.type}-${district}`,
           text: isAir
             ? `Airspace Bulletin: Aircraft activity spotted above ${district}—control towers advise watching altitude over tall structures.`
-            : `Road Report: High-speed movement logged in a ${v.name || v.type} through ${district}.`
+            : `Road Report: High-speed movement logged in a ${vehName} through ${district}.`
         });
       }
 
@@ -892,9 +915,10 @@ window.GTA7 = window.GTA7 || {};
       this.recentNewsKeys.push(picked.key);
       while (this.recentNewsKeys.length > 4) this.recentNewsKeys.shift();
 
-      return picked.text;
+      return this.sanitizeSpeechText(picked.text);
     },
-_speechQueueId: 0,
+
+    _speechQueueId: 0,
 
     speakQueuedLines(lines, rate = 1.02, pitch = 0.94, volume = 0.85) {
       if (this.muted || !('speechSynthesis' in window) || !Array.isArray(lines) || lines.length === 0) {
@@ -906,7 +930,7 @@ _speechQueueId: 0,
 
       const speakAt = (idx) => {
         if (queueId !== this._speechQueueId || this.muted || idx >= lines.length) return;
-        const text = lines[idx];
+        const text = this.sanitizeSpeechText(lines[idx]);
         if (!text) {
           speakAt(idx + 1);
           return;
@@ -931,6 +955,7 @@ _speechQueueId: 0,
 
       speakAt(0);
     },
+
     speakRadioSegment(style, isIntro = false, forceFourYears = false) {
       if (this.muted || !('speechSynthesis' in window)) return;
       if (window.speechSynthesis.speaking && !forceFourYears) return;
@@ -966,6 +991,7 @@ _speechQueueId: 0,
         line = this.pickNonRepeatingDjLine(style);
       }
 
+      line = this.sanitizeSpeechText(line);
       if (!line) return;
       this.lastSpokeAt = now;
       const utter = new SpeechSynthesisUtterance(line);
@@ -1207,15 +1233,15 @@ _speechQueueId: 0,
         this.prevInVehicle = p.inVehicle;
       }
 
-     if (enteredVehicleThisTick && !p.activeModal && this.isFourYearsLaterActive()) {
-  const storyIdx = this.stations.findIndex((s) => s.id === 'story');
-  if (storyIdx !== -1) {
-    this.stationIdx = storyIdx;
-  }
-  this._playedFourYearsEntryRecap = true;
-  this.updateRadioHud();
-  this.speakRadioSegment('fourYears', false, true);
-}
+      if (enteredVehicleThisTick && !p.activeModal && this.isFourYearsLaterActive()) {
+        const storyIdx = this.stations.findIndex((s) => s.id === 'story');
+        if (storyIdx !== -1) {
+          this.stationIdx = storyIdx;
+        }
+        this._playedFourYearsEntryRecap = true;
+        this.updateRadioHud();
+        this.speakRadioSegment('fourYears', false, true);
+      }
 
       if (p.parachuteOpen && !this.prevParachute) {
         this.playParachuteSnap();
