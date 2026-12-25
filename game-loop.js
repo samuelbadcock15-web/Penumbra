@@ -1719,7 +1719,7 @@ let lastParachuteToggleAt = 0;
               }
             }
           }
-
+if (p.parachuteMesh) p.parachuteMesh.visible = Boolean(p.parachuteOpen);
           if (p.mesh) {
             p.mesh.position.set(p.x, p.y, p.z);
             p.mesh.rotation.y = p.yaw;
