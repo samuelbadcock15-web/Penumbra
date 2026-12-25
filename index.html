@@ -6,6 +6,273 @@
 <title>Kalean Vex: All In</title>
 <link rel="stylesheet" href="styles.css" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  /* Seamlessly integrated Pocket / Phone / Dialogue UI */
+  #pocket-hud {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .pocket-badge {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .pocket-badge.active {
+    background: rgba(16, 185, 129, 0.2);
+    border-color: rgba(16, 185, 129, 0.65);
+    color: #6ee7b7;
+  }
+  .pocket-badge.clickable {
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .pocket-badge.clickable:hover {
+    border-color: #38bdf8;
+    color: #e0f2fe;
+  }
+
+  /* Toast Banner */
+  #pocket-toast {
+    position: fixed;
+    top: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 900;
+    background: rgba(9, 14, 26, 0.94);
+    border: 1px solid #06b6d4;
+    color: #f8fafc;
+    padding: 9px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.7);
+    pointer-events: none;
+  }
+
+  /* RPG Reception / NPC Dialogue Box */
+  #rpg-dialogue-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 820;
+    background: linear-gradient(to top, rgba(2, 6, 16, 0.86) 0%, rgba(2, 6, 16, 0.22) 55%, rgba(2, 6, 16, 0.05) 100%);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 16px 14px 28px;
+  }
+  #rpg-dialogue-box {
+    width: 100%;
+    max-width: 680px;
+    background: rgba(8, 12, 22, 0.95);
+    border: 2px solid rgba(251, 191, 36, 0.72);
+    border-radius: 14px;
+    padding: 16px 18px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.92);
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .rpg-speaker-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(251, 191, 36, 0.28);
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .rpg-speaker-name {
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #fbbf24;
+  }
+  .rpg-exit-btn {
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .rpg-npc-speech {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.45;
+    margin-bottom: 12px;
+  }
+  .rpg-options-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .rpg-option-btn {
+    width: 100%;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-left: 4px solid transparent;
+    border-radius: 8px;
+    padding: 9px 12px;
+    color: #cbd5e1;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .rpg-option-btn:hover {
+    background: rgba(251, 191, 36, 0.14);
+    border-color: rgba(251, 191, 36, 0.6);
+    border-left-color: #fbbf24;
+    color: #fef08a;
+  }
+
+  /* Smartphone / Wallet / Terminal Modal */
+  #pocket-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 860;
+    background: rgba(3, 7, 18, 0.8);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+  }
+  .pocket-modal-card {
+    width: 100%;
+    max-width: 440px;
+    background: #0f172a;
+    border: 1px solid rgba(6, 182, 212, 0.6);
+    border-radius: 22px;
+    padding: 16px 18px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+    color: #f8fafc;
+    max-height: 90vh;
+    overflow-y: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .pocket-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+    padding-bottom: 9px;
+    margin-bottom: 12px;
+  }
+  .pocket-modal-header h2 {
+    font-size: 15px;
+    font-weight: 800;
+    margin: 0;
+  }
+  .pocket-modal-close {
+    background: #1e293b;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    color: #fff;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  /* Smartphone Chassis */
+  .smartphone-chassis {
+    background: #060c18;
+    border: 4px solid #334155;
+    border-radius: 28px;
+    padding: 12px 14px 16px;
+    margin: 0 auto;
+    max-width: 340px;
+    color: #f8fafc;
+  }
+  .phone-notch {
+    width: 88px;
+    height: 8px;
+    background: #111827;
+    border-radius: 999px;
+    margin: 0 auto 8px;
+  }
+  .phone-statusbar {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #94a3b8;
+    padding: 0 4px 8px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    margin-bottom: 10px;
+  }
+  .phone-app-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin: 10px 0;
+  }
+  .phone-app-tile {
+    background: #0f172a;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 14px;
+    padding: 12px 8px;
+    color: #f8fafc;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .phone-app-tile:hover {
+    border-color: #38bdf8;
+    background: #162238;
+  }
+  .pocket-action-btn {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, #06b6d4, #0284c7);
+    color: #03151c;
+    font-weight: 900;
+    font-size: 13px;
+    cursor: pointer;
+    margin-bottom: 7px;
+  }
+  .pocket-action-btn.emerald {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #021a11;
+  }
+  .pocket-action-btn.secondary {
+    background: #1e293b;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    color: #f8fafc;
+  }
+  .pin-display-box {
+    background: #070c17;
+    border: 2px solid rgba(148, 163, 184, 0.3);
+    border-radius: 12px;
+    padding: 10px;
+    text-align: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: 0.22em;
+    margin-bottom: 10px;
+    color: #38bdf8;
+  }
+</style>
 </head>
 <body>
 <div id="hud">
@@ -15,6 +282,12 @@
 <div id="wanted-stars">☆☆☆☆☆</div>
 <div id="dispatch-alert" class="hidden">911 DISPATCH IN 7.0s — LEAVE AREA!</div>
 <div id="money-display">$25,000</div>
+<!-- Back-Pocket Gear & Phone/PIN Status -->
+<div id="pocket-hud">
+  <div id="pocket-phone-badge" class="pocket-badge clickable" title="Open Phone [P]">📱 NO PHONE</div>
+  <div id="pocket-wallet-badge" class="pocket-badge clickable" title="Open Wallet">👛 NO WALLET</div>
+  <div id="pocket-pin-badge" class="pocket-badge">🔒 NO PIN</div>
+</div>
 </div>
 
 <div class="hud-top-right">
@@ -35,6 +308,9 @@
 <div id="chute-warning" class="hidden">
 ⚠️ PULL CHUTE NOW! PRESS [R]!
 </div>
+
+<!-- Toast Banner -->
+<div id="pocket-toast" class="hidden"></div>
 
 <!-- Safehouse Modal -->
 <div id="house-modal" class="hidden">
@@ -125,9 +401,26 @@
 </div>
 </div>
 
+<!-- RPG Dialogue Overlay (Reception Desk / Casino Staff) -->
+<div id="rpg-dialogue-backdrop" class="hidden">
+  <div id="rpg-dialogue-box"></div>
+</div>
+
+<!-- Smartphone / Wallet / Casino PIN Modal -->
+<div id="pocket-modal-backdrop" class="hidden">
+  <div class="pocket-modal-card">
+    <div class="pocket-modal-header">
+      <h2 id="pocket-modal-title">Mobile Phone</h2>
+      <button id="pocket-modal-close" class="pocket-modal-close">✕</button>
+    </div>
+    <div id="pocket-modal-body"></div>
+  </div>
+</div>
+
 <div id="controls-hint">
 <b>WASD:</b> Move / Drive &nbsp;|&nbsp;
-<b>R:</b> Interact / Enter / Bail Out / Chute &nbsp;|&nbsp;
+<b>R:</b> Interact / Pick Up / Enter / Chute &nbsp;|&nbsp;
+<b>P:</b> Phone &nbsp;|&nbsp;
 <b>Q/E:</b> Punch/Kick or Air Alt &nbsp;|&nbsp;
 <b>Click/F:</b> Shoot &nbsp;|&nbsp;
 <b>G:</b> Throw Grenade ([5] Type) &nbsp;|&nbsp;
@@ -161,6 +454,7 @@
 <script src="customs-walls.js"></script>
 <script src="gym-and-casino-world.js"></script>
 <script src="royal-mirage-arcade-casino.js"></script>
+<script src="pocket-phone-system.js"></script>
 <script src="garage-progression.js"></script>
 </body>
 </html>
