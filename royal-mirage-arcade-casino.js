@@ -106,7 +106,12 @@ window.GTA7 = window.GTA7 || {};
     const dist = p
       ? Math.round(Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z))
       : 0;
-    el.textContent = `VINNY DEBT: $${Math.round(debt).toLocaleString()} • [M] ${dist}m • LSPD CHIP: LOST`;
+    const pinApi = GTA7.PinSlots;
+    const pinTag =
+      pinApi && pinApi.session && pinApi.session.pinCode
+        ? `PIN:${pinApi.session.pinCode}`
+        : 'NO PIN';
+    el.textContent = `VINNY DEBT: $${Math.round(debt).toLocaleString()} • [M] ${dist}m • ${pinTag}`;
     el.style.display = 'block';
   }
 
@@ -521,10 +526,11 @@ window.GTA7 = window.GTA7 || {};
       phoneNumber: (p && p.casinoPhoneNumber) || '07700 900482',
       bankCard: (p && p.casinoBankCard) || 'Barclays •••• 4829'
     };
+    const pinSession = GTA7.PinSlots ? Object.assign({}, GTA7.PinSlots.session) : null;
     if (frame && frame.contentWindow) {
       try {
         frame.contentWindow.postMessage(
-          { type: 'GTA7_SLOTS_INIT', debt, cash, pocket },
+          { type: 'GTA7_SLOTS_INIT', debt, cash, pocket, pinSession },
           '*'
         );
       } catch (_) {}
@@ -539,6 +545,12 @@ window.GTA7 = window.GTA7 || {};
       if (!data) return;
       if (data.type === 'GTA7_SLOTS_CLOSE') {
         closeRoyalMirageBasementSlots();
+        return;
+      }
+      if (data.type === 'GTA7_SLOTS_PIN_SYNC' && GTA7.PinSlots && data.pinSession) {
+        Object.assign(GTA7.PinSlots.session, data.pinSession);
+        if (typeof GTA7.PinSlots.syncVisuals === 'function') GTA7.PinSlots.syncVisuals();
+        syncStoryHudBridge(GTA7.State, GTA7.State && GTA7.State.player);
         return;
       }
       if (data.type !== 'GTA7_SLOTS_SETTLEMENT') return;
