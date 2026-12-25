@@ -120,7 +120,7 @@ GTA7.Models = {
   },
 
   createWalkInBuilding(spec) {
-    const { x, z, w, h, d, color, sky, neon, interiorType, rotate180 } = spec;
+    const { x, z, w, h, d, color, sky, neon, interiorType, rotate180, yaw, rotationY } = spec;
     const group = new THREE.Group();
     group.position.set(x, 0, z);
 
@@ -275,20 +275,33 @@ GTA7.Models = {
       });
     }
 
-    // 1. Rotate the building 180° around Y and mirror AABB collider centers around (x, z)
-    if (rotate180) {
-      group.rotation.y += Math.PI;
+    const totalYaw = (typeof yaw === 'number' ? yaw : typeof rotationY === 'number' ? rotationY : 0) +
+      (rotate180 ? Math.PI : 0);
+
+    if (totalYaw !== 0) {
+      group.rotation.y += totalYaw;
+      const cosY = Math.cos(totalYaw);
+      const sinY = Math.sin(totalYaw);
       for (const c of colliders) {
-        c.x = x - (c.x - x);
-        c.z = z - (c.z - z);
+        const dx = c.x - x;
+        const dz = c.z - z;
+        // Three.js Y rotation maps local (dx, dz) to world (dx*cos + dz*sin, -dx*sin + dz*cos)
+        c.x = x + dx * cosY + dz * sinY;
+        c.z = z - dx * sinY + dz * cosY;
+        const rotW = Math.abs(c.halfW * cosY) + Math.abs(c.halfD * sinY);
+        const rotD = Math.abs(c.halfW * sinY) + Math.abs(c.halfD * cosY);
+        c.halfW = rotW;
+        c.halfD = rotD;
       }
     }
 
+    const roofCos = Math.cos(totalYaw);
+    const roofSin = Math.sin(totalYaw);
     const roof = {
       x,
       z,
-      halfW: w / 2,
-      halfD: d / 2,
+      halfW: Math.abs((w / 2) * roofCos) + Math.abs((d / 2) * roofSin),
+      halfD: Math.abs((w / 2) * roofSin) + Math.abs((d / 2) * roofCos),
       topY: roofTopY,
       bottomY: roofBottomY
     };
