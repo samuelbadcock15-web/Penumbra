@@ -1,7 +1,8 @@
 // kaleanVexPinSlotsBridge.js
 // Drop-in integration layer for GTA 7 (Kalean Vex + Pin-Protected Slots)
+window.GTA7 = window.GTA7 || {};
 
-export class KaleanVexPinSlotsBridge {
+class KaleanVexPinSlotsBridge {
   constructor(options = {}) {
     this.onHudUpdate = options.onHudUpdate || (() => {});
     this.onToast = options.onToast || (() => {});
@@ -204,3 +205,5 @@ export class KaleanVexPinSlotsBridge {
     };
   }
 }
+
+window.GTA7.KaleanVexPinSlotsBridge = KaleanVexPinSlotsBridge;
