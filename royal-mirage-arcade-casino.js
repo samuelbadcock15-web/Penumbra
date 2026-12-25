@@ -6,6 +6,7 @@ window.GTA7 = window.GTA7 || {};
     x: -1425,
     z: -312,
     radius: 24,
+    pickupRadius: 7.5,
     marker: 'M'
   };
   const BASEMENT_SLOTS_URL = 'royal-mirage-basement-slots.html';
@@ -19,6 +20,8 @@ window.GTA7 = window.GTA7 || {};
     casinoBeacon: null,
     beaconRing: null,
     beaconPillar: null,
+    pickupGroup: null,
+    pocketRig: null,
     bannerEl: null,
     bannerTimer: 0,
     basementModalEl: null,
@@ -30,6 +33,163 @@ window.GTA7 = window.GTA7 || {};
 
   function hasPocketGear(p) {
     return Boolean(p && p.hasCasinoPhone && p.hasCasinoWallet);
+  }
+
+  function findPlayerMesh(S, p) {
+    if (p && p.mesh && p.mesh.isObject3D) return p.mesh;
+    if (S && S.playerMesh && S.playerMesh.isObject3D) return S.playerMesh;
+    if (p && p.rig && p.rig.root && p.rig.root.isObject3D) return p.rig.root;
+    return null;
+  }
+
+  function ensureBackPocketGear(S, p) {
+    if (!window.THREE || !p) return null;
+    const playerMesh = findPlayerMesh(S, p);
+    if (!playerMesh) return null;
+
+    if (!Story.pocketRig || Story.pocketRig.parent !== playerMesh) {
+      if (Story.pocketRig && Story.pocketRig.parent) {
+        Story.pocketRig.parent.remove(Story.pocketRig);
+      }
+
+      const rig = new THREE.Group();
+      rig.name = 'backPocketGearRig';
+
+      // Left back pocket: smartphone
+      const phoneMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.28, 0.04),
+        new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          roughness: 0.25,
+          metalness: 0.65
+        })
+      );
+      const phoneScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.1, 0.22),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      phoneScreen.position.z = -0.022;
+      phoneScreen.rotation.y = Math.PI;
+      phoneMesh.add(phoneScreen);
+      phoneMesh.position.set(-0.22, 0.92, -0.24);
+      phoneMesh.rotation.set(0.08, 0, -0.08);
+      phoneMesh.raycast = () => {};
+      phoneScreen.raycast = () => {};
+
+      // Right back pocket: leather wallet
+      const walletMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.17, 0.06),
+        new THREE.MeshStandardMaterial({
+          color: 0x451a03,
+          roughness: 0.78,
+          metalness: 0.08
+        })
+      );
+      const walletClasp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.05, 0.015),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 })
+      );
+      walletClasp.position.z = -0.035;
+      walletMesh.add(walletClasp);
+      walletMesh.position.set(0.22, 0.91, -0.24);
+      walletMesh.rotation.set(-0.05, 0, 0.06);
+      walletMesh.raycast = () => {};
+      walletClasp.raycast = () => {};
+
+      rig.add(phoneMesh, walletMesh);
+      playerMesh.add(rig);
+      Story.pocketRig = { parent: playerMesh, group: rig, phoneMesh, walletMesh };
+    }
+
+    Story.pocketRig.phoneMesh.visible = Boolean(p.hasCasinoPhone);
+    Story.pocketRig.walletMesh.visible = Boolean(p.hasCasinoWallet);
+    return Story.pocketRig;
+  }
+
+  function syncPocketHudBadges(p) {
+    const phoneBadge = document.getElementById('pocket-phone-badge');
+    const walletBadge = document.getElementById('pocket-wallet-badge');
+    const pinBadge = document.getElementById('pocket-pin-badge');
+    const hasPhone = Boolean(p && p.hasCasinoPhone);
+    const hasWallet = Boolean(p && p.hasCasinoWallet);
+
+    if (phoneBadge) {
+      phoneBadge.textContent = hasPhone ? '📱 PHONE (BACK POCKET)' : '📱 NO PHONE';
+      phoneBadge.classList.toggle('active', hasPhone);
+    }
+    if (walletBadge) {
+      walletBadge.textContent = hasWallet ? '👛 WALLET (BACK POCKET)' : '👛 NO WALLET';
+      walletBadge.classList.toggle('active', hasWallet);
+    }
+    if (pinBadge) {
+      const pinCode = GTA7.PinSlots && GTA7.PinSlots.session && GTA7.PinSlots.session.pinCode;
+      pinBadge.textContent = pinCode ? `🔓 PIN:${pinCode}` : '🔒 NO PIN';
+      pinBadge.classList.toggle('active', Boolean(pinCode));
+    }
+  }
+
+  function ensureCasinoPickupProps(scene, p) {
+    if (!scene || !window.THREE) return;
+    if (!Story.pickupGroup) {
+      const grp = new THREE.Group();
+
+      const phoneProp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.08, 0.85),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.45 })
+      );
+      phoneProp.position.set(-0.9, 1.15, 0);
+      phoneProp.name = 'casinoPhoneProp';
+
+      const walletProp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.14, 0.48),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, emissive: 0xfacc15, emissiveIntensity: 0.22 })
+      );
+      walletProp.position.set(0.9, 1.15, 0);
+      walletProp.name = 'casinoWalletProp';
+
+      grp.add(phoneProp, walletProp);
+      grp.position.set(ROYAL_MIRAGE_CASINO.x, 0, ROYAL_MIRAGE_CASINO.z + 5.5);
+      scene.add(grp);
+      Story.pickupGroup = { group: grp, phoneProp, walletProp };
+    }
+
+    const showProps = !(p && hasPocketGear(p));
+    Story.pickupGroup.group.visible = showProps;
+    if (showProps && p) {
+      Story.pickupGroup.phoneProp.visible = !p.hasCasinoPhone;
+      Story.pickupGroup.walletProp.visible = !p.hasCasinoWallet;
+      Story.pickupGroup.phoneProp.rotation.y += 0.025;
+      Story.pickupGroup.walletProp.rotation.y -= 0.02;
+    }
+  }
+
+  function grantCasinoPocketGear(S, p) {
+    if (!p) return false;
+    const hadBoth = hasPocketGear(p);
+    p.hasCasinoPhone = true;
+    p.hasCasinoWallet = true;
+    if (!p.casinoPhoneNumber) p.casinoPhoneNumber = '07700 900482';
+    if (!p.casinoBankCard) p.casinoBankCard = 'Barclays •••• 4829';
+
+    ensureBackPocketGear(S, p);
+    syncPocketHudBadges(p);
+    ensureCasinoPickupProps(S && S.scene, p);
+
+    if (!hadBoth) {
+      showStoryBanner(
+        'Phone & Wallet tucked into your back pockets! Press [R] at the parlors to enter.',
+        true,
+        '#4ade80'
+      );
+    }
+    return true;
+  }
+
+  function isNearCasinoPickup(p) {
+    if (!p || p.inVehicle || p.isFreefalling || hasPocketGear(p)) return false;
+    const px = ROYAL_MIRAGE_CASINO.x;
+    const pz = ROYAL_MIRAGE_CASINO.z + 5.5;
+    return Math.hypot((p.x || 0) - px, (p.z || 0) - pz) < ROYAL_MIRAGE_CASINO.pickupRadius;
   }
 
   function ensureBanner() {
@@ -92,6 +252,7 @@ window.GTA7 = window.GTA7 || {};
 
   function syncStoryHudBridge(S, p) {
     const el = ensureStoryHudBridge();
+    syncPocketHudBadges(p);
     if (!el) return;
     if (!Story.wokeUpAlone) {
       el.style.display = 'none';
@@ -623,6 +784,8 @@ window.GTA7 = window.GTA7 || {};
     if (!hasPocketGear(p)) {
       if (typeof GTA7.collectCasinoPocketGear === 'function') {
         GTA7.collectCasinoPocketGear();
+        ensureBackPocketGear(S, p);
+        syncPocketHudBadges(p);
         return;
       }
       showStoryBanner(
@@ -678,6 +841,10 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!p || !S.scene) return;
 
+    ensureBackPocketGear(S, p);
+    ensureCasinoPickupProps(S.scene, p);
+    syncPocketHudBadges(p);
+
     if (Story.bannerTimer > 0) {
       Story.bannerTimer--;
       if (Story.bannerTimer === 0 && Story.bannerEl) Story.bannerEl.style.display = 'none';
@@ -710,7 +877,7 @@ window.GTA7 = window.GTA7 || {};
       if (!Story.arrivedAtCasino && distToCasino < 24) {
         Story.arrivedAtCasino = true;
         showStoryBanner(
-          'THE ROYAL MIRAGE CASINO: Press [R] to enter the basement parlors (Pin-Protected Slots™) and settle your debt with Vinny.',
+          'THE ROYAL MIRAGE CASINO: Press [R] to pick up your phone & wallet into your back pockets, then enter the basement parlors.',
           true,
           '#4ade80'
         );
@@ -718,11 +885,16 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const banner = document.getElementById('prompt-banner');
-    if (banner && !p.activeModal && !p.isFreefalling && isNearRoyalMirageBasement(p)) {
-      banner.textContent = hasPocketGear(p)
-        ? 'Press [R]: Enter Basement Parlors (Pin-Protected Slots™)'
-        : 'Press [R]: Pick Up Mobile & Wallet First';
-      banner.classList.remove('hidden');
+    if (banner && !p.activeModal && !p.isFreefalling) {
+      if (isNearCasinoPickup(p)) {
+        banner.textContent = 'Press [R]: Pick Up Phone & Wallet (Back Pockets)';
+        banner.classList.remove('hidden');
+      } else if (isNearRoyalMirageBasement(p)) {
+        banner.textContent = hasPocketGear(p)
+          ? 'Press [R]: Enter Basement Parlors (Pin-Protected Slots™)'
+          : 'Press [R]: Pick Up Mobile & Wallet First';
+        banner.classList.remove('hidden');
+      }
     }
   }
 
@@ -730,6 +902,13 @@ window.GTA7 = window.GTA7 || {};
   GTA7.ensureRoyalMirageBasementModal = ensureBasementModal;
   GTA7.openRoyalMirageBasementSlots = openRoyalMirageBasementSlots;
   GTA7.closeRoyalMirageBasementSlots = closeRoyalMirageBasementSlots;
+  GTA7.syncCasinoPocketGearVisuals = function () {
+    const S = GTA7.State;
+    const p = S && S.player;
+    ensureBackPocketGear(S, p);
+    ensureCasinoPickupProps(S && S.scene, p);
+    syncPocketHudBadges(p);
+  };
   GTA7.setCasinoLocation = function (x, z) {
     if (typeof x === 'number') ROYAL_MIRAGE_CASINO.x = x;
     if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
@@ -737,6 +916,9 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     syncFourYearsLaterState(S, S && S.player, false);
     syncBeaconPosition(S && S.scene);
+    if (Story.pickupGroup && Story.pickupGroup.group) {
+      Story.pickupGroup.group.position.set(ROYAL_MIRAGE_CASINO.x, 0, ROYAL_MIRAGE_CASINO.z + 5.5);
+    }
   };
   GTA7.getCheeringCrowdTargets = function () {
     return Story.crowdMeshes.map((c, index) => ({ ...c, index })).filter((c) => c && c.alive && c.mesh);
@@ -760,6 +942,13 @@ window.GTA7 = window.GTA7 || {};
       }
       if (!p || p.activeModal || p.inVehicle || isNearAnyVehicle(S, p)) {
         return origInteract.apply(this, arguments);
+      }
+      if (isNearCasinoPickup(p)) {
+        if (typeof GTA7.collectCasinoPocketGear === 'function') {
+          GTA7.collectCasinoPocketGear();
+        }
+        grantCasinoPocketGear(S, p);
+        return;
       }
       if (isNearRoyalMirageBasement(p) && hasPocketGear(p)) {
         openRoyalMirageBasementSlots();
