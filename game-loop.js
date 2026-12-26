@@ -2823,7 +2823,89 @@ window.GTA7 = window.GTA7 || {};
       renderPinHud(GTA7.pinBridge.getHudSnapshot());
     }
   }
+function updateAmbulanceDispatch() {
+    const S = GTA7.State;
+    if (!S || !Array.isArray(S.vehicles) || !Array.isArray(S.pedestrians)) return;
 
+    const playerVeh = S.player && S.player.inVehicle;
+    const injuredPeds = S.pedestrians.filter(
+      (ped) => ped && ped.state === 'injured' && typeof ped.x === 'number' && typeof ped.z === 'number'
+    );
+
+    for (const amb of S.vehicles) {
+      if (!amb || amb.type !== 'ambulance' || amb.exploded || amb === playerVeh) continue;
+
+      // Drop stale/healed targets
+      if (amb._dispatchTarget && amb._dispatchTarget.state !== 'injured') {
+        amb._dispatchTarget = null;
+      }
+
+      // Assign nearest injured ped
+      if (!amb._dispatchTarget && injuredPeds.length) {
+        let best = null;
+        let bestDist = Infinity;
+        for (const ped of injuredPeds) {
+          const d = Math.hypot(ped.x - amb.x, ped.z - amb.z);
+          if (d < bestDist) {
+            bestDist = d;
+            best = ped;
+          }
+        }
+        amb._dispatchTarget = best;
+      }
+
+      const target = amb._dispatchTarget;
+      if (!target) {
+        amb.speed = (amb.speed || 0) * 0.9;
+        continue;
+      }
+
+      const dx = target.x - amb.x;
+      const dz = target.z - amb.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist <= 7.5) {
+        amb.speed = 0;
+        amb.sirenOn = false;
+        target.state = 'walking';
+        target.health = Math.max(target.health || 50, 75);
+        delete target._downX;
+        delete target._downY;
+        delete target._downZ;
+        if (target.mesh) target.mesh.rotation.z = 0;
+        amb._dispatchTarget = null;
+        continue;
+      }
+
+      const desiredYaw = Math.atan2(dx, dz);
+      const diff = Math.atan2(Math.sin(desiredYaw - (amb.yaw || 0)), Math.cos(desiredYaw - (amb.yaw || 0)));
+      amb.yaw = (amb.yaw || 0) + Math.max(-0.08, Math.min(0.08, diff));
+      amb.sirenOn = true;
+
+      const cruise = Math.min(0.75, amb.maxSpeed || 0.75);
+      amb.speed = Math.min(cruise, (amb.speed || 0) + 0.04);
+
+      const nx = amb.x + Math.sin(amb.yaw) * amb.speed;
+      const nz = amb.z + Math.cos(amb.yaw) * amb.speed;
+      const hitVeh = GTA7.collidesWithVehicles(nx, nz, 3.6, amb);
+
+      if (!GTA7.collidesWithWorld(nx, nz, 3.2, true, amb.y || 0, 3.5) && !hitVeh) {
+        amb.x = nx;
+        amb.z = nz;
+      } else {
+        // Steer around blockers instead of stalling permanently
+        amb.yaw += 0.35;
+        amb.speed *= 0.5;
+      }
+
+      const floorY = GTA7.getSurfaceHeightAt(amb.x, amb.z, amb.y || 0);
+      amb.y = Math.max(0, floorY);
+      if (amb.mesh) {
+        amb.mesh.position.set(amb.x, amb.y, amb.z);
+        amb.mesh.rotation.y = amb.yaw;
+      }
+    }
+  }
   function animate() {
     requestAnimationFrame(animate);
     try {
@@ -2839,6 +2921,15 @@ window.GTA7 = window.GTA7 || {};
       updateBurningVehicles();
       if (typeof GTA7.updateStreetLife === 'function') {
         GTA7.updateStreetLife();
+      }
+      updateBurningVehicles();
+      if (typeof GTA7.updateStreetLife === 'function') {
+        GTA7.updateStreetLife();
+      }
+      updateAmbulanceDispatch();
+      lockDownedEntities();
+      if (typeof GTA7.updateFourYearsLater === 'function') {
+        GTA7.updateFourYearsLater();
       }
       lockDownedEntities();
       if (typeof GTA7.updateFourYearsLater === 'function') {
