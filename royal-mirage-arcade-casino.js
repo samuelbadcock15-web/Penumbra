@@ -10,19 +10,19 @@ window.GTA7 = window.GTA7 || {};
     marker: 'M'
   };
   const PRISON_FALLBACK = {
-    name: 'TARTARUS SUPERMAX (RUNWAY END)',
-    x: 920,
-    z: -640,
+    name: 'TARTARUS SUPERMAX (MAIN ROAD)',
+    x: -1120,
+    z: -312,
     gateOffsetZ: 147,
-    runwayAxis: 'z'
+    runwayAxis: 'x'
   };
   const MACHINE_ACCESS_RADIUS = 8.5;
   const MODAL_REOPEN_COOLDOWN_MS = 1800;
   const BASEMENT_SLOTS_URL = 'royal-mirage-basement-slots.html';
   const STORAGE_KEY = 'gta7_royal_mirage_machines_v1';
   const SAVE_KEY = 'gta7_chapter_checkpoint_v1';
-  const SPIN_COST = 12; // £12 per spin
-  const MAX_WIN = 10;   // £10 max win
+  const SPIN_COST = 12;
+  const MAX_WIN = 10;
   const REEL_SYMBOLS = ['🍒', '🍋', '🔔', 'BAR', '7️⃣', '💎'];
 
   const PREFILLED_MEMBER = {
@@ -57,10 +57,10 @@ window.GTA7 = window.GTA7 || {};
     wokeUpAlone: false,
     arrivedAtCasino: false,
     pickupCollected: false,
+    interiorPickupsHidden: false,
     floatingPickupGroup: null,
     floatingSaveGroup: null,
     crowdSpawned: false,
-    prevInVehicle: null,
     crowdMeshes: [],
     casinoBeacon: null,
     beaconRing: null,
@@ -77,6 +77,9 @@ window.GTA7 = window.GTA7 || {};
     hotkeyBound: false,
     vinnyScriptRequested: false,
     hudBridgeEl: null,
+    lastHudText: '',
+    lastMarkerText: '',
+    topBadgesHidden: false,
     clockPhase: 0,
     lastCloseAt: 0,
     callingVinnyTimer: null,
@@ -84,6 +87,7 @@ window.GTA7 = window.GTA7 || {};
     dronesBuilt: false,
     lastPos: null,
     stuckTicks: 0,
+    cachedSlotPositions: null,
     machines: loadPersistedMachines(),
     spinAnimBySlot: {},
     phoneFlow: {
@@ -128,21 +132,18 @@ window.GTA7 = window.GTA7 || {};
     return Boolean(S && (S.missionStage === 'drive_vinny_to_airbase_prison' || S.vinnyPickedUp));
   }
 
+  // No longer calls setPrisonGateOverride every frame (was causing rebuild loops)
   function getActiveObjectiveCoords(S) {
     if (isVinnyEnRouteOrPrisonPhase(S)) {
       const vp = GTA7.VinnyPrisonMission;
-      const fallback = {
+      if (vp && typeof vp.getPrisonGateCoords === 'function') {
+        return vp.getPrisonGateCoords();
+      }
+      return {
         x: PRISON_FALLBACK.x,
         z: PRISON_FALLBACK.z + PRISON_FALLBACK.gateOffsetZ,
         name: PRISON_FALLBACK.name
       };
-      if (vp && typeof vp.setPrisonGateOverride === 'function') {
-        vp.setPrisonGateOverride(fallback);
-      }
-      if (vp && typeof vp.getPrisonGateCoords === 'function') {
-        return vp.getPrisonGateCoords();
-      }
-      return fallback;
     }
     return { x: ROYAL_MIRAGE_CASINO.x, z: ROYAL_MIRAGE_CASINO.z, name: ROYAL_MIRAGE_CASINO.name };
   }
@@ -220,9 +221,9 @@ window.GTA7 = window.GTA7 || {};
       S.missionStage = 'drive_vinny_to_airbase_prison';
       const gate = vp && typeof vp.getPrisonGateCoords === 'function'
         ? vp.getPrisonGateCoords()
-        : { x: PRISON_FALLBACK.x, z: PRISON_FALLBACK.z + PRISON_FALLBACK.gateOffsetZ + 26 };
+        : { x: PRISON_FALLBACK.x, z: PRISON_FALLBACK.z + PRISON_FALLBACK.gateOffsetZ };
       placeEntity(gate.x, gate.z + 24);
-      showStoryBanner('⏭️ Skipped to Military Airbase / Prison gate.', false, '#38bdf8');
+      showStoryBanner('⏭️ Skipped to Tartarus Supermax gate.', false, '#38bdf8');
     } else if (stage === 'load') {
       try {
         const raw = localStorage.getItem(SAVE_KEY);
@@ -287,7 +288,7 @@ window.GTA7 = window.GTA7 || {};
     };
     el.appendChild(mkBtn('Skip: Casino', 'casino', '#facc15'));
     el.appendChild(mkBtn('Vinny', 'vinny', '#4ade80'));
-    el.appendChild(mkBtn('Airbase', 'prison', '#38bdf8'));
+    el.appendChild(mkBtn('Prison', 'prison', '#38bdf8'));
     el.appendChild(mkBtn('Load Save', 'load', '#e2e8f0'));
     hud.appendChild(el);
     Story.skipHudEl = el;
@@ -317,12 +318,12 @@ window.GTA7 = window.GTA7 || {};
       new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
     const beaconR = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 10, 10),
+      new THREE.SphereGeometry(0.22, 8, 8),
       new THREE.MeshBasicMaterial({ color: 0xef4444 })
     );
     beaconR.position.set(-0.65, 0.36, 0);
     const beaconB = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 10, 10),
+      new THREE.SphereGeometry(0.22, 8, 8),
       new THREE.MeshBasicMaterial({ color: 0x3b82f6 })
     );
     beaconB.position.set(0.65, 0.36, 0);
@@ -360,36 +361,13 @@ window.GTA7 = window.GTA7 || {};
     if (!scene || !window.THREE) return;
     if (!Story.dronesBuilt) {
       Story.dronesBuilt = true;
-      const candidates = [];
-      scene.traverse((obj) => {
-        if (!obj || obj.isLight) return;
-        const name = String(obj.name || '').toLowerCase();
-        const isCone =
-          (obj.geometry && obj.geometry.type === 'ConeGeometry') ||
-          name.includes('spotlight') ||
-          name.includes('searchlight') ||
-          name.includes('cone');
-        if (!isCone) return;
-        const wp = obj.getWorldPosition ? obj.getWorldPosition(new THREE.Vector3()) : obj.position;
-        if (Math.hypot(wp.x - PRISON_FALLBACK.x, wp.z - PRISON_FALLBACK.z) < 280) {
-          candidates.push(obj);
-        }
-      });
-
-      const anchors = candidates.length
-        ? candidates.slice(0, 6)
-        : [-90, -45, 0, 45, 90].map((ox) => ({
-            position: new THREE.Vector3(PRISON_FALLBACK.x + ox, 22, PRISON_FALLBACK.z + 55)
-          }));
-
-      anchors.forEach((anchor, i) => {
+      const offsets = [-90, -45, 0, 45, 90];
+      offsets.forEach((ox, i) => {
         const drone = buildPoliceDroneMesh();
-        const wp = anchor.getWorldPosition ? anchor.getWorldPosition(new THREE.Vector3()) : anchor.position;
-        drone.position.set(wp.x, Math.max(16, wp.y || 22), wp.z);
+        drone.position.set(PRISON_FALLBACK.x + ox, 22, PRISON_FALLBACK.z + 55);
         scene.add(drone);
         Story.policeDrones.push({
           mesh: drone,
-          anchor: anchor.isObject3D ? anchor : null,
           baseX: drone.position.x,
           baseY: drone.position.y,
           baseZ: drone.position.z,
@@ -398,34 +376,29 @@ window.GTA7 = window.GTA7 || {};
       });
     }
 
-    Story.policeDrones.forEach((d, i) => {
+    for (let i = 0; i < Story.policeDrones.length; i++) {
+      const d = Story.policeDrones[i];
       d.phase += 0.04;
-      const rotors = d.mesh.userData.rotors || [];
-      rotors.forEach((r) => {
-        r.rotation.y += 0.95;
-      });
-      if (d.anchor && d.anchor.getWorldPosition) {
-        const wp = d.anchor.getWorldPosition(new THREE.Vector3());
-        d.mesh.position.set(wp.x, Math.max(14, wp.y + 4) + Math.sin(d.phase) * 1.2, wp.z);
-        d.mesh.rotation.y = Math.sin(d.phase * 0.5) * 0.45;
-      } else {
-        d.mesh.position.set(
-          d.baseX + Math.cos(d.phase * 0.6) * 10,
-          d.baseY + Math.sin(d.phase) * 1.4,
-          d.baseZ + Math.sin(d.phase * 0.6) * 8
-        );
+      const rotors = d.mesh.userData.rotors;
+      for (let r = 0; r < rotors.length; r++) {
+        rotors[r].rotation.y += 0.95;
       }
+      d.mesh.position.set(
+        d.baseX + Math.cos(d.phase * 0.6) * 10,
+        d.baseY + Math.sin(d.phase) * 1.4,
+        d.baseZ + Math.sin(d.phase * 0.6) * 8
+      );
       const flash = Math.floor(Story.clockPhase * 4 + i) % 2 === 0;
       if (d.mesh.userData.beaconR) d.mesh.userData.beaconR.visible = flash;
       if (d.mesh.userData.beaconB) d.mesh.userData.beaconB.visible = !flash;
-    });
+    }
   }
 
   function guardAgainstForcefield(S, p) {
     if (!p || !isVinnyEnRouteOrPrisonPhase(S)) return;
     const target = p.inVehicle || p;
-    const distAirbase = Math.hypot((target.x || 0) - PRISON_FALLBACK.x, (target.z || 0) - PRISON_FALLBACK.z);
-    if (distAirbase > 280) return;
+    const distPrison = Math.hypot((target.x || 0) - PRISON_FALLBACK.x, (target.z || 0) - PRISON_FALLBACK.z);
+    if (distPrison > 280) return;
 
     if (Story.lastPos) {
       const moved = Math.hypot((target.x || 0) - Story.lastPos.x, (target.z || 0) - Story.lastPos.z);
@@ -444,7 +417,7 @@ window.GTA7 = window.GTA7 || {};
           target.z = (target.z || 0) + dir * step;
           if (target.mesh) target.mesh.position.z = target.z;
         }
-        showStoryBanner('⚡ Forcefield bypassed — stepped onto runway line.', false, '#38bdf8');
+        showStoryBanner('⚡ Barrier nudged toward the prison gate.', false, '#38bdf8');
       }
     }
     Story.lastPos = { x: target.x || 0, z: target.z || 0 };
@@ -457,7 +430,8 @@ window.GTA7 = window.GTA7 || {};
 
     const list = window.GTA7 && window.GTA7._pinSlotMeshes;
     if (Array.isArray(list) && list.length) {
-      for (const entry of list) {
+      for (let i = 0; i < list.length; i++) {
+        const entry = list[i];
         const obj = entry && (entry.mesh || entry.group || entry.root || entry.cabinet);
         if (obj && obj.position) {
           const wp =
@@ -469,14 +443,15 @@ window.GTA7 = window.GTA7 || {};
           }
         }
       }
+      return false;
     }
 
-    if (S && S.scene && typeof S.scene.traverse === 'function' && window.THREE) {
-      let foundMachine = false;
-      let nearMachine = false;
+    // Cache slot machine positions once instead of traversing the scene every frame
+    if (Story.cachedSlotPositions === null && S && S.scene && window.THREE) {
+      Story.cachedSlotPositions = [];
       const wp = new THREE.Vector3();
       S.scene.traverse((obj) => {
-        if (nearMachine || !obj) return;
+        if (!obj) return;
         const ud = obj.userData || {};
         const n = String(obj.name || '').toLowerCase();
         if (
@@ -485,14 +460,20 @@ window.GTA7 = window.GTA7 || {};
           n.includes('slotmachine') ||
           n.includes('pinslot')
         ) {
-          foundMachine = true;
           obj.getWorldPosition(wp);
-          if (Math.hypot((px || 0) - wp.x, (pz || 0) - wp.z) <= MACHINE_ACCESS_RADIUS) {
-            nearMachine = true;
-          }
+          Story.cachedSlotPositions.push({ x: wp.x, z: wp.z });
         }
       });
-      if (foundMachine) return nearMachine;
+    }
+
+    if (Story.cachedSlotPositions && Story.cachedSlotPositions.length) {
+      for (let i = 0; i < Story.cachedSlotPositions.length; i++) {
+        const pos = Story.cachedSlotPositions[i];
+        if (Math.hypot((px || 0) - pos.x, (pz || 0) - pos.z) <= MACHINE_ACCESS_RADIUS) {
+          return true;
+        }
+      }
+      return false;
     }
 
     return Math.hypot((px || 0) - ROYAL_MIRAGE_CASINO.x, (pz || 0) - ROYAL_MIRAGE_CASINO.z) <= MACHINE_ACCESS_RADIUS;
@@ -506,14 +487,16 @@ window.GTA7 = window.GTA7 || {};
     return Story.machines[key];
   }
 
+  // Runs ONCE instead of every frame
   function removeInteriorCasinoPickups(scene) {
-    if (!scene || typeof scene.traverse !== 'function') return;
+    if (Story.interiorPickupsHidden || !scene || typeof scene.traverse !== 'function') return;
+    Story.interiorPickupsHidden = true;
     scene.traverse((obj) => {
       if (!obj || obj === Story.floatingPickupGroup || obj === Story.floatingSaveGroup) return;
       const n = String(obj.name || '').toLowerCase();
       const ud = obj.userData || {};
       if (ud.isOutsideMarkerPickup || ud.isSaveIcon) return;
-      const isPickupProp =
+      if (
         n.includes('casinophone') ||
         n.includes('casinowallet') ||
         n.includes('phone_pickup') ||
@@ -522,8 +505,10 @@ window.GTA7 = window.GTA7 || {};
         n.includes('walletprop') ||
         ud.pickupType === 'phone' ||
         ud.pickupType === 'wallet' ||
-        ud.isCasinoPickup === true;
-      if (isPickupProp) obj.visible = false;
+        ud.isCasinoPickup === true
+      ) {
+        obj.visible = false;
+      }
     });
   }
 
@@ -562,7 +547,7 @@ window.GTA7 = window.GTA7 || {};
       wallet.userData = { isOutsideMarkerPickup: true };
 
       const glowRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.5, 2.0, 28),
+        new THREE.RingGeometry(1.5, 2.0, 24),
         new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
       );
       glowRing.rotation.x = -Math.PI / 2;
@@ -581,7 +566,7 @@ window.GTA7 = window.GTA7 || {};
       saveGroup.position.set(ROYAL_MIRAGE_CASINO.x + 3.6, 2.1, ROYAL_MIRAGE_CASINO.z - 2.6);
 
       const disc = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.95, 0.95, 0.22, 24),
+        new THREE.CylinderGeometry(0.95, 0.95, 0.22, 18),
         new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x0284c7, emissiveIntensity: 0.4, metalness: 0.6, roughness: 0.25 })
       );
       disc.rotation.x = Math.PI / 2;
@@ -753,6 +738,8 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function hideTopPocketBadges() {
+    if (Story.topBadgesHidden) return;
+    Story.topBadgesHidden = true;
     const pocketHud = document.getElementById('pocket-hud');
     if (pocketHud) pocketHud.style.display = 'none';
     for (const id of ['pocket-phone-badge', 'pocket-wallet-badge', 'pocket-pin-badge']) {
@@ -788,10 +775,11 @@ window.GTA7 = window.GTA7 || {};
 
   function suppressLegacySlotScreen() {
     ['#pin-slot-modal', '#pin-slot-overlay', '[data-pin-slot-modal]', '.pin-slot-modal'].forEach((sel) => {
-      document.querySelectorAll(sel).forEach((el) => {
+      const el = document.querySelector(sel);
+      if (el && el.style.display !== 'none') {
         el.style.display = 'none';
         el.classList.add('hidden');
-      });
+      }
     });
   }
 
@@ -799,11 +787,6 @@ window.GTA7 = window.GTA7 || {};
     if (!window.THREE || !p) return null;
     const playerMesh = findPlayerMesh(S, p);
     if (!playerMesh) return null;
-
-    const existingRigs = playerMesh.children.filter((c) => c && c.name === 'backPocketGearRig');
-    if (existingRigs.length > 1) {
-      existingRigs.slice(1).forEach((dup) => playerMesh.remove(dup));
-    }
 
     if (!Story.pocketRig || Story.pocketRig.parent !== playerMesh) {
       if (Story.pocketRig && Story.pocketRig.parent) {
@@ -1041,7 +1024,7 @@ window.GTA7 = window.GTA7 || {};
           }
           showStoryBanner('Vinny is coming out of the casino!', false, '#4ade80');
           closePocketUi();
-        }, 1400);
+        }, 1200);
       };
     }
     const slotsBtn = document.getElementById('pc-open-slots');
@@ -1059,7 +1042,6 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     const p = S && S.player;
     suppressLegacySlotScreen();
-    hideTopPocketBadges();
 
     if (mode === 'phone') {
       if (!hasPocketGear(p)) {
@@ -1280,14 +1262,19 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      if (S && S.scene) {
-        const sceneHits = raycaster.intersectObjects(S.scene.children, true);
-        for (const hit of sceneHits) {
-          const slotNum = findSlotNumber(hit.object);
-          if (slotNum) {
-            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-            spinSlotMachine(S, p, slotNum);
-            return;
+      const slotList = window.GTA7 && window.GTA7._pinSlotMeshes;
+      if (Array.isArray(slotList) && slotList.length) {
+        for (let i = 0; i < slotList.length; i++) {
+          const obj = slotList[i] && (slotList[i].mesh || slotList[i].group || slotList[i].cabinet);
+          if (!obj) continue;
+          const hits = raycaster.intersectObject(obj, true);
+          if (hits.length) {
+            const slotNum = slotList[i].slotNumber || findSlotNumber(hits[0].object);
+            if (slotNum) {
+              if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+              spinSlotMachine(S, p, slotNum);
+              return;
+            }
           }
         }
       }
@@ -1394,10 +1381,9 @@ window.GTA7 = window.GTA7 || {};
 
   function syncStoryHudBridge(S, p) {
     const el = ensureStoryHudBridge();
-    hideTopPocketBadges();
     if (!el) return;
     if (!Story.wokeUpAlone) {
-      el.style.display = 'none';
+      if (el.style.display !== 'none') el.style.display = 'none';
       return;
     }
     const debt =
@@ -1410,8 +1396,12 @@ window.GTA7 = window.GTA7 || {};
     const dist = p ? Math.round(Math.hypot((p.x || 0) - target.x, (p.z || 0) - target.z)) : 0;
     const pinTag = Story.phoneFlow.issuedPin ? `PIN:${Story.phoneFlow.issuedPin}` : 'NO PIN';
     const stageTag = isVinnyEnRouteOrPrisonPhase(S) ? 'PRISON [M]' : 'CASINO [M]';
-    el.textContent = `${stageTag} ${dist}m • DEBT £${Math.round(debt).toLocaleString()} • ${pinTag}`;
-    el.style.display = 'block';
+    const nextText = `${stageTag} ${dist}m • DEBT £${Math.round(debt).toLocaleString()} • ${pinTag}`;
+    if (nextText !== Story.lastHudText) {
+      Story.lastHudText = nextText;
+      el.textContent = nextText;
+    }
+    if (el.style.display !== 'block') el.style.display = 'block';
   }
 
   function showStoryBanner(text, speak = true, borderHex = '#facc15') {
@@ -1462,15 +1452,6 @@ window.GTA7 = window.GTA7 || {};
     S.marcusActive = false;
     S.marcusCompanion = null;
     if (S.marcusMesh) S.marcusMesh.visible = false;
-    for (const list of [S.pedestrians, S.cops]) {
-      if (!Array.isArray(list)) continue;
-      for (const ped of list) {
-        if (ped && (ped.isMarcus || ped.name === 'Marcus' || ped.id === 'marcus')) {
-          ped.state = 'faded';
-          if (ped.mesh) ped.mesh.visible = false;
-        }
-      }
-    }
   }
 
   function clearOldBodiesOnTimeskip(S) {
@@ -1511,18 +1492,22 @@ window.GTA7 = window.GTA7 || {};
       p.objectiveMarker = 'M';
       p.objectiveTarget = { x: targetX, z: targetZ, label };
     }
-    const markerEl =
-      document.getElementById('mission-marker') ||
-      document.getElementById('m-marker') ||
-      document.querySelector('[data-mission-marker]');
-    if (markerEl) markerEl.textContent = `M: ${label}`;
+    const nextMarker = `M: ${label}`;
+    if (nextMarker !== Story.lastMarkerText) {
+      Story.lastMarkerText = nextMarker;
+      const markerEl =
+        document.getElementById('mission-marker') ||
+        document.getElementById('m-marker') ||
+        document.querySelector('[data-mission-marker]');
+      if (markerEl) markerEl.textContent = nextMarker;
+    }
   }
 
   function syncBeaconPosition(scene, S) {
     if (!Story.casinoBeacon && scene && window.THREE) {
       const beaconGroup = new THREE.Group();
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(4.5, 6.2, 32),
+        new THREE.RingGeometry(4.5, 6.2, 24),
         new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
       );
       ring.rotation.x = -Math.PI / 2;
@@ -1530,14 +1515,14 @@ window.GTA7 = window.GTA7 || {};
       ring.raycast = () => {};
 
       const pillar = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.1, 1.1, 38, 16),
+        new THREE.CylinderGeometry(1.1, 1.1, 38, 12),
         new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.32 })
       );
       pillar.position.y = 19;
       pillar.raycast = () => {};
 
       const halo = new THREE.Mesh(
-        new THREE.RingGeometry(7.2, 8.1, 32),
+        new THREE.RingGeometry(7.2, 8.1, 24),
         new THREE.MeshBasicMaterial({ color: 0x06b6d4, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
       );
       halo.rotation.x = -Math.PI / 2;
@@ -1568,8 +1553,8 @@ window.GTA7 = window.GTA7 || {};
 
   function syncFourYearsLaterState(S, p, resetWanted = false) {
     if (!S) return;
-    clearMarcusCompanion(S);
     if (resetWanted) {
+      clearMarcusCompanion(S);
       clearOldBodiesOnTimeskip(S);
       clearWantedLevel(S, p);
     }
@@ -1597,16 +1582,20 @@ window.GTA7 = window.GTA7 || {};
       );
     }
 
-    S.royalMirageCasino = {
-      x: ROYAL_MIRAGE_CASINO.x,
-      z: ROYAL_MIRAGE_CASINO.z,
-      hasBasementParlors: true,
-      loanShark: 'Vinny "The Clock" Moretti',
-      debtAmount: currentDebt,
-      deadlineHours: 48,
-      lostChip: 'Silver LSPD Lucky Chip',
-      estrangedWife: 'Maya'
-    };
+    if (!S.royalMirageCasino) {
+      S.royalMirageCasino = {
+        x: ROYAL_MIRAGE_CASINO.x,
+        z: ROYAL_MIRAGE_CASINO.z,
+        hasBasementParlors: true,
+        loanShark: 'Vinny "The Clock" Moretti',
+        debtAmount: currentDebt,
+        deadlineHours: 48,
+        lostChip: 'Silver LSPD Lucky Chip',
+        estrangedWife: 'Maya'
+      };
+    } else {
+      S.royalMirageCasino.debtAmount = currentDebt;
+    }
   }
 
   function makeFallbackPersonMesh(jacketHex, accentHex) {
@@ -1632,8 +1621,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function spawnCheeringCrowd(scene, p) {
-    if (!scene) return;
-    if (Story.crowdSpawned && Story.crowdMeshes.some((c) => c && c.mesh && c.mesh.parent === scene)) return;
+    if (!scene || Story.crowdSpawned) return;
     Story.crowdSpawned = true;
 
     const createMesh =
@@ -1670,15 +1658,16 @@ window.GTA7 = window.GTA7 || {};
       m.position.set(baseX, baseY, baseZ);
       m.rotation.y = Math.atan2(ax - baseX, az - baseZ);
       scene.add(m);
-      Story.crowdMeshes.push({ mesh: m, baseX, baseY, baseZ, phase: idx * 0.9, radius: 0.95, hp: 100, alive: true });
+      Story.crowdMeshes.push({ mesh: m, baseX, baseY, baseZ, phase: idx * 0.9, alive: true });
     });
   }
 
   function updateCrowdCheers() {
-    for (const c of Story.crowdMeshes) {
+    for (let i = 0; i < Story.crowdMeshes.length; i++) {
+      const c = Story.crowdMeshes[i];
       if (!c || !c.mesh || !c.alive) continue;
       c.phase += 0.28;
-      c.mesh.position.set(c.baseX, c.baseY + Math.abs(Math.sin(c.phase)) * 0.35, c.baseZ);
+      c.mesh.position.y = c.baseY + Math.abs(Math.sin(c.phase)) * 0.35;
     }
   }
 
@@ -1841,12 +1830,6 @@ window.GTA7 = window.GTA7 || {};
     syncPoliceDrones(S.scene);
     guardAgainstForcefield(S, p);
 
-    if (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state && GTA7.VinnyPrisonMission.state.vinnyCalled) {
-      if (typeof GTA7.VinnyPrisonMission.update === 'function') {
-        GTA7.VinnyPrisonMission.update();
-      }
-    }
-
     if (Story.bannerTimer > 0) {
       Story.bannerTimer--;
       if (Story.bannerTimer === 0 && Story.bannerEl) Story.bannerEl.style.display = 'none';
@@ -1908,6 +1891,7 @@ window.GTA7 = window.GTA7 || {};
   GTA7.syncCasinoPocketGearVisuals = function () {
     const S = GTA7.State;
     const p = S && S.player;
+    Story.interiorPickupsHidden = false;
     removeInteriorCasinoPickups(S && S.scene);
     ensureBackPocketGear(S, p);
     bindPocketRaycast();
