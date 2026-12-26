@@ -285,7 +285,6 @@ GTA7.Models = {
       for (const c of colliders) {
         const dx = c.x - x;
         const dz = c.z - z;
-        // Three.js Y rotation maps local (dx, dz) to world (dx*cos + dz*sin, -dx*sin + dz*cos)
         c.x = x + dx * cosY + dz * sinY;
         c.z = z - dx * sinY + dz * cosY;
         const rotW = Math.abs(c.halfW * cosY) + Math.abs(c.halfD * sinY);
@@ -309,7 +308,6 @@ GTA7.Models = {
     return { group, colliders, roof };
   },
 
-  // Helper to make your SWAT-helicopter mission tower solid (AABB/Box3 colliders)
   createSolidTowerColliders(towerObj, padding = 0) {
     if (!towerObj) return [];
     towerObj.updateMatrixWorld(true);
@@ -332,7 +330,6 @@ GTA7.Models = {
   },
 
   createParachuteMesh() {
-    // unchanged
     const group = new THREE.Group();
     const pack = new THREE.Mesh(
       new THREE.BoxGeometry(1.05, 1.25, 0.45),
@@ -374,9 +371,10 @@ GTA7.Models = {
     return group;
   },
 
-  createVehicleMesh(type, colorHex) {
-    // unchanged
+  createVehicleMesh(type, colorHex, options = {}) {
     const group = new THREE.Group();
+    const scale = typeof options.scale === 'number' && options.scale > 0 ? options.scale : 1;
+
     const addWheels = (len, wid, radius = 0.85) => {
       const wheelMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.75, metalness: 0.2 });
       const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.9 });
@@ -397,6 +395,7 @@ GTA7.Models = {
         group.add(wheel, rim);
       });
     };
+
     if (type === 'tank') {
       const armorMat = new THREE.MeshStandardMaterial({ color: 0x3f4e3c, roughness: 0.55, metalness: 0.45 });
       const treadMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85, metalness: 0.3 });
@@ -419,8 +418,10 @@ GTA7.Models = {
       turretGroup.add(turret, barrel);
       group.add(turretGroup);
       group.userData.turret = turretGroup;
+      if (scale !== 1) group.scale.setScalar(scale);
       return group;
     }
+
     if (type === 'helicopter') {
       const hullMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.22, metalness: 0.75 });
       const glassMat = new THREE.MeshStandardMaterial({ color: 0x071324, roughness: 0.08, metalness: 0.95 });
@@ -456,8 +457,10 @@ GTA7.Models = {
       tailRotor.position.set(0.35, 3.5, -10.6);
       group.add(tailRotor);
       group.userData.tailRotor = tailRotor;
+      if (scale !== 1) group.scale.setScalar(scale);
       return group;
     }
+
     if (type === 'jet') {
       const hullMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.22, metalness: 0.78 });
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.85 });
@@ -477,8 +480,10 @@ GTA7.Models = {
       canopy.scale.set(0.85, 0.75, 2.4);
       canopy.position.set(0, 3.55, 4.2);
       group.add(canopy);
+      if (scale !== 1) group.scale.setScalar(scale);
       return group;
     }
+
     if (type === 'plane') {
       const fuselageMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.65 });
       const accentMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.25, metalness: 0.5 });
@@ -491,8 +496,10 @@ GTA7.Models = {
       const tail = new THREE.Mesh(new THREE.BoxGeometry(1.3, 9, 6.5), accentMat);
       tail.position.set(0, 9.5, -15);
       group.add(tail);
+      if (scale !== 1) group.scale.setScalar(scale);
       return group;
     }
+
     if (type === 'tram' || type === 'bus') {
       const isTram = type === 'tram';
       const len = isTram ? 28 : 19;
@@ -504,8 +511,10 @@ GTA7.Models = {
       glass.position.y = 3.7;
       group.add(glass);
       addWheels(len, 4.6, 0.95);
+      if (scale !== 1) group.scale.setScalar(scale);
       return group;
     }
+
     const isEmergency = type === 'police' || type === 'ambulance';
     const width = type === 'ambulance' ? 4.3 : 3.7;
     const height = type === 'ambulance' ? 3.7 : 2.15;
@@ -577,11 +586,11 @@ GTA7.Models = {
       group.userData.sirenBlue = blueBar;
     }
     addWheels(length, width, 0.82);
+    if (scale !== 1) group.scale.setScalar(scale);
     return group;
   },
 
   createHumanMesh(options = {}) {
-    // unchanged
     const isPlayer = !!options.isPlayer;
     const isCop = !!options.isCop;
     const jacketHex = options.jacketHex || (isCop ? 0x1e3a8a : isPlayer ? 0x0f172a : 0x38bdf8);
