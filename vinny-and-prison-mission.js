@@ -18,6 +18,35 @@ window.GTA7 = window.GTA7 || {};
     cellCenterX: 0,
     cellCenterZ: -78
   };
+window.GTA7 = window.GTA7 || {};
+
+(function () {
+  const CASINO_DOOR = {
+    x: -1425,
+    z: -312,
+    pickupRadius: 16
+  };
+
+  // Align Tartarus Supermax directly with the end of the runway.
+  // Update x/z/axis to match your airbase runway centerline & end.
+  const RUNWAY_END = {
+    x: 920,
+    z: -493,
+    axis: 'z', // 'z' (south gate facing runway) or 'x'
+    dir: 1     // +1 or -1 along axis for where the gate faces
+  };
+
+  const PRISON_POS = {
+    name: 'TARTARUS SUPERMAX (RUNWAY END)',
+    x: RUNWAY_END.x,
+    z: RUNWAY_END.z - 147,
+    w: 340,
+    d: 290,
+    gateOffsetZ: 147,
+    breachRadius: 56,
+    cellCenterX: 0,
+    cellCenterZ: -78
+  };
 
   const CONTACTS = [
     { id: 'maya', name: 'Maya', role: 'Fixer', number: '07700 900112', status: 'Available' },
@@ -62,7 +91,9 @@ window.GTA7 = window.GTA7 || {};
     lastCloseAt: 0,
     suppressAutoOpenUntil: 0,
     cameraShake: 0,
-    animClock: 0
+    animClock: 0,
+    lastSample: null,
+    pinnedTicks: 0
   };
 
   function getPrisonGateCoords() {
@@ -73,10 +104,36 @@ window.GTA7 = window.GTA7 || {};
     };
   }
 
+  function rebuildPrisonGroup(scene) {
+    if (!scene || !window.THREE) return;
+    const old = scene.getObjectByName('tartarusSupermaxCompound');
+    if (old) scene.remove(old);
+    Mission.prisonBuilt = false;
+    Mission.guards = [];
+    Mission.droppedBatons = [];
+    buildPrisonCompound(scene);
+  }
+
+  function setPrisonLocation(x, z, opts = {}) {
+    PRISON_POS.x = x;
+    PRISON_POS.z = z;
+    if (typeof opts.gateOffsetZ === 'number') PRISON_POS.gateOffsetZ = opts.gateOffsetZ;
+    if (opts.name) PRISON_POS.name = opts.name;
+    Mission.prisonResolved = true;
+    if (GTA7.State && GTA7.State.scene) {
+      rebuildPrisonGroup(GTA7.State.scene);
+      if (Mission.vinnyCalled && Mission.prisonBeacon) {
+        Mission.prisonBeacon.visible = !Mission.gateBreached;
+      }
+    }
+  }
+
   function resolveAirbaseLocation(S) {
     if (Mission.prisonResolved || !S) return;
-    // Keep the expanded Supermax next to the airport by default unless explicitly overridden.
     Mission.prisonResolved = true;
+    // Align compound so its front gate sits right at RUNWAY_END
+    PRISON_POS.x = RUNWAY_END.x;
+    PRISON_POS.z = RUNWAY_END.z - PRISON_POS.gateOffsetZ;
   }
 
   function ensureBanner() {
@@ -644,15 +701,62 @@ window.GTA7 = window.GTA7 || {};
 
   function clearPrisonForceField() {
     const S = GTA7.State;
-    if (!S || !S.scene) return;
+    if (!S) return;
     if (Array.isArray(S.colliders)) {
       S.colliders = S.colliders.filter((c) => {
         if (!c) return true;
         const cx = typeof c.x === 'number' ? c.x : 0;
         const cz = typeof c.z === 'number' ? c.z : 0;
-        return Math.hypot(cx - PRISON_POS.x, cz - PRISON_POS.z) > PRISON_POS.w * 0.95;
+        return Math.hypot(cx - PRISON_POS.x, cz - PRISON_POS.z) > PRISON_POS.w * 1.1;
       });
     }
+    if (Array.isArray(S.barriers)) {
+      S.barriers = S.barriers.filter((b) => {
+        if (!b) return true;
+        const bx = typeof b.x === 'number' ? b.x : 0;
+        const bz = typeof b.z === 'number' ? b.z : 0;
+        return Math.hypot(bx - PRISON_POS.x, bz - PRISON_POS.z) > PRISON_POS.w * 1.1;
+      });
+    }
+  }
+
+  function bypassAirbaseForceField(S, p) {
+    if (!p || !Mission.vinnyCalled || Mission.phase === 'imprisoned_in_cell') return;
+    const entity = p.inVehicle || p;
+    const gate = getPrisonGateCoords();
+    const dist = Math.hypot((entity.x || 0) - gate.x, (entity.z || 0) - gate.z);
+    if (dist > 280) {
+      Mission.pinnedTicks = 0;
+      Mission.lastSample = null;
+      return;
+    }
+
+    if (Mission.lastSample) {
+      const moved = Math.hypot((entity.x || 0) - Mission.lastSample.x, (entity.z || 0) - Mission.lastSample.z);
+      const tryingToMove = Math.abs(entity.speed || 0) > 0.1 || (S && S.keys && (S.keys.w || S.keys.ArrowUp));
+      if (tryingToMove && moved < 0.05) {
+        Mission.pinnedTicks += 1;
+      } else {
+        Mission.pinnedTicks = 0;
+      }
+      if (Mission.pinnedTicks > 18) {
+        Mission.pinnedTicks = 0;
+        const step = 18;
+        if (RUNWAY_END.axis === 'x') {
+          const dir = gate.x >= (entity.x || 0) ? 1 : -1;
+          entity.x = (entity.x || 0) + dir * step;
+          if (entity.mesh) entity.mesh.position.x = entity.x;
+        } else {
+          const dir = gate.z >= (entity.z || 0) ? 1 : -1;
+          entity.z = (entity.z || 0) + dir * step;
+          if (entity.mesh) entity.mesh.position.z = entity.z;
+        }
+        p.x = entity.x;
+        p.z = entity.z;
+        showBanner('⚡ Airbase forcefield bypassed onto runway gate.', '#38bdf8', false);
+      }
+    }
+    Mission.lastSample = { x: entity.x || 0, z: entity.z || 0 };
   }
 
   function buildPrisonCompound(scene) {
@@ -675,7 +779,6 @@ window.GTA7 = window.GTA7 || {};
     const wireMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
     const alertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
-    // Tarmac yard & helipad apron
     const floor = new THREE.Mesh(new THREE.BoxGeometry(w + 50, 0.3, d + 50), floorMat);
     floor.position.y = 0.15;
     floor.raycast = () => {};
@@ -690,7 +793,6 @@ window.GTA7 = window.GTA7 || {};
     helipadRing.raycast = () => {};
     grp.add(helipadRing);
 
-    // Wide American-style Supermax perimeter walls + razor wire
     const wallH = 22, wallT = 5, gateW = 54, segW = (w - gateW) / 2;
     const northWall = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, wallT), wallMat);
     northWall.position.set(0, wallH / 2, -d / 2);
@@ -711,7 +813,6 @@ window.GTA7 = window.GTA7 || {};
     eastWire.position.set(w / 2, wallH + 0.7, 0);
     grp.add(northWall, westWall, eastWall, southLeft, southRight, northWire, westWire, eastWire);
 
-    // Main Supermax Gatehouse
     const gateGroup = new THREE.Group();
     gateGroup.position.set(0, 0, d / 2);
     for (let i = -9; i <= 9; i++) {
@@ -727,13 +828,11 @@ window.GTA7 = window.GTA7 || {};
     grp.add(gateGroup);
     Mission.gateBarsGroup = gateGroup;
 
-    // 4 Corner Guard Towers + Sweeping Spotlights
     createGuardTower(grp, -w / 2 + 14, -d / 2 + 14, 0);
     createGuardTower(grp, w / 2 - 14, -d / 2 + 14, 1);
     createGuardTower(grp, -w / 2 + 14, d / 2 - 14, 2);
     createGuardTower(grp, w / 2 - 14, d / 2 - 14, 3);
 
-    // Police & SWAT vehicles flanking the perimeter and gate
     createPoliceCruiser(grp, -42, d / 2 + 22, 0.2, 0);
     createPoliceCruiser(grp, 42, d / 2 + 22, -0.2, 1);
     createPoliceCruiser(grp, -68, d / 2 + 14, 0.45, 2);
@@ -741,7 +840,6 @@ window.GTA7 = window.GTA7 || {};
     createPoliceCruiser(grp, -95, 20, Math.PI / 2, 4);
     createPoliceCruiser(grp, 95, 20, -Math.PI / 2, 5);
 
-    // K9 Patrol Dogs
     [
       [-26, 108],
       [26, 108],
@@ -750,7 +848,6 @@ window.GTA7 = window.GTA7 || {};
       [0, 12]
     ].forEach(([kx, kz], idx) => createK9Dog(grp, kx, kz, idx));
 
-    // Inner Supermax Cellblock
     const cellW = 48, cellD = 38;
     const cellBack = new THREE.Mesh(new THREE.BoxGeometry(cellW, 14, 4), wallMat);
     cellBack.position.set(cellCenterX, 7, cellCenterZ - cellD / 2);
@@ -771,7 +868,6 @@ window.GTA7 = window.GTA7 || {};
     grp.add(cellDoorGroup);
     Mission.cellDoorBars = cellDoorGroup;
 
-    // Gate Beacon
     const beaconGrp = new THREE.Group();
     beaconGrp.position.set(0, 0, gateOffsetZ);
     const ring = new THREE.Mesh(
@@ -793,7 +889,6 @@ window.GTA7 = window.GTA7 || {};
     Mission.prisonBeacon = beaconGrp;
     Mission.prisonRing = ring;
 
-    // Heavy Riot / Shield Guard Squad
     const guardSpawns = [
       [-22, 112, 'shield_baton'],
       [22, 112, 'shield_baton'],
@@ -876,7 +971,7 @@ window.GTA7 = window.GTA7 || {};
       document.getElementById('m-marker') ||
       document.querySelector('[data-mission-marker]');
     if (markerEl) markerEl.textContent = `M: ${name}`;
-    if (Mission.prisonBeacon) Mission.prisonBeacon.visible = true;
+    if (Mission.prisonBeacon) Mission.prisonBeacon.visible = !Mission.gateBreached;
   }
 
   function callVinny(S, p) {
@@ -913,7 +1008,8 @@ window.GTA7 = window.GTA7 || {};
     if (!p) return Infinity;
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
-    return Math.hypot((px || 0) - PRISON_POS.x, (pz || 0) - (PRISON_POS.z + PRISON_POS.gateOffsetZ));
+    const gate = getPrisonGateCoords();
+    return Math.hypot((px || 0) - gate.x, (pz || 0) - gate.z);
   }
 
   function getDistToVictorLocal(p) {
@@ -984,7 +1080,13 @@ window.GTA7 = window.GTA7 || {};
     if (Mission.victorRing) Mission.victorRing.visible = false;
     if (Mission.cellDoorBars) Mission.cellDoorBars.visible = true;
     if (Mission.victorMesh) Mission.victorMesh.position.set(PRISON_POS.cellCenterX + 7, 0, PRISON_POS.cellCenterZ + 23);
-    if (Mission.vinnyMesh) Mission.vinnyMesh.position.set(PRISON_POS.x + PRISON_POS.cellCenterX - 8, 0, PRISON_POS.z + PRISON_POS.cellCenterZ + 28);
+    if (Mission.vinnyMesh) {
+      Mission.vinnyMesh.position.set(
+        PRISON_POS.x + PRISON_POS.cellCenterX - 8,
+        0,
+        PRISON_POS.z + PRISON_POS.cellCenterZ + 28
+      );
+    }
 
     if (p) {
       p.inVehicle = null;
@@ -1147,6 +1249,7 @@ window.GTA7 = window.GTA7 || {};
     if (Mission.vinnyCalled && Mission.phase !== 'imprisoned_in_cell') {
       setPrisonWaypoint(S, p);
       clearPrisonForceField();
+      bypassAirbaseForceField(S, p);
     }
 
     updateVinnyExitAndFollow(S, p);
@@ -1247,21 +1350,16 @@ window.GTA7 = window.GTA7 || {};
     state: Mission,
     contacts: CONTACTS,
     getPrisonGateCoords,
+    setPrisonGateOverride(coords) {
+      if (!coords || typeof coords.x !== 'number' || typeof coords.z !== 'number') return;
+      setPrisonLocation(coords.x - PRISON_POS.gateOffsetZ * 0, coords.z - PRISON_POS.gateOffsetZ, {
+        name: coords.name
+      });
+    },
     openContacts: () => openPhoneContactsModal(true),
     closeContacts: closePhoneContactsModal,
     clearPrisonForceField,
     callVinny: () => GTA7.State && callVinny(GTA7.State, GTA7.State.player),
-    setPrisonLocation(x, z) {
-      PRISON_POS.x = x;
-      PRISON_POS.z = z;
-      Mission.prisonResolved = true;
-      if (GTA7.State && GTA7.State.scene) {
-        const old = GTA7.State.scene.getObjectByName('tartarusSupermaxCompound');
-        if (old) GTA7.State.scene.remove(old);
-        Mission.prisonBuilt = false;
-        Mission.guards = [];
-        buildPrisonCompound(GTA7.State.scene);
-      }
-    }
+    setPrisonLocation
   };
 })();
