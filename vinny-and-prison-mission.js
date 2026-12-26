@@ -11,12 +11,12 @@ window.GTA7 = window.GTA7 || {};
     name: 'TARTARUS SUPERMAX (AIRBASE MILITARY BUILDING)',
     x: 920,
     z: -640,
-    w: 220,
-    d: 190,
-    gateOffsetZ: 97,
-    breachRadius: 34,
+    w: 340,
+    d: 290,
+    gateOffsetZ: 147,
+    breachRadius: 48,
     cellCenterX: 0,
-    cellCenterZ: -64
+    cellCenterZ: -78
   };
 
   const CONTACTS = [
@@ -27,7 +27,7 @@ window.GTA7 = window.GTA7 || {};
   ];
 
   const SLOT_USE_RADIUS = 8.5;
-  const MODAL_REOPEN_COOLDOWN_MS = 250;
+  const MODAL_REOPEN_COOLDOWN_MS = 1800;
 
   const Mission = {
     hasPhoneAndWallet: false,
@@ -45,6 +45,9 @@ window.GTA7 = window.GTA7 || {};
     cellLocked: false,
     prisonBeacon: null,
     prisonRing: null,
+    spotlights: [],
+    policeLights: [],
+    k9Dogs: [],
     guards: [],
     droppedBatons: [],
     hasGuardBaton: false,
@@ -57,7 +60,9 @@ window.GTA7 = window.GTA7 || {};
     cellHudEl: null,
     keyBound: false,
     lastCloseAt: 0,
-    cameraShake: 0
+    suppressAutoOpenUntil: 0,
+    cameraShake: 0,
+    animClock: 0
   };
 
   function getPrisonGateCoords() {
@@ -70,36 +75,7 @@ window.GTA7 = window.GTA7 || {};
 
   function resolveAirbaseLocation(S) {
     if (Mission.prisonResolved || !S) return;
-    const candidates = [
-      S.airbaseMilitaryBuilding,
-      S.militaryBuilding,
-      S.airbase,
-      S.militaryBase,
-      S.airfield,
-      S.airport && S.airport.militaryBuilding
-    ];
-    for (const c of candidates) {
-      if (c && typeof c.x === 'number' && typeof c.z === 'number') {
-        PRISON_POS.x = c.x;
-        PRISON_POS.z = c.z;
-        Mission.prisonResolved = true;
-        return;
-      }
-    }
-    if (S.scene && typeof S.scene.traverse === 'function') {
-      let found = null;
-      S.scene.traverse((obj) => {
-        if (found || !obj || !obj.name) return;
-        const n = obj.name.toLowerCase();
-        if (n.includes('airbase') || n.includes('military') || n.includes('hangar') || n.includes('airfield_building')) {
-          found = obj;
-        }
-      });
-      if (found && found.position) {
-        PRISON_POS.x = found.position.x;
-        PRISON_POS.z = found.position.z;
-      }
-    }
+    // Keep the expanded Supermax next to the airport by default unless explicitly overridden.
     Mission.prisonResolved = true;
   }
 
@@ -157,7 +133,7 @@ window.GTA7 = window.GTA7 || {};
       'box-shadow:0 10px 24px rgba(0,0,0,0.7)'
     ].join(';');
     btn.textContent = '📞 Tap Phone to Call Vinny';
-    btn.addEventListener('click', () => openPhoneContactsModal());
+    btn.addEventListener('click', () => openPhoneContactsModal(true));
     hud.appendChild(btn);
     Mission.phoneBtnEl = btn;
     return btn;
@@ -211,19 +187,40 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  function hideAllSlotModals() {
+    ['#pocket-gear-modal', '#royal-mirage-slots-modal', '#pin-slot-modal', '#pin-slot-overlay'].forEach((sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        el.style.display = 'none';
+        el.classList.add('hidden');
+      });
+    });
+  }
+
   function closePhoneContactsModal() {
-    Mission.lastCloseAt = performance.now();
+    const now = performance.now();
+    Mission.lastCloseAt = now;
+    Mission.suppressAutoOpenUntil = now + MODAL_REOPEN_COOLDOWN_MS;
     Mission.callStatusText = '';
-    const modal = document.getElementById('pocket-gear-modal');
-    if (modal) modal.style.display = 'none';
-    const p = GTA7.State && GTA7.State.player;
-    if (p && p.activeModal === 'pocket_gear') p.activeModal = null;
+    hideAllSlotModals();
+
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (p) p.activeModal = null;
+
     if (typeof GTA7.closePocketUi === 'function' && !GTA7._closingFromMission) {
       GTA7._closingFromMission = true;
       try {
         GTA7.closePocketUi();
       } finally {
         GTA7._closingFromMission = false;
+      }
+    }
+    if (typeof GTA7.closeRoyalMirageBasementSlots === 'function' && !GTA7._closingSlotsFromMission) {
+      GTA7._closingSlotsFromMission = true;
+      try {
+        GTA7.closeRoyalMirageBasementSlots();
+      } finally {
+        GTA7._closingSlotsFromMission = false;
       }
     }
   }
@@ -241,9 +238,6 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function isNearAnySlotMachine(S, p) {
-    if (typeof GTA7.isWithinPenumbraMachineRange === 'function') {
-      return GTA7.isWithinPenumbraMachineRange();
-    }
     if (!p || !p.hasCasinoPhone || !window.THREE) return false;
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
@@ -278,7 +272,7 @@ window.GTA7 = window.GTA7 || {};
 
     titleEl.textContent = '📱 PHONE • CONTACTS';
     bodyEl.innerHTML = `
-      <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">USE PREV / NEXT (OR ↑/↓) TO CYCLE • PRESS CALL</div>
+      <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">USE PREV / NEXT (OR ↑/↓) TO CYCLE • PRESS CALL • ESC / X TO CLOSE</div>
       <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;">
         ${CONTACTS.map((c, idx) => {
           const selected = idx === Mission.selectedContactIndex;
@@ -297,7 +291,7 @@ window.GTA7 = window.GTA7 || {};
       <div style="background:#070d19;border:1px solid #334155;border-radius:10px;padding:10px;font-size:12px;margin-bottom:10px;">
         <div><strong>Selected:</strong> ${active.name} (${active.number})</div>
         <div id="vp-call-status" style="margin-top:4px;color:${Mission.vinnyCalled && isVinny ? '#4ade80' : '#facc15'};">
-          ${Mission.callStatusText || (vinnyDisabled ? 'Vinny is already with you. Follow [M] to Tartarus Prison.' : isVinny ? 'Ready to call Vinny outside the casino.' : 'No response from this contact right now.')}
+          ${Mission.callStatusText || (vinnyDisabled ? 'Vinny is already with you. Follow [M] to Tartarus Supermax.' : isVinny ? 'Ready to call Vinny outside the casino.' : 'No response from this contact right now.')}
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;${nearSlot ? 'margin-bottom:8px;' : ''}">
@@ -365,8 +359,8 @@ window.GTA7 = window.GTA7 || {};
     modal.style.display = 'flex';
   }
 
-  function openPhoneContactsModal() {
-    if (performance.now() - Mission.lastCloseAt < MODAL_REOPEN_COOLDOWN_MS) return;
+  function openPhoneContactsModal(explicitUserAction = false) {
+    if (!explicitUserAction && performance.now() < Mission.suppressAutoOpenUntil) return;
     const S = GTA7.State;
     const p = S && S.player;
     if (!p || !(p.hasCasinoPhone && p.hasCasinoWallet)) {
@@ -382,11 +376,11 @@ window.GTA7 = window.GTA7 || {};
     GTA7._vinnyPhoneWrapped = true;
     const origOpenPhone = GTA7.openPocketPhone;
     GTA7.openPocketPhone = function () {
-      if (performance.now() - Mission.lastCloseAt < MODAL_REOPEN_COOLDOWN_MS) return;
+      if (performance.now() < Mission.suppressAutoOpenUntil) return;
       const S = GTA7.State;
       const p = S && S.player;
       if (p && p.hasCasinoPhone && p.hasCasinoWallet) {
-        openPhoneContactsModal();
+        openPhoneContactsModal(true);
         return;
       }
       return origOpenPhone.apply(this, arguments);
@@ -409,6 +403,7 @@ window.GTA7 = window.GTA7 || {};
       GTA7._slotGuardWrapped = true;
       const origOpen = GTA7.openRoyalMirageBasementSlots;
       GTA7.openRoyalMirageBasementSlots = function () {
+        if (performance.now() < Mission.suppressAutoOpenUntil) return;
         const S = GTA7.State;
         const p = S && S.player;
         if (!isNearAnySlotMachine(S, p)) {
@@ -416,19 +411,6 @@ window.GTA7 = window.GTA7 || {};
           return;
         }
         return origOpen.apply(this, arguments);
-      };
-    }
-    if (typeof GTA7.spinSlotMachine === 'function' && !GTA7._spinGuardWrapped) {
-      GTA7._spinGuardWrapped = true;
-      const origSpin = GTA7.spinSlotMachine;
-      GTA7.spinSlotMachine = function () {
-        const S = GTA7.State;
-        const p = S && S.player;
-        if (!isNearAnySlotMachine(S, p)) {
-          showBanner(`Walk within ${SLOT_USE_RADIUS}m of a slot machine first!`, '#facc15', false);
-          return;
-        }
-        return origSpin.apply(this, arguments);
       };
     }
   }
@@ -483,12 +465,12 @@ window.GTA7 = window.GTA7 || {};
     const grp = new THREE.Group();
     if (kind === 'shield_baton') {
       const shield = new THREE.Mesh(
-        new THREE.BoxGeometry(1.45, 2.1, 0.22),
-        new THREE.MeshStandardMaterial({ color: 0x0284c7, transparent: true, opacity: 0.88 })
+        new THREE.BoxGeometry(1.55, 2.25, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, transparent: true, opacity: 0.9 })
       );
-      shield.position.set(-0.35, 1.65, 0.72);
+      shield.position.set(-0.35, 1.65, 0.75);
       const baton = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.1, 1.75, 10),
+        new THREE.CylinderGeometry(0.09, 0.11, 1.85, 10),
         new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.35 })
       );
       baton.position.set(0.85, 1.9, 0.75);
@@ -496,7 +478,7 @@ window.GTA7 = window.GTA7 || {};
       grp.add(shield, baton);
     } else {
       const baton = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.1, 1.75, 10),
+        new THREE.CylinderGeometry(0.09, 0.11, 1.85, 10),
         new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.35 })
       );
       baton.position.y = 0.85;
@@ -531,12 +513,103 @@ window.GTA7 = window.GTA7 || {};
       kind,
       mesh,
       weapon,
-      hp: kind === 'shield_baton' ? 110 : 90,
+      hp: kind === 'shield_baton' ? 120 : 95,
       alive: true,
       droppedBaton: false,
       swingPhase: idx * 0.7,
       hitCooldown: 0
     };
+  }
+
+  function createGuardTower(parentGrp, x, z, idx) {
+    const tower = new THREE.Group();
+    tower.name = `supermaxGuardTower_${idx}`;
+    tower.position.set(x, 0, z);
+
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x1d4ed8, emissiveIntensity: 0.45 });
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(16, 22, 16), legMat);
+    base.position.y = 11;
+    base.raycast = () => {};
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(22, 10, 22), cabinMat);
+    cabin.position.y = 26;
+    cabin.raycast = () => {};
+
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(22.4, 3.2, 22.4), glassMat);
+    slit.position.y = 26.5;
+    slit.raycast = () => {};
+
+    const beamPivot = new THREE.Group();
+    beamPivot.position.set(0, 32, 0);
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(16, 78, 16, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    cone.position.set(0, -36, 28);
+    cone.rotation.x = Math.PI * 0.36;
+    cone.raycast = () => {};
+    beamPivot.add(cone);
+
+    tower.add(base, cabin, slit, beamPivot);
+    parentGrp.add(tower);
+    Mission.spotlights.push({ pivot: beamPivot, phase: idx * 1.57 });
+  }
+
+  function createPoliceCruiser(parentGrp, x, z, rotY, idx) {
+    const car = new THREE.Group();
+    car.name = `supermaxPoliceCruiser_${idx}`;
+    car.position.set(x, 0, z);
+    car.rotation.y = rotY;
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+    const redMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const blueMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.8, 12.2), bodyMat);
+    chassis.position.y = 1.4;
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.5, 12.0), whiteMat);
+    hood.position.y = 2.05;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.5, 5.8), bodyMat);
+    cabin.position.set(0, 2.95, -0.4);
+
+    const redLight = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.65, 0.9), redMat);
+    redLight.position.set(-1.1, 3.9, -0.4);
+    const blueLight = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.65, 0.9), blueMat);
+    blueLight.position.set(1.1, 3.9, -0.4);
+
+    car.add(chassis, hood, cabin, redLight, blueLight);
+    parentGrp.add(car);
+    Mission.policeLights.push({ redLight, blueLight, phase: idx * 0.9 });
+  }
+
+  function createK9Dog(parentGrp, x, z, idx) {
+    const dog = new THREE.Group();
+    dog.name = `supermaxK9_${idx}`;
+    dog.position.set(x, 0, z);
+
+    const fur = new THREE.MeshStandardMaterial({ color: 0x291d14, roughness: 0.9 });
+    const vest = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.6 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 2.4), fur);
+    body.position.y = 1.1;
+    const harness = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.65, 1.1), vest);
+    harness.position.set(0, 1.25, 0.2);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.78, 1.05), fur);
+    head.position.set(0, 1.65, 1.35);
+
+    dog.add(body, harness, head);
+    parentGrp.add(dog);
+    Mission.k9Dogs.push({ mesh: dog, baseX: x, baseZ: z, phase: idx * 1.1 });
   }
 
   function spawnDroppedGuardBaton(worldX, worldZ) {
@@ -569,9 +642,25 @@ window.GTA7 = window.GTA7 || {};
     showBanner('PICKED UP GUARD BATON! Heavy hits vs shield guards.', '#4ade80', true);
   }
 
+  function clearPrisonForceField() {
+    const S = GTA7.State;
+    if (!S || !S.scene) return;
+    if (Array.isArray(S.colliders)) {
+      S.colliders = S.colliders.filter((c) => {
+        if (!c) return true;
+        const cx = typeof c.x === 'number' ? c.x : 0;
+        const cz = typeof c.z === 'number' ? c.z : 0;
+        return Math.hypot(cx - PRISON_POS.x, cz - PRISON_POS.z) > PRISON_POS.w * 0.95;
+      });
+    }
+  }
+
   function buildPrisonCompound(scene) {
     if (!scene || !window.THREE || Mission.prisonBuilt) return;
     Mission.prisonBuilt = true;
+    Mission.spotlights = [];
+    Mission.policeLights = [];
+    Mission.k9Dogs = [];
 
     const { x: px, z: pz, w, d, gateOffsetZ, cellCenterX, cellCenterZ } = PRISON_POS;
     const grp = new THREE.Group();
@@ -583,14 +672,26 @@ window.GTA7 = window.GTA7 || {};
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 });
     const barMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.25 });
+    const wireMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
     const alertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), floorMat);
+    // Tarmac yard & helipad apron
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(w + 50, 0.3, d + 50), floorMat);
     floor.position.y = 0.15;
     floor.raycast = () => {};
     grp.add(floor);
 
-    const wallH = 15, wallT = 3.5, gateW = 28, segW = (w - gateW) / 2;
+    const helipadRing = new THREE.Mesh(
+      new THREE.RingGeometry(18, 22, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+    );
+    helipadRing.rotation.x = -Math.PI / 2;
+    helipadRing.position.set(-110, 0.35, -80);
+    helipadRing.raycast = () => {};
+    grp.add(helipadRing);
+
+    // Wide American-style Supermax perimeter walls + razor wire
+    const wallH = 22, wallT = 5, gateW = 54, segW = (w - gateW) / 2;
     const northWall = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, wallT), wallMat);
     northWall.position.set(0, wallH / 2, -d / 2);
     const westWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, d), wallMat);
@@ -602,55 +703,89 @@ window.GTA7 = window.GTA7 || {};
     const southRight = new THREE.Mesh(new THREE.BoxGeometry(segW, wallH, wallT), wallMat);
     southRight.position.set(w / 2 - segW / 2, wallH / 2, d / 2);
 
+    const northWire = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, 2.2), wireMat);
+    northWire.position.set(0, wallH + 0.7, -d / 2);
+    const westWire = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.4, d), wireMat);
+    westWire.position.set(-w / 2, wallH + 0.7, 0);
+    const eastWire = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.4, d), wireMat);
+    eastWire.position.set(w / 2, wallH + 0.7, 0);
+    grp.add(northWall, westWall, eastWall, southLeft, southRight, northWire, westWire, eastWire);
+
+    // Main Supermax Gatehouse
     const gateGroup = new THREE.Group();
     gateGroup.position.set(0, 0, d / 2);
-    for (let i = -5; i <= 5; i++) {
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 12.5, 8), barMat);
-      bar.position.set(i * 2.2, 6.25, 0);
+    for (let i = -9; i <= 9; i++) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 17, 8), barMat);
+      bar.position.set(i * 2.8, 8.5, 0);
       gateGroup.add(bar);
     }
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(gateW + 2, 2.8, wallT + 1.2), darkMat);
-    lintel.position.set(0, 13.5, 0);
-    const titlePlate = new THREE.Mesh(new THREE.BoxGeometry(24, 1.8, 0.7), alertMat);
-    titlePlate.position.set(0, 15.8, 1.8);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(gateW + 6, 4.5, wallT + 2.5), darkMat);
+    lintel.position.set(0, 19.2, 0);
+    const titlePlate = new THREE.Mesh(new THREE.BoxGeometry(44, 3.2, 1.2), alertMat);
+    titlePlate.position.set(0, 23.2, 2.2);
     gateGroup.add(lintel, titlePlate);
     grp.add(gateGroup);
     Mission.gateBarsGroup = gateGroup;
 
-    const cellW = 34, cellD = 26;
-    const cellBack = new THREE.Mesh(new THREE.BoxGeometry(cellW, 10, 3), wallMat);
-    cellBack.position.set(cellCenterX, 5, cellCenterZ - cellD / 2);
-    const cellLeft = new THREE.Mesh(new THREE.BoxGeometry(3, 10, cellD), wallMat);
-    cellLeft.position.set(cellCenterX - cellW / 2, 5, cellCenterZ);
-    const cellRight = new THREE.Mesh(new THREE.BoxGeometry(3, 10, cellD), wallMat);
-    cellRight.position.set(cellCenterX + cellW / 2, 5, cellCenterZ);
+    // 4 Corner Guard Towers + Sweeping Spotlights
+    createGuardTower(grp, -w / 2 + 14, -d / 2 + 14, 0);
+    createGuardTower(grp, w / 2 - 14, -d / 2 + 14, 1);
+    createGuardTower(grp, -w / 2 + 14, d / 2 - 14, 2);
+    createGuardTower(grp, w / 2 - 14, d / 2 - 14, 3);
+
+    // Police & SWAT vehicles flanking the perimeter and gate
+    createPoliceCruiser(grp, -42, d / 2 + 22, 0.2, 0);
+    createPoliceCruiser(grp, 42, d / 2 + 22, -0.2, 1);
+    createPoliceCruiser(grp, -68, d / 2 + 14, 0.45, 2);
+    createPoliceCruiser(grp, 68, d / 2 + 14, -0.45, 3);
+    createPoliceCruiser(grp, -95, 20, Math.PI / 2, 4);
+    createPoliceCruiser(grp, 95, 20, -Math.PI / 2, 5);
+
+    // K9 Patrol Dogs
+    [
+      [-26, 108],
+      [26, 108],
+      [-54, 48],
+      [54, 48],
+      [0, 12]
+    ].forEach(([kx, kz], idx) => createK9Dog(grp, kx, kz, idx));
+
+    // Inner Supermax Cellblock
+    const cellW = 48, cellD = 38;
+    const cellBack = new THREE.Mesh(new THREE.BoxGeometry(cellW, 14, 4), wallMat);
+    cellBack.position.set(cellCenterX, 7, cellCenterZ - cellD / 2);
+    const cellLeft = new THREE.Mesh(new THREE.BoxGeometry(4, 14, cellD), wallMat);
+    cellLeft.position.set(cellCenterX - cellW / 2, 7, cellCenterZ);
+    const cellRight = new THREE.Mesh(new THREE.BoxGeometry(4, 14, cellD), wallMat);
+    cellRight.position.set(cellCenterX + cellW / 2, 7, cellCenterZ);
     grp.add(cellBack, cellLeft, cellRight);
 
     const cellDoorGroup = new THREE.Group();
     cellDoorGroup.position.set(cellCenterX, 0, cellCenterZ + cellD / 2);
-    for (let i = -6; i <= 6; i++) {
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 9.5, 8), barMat);
-      bar.position.set(i * 2.2, 4.75, 0);
+    for (let i = -9; i <= 9; i++) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 13, 8), barMat);
+      bar.position.set(i * 2.4, 6.5, 0);
       cellDoorGroup.add(bar);
     }
     cellDoorGroup.visible = false;
     grp.add(cellDoorGroup);
     Mission.cellDoorBars = cellDoorGroup;
 
+    // Gate Beacon
     const beaconGrp = new THREE.Group();
     beaconGrp.position.set(0, 0, gateOffsetZ);
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(5.5, 7.6, 32),
+      new THREE.RingGeometry(8, 11, 32),
       new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.35;
+    ring.position.y = 0.45;
     ring.raycast = () => {};
     const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.3, 1.3, 48, 16),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.28 })
+      new THREE.CylinderGeometry(2.2, 2.2, 75, 16),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.3 })
     );
-    pillar.position.y = 24;
+    pillar.position.y = 37.5;
     pillar.raycast = () => {};
     beaconGrp.add(ring, pillar);
     beaconGrp.visible = false;
@@ -658,35 +793,66 @@ window.GTA7 = window.GTA7 || {};
     Mission.prisonBeacon = beaconGrp;
     Mission.prisonRing = ring;
 
+    // Heavy Riot / Shield Guard Squad
     const guardSpawns = [
-      [-12, 74, 'shield_baton'],
-      [12, 74, 'shield_baton'],
-      [-20, 42, 'shield_baton'],
-      [20, 42, 'shield_baton'],
-      [0, 22, 'shield_baton'],
-      [-16, -28, 'shield_baton'],
-      [16, -28, 'shield_baton']
+      [-22, 112, 'shield_baton'],
+      [22, 112, 'shield_baton'],
+      [-34, 86, 'shield_baton'],
+      [34, 86, 'shield_baton'],
+      [0, 74, 'shield_baton'],
+      [-48, 42, 'shield_baton'],
+      [48, 42, 'shield_baton'],
+      [-18, 18, 'shield_baton'],
+      [18, 18, 'shield_baton'],
+      [-24, -26, 'shield_baton'],
+      [24, -26, 'shield_baton'],
+      [0, -34, 'baton']
     ];
     Mission.guards = guardSpawns.map(([gx, gz, kind], idx) => spawnMeleeGuard(grp, gx, gz, kind, idx));
 
     const victorMesh = makeFallbackHumanMesh(0x7f1d1d, 0xfacc15, 0x111827);
-    victorMesh.position.set(cellCenterX, 0, cellCenterZ - 3);
+    victorMesh.position.set(cellCenterX, 0, cellCenterZ - 4);
     victorMesh.name = 'victorPrisonerNPC';
     grp.add(victorMesh);
     Mission.victorMesh = victorMesh;
 
     const vRing = new THREE.Mesh(
-      new THREE.RingGeometry(2.0, 2.8, 28),
+      new THREE.RingGeometry(2.5, 3.6, 28),
       new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
     );
     vRing.rotation.x = -Math.PI / 2;
-    vRing.position.set(cellCenterX, 0.35, cellCenterZ - 3);
+    vRing.position.set(cellCenterX, 0.4, cellCenterZ - 4);
     vRing.raycast = () => {};
     grp.add(vRing);
     Mission.victorRing = vRing;
 
-    grp.add(northWall, westWall, eastWall, southLeft, southRight);
     scene.add(grp);
+    clearPrisonForceField();
+  }
+
+  function animateSupermaxSecurity() {
+    Mission.animClock += 0.05;
+    Mission.spotlights.forEach((s) => {
+      if (s && s.pivot) {
+        s.pivot.rotation.y = Math.sin(Mission.animClock * 0.7 + s.phase) * 0.95;
+      }
+    });
+    Mission.policeLights.forEach((l, i) => {
+      const flash = Math.sin(Mission.animClock * 5.2 + l.phase) > 0;
+      if (l.redLight && l.redLight.material) l.redLight.material.color.setHex(flash ? 0xff0000 : 0x450a0a);
+      if (l.blueLight && l.blueLight.material) l.blueLight.material.color.setHex(!flash ? 0x2563eb : 0x0f172a);
+      if (i % 2 === 1 && l.redLight && l.blueLight) {
+        const tmp = l.redLight.material.color.getHex();
+        l.redLight.material.color.setHex(l.blueLight.material.color.getHex());
+        l.blueLight.material.color.setHex(tmp);
+      }
+    });
+    Mission.k9Dogs.forEach((d) => {
+      if (d && d.mesh) {
+        d.mesh.position.x = d.baseX + Math.sin(Mission.animClock * 1.4 + d.phase) * 14;
+        d.mesh.rotation.y = Math.cos(Mission.animClock * 1.4 + d.phase) > 0 ? Math.PI / 2 : -Math.PI / 2;
+      }
+    });
   }
 
   function setPrisonWaypoint(S, p) {
@@ -695,7 +861,7 @@ window.GTA7 = window.GTA7 || {};
       S.vinnyPickedUp = true;
       S.missionMarker = 'M';
       S.missionStage = 'drive_vinny_to_airbase_prison';
-      S.missionName = 'PRISON BREAKOUT — TARTARUS SUPERMAX';
+      S.missionName = 'SUPERMAX BREAKOUT — TARTARUS';
       S.activeObjective = { id: 'tartarus_prison_run', marker: 'M', label: `M — ${name}`, x: gx, z: gz, targetName: name };
       S.waypoint = { x: gx, z: gz, label: `M: ${name}` };
       S.mMarker = { letter: 'M', x: gx, z: gz, title: name };
@@ -738,8 +904,9 @@ window.GTA7 = window.GTA7 || {};
     S.scene.add(mesh);
     Mission.vinnyMesh = mesh;
 
+    clearPrisonForceField();
     setPrisonWaypoint(S, p);
-    showBanner('VINNY PICKED UP! [M] moved to Tartarus Prison — drive through the gates!', '#4ade80', true);
+    showBanner('VINNY PICKED UP! [M] moved to Tartarus Supermax — drive through the gates!', '#4ade80', true);
   }
 
   function getDistToPrisonGate(p) {
@@ -763,24 +930,24 @@ window.GTA7 = window.GTA7 || {};
     if (Mission.gateBreached) return;
     Mission.gateBreached = true;
     Mission.phase = 'breach_and_fight';
-    Mission.cameraShake = 36;
+    Mission.cameraShake = 42;
     if (Mission.prisonBeacon) Mission.prisonBeacon.visible = false;
 
     if (Mission.gateBarsGroup) {
       Mission.gateBarsGroup.children.forEach((child, i) => {
-        if (i < 11) {
-          child.rotation.z = (i % 2 === 0 ? 1 : -1) * 1.35;
-          child.position.y = 1.1;
-          child.position.z += (i - 5) * 0.9;
+        if (i < 19) {
+          child.rotation.z = (i % 2 === 0 ? 1 : -1) * 1.45;
+          child.position.y = 1.2;
+          child.position.z += (i - 9) * 1.2;
         }
       });
     }
     if (Mission.vinnyMesh) {
       Mission.vinnyMesh.visible = true;
-      Mission.vinnyMesh.position.set(PRISON_POS.x - 9, 0, PRISON_POS.z + PRISON_POS.gateOffsetZ - 14);
+      Mission.vinnyMesh.position.set(PRISON_POS.x - 12, 0, PRISON_POS.z + PRISON_POS.gateOffsetZ - 18);
     }
     if (p) p.weapon = Mission.hasGuardBaton ? 'GUARD_BATON' : 'FISTS';
-    showBanner('GATES OPEN! Fight shield & baton guards, grab a dropped baton, and reach Victor!', '#facc15', true);
+    showBanner('SUPERMAX GATES BREACHED! Fight riot guards, K9 patrols & reach Victor!', '#facc15', true);
   }
 
   function performMeleeStrike(p) {
@@ -791,7 +958,7 @@ window.GTA7 = window.GTA7 || {};
       if (!g.alive || !g.mesh) return;
       const gx = PRISON_POS.x + g.mesh.position.x;
       const gz = PRISON_POS.z + g.mesh.position.z;
-      if (Math.hypot((p.x || 0) - gx, (p.z || 0) - gz) < 10.5) {
+      if (Math.hypot((p.x || 0) - gx, (p.z || 0) - gz) < 11.5) {
         g.hp -= dmg;
         hits += 1;
         if (g.hp <= 0) {
@@ -812,12 +979,12 @@ window.GTA7 = window.GTA7 || {};
     if (Mission.cellLocked) return;
     Mission.cellLocked = true;
     Mission.phase = 'imprisoned_in_cell';
-    Mission.cameraShake = 24;
+    Mission.cameraShake = 28;
 
     if (Mission.victorRing) Mission.victorRing.visible = false;
     if (Mission.cellDoorBars) Mission.cellDoorBars.visible = true;
-    if (Mission.victorMesh) Mission.victorMesh.position.set(PRISON_POS.cellCenterX + 5, 0, PRISON_POS.cellCenterZ + 17);
-    if (Mission.vinnyMesh) Mission.vinnyMesh.position.set(PRISON_POS.x + PRISON_POS.cellCenterX - 6, 0, PRISON_POS.z + PRISON_POS.cellCenterZ + 22);
+    if (Mission.victorMesh) Mission.victorMesh.position.set(PRISON_POS.cellCenterX + 7, 0, PRISON_POS.cellCenterZ + 23);
+    if (Mission.vinnyMesh) Mission.vinnyMesh.position.set(PRISON_POS.x + PRISON_POS.cellCenterX - 8, 0, PRISON_POS.z + PRISON_POS.cellCenterZ + 28);
 
     if (p) {
       p.inVehicle = null;
@@ -874,8 +1041,8 @@ window.GTA7 = window.GTA7 || {};
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
     const inside =
-      Math.abs((px || 0) - PRISON_POS.x) < PRISON_POS.w * 0.55 &&
-      Math.abs((pz || 0) - PRISON_POS.z) < PRISON_POS.d * 0.65;
+      Math.abs((px || 0) - PRISON_POS.x) < PRISON_POS.w * 0.6 &&
+      Math.abs((pz || 0) - PRISON_POS.z) < PRISON_POS.d * 0.7;
     if (!inside && Mission.phase !== 'breach_and_fight') return;
 
     Mission.guards.forEach((g) => {
@@ -883,14 +1050,14 @@ window.GTA7 = window.GTA7 || {};
       const dx = (px || 0) - (PRISON_POS.x + g.mesh.position.x);
       const dz = (pz || 0) - (PRISON_POS.z + g.mesh.position.z);
       const dist = Math.hypot(dx, dz) || 0.0001;
-      if (dist < 62) {
-        g.mesh.position.x += (dx / dist) * 0.22;
-        g.mesh.position.z += (dz / dist) * 0.22;
+      if (dist < 78) {
+        g.mesh.position.x += (dx / dist) * 0.24;
+        g.mesh.position.z += (dz / dist) * 0.24;
         g.mesh.rotation.y = Math.atan2(dx, dz);
         g.swingPhase += 0.26;
         if (g.weapon) g.weapon.rotation.x = Math.PI / 3 + Math.sin(g.swingPhase) * 1.1;
         if (g.hitCooldown > 0) g.hitCooldown--;
-        if (dist < 4.2 && g.hitCooldown === 0 && !p.inVehicle) {
+        if (dist < 4.5 && g.hitCooldown === 0 && !p.inVehicle) {
           g.hitCooldown = 46;
           p.health = Math.max(15, (p.health || 100) - 10);
           Mission.cameraShake = 8;
@@ -942,7 +1109,7 @@ window.GTA7 = window.GTA7 || {};
         }
 
         if ((e.key === 'p' || e.key === 'P') && Mission.hasPhoneAndWallet && !Mission.vinnyCalled) {
-          openPhoneContactsModal();
+          openPhoneContactsModal(true);
         }
       },
       true
@@ -960,6 +1127,7 @@ window.GTA7 = window.GTA7 || {};
     guardSlotPhoneCalls();
     resolveAirbaseLocation(S);
     buildPrisonCompound(S.scene);
+    animateSupermaxSecurity();
 
     if (Mission.bannerTimer > 0) {
       Mission.bannerTimer--;
@@ -978,6 +1146,7 @@ window.GTA7 = window.GTA7 || {};
 
     if (Mission.vinnyCalled && Mission.phase !== 'imprisoned_in_cell') {
       setPrisonWaypoint(S, p);
+      clearPrisonForceField();
     }
 
     updateVinnyExitAndFollow(S, p);
@@ -985,7 +1154,7 @@ window.GTA7 = window.GTA7 || {};
 
     Mission.droppedBatons.forEach((b, idx) => {
       if (!b || b.collected) return;
-      if (Math.hypot((p.x || 0) - b.x, (p.z || 0) - b.z) < 4.2) collectGuardBaton(p, idx);
+      if (Math.hypot((p.x || 0) - b.x, (p.z || 0) - b.z) < 4.5) collectGuardBaton(p, idx);
     });
 
     if (Mission.vinnyCalled && !Mission.gateBreached && getDistToPrisonGate(p) < PRISON_POS.breachRadius) {
@@ -995,14 +1164,14 @@ window.GTA7 = window.GTA7 || {};
     if (
       (Mission.phase === 'breach_and_fight' || Mission.phase === 'free_victor') &&
       !Mission.cellLocked &&
-      getDistToVictorLocal(p) < 11.5
+      getDistToVictorLocal(p) < 13.0
     ) {
       triggerVictorDoubleCross(S, p);
     }
 
     if (Mission.phase === 'imprisoned_in_cell' && p) {
-      p.x = Math.max(PRISON_POS.x + PRISON_POS.cellCenterX - 13, Math.min(PRISON_POS.x + PRISON_POS.cellCenterX + 13, p.x));
-      p.z = Math.max(PRISON_POS.z + PRISON_POS.cellCenterZ - 10, Math.min(PRISON_POS.z + PRISON_POS.cellCenterZ + 9, p.z));
+      p.x = Math.max(PRISON_POS.x + PRISON_POS.cellCenterX - 18, Math.min(PRISON_POS.x + PRISON_POS.cellCenterX + 18, p.x));
+      p.z = Math.max(PRISON_POS.z + PRISON_POS.cellCenterZ - 14, Math.min(PRISON_POS.z + PRISON_POS.cellCenterZ + 14, p.z));
       if (p.mesh) p.mesh.position.set(p.x, p.y || 0, p.z);
     }
 
@@ -1020,8 +1189,8 @@ window.GTA7 = window.GTA7 || {};
       if (Mission.phase === 'call_vinny') {
         banner.textContent = 'Tap phone to call Vinny';
         banner.classList.remove('hidden');
-      } else if (Mission.vinnyCalled && !Mission.gateBreached && getDistToPrisonGate(p) < PRISON_POS.breachRadius + 10) {
-        banner.textContent = 'Drive through the Prison Gates (or [R] to smash)';
+      } else if (Mission.vinnyCalled && !Mission.gateBreached && getDistToPrisonGate(p) < PRISON_POS.breachRadius + 16) {
+        banner.textContent = 'Drive through the Supermax Gates (or [R] to smash)';
         banner.classList.remove('hidden');
       } else if (Mission.phase === 'breach_and_fight') {
         const aliveCount = Mission.guards.filter((g) => g.alive).length;
@@ -1036,7 +1205,7 @@ window.GTA7 = window.GTA7 || {};
     GTA7.handleInteract = function () {
       const S = GTA7.State;
       const p = S && S.player;
-      if (p && p.activeModal === 'pocket_gear') {
+      if (p && p.activeModal) {
         closePhoneContactsModal();
         return;
       }
@@ -1048,12 +1217,12 @@ window.GTA7 = window.GTA7 || {};
           collectGuardBaton(p, uncollectedIdx);
           return;
         }
-        if (Mission.vinnyCalled && !Mission.gateBreached && getDistToPrisonGate(p) < PRISON_POS.breachRadius + 8) {
+        if (Mission.vinnyCalled && !Mission.gateBreached && getDistToPrisonGate(p) < PRISON_POS.breachRadius + 14) {
           breachTartarusGates(S, p);
           return;
         }
         if (Mission.phase === 'breach_and_fight') {
-          if (getDistToVictorLocal(p) < 11.5) {
+          if (getDistToVictorLocal(p) < 13.0) {
             triggerVictorDoubleCross(S, p);
             return;
           }
@@ -1078,8 +1247,9 @@ window.GTA7 = window.GTA7 || {};
     state: Mission,
     contacts: CONTACTS,
     getPrisonGateCoords,
-    openContacts: openPhoneContactsModal,
+    openContacts: () => openPhoneContactsModal(true),
     closeContacts: closePhoneContactsModal,
+    clearPrisonForceField,
     callVinny: () => GTA7.State && callVinny(GTA7.State, GTA7.State.player),
     setPrisonLocation(x, z) {
       PRISON_POS.x = x;
