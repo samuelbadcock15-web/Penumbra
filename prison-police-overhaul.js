@@ -1,0 +1,386 @@
+window.GTA7 = window.GTA7 || {};
+
+(function () {
+  const PRISON_GATE = { x: 630, z: -310 };
+  const STARLIGHT_TOWER = { x: 0, z: -200 };
+
+  const FLEET_SPECS = [
+    { id: 'pd_interceptor', label: 'NCPD Interceptor V8', color: 0x0f172a, accent: 0xf8fafc, w: 2.3, h: 1.5, d: 5.0, maxSpeed: 1.35, mass: 1.1, offset: [-14, 14] },
+    { id: 'pd_swat_van', label: 'SWAT Enforcer Van', color: 0x1e293b, accent: 0x3b82f6, w: 2.8, h: 2.5, d: 6.2, maxSpeed: 1.0, mass: 2.2, offset: [14, 14] },
+    { id: 'pd_k9_suv', label: 'K9 Tactical SUV', color: 0x111827, accent: 0xfacc15, w: 2.5, h: 2.0, d: 5.4, maxSpeed: 1.18, mass: 1.5, offset: [-26, 28] },
+    { id: 'pd_undercover', label: 'Unmarked Charger GT', color: 0x334155, accent: 0x38bdf8, w: 2.25, h: 1.45, d: 4.9, maxSpeed: 1.42, mass: 1.0, offset: [26, 28] },
+    { id: 'pd_riot_truck', label: 'Armored Riot Carrier', color: 0x090d16, accent: 0xef4444, w: 3.1, h: 2.8, d: 7.2, maxSpeed: 0.92, mass: 3.0, offset: [0, 42] }
+  ];
+
+  const Overhaul = {
+    spawned: false,
+    pursuitActive: false,
+    fleet: [],
+    units: [],
+    clock: 0,
+    lastFrameMs: 0,
+    shootBound: false,
+    bannerEl: null,
+    bannerTimer: 0
+  };
+
+  function showNotice(text, color = '#38bdf8') {
+    if (!Overhaul.bannerEl) {
+      const el = document.createElement('div');
+      el.id = 'prison-overhaul-banner';
+      el.style.cssText = 'position:fixed;top:210px;left:50%;transform:translateX(-50%);background:rgba(7,11,24,0.94);border:2px solid #38bdf8;color:#f8fafc;padding:7px 14px;border-radius:10px;font-family:monospace;font-size:12px;font-weight:800;z-index:35;pointer-events:none;display:none;';
+      (document.getElementById('hud') || document.body).appendChild(el);
+      Overhaul.bannerEl = el;
+    }
+    Overhaul.bannerEl.style.borderColor = color;
+    Overhaul.bannerEl.textContent = text;
+    Overhaul.bannerEl.style.display = 'block';
+    Overhaul.bannerTimer = 240;
+  }
+
+  function buildPoliceCarMesh(spec) {
+    const g = new THREE.Group();
+    const chassis = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.w, spec.h * 0.65, spec.d),
+      new THREE.MeshStandardMaterial({ color: spec.color, metalness: 0.72, roughness: 0.25 })
+    );
+    chassis.position.y = spec.h * 0.45;
+
+    const cabin = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.w * 0.88, spec.h * 0.55, spec.d * 0.52),
+      new THREE.MeshStandardMaterial({ color: spec.accent, metalness: 0.5, roughness: 0.3 })
+    );
+    cabin.position.set(0, spec.h * 0.95, -spec.d * 0.05);
+
+    const barR = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.w * 0.38, 0.22, 0.35),
+      new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    );
+    barR.position.set(-spec.w * 0.22, spec.h * 1.32, 0);
+
+    const barB = new THREE.Mesh(
+      new THREE.BoxGeometry(spec.w * 0.38, 0.22, 0.35),
+      new THREE.MeshBasicMaterial({ color: 0x3b82f6 })
+    );
+    barB.position.set(spec.w * 0.22, spec.h * 1.32, 0);
+
+    g.add(chassis, cabin, barR, barB);
+    g.userData.barR = barR;
+    g.userData.barB = barB;
+    return g;
+  }
+
+  function buildUnitMesh(isDog) {
+    const g = new THREE.Group();
+    if (isDog) {
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.65, 1.35),
+        new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.85 })
+      );
+      body.position.y = 0.55;
+      const vest = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.42, 0.65),
+        new THREE.MeshBasicMaterial({ color: 0x2563eb })
+      );
+      vest.position.set(0, 0.68, 0.05);
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.5, 0.55),
+        new THREE.MeshStandardMaterial({ color: 0x1c1917 })
+      );
+      head.position.set(0, 0.85, 0.72);
+      g.add(body, vest, head);
+    } else {
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 1.65, 0.75),
+        new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.45 })
+      );
+      torso.position.y = 1.35;
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.75, 0.75),
+        new THREE.MeshStandardMaterial({ color: 0xe0ac69 })
+      );
+      head.position.y = 2.55;
+      const helmet = new THREE.Mesh(
+        new THREE.BoxGeometry(0.84, 0.35, 0.84),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a })
+      );
+      helmet.position.y = 2.9;
+      g.add(torso, head, helmet);
+    }
+    return g;
+  }
+
+  function spawnPrisonFleetAndUnits(S) {
+    if (Overhaul.spawned || !S || !S.scene || !window.THREE) return;
+    Overhaul.spawned = true;
+    S.vehicles = S.vehicles || [];
+    S.cops = S.cops || [];
+
+    FLEET_SPECS.forEach((spec, idx) => {
+      const x = PRISON_GATE.x + spec.offset[0];
+      const z = PRISON_GATE.z + spec.offset[1];
+      const y = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(x, z, 0) : 0;
+      const mesh = buildPoliceCarMesh(spec);
+      mesh.position.set(x, y, z);
+      S.scene.add(mesh);
+
+      const v = {
+        id: `${spec.id}_${idx}`,
+        name: spec.label,
+        isPolice: true,
+        stealable: true,
+        x, y, z,
+        angle: Math.PI,
+        speed: 0,
+        maxSpeed: spec.maxSpeed,
+        radius: Math.max(spec.w, spec.d) * 0.48,
+        mass: spec.mass,
+        health: 160,
+        exploded: false,
+        mesh,
+        driver: null
+      };
+      S.vehicles.push(v);
+      Overhaul.fleet.push(v);
+    });
+
+    // Spawn 6 prison guards + 4 K9 police dogs registered as real shootable/hittable units
+    for (let i = 0; i < 10; i++) {
+      const isDog = i >= 6;
+      const ang = (i / 10) * Math.PI * 2;
+      const r = isDog ? 18 : 26;
+      const x = PRISON_GATE.x + Math.cos(ang) * r;
+      const z = PRISON_GATE.z + 18 + Math.sin(ang) * r;
+      const y = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(x, z, 0) : 0;
+      const mesh = buildUnitMesh(isDog);
+      mesh.position.set(x, y, z);
+      S.scene.add(mesh);
+
+      const unit = {
+        id: isDog ? `k9_${i}` : `guard_${i}`,
+        type: isDog ? 'k9_dog' : 'prison_guard',
+        isPolice: true,
+        isDog,
+        x, y, z,
+        vx: 0, vy: 0, vz: 0,
+        radius: isDog ? 1.15 : 1.35,
+        health: isDog ? 45 : 85,
+        state: 'patrol', // patrol | chasing | knocked_down | in_car | dead
+        assignedCar: null,
+        mesh
+      };
+      S.cops.push(unit);
+      Overhaul.units.push(unit);
+    }
+  }
+
+  function knockDownUnit(unit, hitX, hitZ, power = 1.4, label = 'DOWN') {
+    if (!unit || unit.state === 'dead') return;
+    unit.health -= power * 55;
+    unit.vx = hitX * Math.max(0.55, power);
+    unit.vz = hitZ * Math.max(0.55, power);
+    unit.vy = 0.45 + Math.min(0.6, power * 0.25);
+
+    if (unit.health <= 0) {
+      unit.state = 'dead';
+      if (unit.mesh) unit.mesh.rotation.x = Math.PI / 2;
+      showNotice(`${unit.isDog ? '🐕 K9' : '👮 GUARD'} ${label}!`, '#facc15');
+    } else {
+      unit.state = 'knocked_down';
+    }
+  }
+
+  function fireShotAtNearestTarget(S, p) {
+    if (!p || p.activeModal) return;
+    const px = p.inVehicle ? p.inVehicle.x : p.x;
+    const pz = p.inVehicle ? p.inVehicle.z : p.z;
+
+    let best = null;
+    let bestDist = 42;
+    Overhaul.units.forEach((u) => {
+      if (u.state === 'dead' || u.state === 'in_car') return;
+      const d = Math.hypot(u.x - px, u.z - pz);
+      if (d < bestDist) {
+        bestDist = d;
+        best = u;
+      }
+    });
+
+    if (best) {
+      const dx = (best.x - px) / Math.max(0.1, bestDist);
+      const dz = (best.z - pz) / Math.max(0.1, bestDist);
+      knockDownUnit(best, dx, dz, 1.35, 'SHOT');
+    }
+  }
+
+  function bindShooting() {
+    if (Overhaul.shootBound) return;
+    Overhaul.shootBound = true;
+    window.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const S = GTA7.State;
+      const p = S && S.player;
+      if (!p || p.activeModal) return;
+      fireShotAtNearestTarget(S, p);
+    });
+  }
+
+  function isEscapeTriggered(S, p) {
+    if (Overhaul.pursuitActive) return true;
+    const gateBroken = Boolean(S && S.prisonGate && S.prisonGate.broken);
+    const finaleOn = Boolean(GTA7.StarlightFinale && GTA7.StarlightFinale.state && GTA7.StarlightFinale.state.active);
+    const farFromPrison = p && Math.hypot((p.x || 0) - PRISON_GATE.x, (p.z || 0) - PRISON_GATE.z) > 65;
+    if (gateBroken || (finaleOn && farFromPrison)) {
+      Overhaul.pursuitActive = true;
+      showNotice('🚨 ALL UNITS: Intercept suspect en route to Starlight Plaza [M]!', '#ef4444');
+      return true;
+    }
+    return false;
+  }
+
+  function tick() {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!S || !p || !S.scene) return;
+
+    spawnPrisonFleetAndUnits(S);
+    bindShooting();
+
+    const now = performance.now();
+    const dt = Overhaul.lastFrameMs ? Math.min(0.1, (now - Overhaul.lastFrameMs) / 1000) : 0.016;
+    Overhaul.lastFrameMs = now;
+    Overhaul.clock += dt;
+
+    if (Overhaul.bannerTimer > 0) {
+      Overhaul.bannerTimer -= 1;
+      if (Overhaul.bannerTimer === 0 && Overhaul.bannerEl) Overhaul.bannerEl.style.display = 'none';
+    }
+
+    const escaping = isEscapeTriggered(S, p);
+    const targetObj = p.inVehicle || p;
+
+    // 1. Solid vehicle-to-vehicle bump so you don't ghost through police cars
+    if (p.inVehicle) {
+      Overhaul.fleet.forEach((v) => {
+        if (v === p.inVehicle || v.exploded) return;
+        const dx = v.x - p.inVehicle.x;
+        const dz = v.z - p.inVehicle.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = (v.radius || 2.4) + (p.inVehicle.radius || 2.2);
+        if (dist > 0.01 && dist < minDist) {
+          const push = (minDist - dist) * 0.55;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          v.x += nx * push;
+          v.z += nz * push;
+          p.inVehicle.x -= nx * push * 0.45;
+          p.inVehicle.z -= nz * push * 0.45;
+          if (v.mesh) v.mesh.position.set(v.x, v.y, v.z);
+        }
+      });
+    }
+
+    // 2. Unit collisions (knockdown with car + ragdoll physics) & car mounting for pursuit
+    Overhaul.units.forEach((u, idx) => {
+      if (u.state === 'dead') {
+        if (u.vy !== 0 || u.y > 0.25) {
+          u.x += u.vx;
+          u.z += u.vz;
+          u.y = Math.max(0.25, u.y + u.vy);
+          u.vy -= 0.03;
+          u.vx *= 0.92;
+          u.vz *= 0.92;
+          if (u.mesh) u.mesh.position.set(u.x, u.y, u.z);
+        }
+        return;
+      }
+
+      if (u.state === 'in_car') return;
+
+      // Car ramming check
+      if (p.inVehicle) {
+        const dx = u.x - p.inVehicle.x;
+        const dz = u.z - p.inVehicle.z;
+        const dist = Math.hypot(dx, dz);
+        const speed = Math.abs(p.inVehicle.speed || 0);
+        if (dist < (p.inVehicle.radius || 2.4) + u.radius && speed > 0.12) {
+          const nx = dx / Math.max(0.01, dist);
+          const nz = dz / Math.max(0.01, dist);
+          knockDownUnit(u, nx, nz, Math.max(1.1, speed * 1.9), 'RAMMED');
+          return;
+        }
+      }
+
+      if (u.state === 'knocked_down') {
+        u.x += u.vx;
+        u.z += u.vz;
+        u.y = Math.max(0, u.y + u.vy);
+        u.vy -= 0.035;
+        u.vx *= 0.9;
+        u.vz *= 0.9;
+        if (u.y === 0 && Math.abs(u.vx) < 0.04) u.state = 'chasing';
+        if (u.mesh) u.mesh.position.set(u.x, u.y, u.z);
+        return;
+      }
+
+      // Mount nearby unoccupied police vehicle once player escapes
+      if (escaping && !u.isDog) {
+        const openCar = Overhaul.fleet.find((c) => !c.driver && c !== p.inVehicle && !c.exploded);
+        if (openCar) {
+          openCar.driver = u;
+          u.assignedCar = openCar;
+          u.state = 'in_car';
+          if (u.mesh) u.mesh.visible = false;
+          return;
+        }
+      }
+
+      // Patrol / chase player on foot
+      const dx = (targetObj.x || 0) - u.x;
+      const dz = (targetObj.z || 0) - u.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 45 && d > 1.5) {
+        const spd = u.isDog ? 0.24 : 0.14;
+        u.x += (dx / d) * spd;
+        u.z += (dz / d) * spd;
+        if (u.mesh) {
+          u.mesh.position.set(u.x, u.y, u.z);
+          u.mesh.rotation.y = Math.atan2(dx, dz);
+        }
+      }
+    });
+
+    // 3. Police fleet flashes lights & chases player to Starlight Plaza when occupied
+    const flash = Math.floor(Overhaul.clock * 6) % 2 === 0;
+    Overhaul.fleet.forEach((v) => {
+      if (v.mesh && v.mesh.userData.barR && v.mesh.userData.barB) {
+        v.mesh.userData.barR.visible = flash;
+        v.mesh.userData.barB.visible = !flash;
+      }
+      if (!v.driver || v === p.inVehicle || v.exploded || !escaping) return;
+
+      const destX = targetObj.x || STARLIGHT_TOWER.x;
+      const destZ = targetObj.z || STARLIGHT_TOWER.z;
+      const dx = destX - v.x;
+      const dz = destZ - v.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 12) {
+        const spd = Math.min(v.maxSpeed * 0.65, dist * 0.08);
+        v.x += (dx / dist) * spd;
+        v.z += (dz / dist) * spd;
+        v.angle = Math.atan2(dx, dz);
+        if (v.mesh) {
+          v.mesh.position.set(v.x, v.y, v.z);
+          v.mesh.rotation.y = v.angle;
+        }
+      }
+    });
+  }
+
+  GTA7.PrisonPoliceOverhaul = {
+    state: Overhaul,
+    spawn: spawnPrisonFleetAndUnits,
+    tick,
+    update: tick
+  };
+})();
