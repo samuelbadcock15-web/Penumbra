@@ -164,6 +164,10 @@ window.GTA7 = window.GTA7 || {};
     return performance.now() < getCooldownDeadline();
   }
 
+  function isFinaleActive() {
+    return Boolean(GTA7.StarlightFinale && GTA7.StarlightFinale.state && GTA7.StarlightFinale.state.active);
+  }
+
   function isVinnyEnRouteOrPrisonPhase(S) {
     const vp = GTA7.VinnyPrisonMission;
     const phase = vp && vp.state && vp.state.phase;
@@ -181,6 +185,14 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function getActiveObjectiveCoords(S) {
+    if (isFinaleActive()) {
+      const f = GTA7.StarlightFinale.state;
+      return {
+        x: f.extractX || 0,
+        z: f.extractZ || -200,
+        name: 'STARLIGHT PLAZA HELIPAD'
+      };
+    }
     if (isVinnyEnRouteOrPrisonPhase(S)) {
       const vp = GTA7.VinnyPrisonMission;
       if (vp && typeof vp.getPrisonGateCoords === 'function') {
@@ -411,6 +423,12 @@ window.GTA7 = window.GTA7 || {};
 
   function syncPoliceDrones(scene, S) {
     if (!scene || !window.THREE) return;
+    if (isFinaleActive() || (S && S.player && S.player.inCellSanctuary)) {
+      Story.policeDrones.forEach((d) => {
+        if (d.mesh) d.mesh.visible = false;
+      });
+      return;
+    }
     if (!Story.dronesBuilt) {
       Story.dronesBuilt = true;
       const pr = getPrisonCoords(S);
@@ -431,6 +449,7 @@ window.GTA7 = window.GTA7 || {};
 
     for (let i = 0; i < Story.policeDrones.length; i++) {
       const d = Story.policeDrones[i];
+      if (d.mesh) d.mesh.visible = true;
       d.phase += 0.04;
       const rotors = d.mesh.userData.rotors;
       for (let r = 0; r < rotors.length; r++) {
@@ -448,7 +467,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function guardAgainstForcefield(S, p) {
-    if (!p || !isVinnyEnRouteOrPrisonPhase(S)) return;
+    if (!p || p.inCellSanctuary || isFinaleActive() || !isVinnyEnRouteOrPrisonPhase(S)) return;
     const pr = getPrisonCoords(S);
     const target = p.inVehicle || p;
     const distPrison = Math.hypot((target.x || 0) - pr.x, (target.z || 0) - pr.z);
@@ -616,7 +635,6 @@ window.GTA7 = window.GTA7 || {};
       Story.floatingPickupGroup = group;
     }
 
-    // Save icon placed outside the phone/wallet circle
     if (!Story.floatingSaveGroup) {
       const saveGroup = new THREE.Group();
       saveGroup.name = 'outsideSaveCheckpointIcon';
@@ -641,7 +659,6 @@ window.GTA7 = window.GTA7 || {};
       Story.floatingSaveGroup = saveGroup;
     }
 
-    // Load Game Kiosk placed right next to the Save icon (outside the phone/wallet circle)
     if (!Story.floatingLoadKioskGroup) {
       const kioskGroup = new THREE.Group();
       kioskGroup.name = 'outsideLoadGameKiosk';
@@ -1496,7 +1513,13 @@ window.GTA7 = window.GTA7 || {};
     const target = getActiveObjectiveCoords(S);
     const dist = p ? Math.round(Math.hypot((p.x || 0) - target.x, (p.z || 0) - target.z)) : 0;
     const pinTag = Story.phoneFlow.issuedPin ? `PIN:${Story.phoneFlow.issuedPin}` : 'NO PIN';
-    const stageTag = isVinnyEnRouteOrPrisonPhase(S) ? 'PRISON [M]' : 'CASINO [M]';
+    const stageTag = isFinaleActive()
+      ? 'FINALE'
+      : p && p.inCellSanctuary
+        ? 'CELL #09'
+        : isVinnyEnRouteOrPrisonPhase(S)
+          ? 'PRISON [M]'
+          : 'CASINO [M]';
     const nextText = `${stageTag} ${dist}m • DEBT £${Math.round(debt).toLocaleString()} • ${pinTag}`;
     if (nextText !== Story.lastHudText) {
       Story.lastHudText = nextText;
@@ -1667,7 +1690,10 @@ window.GTA7 = window.GTA7 || {};
           ? S.royalMirageCasino.debtAmount
           : 85000;
 
-    if (isVinnyEnRouteOrPrisonPhase(S)) {
+    if (isFinaleActive()) {
+      const target = getActiveObjectiveCoords(S);
+      setMarkerTarget(S, p, target.x, target.z, target.name, 'starlight_finale');
+    } else if (isVinnyEnRouteOrPrisonPhase(S)) {
       const target = getActiveObjectiveCoords(S);
       setMarkerTarget(S, p, target.x, target.z, target.name, 'drive_vinny_to_airbase_prison');
     } else {
