@@ -990,15 +990,18 @@ window.GTA7 = window.GTA7 || {};
 
       const S = getS();
       if (S) {
-        S.lastDownedPed = {
+        const call = {
           x: BUNKER_CONFIG.x + target.x,
           y: target.y,
           z: BUNKER_CONFIG.z + target.z,
           isBunkerEnemy: true,
-          source: 'starlight-tower'
+          source: 'starlight-tower',
+          responded: false
         };
-        if (Array.isArray(S.ambulanceCalls)) {
-          S.ambulanceCalls.push(S.lastDownedPed);
+        S.lastDownedPed = call;
+        S.ambulanceCalls = S.ambulanceCalls || [];
+        if (!S.ambulanceCalls.some((c) => !c.responded && Math.hypot(c.x - call.x, c.z - call.z) < 3)) {
+          S.ambulanceCalls.push(call);
         }
       }
 
@@ -1006,6 +1009,7 @@ window.GTA7 = window.GTA7 || {};
         syncMissionMarkerToBunker();
       }
     }
+  }
 
   function fireAtBunkerEnemies() {
     const S = getS();
