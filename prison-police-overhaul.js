@@ -5,11 +5,11 @@ window.GTA7 = window.GTA7 || {};
   const STARLIGHT_TOWER = { x: 0, z: -200 };
 
   const FLEET_SPECS = [
-    { id: 'pd_interceptor', label: 'NCPD Interceptor V8', color: 0x0f172a, accent: 0xf8fafc, w: 2.3, h: 1.5, d: 5.0, maxSpeed: 1.35, mass: 1.1, offset: [-14, 14] },
-    { id: 'pd_swat_van', label: 'SWAT Enforcer Van', color: 0x1e293b, accent: 0x3b82f6, w: 2.8, h: 2.5, d: 6.2, maxSpeed: 1.0, mass: 2.2, offset: [14, 14] },
-    { id: 'pd_k9_suv', label: 'K9 Tactical SUV', color: 0x111827, accent: 0xfacc15, w: 2.5, h: 2.0, d: 5.4, maxSpeed: 1.18, mass: 1.5, offset: [-26, 28] },
-    { id: 'pd_undercover', label: 'Unmarked Charger GT', color: 0x334155, accent: 0x38bdf8, w: 2.25, h: 1.45, d: 4.9, maxSpeed: 1.42, mass: 1.0, offset: [26, 28] },
-    { id: 'pd_riot_truck', label: 'Armored Riot Carrier', color: 0x090d16, accent: 0xef4444, w: 3.1, h: 2.8, d: 7.2, maxSpeed: 0.92, mass: 3.0, offset: [0, 42] }
+    { id: 'pd_interceptor', label: 'NCPD Interceptor V8', color: 0x0f172a, accent: 0xf8fafc, w: 3.7, h: 2.15, d: 8.0, maxSpeed: 1.35, mass: 1.1, offset: [-14, 14] },
+    { id: 'pd_swat_van', label: 'SWAT Enforcer Van', color: 0x1e293b, accent: 0x3b82f6, w: 4.3, h: 3.7, d: 9.8, maxSpeed: 1.0, mass: 2.2, offset: [14, 14] },
+    { id: 'pd_k9_suv', label: 'K9 Tactical SUV', color: 0x111827, accent: 0xfacc15, w: 3.9, h: 2.5, d: 8.4, maxSpeed: 1.18, mass: 1.5, offset: [-26, 28] },
+    { id: 'pd_undercover', label: 'Unmarked Charger GT', color: 0x334155, accent: 0x38bdf8, w: 3.7, h: 2.1, d: 8.0, maxSpeed: 1.42, mass: 1.0, offset: [26, 28] },
+    { id: 'pd_riot_truck', label: 'Armored Riot Carrier', color: 0x090d16, accent: 0xef4444, w: 4.5, h: 3.8, d: 10.2, maxSpeed: 0.92, mass: 3.0, offset: [0, 42] }
   ];
 
   const Overhaul = {
@@ -46,17 +46,31 @@ window.GTA7 = window.GTA7 || {};
 
   function buildPoliceCarMesh(spec) {
     if (GTA7.Models && typeof GTA7.Models.createVehicleMesh === 'function') {
-      try {
-        const custom = GTA7.Models.createVehicleMesh({
-          type: 'police',
-          color: spec.color,
-          accent: spec.accent,
-          width: spec.w,
-          height: spec.h,
-          length: spec.d
-        });
-        if (custom) return custom;
-      } catch (_) {}
+      const cruiser = GTA7.Models.createVehicleMesh('police', spec.color);
+      if (cruiser && cruiser.userData) {
+        if (cruiser.userData.bodyMat && spec.color != null) {
+          cruiser.userData.bodyMat.color.setHex(spec.color);
+        }
+        if (spec.accent != null) {
+          cruiser.traverse((child) => {
+            if (
+              child.isMesh &&
+              child.material &&
+              child.material.color &&
+              child !== cruiser.userData.sirenRed &&
+              child !== cruiser.userData.sirenBlue
+            ) {
+              if (child.material.color.getHex() === 0xf8fafc) {
+                child.material = child.material.clone();
+                child.material.color.setHex(spec.accent);
+              }
+            }
+          });
+        }
+        cruiser.userData.barR = cruiser.userData.sirenRed || null;
+        cruiser.userData.barB = cruiser.userData.sirenBlue || null;
+      }
+      return cruiser;
     }
 
     const g = new THREE.Group();
@@ -65,28 +79,7 @@ window.GTA7 = window.GTA7 || {};
       new THREE.MeshStandardMaterial({ color: spec.color, metalness: 0.72, roughness: 0.25 })
     );
     chassis.position.y = spec.h * 0.45;
-
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(spec.w * 0.88, spec.h * 0.55, spec.d * 0.52),
-      new THREE.MeshStandardMaterial({ color: spec.accent, metalness: 0.5, roughness: 0.3 })
-    );
-    cabin.position.set(0, spec.h * 0.95, -spec.d * 0.05);
-
-    const barR = new THREE.Mesh(
-      new THREE.BoxGeometry(spec.w * 0.38, 0.22, 0.35),
-      new THREE.MeshBasicMaterial({ color: 0xef4444 })
-    );
-    barR.position.set(-spec.w * 0.22, spec.h * 1.32, 0);
-
-    const barB = new THREE.Mesh(
-      new THREE.BoxGeometry(spec.w * 0.38, 0.22, 0.35),
-      new THREE.MeshBasicMaterial({ color: 0x3b82f6 })
-    );
-    barB.position.set(spec.w * 0.22, spec.h * 1.32, 0);
-
-    g.add(chassis, cabin, barR, barB);
-    g.userData.barR = barR;
-    g.userData.barB = barB;
+    g.add(chassis);
     return g;
   }
 
@@ -109,23 +102,15 @@ window.GTA7 = window.GTA7 || {};
       );
       head.position.set(0, 0.85, 0.72);
       g.add(body, vest, head);
+    } else if (GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function') {
+      return GTA7.Models.createHumanMesh({ isCop: true });
     } else {
       const torso = new THREE.Mesh(
         new THREE.BoxGeometry(1.15, 1.65, 0.75),
         new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.45 })
       );
       torso.position.y = 1.35;
-      const head = new THREE.Mesh(
-        new THREE.BoxGeometry(0.75, 0.75, 0.75),
-        new THREE.MeshStandardMaterial({ color: 0xe0ac69 })
-      );
-      head.position.y = 2.55;
-      const helmet = new THREE.Mesh(
-        new THREE.BoxGeometry(0.84, 0.35, 0.84),
-        new THREE.MeshBasicMaterial({ color: 0x0f172a })
-      );
-      helmet.position.y = 2.9;
-      g.add(torso, head, helmet);
+      g.add(torso);
     }
     return g;
   }
@@ -284,7 +269,7 @@ window.GTA7 = window.GTA7 || {};
       const dx = v.x - other.x;
       const dz = v.z - other.z;
       const dist = Math.hypot(dx, dz);
-      const minDist = (v.radius || 2.5) + (other.radius || 2.5);
+      const minDist = (v.radius || 3.8) + (other.radius || 3.8);
       if (dist > 0.001 && dist < minDist) {
         const push = (minDist - dist) * 0.6;
         const nx = dx / dist;
@@ -325,7 +310,7 @@ window.GTA7 = window.GTA7 || {};
         const dx = v.x - p.inVehicle.x;
         const dz = v.z - p.inVehicle.z;
         const dist = Math.hypot(dx, dz);
-        const minDist = (v.radius || 2.4) + (p.inVehicle.radius || 2.2);
+        const minDist = (v.radius || 3.8) + (p.inVehicle.radius || 3.6);
         if (dist > 0.01 && dist < minDist) {
           const push = (minDist - dist) * 0.55;
           const nx = dx / dist;
@@ -341,6 +326,7 @@ window.GTA7 = window.GTA7 || {};
 
     Overhaul.units.forEach((u) => {
       if (u.state === 'dead' || u.state === 'injured') {
+        if (u.mesh) u.mesh.visible = true;
         if (u.vy !== 0 || u.y > 0.25) {
           u.x += u.vx;
           u.z += u.vz;
@@ -353,14 +339,17 @@ window.GTA7 = window.GTA7 || {};
         return;
       }
 
-      if (u.state === 'in_car') return;
+      if (u.state === 'in_car') {
+        if (u.mesh) u.mesh.visible = false;
+        return;
+      }
 
       if (p.inVehicle) {
         const dx = u.x - p.inVehicle.x;
         const dz = u.z - p.inVehicle.z;
         const dist = Math.hypot(dx, dz);
         const speed = Math.abs(p.inVehicle.speed || 0);
-        const hitRadius = (p.inVehicle.radius || 2.6) + (u.isDog ? 2.2 : u.radius);
+        const hitRadius = (p.inVehicle.radius || 3.8) + (u.isDog ? 2.2 : u.radius);
         if (dist < hitRadius && speed > 0.05) {
           const nx = dx / Math.max(0.01, dist);
           const nz = dz / Math.max(0.01, dist);
@@ -442,7 +431,7 @@ window.GTA7 = window.GTA7 || {};
           const stepZ = Math.cos(v.yaw) * v.speed;
 
           if (typeof GTA7.stepVehicleWithSlide === 'function') {
-            GTA7.stepVehicleWithSlide(v, stepX, stepZ, v.radius || 2.5);
+            GTA7.stepVehicleWithSlide(v, stepX, stepZ, v.radius || 3.8);
           } else {
             v.x += stepX;
             v.z += stepZ;
