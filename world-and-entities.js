@@ -804,6 +804,9 @@ GTA7.unstickVehicle = function (veh, radius = 1.6) {
 };
 
 GTA7.bindShopUIEvents = function () {
+  if (GTA7._shopUIBound) return;
+  GTA7._shopUIBound = true;
+
   const S = GTA7.State;
   const p = S.player;
 
@@ -1269,29 +1272,29 @@ GTA7.handleInteract = function () {
     const v = p.inVehicle;
     let exitX = v.x + Math.cos(v.yaw) * 6.5;
     let exitZ = v.z - Math.sin(v.yaw) * 6.5;
-    if (GTA7.collidesWithWorld(exitX, exitZ, 1.4, true)) {
+    if (typeof GTA7.collidesWithWorld === 'function' && GTA7.collidesWithWorld(exitX, exitZ, 1.4, true)) {
       exitX = v.x - Math.cos(v.yaw) * 6.5;
       exitZ = v.z + Math.sin(v.yaw) * 6.5;
     }
 
     p.x = exitX;
     p.z = exitZ;
-    p.y = v.y;
+    p.y = v.y || 0;
     p.inVehicle = null;
-    p.mesh.visible = true;
+    if (p.mesh) p.mesh.visible = true;
 
     if (v.type === 'tram') {
       v.aiState = 'tram_route';
     } else if (v.type === 'bus') {
       v.aiState = 'bus_route';
-    } else if (Math.abs(v.speed) > 0.04) {
+    } else if (Math.abs(v.speed || 0) > 0.04) {
       v.aiState = 'bailing_stop';
     } else {
       v.speed = 0;
       v.aiState = 'parked';
     }
 
-    const surfaceY = GTA7.getSurfaceHeightAt(p.x, p.z, p.y);
+    const surfaceY = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(p.x, p.z, p.y) : 0;
     if (p.y - surfaceY > 4) {
       p.isFreefalling = true;
       p.parachuteOpen = false;
@@ -1320,9 +1323,9 @@ GTA7.handleInteract = function () {
 
   let closest = null;
   let minDist = 13;
-  for (const v of S.vehicles) {
-    if (v.exploded) continue;
-    const dist = Math.hypot(v.x - p.x, v.z - p.z);
+  for (const v of S.vehicles || []) {
+    if (!v || v.exploded) continue;
+    const dist = Math.hypot((v.x || 0) - p.x, (v.z || 0) - p.z);
     if (dist < minDist) {
       minDist = dist;
       closest = v;
@@ -1330,6 +1333,23 @@ GTA7.handleInteract = function () {
   }
 
   if (closest) {
+    // Reparent prison cruisers out of tartarusSupermaxCompound into world space on enter
+    if (closest.isPrisonCruiser && closest.mesh && closest.mesh.parent && closest.mesh.parent !== S.scene) {
+      const parent = closest.mesh.parent;
+      parent.remove(closest.mesh);
+      closest.mesh.position.set(closest.x, closest.y || 0, closest.z);
+      closest.mesh.rotation.y = closest.yaw || 0;
+      S.scene.add(closest.mesh);
+      if (Array.isArray(S.aimTargets) && !S.aimTargets.includes(closest.mesh)) {
+        S.aimTargets.push(closest.mesh);
+      }
+    }
+
+    if (typeof closest.maxSpeed !== 'number') closest.maxSpeed = 1.9;
+    if (typeof closest.baseMaxSpeed !== 'number') closest.baseMaxSpeed = closest.maxSpeed;
+    if (typeof closest.hp !== 'number') closest.hp = 180;
+    if (typeof closest.maxHp !== 'number') closest.maxHp = 180;
+
     const wasDrivenByNpc =
       closest.type !== 'police' &&
       closest.aiState !== 'player_driven' &&
@@ -1340,16 +1360,18 @@ GTA7.handleInteract = function () {
     p.isFreefalling = false;
     p.parachuteOpen = false;
     if (p.parachuteMesh) p.parachuteMesh.visible = false;
-    p.mesh.visible = false;
+    if (p.mesh) p.mesh.visible = false;
     closest.aiState = 'player_driven';
+    if (closest.isPrisonCruiser) closest.stolenByPlayer = true;
 
     if (wasDrivenByNpc && typeof GTA7.ejectDriverFromVehicle === 'function') {
       GTA7.ejectDriverFromVehicle(closest);
     }
 
-    if (closest.type === 'police') {
+    if (closest.type === 'police' && Array.isArray(closest.officers)) {
       closest.doorsOpen = true;
       for (const off of closest.officers) {
+        if (!off || !off.mesh) continue;
         if (off.state === 'in_car') {
           const sideX = Math.cos(closest.yaw) * (off.side * 3.4);
           const sideZ = -Math.sin(closest.yaw) * (off.side * 3.4);
