@@ -13,6 +13,7 @@ window.GTA7 = window.GTA7 || {};
   const STORAGE_KEY = 'gta7_royal_mirage_machines_v1';
   const SPIN_COST = 12; // £12 per spin
   const MAX_WIN = 10;   // £10 max win
+  const REEL_SYMBOLS = ['🍒', '🍋', '🔔', 'BAR', '7️⃣', '💎'];
 
   const PREFILLED_MEMBER = {
     name: 'Kalean Vex',
@@ -63,6 +64,7 @@ window.GTA7 = window.GTA7 || {};
     hudBridgeEl: null,
     clockPhase: 0,
     machines: loadPersistedMachines(),
+    spinAnimBySlot: {},
     phoneFlow: {
       step: 'id', // 'id' | 'selfie' | 'pin' | 'remote'
       selfieLeft: false,
@@ -92,46 +94,124 @@ window.GTA7 = window.GTA7 || {};
     return Story.machines[key];
   }
 
+  function paintFallback3DCabinets(slotNum, opts = {}) {
+    const list = window.GTA7 && window.GTA7._pinSlotMeshes;
+    if (!Array.isArray(list) || !list.length) return;
+
+    const targetSlot = Number(slotNum) || 1;
+    const isSpinning = Boolean(opts.spinning);
+    const isUnlocked = Boolean(opts.unlocked) || isSpinning;
+    const reelIndices = Array.isArray(opts.reelIndices) ? opts.reelIndices : [0, 2, 4];
+
+    list.forEach((entry) => {
+      if (!entry) return;
+      const cabSlot = Number(entry.slotNumber || entry.slotNum || 0);
+      const m = getMachineState(cabSlot);
+      const activeHere = cabSlot === targetSlot && (isSpinning || isUnlocked || m.unlocked || m.armed);
+      const spinningHere = cabSlot === targetSlot && isSpinning;
+
+      if (entry.lockHeader && entry.lockHeader.material) {
+        entry.lockHeader.material.color.setHex(
+          spinningHere ? 0xfacc15 : activeHere ? 0x10b981 : 0xef4444
+        );
+      }
+      if (entry.matMesh && entry.matMesh.material) {
+        entry.matMesh.material.color.setHex(
+          spinningHere ? 0xfacc15 : activeHere ? 0x10b981 : 0xf59e0b
+        );
+      }
+
+      if (entry.ctx && entry.tex) {
+        const ctx = entry.ctx;
+        const reelText = reelIndices.map((idx) => REEL_SYMBOLS[idx % REEL_SYMBOLS.length]).join(' ');
+        ctx.fillStyle = '#070b16';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = spinningHere ? '#facc15' : activeHere ? '#10b981' : '#ef4444';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(8, 8, 240, 240);
+
+        ctx.fillStyle = spinningHere ? '#d97706' : activeHere ? '#059669' : '#dc2626';
+        ctx.fillRect(18, 18, 220, 44);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 20px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`PIN #0${cabSlot}`, 128, 47);
+
+        ctx.fillStyle = spinningHere ? '#fef08a' : activeHere ? '#6ee7b7' : '#fca5a5';
+        ctx.font = 'bold 26px monospace';
+        ctx.fillText(spinningHere ? 'SPINNING' : activeHere ? 'UNLOCKED' : 'LOCKED', 128, 126);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 16px monospace';
+        ctx.fillText(spinningHere ? reelText : `£${SPIN_COST} / TAP`, 128, 204);
+        entry.tex.needsUpdate = true;
+      }
+    });
+  }
+
   function syncMachineVisualToBridge(slotNum, opts = {}) {
-    const m = getMachineState(slotNum);
+    const num = Number(slotNum) || 1;
+    const prevAnim = Story.spinAnimBySlot[num] || { spinning: false, reelIndices: [0, 2, 4], lastWin: 0 };
+    const nextAnim = {
+      spinning: typeof opts.spinning === 'boolean' ? opts.spinning : prevAnim.spinning,
+      reelIndices: Array.isArray(opts.reelIndices) ? opts.reelIndices : prevAnim.reelIndices,
+      lastWin: typeof opts.lastWin === 'number' ? opts.lastWin : prevAnim.lastWin
+    };
+    Story.spinAnimBySlot[num] = nextAnim;
+
     const bridge = getBridge();
-    if (!bridge || !bridge.state) return;
+    if (bridge && bridge.state) {
+      const s = bridge.state;
+      s.lastSlotNumber = num;
+      s.spinAnimBySlot = s.spinAnimBySlot || {};
+      s.spinAnimBySlot[num] = nextAnim;
 
-    const s = bridge.state;
-    s.lastSlotNumber = Number(slotNum) || 1;
+      if (typeof opts.unlocked === 'boolean') {
+        s.slotUnlocked = opts.unlocked;
+        s.pinBoundSlot = opts.unlocked ? num : null;
+        if (opts.unlocked && (!s.pinSessionSecondsRemaining || s.pinSessionSecondsRemaining <= 0)) {
+          s.pinSessionSecondsRemaining = 30 * 60;
+        }
+      }
 
-    if (typeof opts.unlocked === 'boolean') {
-      s.slotUnlocked = opts.unlocked;
-      s.pinBoundSlot = opts.unlocked ? Number(slotNum) : null;
-      if (opts.unlocked && (!s.pinSessionSecondsRemaining || s.pinSessionSecondsRemaining <= 0)) {
-        s.pinSessionSecondsRemaining = 30 * 60;
+      if (typeof bridge.syncAll3DCabinets === 'function') {
+        bridge.syncAll3DCabinets();
       }
     }
 
-    if (opts.spinning || typeof opts.lastWin === 'number') {
-      const prev = s.spinAnimBySlot[slotNum] || { spinning: false, reelIndices: [0, 2, 4], lastWin: 0 };
-      s.spinAnimBySlot[slotNum] = {
-        spinning: Boolean(opts.spinning),
-        reelIndices: Array.isArray(opts.reelIndices) ? opts.reelIndices : prev.reelIndices,
-        lastWin: typeof opts.lastWin === 'number' ? opts.lastWin : prev.lastWin
-      };
+    if (window.GTA7 && window.GTA7.PinSlots) {
+      const sess = window.GTA7.PinSlots.session;
+      if (sess && typeof opts.unlocked === 'boolean' && opts.unlocked) {
+        sess.activeSlot = num;
+        sess.pinBoundSlot = num;
+        sess.secondsLeft = Math.max(sess.secondsLeft || 0, 30 * 60);
+      }
+      if (typeof window.GTA7.PinSlots.syncVisuals === 'function') {
+        window.GTA7.PinSlots.syncVisuals();
+      }
     }
 
-    if (typeof bridge.syncAll3DCabinets === 'function') {
-      bridge.syncAll3DCabinets();
-    }
+    paintFallback3DCabinets(num, {
+      unlocked: opts.unlocked,
+      spinning: nextAnim.spinning,
+      reelIndices: nextAnim.reelIndices
+    });
   }
 
   function animate3DMachineReels(slotNum, winAmount) {
-    const bridge = getBridge();
+    const num = Number(slotNum) || 1;
+    if (Story.spinAnimBySlot[num] && Story.spinAnimBySlot[num].timerId) {
+      clearInterval(Story.spinAnimBySlot[num].timerId);
+    }
+
     let ticks = 14;
     let indices = [
-      Math.floor(Math.random() * 6),
-      Math.floor(Math.random() * 6),
-      Math.floor(Math.random() * 6)
+      Math.floor(Math.random() * REEL_SYMBOLS.length),
+      Math.floor(Math.random() * REEL_SYMBOLS.length),
+      Math.floor(Math.random() * REEL_SYMBOLS.length)
     ];
 
-    syncMachineVisualToBridge(slotNum, {
+    syncMachineVisualToBridge(num, {
       unlocked: true,
       spinning: true,
       reelIndices: indices,
@@ -140,16 +220,27 @@ window.GTA7 = window.GTA7 || {};
 
     const iv = setInterval(() => {
       ticks -= 1;
-      indices = indices.map((r) => (r + 1) % 6);
+      indices = indices.map((r) => (r + 1) % REEL_SYMBOLS.length);
       const done = ticks <= 0;
-      syncMachineVisualToBridge(slotNum, {
+      syncMachineVisualToBridge(num, {
         unlocked: true,
         spinning: !done,
         reelIndices: done && winAmount > 0 ? [4, 4, 4] : indices,
         lastWin: winAmount
       });
-      if (done) clearInterval(iv);
+      if (done) {
+        clearInterval(iv);
+        if (Story.spinAnimBySlot[num]) Story.spinAnimBySlot[num].timerId = null;
+      }
     }, 65);
+
+    Story.spinAnimBySlot[num] = {
+      ...(Story.spinAnimBySlot[num] || {}),
+      spinning: true,
+      reelIndices: indices,
+      lastWin: winAmount,
+      timerId: iv
+    };
   }
 
   function hideTopPocketBadges() {
@@ -187,9 +278,6 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function suppressLegacySlotScreen() {
-    if (typeof window.GTA7.closePinSlotOverlay === 'function') {
-      try { window.GTA7.closePinSlotOverlay(); } catch (_) {}
-    }
     const selectors = [
       '#pin-slot-modal',
       '#pin-slot-overlay',
@@ -390,7 +478,7 @@ window.GTA7 = window.GTA7 || {};
         <div style="font-size:11px;color:#6ee7b7;">SINGLE-USE SESSION PIN</div>
         <div style="font-size:28px;font-weight:900;letter-spacing:0.24em;color:#f8fafc;">${f.issuedPin}</div>
       </div>
-      <div style="font-size:12px;color:#cbd5e1;text-align:center;">Tap any 3D slot machine to enter this PIN and press <strong>Play</strong>.</div>
+      <div style="font-size:12px;color:#cbd5e1;text-align:center;">Tap any 3D slot machine to spin immediately.</div>
     `;
   }
 
@@ -435,16 +523,25 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function spinSlotMachine(S, p, slotNum) {
-    const m = getMachineState(slotNum);
-    Story.phoneFlow.selectedSlot = slotNum;
+    const num = Number(slotNum) || 2;
+    const m = getMachineState(num);
+    Story.phoneFlow.selectedSlot = num;
+
+    // Auto-unlock & arm on tap once a PIN has been issued so clicking a cabinet spins directly
+    if ((!m.unlocked || !m.armed) && Story.phoneFlow.issuedPin) {
+      m.unlocked = true;
+      m.armed = true;
+      savePersistedMachines(Story.machines);
+      syncMachineVisualToBridge(num, { unlocked: true });
+    }
 
     if (!m.unlocked || !m.armed) {
-      openPocketUi('machine', slotNum);
+      openPocketUi('machine', num);
       return;
     }
 
     if (!p || (p.money || 0) < SPIN_COST) {
-      showStoryBanner(`Need £${SPIN_COST} cash to spin Machine #0${slotNum}.`, false, '#ef4444');
+      showStoryBanner(`Need £${SPIN_COST} cash to spin Machine #0${num}.`, false, '#ef4444');
       return;
     }
 
@@ -457,13 +554,13 @@ window.GTA7 = window.GTA7 || {};
     m.net += win - SPIN_COST;
     savePersistedMachines(Story.machines);
 
-    animate3DMachineReels(slotNum, win);
+    animate3DMachineReels(num, win);
     syncStoryHudBridge(S, p);
 
     showStoryBanner(
       win > 0
-        ? `Slot #0${slotNum}: -£${SPIN_COST} / +£${win} (Net £${m.net})`
-        : `Slot #0${slotNum}: -£${SPIN_COST} (Net £${m.net})`,
+        ? `Slot #0${num}: -£${SPIN_COST} / +£${win} (Net £${m.net})`
+        : `Slot #0${num}: -£${SPIN_COST} (Net £${m.net})`,
       false,
       win > 0 ? '#facc15' : '#38bdf8'
     );
@@ -524,8 +621,8 @@ window.GTA7 = window.GTA7 || {};
         const m = getMachineState(slotNum);
         m.armed = true;
         savePersistedMachines(Story.machines);
+        closePocketUi();
         spinSlotMachine(S, p, slotNum);
-        openPocketUi('machine', slotNum);
       };
     }
   }
@@ -608,28 +705,31 @@ window.GTA7 = window.GTA7 || {};
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, cam);
 
+      if (S && S.scene) {
+        const sceneHits = raycaster.intersectObjects(S.scene.children, true);
+        for (const hit of sceneHits) {
+          const slotNum = findSlotNumber(hit.object);
+          if (slotNum) {
+            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+            spinSlotMachine(S, p, slotNum);
+            return;
+          }
+        }
+      }
+
       const rig = Story.pocketRig && Story.pocketRig.group;
       if (rig && hasPocketGear(p)) {
         const pocketHits = raycaster.intersectObjects(rig.children, true);
         if (pocketHits.length) {
           const target = pocketHits[0].object && pocketHits[0].object.userData && pocketHits[0].object.userData.pocketTarget;
           if (target === 'wallet') {
+            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
             openPocketUi('wallet');
             return;
           }
           if (target === 'phone') {
+            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
             openPocketUi('phone');
-            return;
-          }
-        }
-      }
-
-      if (S && S.scene) {
-        const sceneHits = raycaster.intersectObjects(S.scene.children, true);
-        for (const hit of sceneHits) {
-          const slotNum = findSlotNumber(hit.object);
-          if (slotNum) {
-            spinSlotMachine(S, p, slotNum);
             return;
           }
         }
