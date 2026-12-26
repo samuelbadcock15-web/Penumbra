@@ -454,7 +454,52 @@
 <script src="customs-walls.js"></script>
 <script src="gym-and-casino-world.js"></script>
 <script src="royal-mirage-arcade-casino.js"></script>
-<script src="pocket-phone-system.js"></script>
+<script src="royal-mirage-pin-slots-bridge.js"></script>
 <script src="garage-progression.js"></script>
+<script>
+  // Keep legacy phone/HUD badges wired to the bridge even without pocket-phone-system.js
+  (function () {
+    const bridge = window.RoyalMiragePinSlotsBridge;
+    if (!bridge) return;
+    window.PocketPhoneSystem = window.PocketPhoneSystem || bridge;
+
+    const phoneBadge = document.getElementById('pocket-phone-badge');
+    const walletBadge = document.getElementById('pocket-wallet-badge');
+    const pinBadge = document.getElementById('pocket-pin-badge');
+
+    function refreshPocketHud() {
+      const s = bridge.state;
+      if (phoneBadge) {
+        phoneBadge.textContent = s.isSelfExcluded ? '🚫 EXCLUDED' : '📱 PENUMBRA OS';
+        phoneBadge.classList.toggle('active', !s.isSelfExcluded);
+      }
+      if (walletBadge) {
+        walletBadge.textContent = `👛 £${s.cashWallet}`;
+        walletBadge.classList.toggle('active', s.cashWallet > 0);
+      }
+      if (pinBadge) {
+        pinBadge.textContent = s.slotUnlocked
+          ? `🔓 PIN #0${s.pinBoundSlot || s.lastSlotNumber}`
+          : s.issuedPin
+            ? `🔑 PIN ${s.issuedPin}`
+            : '🔒 NO PIN';
+        pinBadge.classList.toggle('active', Boolean(s.slotUnlocked || s.issuedPin));
+      }
+    }
+
+    phoneBadge?.addEventListener('click', () => bridge.openModal('phone'));
+    walletBadge?.addEventListener('click', () => bridge.openModal('wallet'));
+    window.addEventListener('keydown', (e) => {
+      if (e.key && e.key.toLowerCase() === 'p' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const tag = document.activeElement?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') bridge.openModal('phone');
+      }
+    });
+
+    window.addEventListener('royal-mirage:pin-slots', refreshPocketHud);
+    setInterval(refreshPocketHud, 500);
+    refreshPocketHud();
+  })();
+</script>
 </body>
 </html>
