@@ -987,11 +987,25 @@ window.GTA7 = window.GTA7 || {};
       target.mesh.scale.setScalar(1.0);
       target.mesh.rotation.x = Math.PI / 2;
       target.mesh.position.y = target.y + 0.55;
+
+      const S = getS();
+      if (S) {
+        S.lastDownedPed = {
+          x: BUNKER_CONFIG.x + target.x,
+          y: target.y,
+          z: BUNKER_CONFIG.z + target.z,
+          isBunkerEnemy: true,
+          source: 'starlight-tower'
+        };
+        if (Array.isArray(S.ambulanceCalls)) {
+          S.ambulanceCalls.push(S.lastDownedPed);
+        }
+      }
+
       if (target === Bunker.victorBoss) {
         syncMissionMarkerToBunker();
       }
     }
-  }
 
   function fireAtBunkerEnemies() {
     const S = getS();
