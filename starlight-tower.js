@@ -98,6 +98,8 @@ window.GTA7 = window.GTA7 || {};
     safeRoomBeacon: null,
     safeRoomUnlocked: false,
     safeRoomHealCooldown: 0,
+    mayaMesh: null,
+    mayaRescued: false,
     animClock: 0,
     onRoof: false,
     solids: [],
@@ -105,8 +107,6 @@ window.GTA7 = window.GTA7 || {};
     enemies: [],
     victorBoss: null,
     projectiles: [],
-    hudEl: null,
-    bossBarEl: null,
     creditsEl: null,
     creditsShown: false,
     gameComplete: false,
@@ -164,6 +164,40 @@ window.GTA7 = window.GTA7 || {};
     };
     Bunker.solids.push(entry);
     return { mesh: m, collider: entry };
+  }
+
+  function createMayaMesh() {
+    const g = new THREE.Group();
+    g.name = 'mayaSafeRoomNPC';
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(2.2, 2.9, 28),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.35;
+    ring.raycast = () => {};
+    g.add(ring);
+    g.userData.ring = ring;
+
+    // Legs
+    addBox(g, 1.0, 1.25, 0.75, 0, 0.62, 0, new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 }));
+    // Jacket (teal/cyan so she stands out immediately)
+    addBox(g, 1.35, 1.95, 0.88, 0, 2.15, 0, new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.65 }));
+    // Scarf / accent
+    addBox(g, 1.42, 0.32, 0.94, 0, 2.8, 0, new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+    // Head
+    addBox(g, 0.92, 0.92, 0.92, 0, 3.6, 0, new THREE.MeshStandardMaterial({ color: 0xe2b086, roughness: 0.75 }));
+    // Hair
+    addBox(g, 0.98, 0.62, 0.98, 0, 3.92, -0.08, new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.9 }));
+
+    // Friendly floating cyan indicator above Maya
+    const marker = addBox(g, 0.75, 0.75, 0.75, 0, 4.95, 0, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    marker.rotation.y = Math.PI / 4;
+    marker.rotation.x = Math.PI / 4;
+    g.userData.marker = marker;
+
+    return g;
   }
 
   function createSoldierMesh(loadout, isBoss = false) {
@@ -296,7 +330,9 @@ window.GTA7 = window.GTA7 || {};
     if (!shouldMoveM) return;
 
     S.missionMarker = 'M';
-    S.missionName = `DEFEAT VICTOR — ${BUNKER_CONFIG.name}`;
+    S.missionName = Bunker.victorBoss && !Bunker.victorBoss.alive
+      ? 'FIND MAYA IN THE ROOF SAFE ROOM'
+      : `DEFEAT VICTOR — ${BUNKER_CONFIG.name}`;
     S.activeObjective = {
       id: 'starlight_tower_escape',
       marker: 'M',
@@ -351,72 +387,18 @@ window.GTA7 = window.GTA7 || {};
     syncMissionMarkerToBunker();
   }
 
-  function ensureCombatHud() {
-    if (!Bunker.hudEl) {
-      const el = document.createElement('div');
-      el.id = 'starlight-boss-hud';
-      el.style.cssText = [
-        'position:fixed',
-        'top:164px',
-        'left:50%',
-        'transform:translateX(-50%)',
-        'background:rgba(15,23,42,0.92)',
-        'border:1px solid #475569',
-        'color:#e2e8f0',
-        'padding:5px 14px',
-        'border-radius:8px',
-        'font-family:monospace',
-        'font-size:11px',
-        'font-weight:800',
-        'z-index:42',
-        'display:none',
-        'text-align:center'
-      ].join(';');
-      (document.getElementById('hud') || document.body).appendChild(el);
-      Bunker.hudEl = el;
-    }
-
-    if (!Bunker.bossBarEl) {
-      const bar = document.createElement('div');
-      bar.id = 'starlight-victor-bar';
-      bar.style.cssText = [
-        'position:fixed',
-        'top:116px',
-        'left:50%',
-        'transform:translateX(-50%)',
-        'width:min(640px,82vw)',
-        'background:rgba(15,6,10,0.96)',
-        'border:2px solid #facc15',
-        'border-radius:10px',
-        'padding:7px 12px',
-        'font-family:monospace',
-        'z-index:43',
-        'display:none',
-        'box-shadow:0 10px 28px rgba(0,0,0,0.85)'
-      ].join(';');
-      bar.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;color:#fef08a;font-size:12px;font-weight:900;letter-spacing:1.5px;margin-bottom:5px;">
-          <span>☠ VICTOR — ROCKET OVERLORD</span>
-          <span id="starlight-victor-hp-text">650 / 650</span>
-        </div>
-        <div style="width:100%;height:14px;background:#271016;border-radius:6px;overflow:hidden;border:1px solid #7f1d1d;">
-          <div id="starlight-victor-hp-fill" style="width:100%;height:100%;background:linear-gradient(90deg,#dc2626,#ef4444,#facc15);transition:width 0.12s linear;"></div>
-        </div>
-      `;
-      (document.getElementById('hud') || document.body).appendChild(bar);
-      Bunker.bossBarEl = bar;
-    }
-
-    return Bunker.hudEl;
+  function removeLegacyBossDisplayBars() {
+    ['starlight-boss-hud', 'starlight-victor-bar'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    });
   }
 
   function closeCreditsAndResumeFreeRoam() {
     if (Bunker.creditsEl) {
       Bunker.creditsEl.style.display = 'none';
     }
-    if (Bunker.bossBarEl) {
-      Bunker.bossBarEl.style.display = 'none';
-    }
+    removeLegacyBossDisplayBars();
     const S = getS();
     const p = S && S.player;
     if (S) {
@@ -439,20 +421,13 @@ window.GTA7 = window.GTA7 || {};
       p.ragdoll = false;
       p.health = Math.max(p.health || 100, 100);
     }
-    const hud = ensureCombatHud();
-    hud.style.borderColor = '#4ade80';
-    hud.style.color = '#dcfce7';
-    hud.textContent = 'GAME COMPLETE • FREE ROAM UNLOCKED';
-    hud.style.display = 'block';
-    setTimeout(() => {
-      if (Bunker.hudEl && Bunker.gameComplete) Bunker.hudEl.style.display = 'none';
-    }, 5500);
   }
 
   function triggerClosingCredits() {
     if (Bunker.creditsShown) return;
     Bunker.creditsShown = true;
     Bunker.gameComplete = true;
+    removeLegacyBossDisplayBars();
 
     const S = getS();
     if (S && S.player) {
@@ -491,18 +466,18 @@ window.GTA7 = window.GTA7 || {};
 
       overlay.innerHTML = `
         <div id="gta7-credits-scroll" style="position:absolute;top:0;width:90%;max-width:680px;text-align:center;animation:gta7CreditsScroll 26s linear forwards;">
-          <div style="font-size:14px;letter-spacing:4px;color:#38bdf8;margin-bottom:12px;">MISSION COMPLETE</div>
-          <div style="font-size:42px;font-weight:900;color:#facc15;letter-spacing:3px;margin-bottom:28px;">VICTOR DEFEATED</div>
-          <div style="font-size:18px;color:#94a3b8;margin-bottom:46px;">STARLIGHT BUNKER SECURED • CITY LIBERATED</div>
+          <div style="font-size:14px;letter-spacing:4px;color:#38bdf8;margin-bottom:12px;">THE END</div>
+          <div style="font-size:42px;font-weight:900;color:#4ade80;letter-spacing:3px;margin-bottom:18px;">MAYA FOUND ALIVE</div>
+          <div style="font-size:18px;color:#facc15;margin-bottom:46px;">VICTOR DEFEATED • STARLIGHT BUNKER SECURED</div>
 
           <div style="font-size:15px;color:#38bdf8;margin-top:34px;">STARRING</div>
           <div style="font-size:22px;font-weight:800;margin:8px 0 28px;">YOU — THE OUTLAW</div>
 
           <div style="font-size:15px;color:#38bdf8;">FEATURING</div>
           <div style="font-size:18px;line-height:1.9;margin:8px 0 28px;">
+            Maya — Safe & Alive<br>
             Vinny Moretti — Casino / Loan Shark<br>
             Dante — Comms & Directions<br>
-            Maya — Fixer<br>
             Marcus — Crew<br>
             Victor — Tartarus & Starlight Boss
           </div>
@@ -626,20 +601,16 @@ window.GTA7 = window.GTA7 || {};
     const wallT = 2.2;
     const segW = (w - doorW) / 2;
 
-    // Floor & ceiling
     addBox(grp, w + 4, 0.5, d + 4, sx, roofY + 0.25, sz, safeMat, 'safeRoomFloor');
     addBox(grp, w + 2, 1.5, d + 2, sx, roofY + h + 0.75, sz, steelMat, 'safeRoomRoof');
 
-    // Back, left, right walls
     addSolidBox(grp, w, h, wallT, sx, roofY + h / 2, sz - d / 2, wallMat, 'safeRoomWallN');
     addSolidBox(grp, wallT, h, d, sx - w / 2, roofY + h / 2, sz, wallMat, 'safeRoomWallW');
     addSolidBox(grp, wallT, h, d, sx + w / 2, roofY + h / 2, sz, wallMat, 'safeRoomWallE');
 
-    // Front wall with doorway
     addSolidBox(grp, segW, h, wallT, sx - (w / 2 - segW / 2), roofY + h / 2, sz + d / 2, wallMat, 'safeRoomWallFL');
     addSolidBox(grp, segW, h, wallT, sx + (w / 2 - segW / 2), roofY + h / 2, sz + d / 2, wallMat, 'safeRoomWallFR');
 
-    // Blast door (slides up when prison mission is completed)
     const doorBuilt = addSolidBox(
       grp,
       doorW,
@@ -654,13 +625,17 @@ window.GTA7 = window.GTA7 || {};
     );
     Bunker.safeRoomDoor = doorBuilt;
 
-    // Lock beacon above door
     const beacon = addBox(grp, doorW + 2, 1.1, 2.2, sx, roofY + h + 0.6, sz + d / 2, alertMat, 'safeRoomBeacon');
     Bunker.safeRoomBeacon = beacon;
 
-    // Interior med/ammo glow pad
     const pad = addBox(grp, 10, 0.3, 10, sx, roofY + 0.55, sz, cyanMat, 'safeRoomMedPad');
     pad.raycast = () => {};
+
+    // Place Maya alive inside the safe room
+    const maya = createMayaMesh();
+    maya.position.set(sx, roofY + 0.35, sz - 2);
+    grp.add(maya);
+    Bunker.mayaMesh = maya;
   }
 
   function buildBunker(scene) {
@@ -686,14 +661,12 @@ window.GTA7 = window.GTA7 || {};
     const alertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     const cyanMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
-    // 1. Flat apron & interior floor (non-colliding)
     const floor = addBox(grp, w + 40, 0.4, d + 40, 0, 0.2, 0, floorMat, 'bunkerFloor');
     floor.raycast = () => {};
 
     addBox(grp, w + 32, 0.25, 1.5, 0, 0.45, d / 2 + 16, cyanMat);
     addBox(grp, w + 32, 0.25, 1.5, 0, 0.45, -d / 2 - 16, alertMat);
 
-    // 2. Solid outer blast walls & gate pillars
     const wallT = 6;
     const segW = (w - gateW) / 2;
 
@@ -709,7 +682,6 @@ window.GTA7 = window.GTA7 || {};
     addSolidBox(grp, 4.5, wallH, 4.5, -gateW / 2, wallH / 2, d / 2 + 2, hazardMat, 'bunkerGatePillarL');
     addSolidBox(grp, 4.5, wallH, 4.5, gateW / 2, wallH / 2, d / 2 + 2, hazardMat, 'bunkerGatePillarR');
 
-    // 3. Solid interior walls, boss barricade & steel cover crates
     addSolidBox(grp, 56, 10, 4, -48, 5, 24, darkMat, 'bunkerWallWest');
     addSolidBox(grp, 56, 10, 4, 48, 5, 24, darkMat, 'bunkerWallEast');
     addSolidBox(grp, 4, 10, 44, -68, 5, -18, darkMat, 'bunkerRoomWallL');
@@ -730,7 +702,6 @@ window.GTA7 = window.GTA7 || {};
       Bunker.coverSpots.push({ x: cx, y: 0, z: cz - 7.5 });
     });
 
-    // 4. Flat roof slab, parapets & safe room
     const roofW = w;
     const roofD = 104;
     const roofCenterZ = -d / 2 + roofD / 2;
@@ -752,7 +723,6 @@ window.GTA7 = window.GTA7 || {};
       Bunker.coverSpots.push({ x: rx, y: roofY, z: rz + 7.5 });
     });
 
-    // 5. Roof Helipad
     const padX = 0;
     const padZ = roofCenterZ;
     const padRing = new THREE.Mesh(
@@ -768,7 +738,6 @@ window.GTA7 = window.GTA7 || {};
     addBox(grp, 3.6, 0.25, 24, padX + 8, roofY + 0.22, padZ, hazardMat);
     addBox(grp, 18, 0.25, 3.6, padX, roofY + 0.22, padZ, hazardMat);
 
-    // 6. Solid corner beacon towers & light beam
     [
       [-w / 2 + 3, -d / 2 + 3],
       [w / 2 - 3, -d / 2 + 3],
@@ -808,6 +777,18 @@ window.GTA7 = window.GTA7 || {};
       syncStateAndColliders();
     }
 
+    if (Bunker.mayaMesh) {
+      const m = Bunker.mayaMesh.userData.marker;
+      if (m) {
+        m.rotation.y += 0.05;
+        m.position.y = 4.95 + Math.sin(Bunker.animClock * 2) * 0.28;
+      }
+      // Maya turns to face the player when they enter the safe room
+      if (Bunker.onRoof) {
+        Bunker.mayaMesh.rotation.y = Math.atan2(localX - SAFE_ROOM.x, localZ - (SAFE_ROOM.z - 2));
+      }
+    }
+
     if (Bunker.safeRoomHealCooldown > 0) Bunker.safeRoomHealCooldown--;
 
     const insideSafeRoom =
@@ -815,10 +796,19 @@ window.GTA7 = window.GTA7 || {};
       Math.abs(localX - SAFE_ROOM.x) < SAFE_ROOM.w / 2 - 2 &&
       Math.abs(localZ - SAFE_ROOM.z) < SAFE_ROOM.d / 2 - 2;
 
-    if (insideSafeRoom && unlocked && Bunker.safeRoomHealCooldown === 0 && p) {
-      p.health = Math.min(100, (p.health || 100) + 25);
-      if (p.inVehicle) p.inVehicle.hp = Math.min(200, (p.inVehicle.hp || 200) + 35);
-      Bunker.safeRoomHealCooldown = 45;
+    if (insideSafeRoom && unlocked && p) {
+      if (Bunker.safeRoomHealCooldown === 0) {
+        p.health = Math.min(100, (p.health || 100) + 25);
+        if (p.inVehicle) p.inVehicle.hp = Math.min(200, (p.inVehicle.hp || 200) + 35);
+        Bunker.safeRoomHealCooldown = 45;
+      }
+
+      // Finding Maya alive after Victor is defeated triggers the closing credits ending
+      const victorDown = Bunker.victorBoss && !Bunker.victorBoss.alive;
+      if (victorDown && !Bunker.mayaRescued) {
+        Bunker.mayaRescued = true;
+        triggerClosingCredits();
+      }
     }
   }
 
@@ -933,7 +923,7 @@ window.GTA7 = window.GTA7 || {};
       target.mesh.rotation.x = Math.PI / 2;
       target.mesh.position.y = target.y + 0.55;
       if (target === Bunker.victorBoss) {
-        triggerClosingCredits();
+        syncMissionMarkerToBunker();
       }
     }
   }
@@ -1080,11 +1070,8 @@ window.GTA7 = window.GTA7 || {};
     const distToBunker = Math.hypot(localPX, localPZ);
     const activeFight = distToBunker < 275 && !Bunker.gameComplete;
 
-    let aliveCount = 0;
-
     Bunker.enemies.forEach((en) => {
       if (!en.alive) return;
-      aliveCount++;
 
       const worldX = BUNKER_CONFIG.x + en.x;
       const worldY = en.y;
@@ -1162,18 +1149,7 @@ window.GTA7 = window.GTA7 || {};
     });
 
     const boss = Bunker.victorBoss;
-    const hud = ensureCombatHud();
     if (boss && activeFight) {
-      if (Bunker.bossBarEl) {
-        Bunker.bossBarEl.style.display = 'block';
-        const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
-        const fill = document.getElementById('starlight-victor-hp-fill');
-        const txt = document.getElementById('starlight-victor-hp-text');
-        if (fill) fill.style.width = `${pct}%`;
-        if (txt) txt.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
-      }
-
-      hud.style.display = 'block';
       const worldBX = BUNKER_CONFIG.x + boss.x;
       const worldBZ = BUNKER_CONFIG.z + boss.z;
       const bossDist = Math.hypot(px - worldBX, pz - worldBZ);
@@ -1211,14 +1187,7 @@ window.GTA7 = window.GTA7 || {};
           boss.cooldown = 95;
           boss.telegraph = 0;
         }
-
-        const safeStatus = Bunker.safeRoomUnlocked ? 'SAFE ROOM: OPEN (HEAL)' : 'SAFE ROOM: LOCKED (CLEAR PRISON)';
-        const warn = boss.cooldown <= 24 ? ' • ⚠️ ROCKET LOCK!' : '';
-        hud.textContent = `SQUAD ALIVE: ${aliveCount} • ${safeStatus}${warn}`;
       }
-    } else if (!Bunker.gameComplete) {
-      hud.style.display = 'none';
-      if (Bunker.bossBarEl) Bunker.bossBarEl.style.display = 'none';
     }
   }
 
@@ -1241,6 +1210,8 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function update() {
+    removeLegacyBossDisplayBars();
+
     const S = getS();
     const p = S && S.player;
     if (!S || !S.scene || !p) return;
