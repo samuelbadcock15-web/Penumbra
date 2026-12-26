@@ -178,6 +178,111 @@ GTA7.initWorld = function (scene) {
   helipadRing.raycast = () => {};
   scene.add(helipadRing);
 
+  // === TARTARUS SUPERMAX PRISON (AT NORTH END OF RUNWAY: x=630, z=-310) ===
+  const prisonCfg = {
+    name: 'TARTARUS SUPERMAX PRISON',
+    x: 630,
+    z: -457, // South gate sits right at z = -310 (end of runway)
+    w: 340,
+    d: 290,
+    gateOffsetZ: 147,
+    cellCenterX: 0,
+    cellCenterZ: -78
+  };
+
+  S.prisonConfig = prisonCfg;
+  S.prisonGate = { x: prisonCfg.x, z: prisonCfg.z + prisonCfg.gateOffsetZ, name: prisonCfg.name };
+
+  const prisonGroup = new THREE.Group();
+  prisonGroup.name = 'tartarusSupermaxCompound';
+  prisonGroup.position.set(prisonCfg.x, 0, prisonCfg.z);
+
+  const pWallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
+  const pDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+  const pFloorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 });
+  const pBarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.25 });
+  const pAlertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+  const pFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(prisonCfg.w + 50, 0.3, prisonCfg.d + 50),
+    pFloorMat
+  );
+  pFloor.position.y = 0.15;
+  pFloor.raycast = () => {};
+  prisonGroup.add(pFloor);
+
+  const pWallH = 22,
+    pWallT = 5,
+    pGateW = 54,
+    pSegW = (prisonCfg.w - pGateW) / 2;
+  const pNorth = new THREE.Mesh(new THREE.BoxGeometry(prisonCfg.w, pWallH, pWallT), pWallMat);
+  pNorth.position.set(0, pWallH / 2, -prisonCfg.d / 2);
+  const pWest = new THREE.Mesh(new THREE.BoxGeometry(pWallT, pWallH, prisonCfg.d), pWallMat);
+  pWest.position.set(-prisonCfg.w / 2, pWallH / 2, 0);
+  const pEast = new THREE.Mesh(new THREE.BoxGeometry(pWallT, pWallH, prisonCfg.d), pWallMat);
+  pEast.position.set(prisonCfg.w / 2, pWallH / 2, 0);
+  const pSouthL = new THREE.Mesh(new THREE.BoxGeometry(pSegW, pWallH, pWallT), pWallMat);
+  pSouthL.position.set(-(prisonCfg.w / 2 - pSegW / 2), pWallH / 2, prisonCfg.d / 2);
+  const pSouthR = new THREE.Mesh(new THREE.BoxGeometry(pSegW, pWallH, pWallT), pWallMat);
+  pSouthR.position.set(prisonCfg.w / 2 - pSegW / 2, pWallH / 2, prisonCfg.d / 2);
+  prisonGroup.add(pNorth, pWest, pEast, pSouthL, pSouthR);
+
+  const pGate = new THREE.Group();
+  pGate.name = 'tartarusGateBars';
+  pGate.position.set(0, 0, prisonCfg.d / 2);
+  for (let i = -9; i <= 9; i++) {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 17, 6), pBarMat);
+    bar.position.set(i * 2.8, 8.5, 0);
+    pGate.add(bar);
+  }
+  const pLintel = new THREE.Mesh(new THREE.BoxGeometry(pGateW + 6, 4.5, pWallT + 2.5), pDarkMat);
+  pLintel.position.set(0, 19.2, 0);
+  const pSign = new THREE.Mesh(new THREE.BoxGeometry(44, 3.2, 1.2), pAlertMat);
+  pSign.position.set(0, 23.2, 2.2);
+  pGate.add(pLintel, pSign);
+  prisonGroup.add(pGate);
+
+  const cellW = 48,
+    cellD = 38;
+  const cBack = new THREE.Mesh(new THREE.BoxGeometry(cellW, 14, 4), pWallMat);
+  cBack.position.set(prisonCfg.cellCenterX, 7, prisonCfg.cellCenterZ - cellD / 2);
+  const cLeft = new THREE.Mesh(new THREE.BoxGeometry(4, 14, cellD), pWallMat);
+  cLeft.position.set(prisonCfg.cellCenterX - cellW / 2, 7, prisonCfg.cellCenterZ);
+  const cRight = new THREE.Mesh(new THREE.BoxGeometry(4, 14, cellD), pWallMat);
+  cRight.position.set(prisonCfg.cellCenterX + cellW / 2, 7, prisonCfg.cellCenterZ);
+  prisonGroup.add(cBack, cLeft, cRight);
+
+  scene.add(prisonGroup);
+  S.aimTargets.push(prisonGroup);
+
+  S.colliders.push(
+    { x: prisonCfg.x, z: prisonCfg.z - prisonCfg.d / 2, halfW: prisonCfg.w / 2, halfD: pWallT / 2 },
+    { x: prisonCfg.x - prisonCfg.w / 2, z: prisonCfg.z, halfW: pWallT / 2, halfD: prisonCfg.d / 2 },
+    { x: prisonCfg.x + prisonCfg.w / 2, z: prisonCfg.z, halfW: pWallT / 2, halfD: prisonCfg.d / 2 },
+    {
+      x: prisonCfg.x - (prisonCfg.w / 2 - pSegW / 2),
+      z: prisonCfg.z + prisonCfg.d / 2,
+      halfW: pSegW / 2,
+      halfD: pWallT / 2
+    },
+    {
+      x: prisonCfg.x + (prisonCfg.w / 2 - pSegW / 2),
+      z: prisonCfg.z + prisonCfg.d / 2,
+      halfW: pSegW / 2,
+      halfD: pWallT / 2
+    }
+  );
+
+  S.allBuildings.push({
+    name: prisonCfg.name,
+    x: prisonCfg.x,
+    z: prisonCfg.z,
+    w: prisonCfg.w,
+    d: prisonCfg.d,
+    interiorType: 'office',
+    modal: null
+  });
+
   const walkInBuildings = [
     { name: 'VICE-NEO TOWER', x: -200, z: -200, w: 68, h: 175, d: 68, color: '#1e293b', sky: true, neon: 0x38bdf8, interiorType: 'office' },
     { name: 'STARLIGHT PLAZA', x: 0, z: -200, w: 64, h: 140, d: 64, color: '#334155', sky: true, neon: 0xff2a85, interiorType: 'office' },
@@ -1048,6 +1153,7 @@ GTA7.handleInteract = function () {
 };
 
 GTA7.getDistrictName = function (x, z) {
+  if (x > 460 && x < 800 && z < -300 && z > -610) return 'TARTARUS SUPERMAX PRISON';
   if (GTA7.Block3 && typeof GTA7.Block3.getDistrictName === 'function') {
     const b3Name = GTA7.Block3.getDistrictName(x, z);
     if (b3Name) return b3Name;
