@@ -377,19 +377,101 @@ window.GTA7 = window.GTA7 || {};
     return false;
   }
 
+  function reparentCruiserToWorld(S, carOrVeh) {
+    if (!S || !S.scene || !carOrVeh) return;
+    const entry = carOrVeh.vehicleRef
+      ? carOrVeh
+      : Mission.policeCruisers.find((c) => c && c.vehicleRef === carOrVeh) || null;
+    const veh = carOrVeh.vehicleRef || carOrVeh;
+    const mesh = veh.mesh || (entry && entry.mesh);
+    if (!mesh) return;
+
+    const worldX = typeof veh.x === 'number' ? veh.x : PRISON_POS.x + (entry ? entry.x : 0);
+    const worldZ = typeof veh.z === 'number' ? veh.z : PRISON_POS.z + (entry ? entry.z : 0);
+    const yaw = typeof veh.yaw === 'number' ? veh.yaw : mesh.rotation.y || 0;
+
+    if (mesh.parent && mesh.parent !== S.scene) {
+      mesh.parent.remove(mesh);
+      S.scene.add(mesh);
+    }
+
+    veh.x = worldX;
+    veh.z = worldZ;
+    veh.y = veh.y || 0;
+    veh.yaw = yaw;
+    veh.isPrisonCruiser = true;
+    veh.stolenByPlayer = true;
+    veh.aiState = 'player_driven';
+    veh.sirenOn = true;
+    veh.doorsOpen = true;
+    if (typeof veh.maxSpeed !== 'number') veh.maxSpeed = 1.95;
+    if (typeof veh.baseMaxSpeed !== 'number') veh.baseMaxSpeed = veh.maxSpeed;
+    if (typeof veh.hp !== 'number') veh.hp = 180;
+    if (typeof veh.maxHp !== 'number') veh.maxHp = 180;
+
+    mesh.position.set(worldX, veh.y, worldZ);
+    mesh.rotation.y = yaw;
+    mesh.visible = true;
+
+    if (Array.isArray(S.aimTargets) && !S.aimTargets.includes(mesh)) {
+      S.aimTargets.push(mesh);
+    }
+
+    if (entry) {
+      entry.stolenByPlayer = true;
+      entry.manned = false;
+      entry.sirensActive = true;
+      entry.x = worldX - PRISON_POS.x;
+      entry.z = worldZ - PRISON_POS.z;
+    }
+
+    // Remove static prison-cruiser collider so it doesn't block or snag the driven car
+    const col = veh.collider || (entry && entry.collider);
+    if (col && Array.isArray(S.colliders)) {
+      const idx = S.colliders.indexOf(col);
+      if (idx !== -1) S.colliders.splice(idx, 1);
+    }
+  }
+
   function syncPlayerHijackedPrisonCruiser(S, p) {
     if (!S || !p || !p.inVehicle) return;
     const veh = p.inVehicle;
-    if (veh.isPrisonCruiser && !veh.stolenByPlayer) {
-      veh.stolenByPlayer = true;
-      veh.aiState = 'player_driven';
-      const entry = Mission.policeCruisers.find((c) => c && c.vehicleRef === veh);
-      if (entry) {
-        entry.stolenByPlayer = true;
-        entry.manned = false;
-        entry.sirensActive = true;
+    if (veh.isPrisonCruiser) {
+      reparentCruiserToWorld(S, veh);
+    }
+  }
+
+  function cleanupUnstolenPrisonCruisers(keepVeh) {
+    const S = GTA7.State;
+    if (!S) return;
+
+    const kept = [];
+    for (const car of Mission.policeCruisers) {
+      if (!car) continue;
+      const veh = car.vehicleRef;
+      const isPlayerCar =
+        car.stolenByPlayer ||
+        (veh && (veh.stolenByPlayer || veh === keepVeh || (veh.mesh && veh.mesh.parent === S.scene)));
+
+      if (isPlayerCar) {
+        reparentCruiserToWorld(S, car);
+        kept.push(car);
+        continue;
+      }
+
+      if (Array.isArray(S.vehicles) && veh) {
+        const vi = S.vehicles.indexOf(veh);
+        if (vi !== -1) S.vehicles.splice(vi, 1);
+      }
+      if (Array.isArray(S.colliders) && car.collider) {
+        const ci = S.colliders.indexOf(car.collider);
+        if (ci !== -1) S.colliders.splice(ci, 1);
+      }
+      if (car.mesh && car.mesh.parent) {
+        car.mesh.parent.remove(car.mesh);
       }
     }
+    Mission.policeCruisers = kept;
   }
 
   function triggerEscapePursuitToTower(S, p) {
@@ -414,9 +496,7 @@ window.GTA7 = window.GTA7 || {};
       syncPlayerHijackedPrisonCruiser(S, p);
     }
 
-    if (typeof GTA7.cleanupUnstolenPrisonCruisers === 'function') {
-      GTA7.cleanupUnstolenPrisonCruisers(p && p.inVehicle ? p.inVehicle : null);
-    }
+    cleanupUnstolenPrisonCruisers(p && p.inVehicle ? p.inVehicle : null);
 
     if (S) {
       S.wantedLevel = Math.max(S.wantedLevel || 0, 3);
@@ -424,7 +504,6 @@ window.GTA7 = window.GTA7 || {};
       S.prisonGate.broken = true;
     }
 
-    // Courtyard cops scramble into remaining cruisers
     Mission.courtyardOfficers.forEach((off, i) => {
       if (!off || !off.mesh || off.state === 'down') return;
       const car = Mission.policeCruisers[i % Math.max(1, Mission.policeCruisers.length)];
@@ -849,18 +928,36 @@ window.GTA7 = window.GTA7 || {};
     const vehicleRef = {
       id: `prison_cruiser_${idx}`,
       type: 'police',
+      name: `Supermax Cruiser #${idx + 1}`,
       mesh: car,
       x: worldX,
       y: 0,
       z: worldZ,
       yaw: rotY,
       speed: 0,
+      maxSpeed: 1.95,
+      baseMaxSpeed: 1.95,
+      engineTier: 0,
+      turboTier: 0,
+      n2oTier: 0,
+      n2oLevel: 0,
       hp: 180,
       maxHp: 180,
+      hasNitro: false,
+      nitro: 0,
+      maxNitro: 0,
+      onFire: false,
+      burnTimer: 260,
+      exploded: false,
+      fireMesh: null,
       sirenOn: false,
       doorsOpen: false,
       aiState: 'parked',
+      waypointIdx: 1,
+      stopTimer: 0,
+      targetPed: null,
       officers: [],
+      fireCooldown: 0,
       isPrisonCruiser: true,
       stolenByPlayer: false,
       collider
@@ -871,6 +968,9 @@ window.GTA7 = window.GTA7 || {};
     }
     if (S && Array.isArray(S.colliders)) {
       S.colliders.push(collider);
+    }
+    if (S && Array.isArray(S.aimTargets) && !S.aimTargets.includes(car)) {
+      S.aimTargets.push(car);
     }
 
     Mission.policeCruisers.push({
@@ -1123,7 +1223,6 @@ window.GTA7 = window.GTA7 || {};
     createPoliceCruiser(grp, -95, 20, Math.PI / 2, 4);
     createPoliceCruiser(grp, 95, 20, -Math.PI / 2, 5);
 
-    // Courtyard officers waiting on foot until escape
     [
       [-28, 72],
       [28, 72],
@@ -1212,17 +1311,21 @@ window.GTA7 = window.GTA7 || {};
     for (const car of Mission.policeCruisers) {
       if (!car || !car.mesh) continue;
       const veh = car.vehicleRef;
-      if (veh && p && p.inVehicle === veh) {
-        car.stolenByPlayer = true;
-        veh.stolenByPlayer = true;
-        veh.aiState = 'player_driven';
-        car.x = veh.x - PRISON_POS.x;
-        car.z = veh.z - PRISON_POS.z;
-      } else if (veh) {
+      const isDrivenOrDetached =
+        car.stolenByPlayer ||
+        (veh && (veh.stolenByPlayer || veh.aiState === 'player_driven' || (p && p.inVehicle === veh))) ||
+        (S && car.mesh.parent === S.scene);
+
+      if (isDrivenOrDetached) {
+        if (S) reparentCruiserToWorld(S, car);
+        continue;
+      }
+
+      if (veh) {
         veh.x = PRISON_POS.x + car.x;
         veh.z = PRISON_POS.z + car.z;
         veh.yaw = car.mesh.rotation.y;
-        veh.sirenOn = Boolean(car.sirensActive || car.stolenByPlayer);
+        veh.sirenOn = Boolean(car.sirensActive);
       }
       if (car.collider && S && Array.isArray(S.colliders)) {
         car.collider.x = PRISON_POS.x + car.x;
@@ -1234,6 +1337,7 @@ window.GTA7 = window.GTA7 || {};
 
   function updateCourtyardPursuit(p) {
     if (!Mission.pursuitStarted) return;
+    const S = GTA7.State;
     const px = p ? (p.inVehicle ? p.inVehicle.x : p.x) || 0 : 0;
     const pz = p ? (p.inVehicle ? p.inVehicle.z : p.z) || 0 : 0;
 
@@ -1261,9 +1365,10 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    const tower = getFinalTowerCoords(GTA7.State);
+    const tower = getFinalTowerCoords(S);
     Mission.policeCruisers.forEach((car) => {
       if (!car || !car.mesh || !car.manned || car.stolenByPlayer) return;
+      if (S && car.mesh.parent === S.scene) return;
       const worldCarX = PRISON_POS.x + car.x;
       const worldCarZ = PRISON_POS.z + car.z;
       const targetX = Math.hypot(px - worldCarX, pz - worldCarZ) < 260 ? px : tower.x;
@@ -1830,6 +1935,8 @@ window.GTA7 = window.GTA7 || {};
       return res;
     };
   }
+
+  GTA7.cleanupUnstolenPrisonCruisers = cleanupUnstolenPrisonCruisers;
 
   GTA7.VinnyPrisonMission = {
     state: Mission,
