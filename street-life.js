@@ -155,6 +155,37 @@ GTA7.ejectDriverFromVehicle = function (veh) {
   }
 };
 
+GTA7.cleanupUnstolenPrisonCruisers = function (keepVeh = null) {
+  const S = GTA7.State;
+  if (!S || !Array.isArray(S.vehicles)) return;
+  const activeKeep = keepVeh || (S.player && S.player.inVehicle) || null;
+
+  for (let i = S.vehicles.length - 1; i >= 0; i--) {
+    const v = S.vehicles[i];
+    if (!v || !v.isPrisonCruiser) continue;
+    if (v === activeKeep || v.stolenByPlayer) continue;
+
+    if (v.collider && Array.isArray(S.colliders)) {
+      const cIdx = S.colliders.indexOf(v.collider);
+      if (cIdx !== -1) S.colliders.splice(cIdx, 1);
+      v.collider = null;
+    }
+    if (v.mesh && v.mesh.parent) {
+      v.mesh.parent.remove(v.mesh);
+    }
+    S.vehicles.splice(i, 1);
+  }
+
+  if (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state) {
+    const st = GTA7.VinnyPrisonMission.state;
+    if (Array.isArray(st.policeCruisers)) {
+      st.policeCruisers = st.policeCruisers.filter(
+        (c) => c && (c.vehicleRef === activeKeep || (c.vehicleRef && c.vehicleRef.stolenByPlayer))
+      );
+    }
+  }
+};
+
 GTA7.resetPoliceAfterDeath = function () {
   const S = GTA7.State;
   S.pendingDispatch = null;
@@ -176,10 +207,11 @@ GTA7.resetPoliceAfterDeath = function () {
       v.sirenOn = false;
     }
     if (v.type === 'police') {
+      if (v.isPrisonCruiser && v.stolenByPlayer) continue;
       v.sirenOn = false;
       v.doorsOpen = false;
       v.parkedForBuilding = false;
-      if (v.officers) {
+      if (Array.isArray(v.officers)) {
         for (const off of v.officers) {
           off.role = 'pursuit';
           off.guardPos = null;
@@ -502,7 +534,9 @@ GTA7.updateBridgeRoadblock = function () {
 
     S.scene.add(group);
 
-    const cruisers = (S.vehicles || []).filter((v) => v && v.type === 'police' && !v.exploded && v !== p.inVehicle);
+    const cruisers = (S.vehicles || []).filter(
+      (v) => v && v.type === 'police' && !v.exploded && v !== p.inVehicle && !v.isPrisonCruiser
+    );
     const car1 = cruisers[0] || null;
     const car2 = cruisers[1] || null;
 
@@ -850,13 +884,13 @@ GTA7.updateStreetLife = function () {
       v.fireCooldown--;
     }
 
-    if (v.mesh.userData.sirenRed) {
+    if (v.mesh && v.mesh.userData && v.mesh.userData.sirenRed) {
       const flash = Math.floor(S.sirenTick / 7) % 2 === 0;
       v.mesh.userData.sirenRed.material.color.setHex(v.sirenOn && flash ? 0xff1111 : 0x450a0a);
       v.mesh.userData.sirenBlue.material.color.setHex(v.sirenOn && !flash ? 0x2288ff : 0x172554);
     }
 
-    if (v.mesh.userData.leftDoor && v.mesh.userData.rightDoor) {
+    if (v.mesh && v.mesh.userData && v.mesh.userData.leftDoor && v.mesh.userData.rightDoor) {
       const shouldDoorsStayOpen =
         v.doorsOpen && (v !== p.inVehicle || Math.abs(v.speed) < 0.25);
       if (v === p.inVehicle && Math.abs(v.speed) >= 0.25) {
@@ -867,7 +901,7 @@ GTA7.updateStreetLife = function () {
       v.mesh.userData.rightDoor.rotation.y += (-targetAngle - v.mesh.userData.rightDoor.rotation.y) * 0.22;
     }
 
-    if (v.type === 'helicopter' && v.mesh.userData.mainRotor) {
+    if (v.type === 'helicopter' && v.mesh && v.mesh.userData && v.mesh.userData.mainRotor) {
       const spinSpeed = v === p.inVehicle || v.y > 0 ? 0.42 : 0.04;
       v.mesh.userData.mainRotor.rotation.y += spinSpeed;
       if (v.mesh.userData.tailRotor) v.mesh.userData.tailRotor.rotation.x += spinSpeed * 1.4;
@@ -892,8 +926,10 @@ GTA7.updateStreetLife = function () {
           v.speed = 0;
           v.aiState = 'parked';
         }
-        v.mesh.position.set(v.x, v.y || 0, v.z);
-        v.mesh.rotation.y = v.yaw;
+        if (v.mesh) {
+          v.mesh.position.set(v.x, v.y || 0, v.z);
+          v.mesh.rotation.y = v.yaw;
+        }
       } else {
         v.speed = 0;
         v.aiState = 'parked';
@@ -1039,6 +1075,16 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
     return;
   }
 
+  // Prison cruisers are managed by vinny-and-prison-mission.js unless stolen
+  if (copCar.isPrisonCruiser) {
+    if (copCar.stolenByPlayer) return;
+    if (copCar.mesh) {
+      copCar.mesh.position.set(copCar.x, copCar.y || 0, copCar.z);
+      copCar.mesh.rotation.y = copCar.yaw || 0;
+    }
+    return;
+  }
+
   const tx = p.inVehicle ? p.inVehicle.x : p.x;
   const tz = p.inVehicle ? p.inVehicle.z : p.z;
   const dx = tx - copCar.x;
@@ -1046,8 +1092,9 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
   const dist = Math.hypot(dx, dz);
 
   const playerInBuilding = GTA7.isPlayerInsideBuilding(p);
-  const activeOfficers = copCar.officers.filter((o) => o.state !== 'faded' && o.state !== 'injured');
-  const combatOfficers = copCar.officers.filter((o) => o.state === 'combat');
+  const officersList = Array.isArray(copCar.officers) ? copCar.officers : [];
+  const activeOfficers = officersList.filter((o) => o.state !== 'faded' && o.state !== 'injured');
+  const combatOfficers = officersList.filter((o) => o.state === 'combat');
   const chaseRange = playerInBuilding ? 180 : 145;
 
   if (
