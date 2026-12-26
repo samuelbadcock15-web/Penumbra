@@ -1489,14 +1489,39 @@ window.GTA7 = window.GTA7 || {};
     );
   }
 
+  function getDispatchBottomOffset() {
+    const candidates = [
+      document.getElementById('dispatch-panel'),
+      document.getElementById('dispatch-banner'),
+      document.getElementById('objective-panel'),
+      document.getElementById('mission-banner'),
+      document.querySelector('[data-dispatch-panel]')
+    ];
+    let maxBottom = 0;
+    for (const el of candidates) {
+      if (!el) continue;
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.height > 0 && rect.top < 240) {
+        maxBottom = Math.max(maxBottom, rect.bottom);
+      }
+    }
+    return maxBottom > 0 ? Math.round(maxBottom + 8) : 126;
+  }
+
   function ensureBanner() {
-    if (Story.bannerEl) return Story.bannerEl;
+    if (Story.bannerEl) {
+      Story.bannerEl.style.top = `${getDispatchBottomOffset()}px`;
+      return Story.bannerEl;
+    }
     const hud = document.getElementById('hud') || document.body;
     const el = document.createElement('div');
     el.id = 'four-years-later-banner';
+    const topPx = getDispatchBottomOffset();
     el.style.cssText = [
       'position:fixed',
-      'top:126px',
+      `top:${topPx}px`,
       'left:50%',
       'transform:translateX(-50%)',
       'background:rgba(10,16,32,0.96)',
@@ -2022,6 +2047,9 @@ window.GTA7 = window.GTA7 || {};
 
     if (Story.bannerTimer > 0) {
       Story.bannerTimer--;
+      if (Story.bannerEl && Story.bannerEl.style.display !== 'none') {
+        Story.bannerEl.style.top = `${getDispatchBottomOffset()}px`;
+      }
       if (Story.bannerTimer === 0 && Story.bannerEl) Story.bannerEl.style.display = 'none';
     }
 
