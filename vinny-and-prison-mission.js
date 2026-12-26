@@ -45,6 +45,9 @@ window.GTA7 = window.GTA7 || {};
     vinnyMesh: null,
     prisonBuilt: false,
     prisonResolved: false,
+    forceFieldCleared: false,
+    propsHidden: false,
+    lastMarkerText: '',
     prisonGroup: null,
     gateBarsGroup: null,
     gateBreached: false,
@@ -89,22 +92,24 @@ window.GTA7 = window.GTA7 || {};
     const old = scene.getObjectByName('tartarusSupermaxCompound');
     if (old) scene.remove(old);
     Mission.prisonBuilt = false;
+    Mission.forceFieldCleared = false;
     Mission.guards = [];
     Mission.droppedBatons = [];
     buildPrisonCompound(scene);
   }
 
   function setPrisonLocation(x, z, opts = {}) {
+    const samePos = Math.abs(PRISON_POS.x - x) < 0.5 && Math.abs(PRISON_POS.z - z) < 0.5;
     PRISON_POS.x = x;
     PRISON_POS.z = z;
     if (typeof opts.gateOffsetZ === 'number') PRISON_POS.gateOffsetZ = opts.gateOffsetZ;
     if (opts.name) PRISON_POS.name = opts.name;
     Mission.prisonResolved = true;
-    if (GTA7.State && GTA7.State.scene) {
+    if (!samePos && GTA7.State && GTA7.State.scene) {
       rebuildPrisonGroup(GTA7.State.scene);
-      if (Mission.vinnyCalled && Mission.prisonBeacon) {
-        Mission.prisonBeacon.visible = !Mission.gateBreached;
-      }
+    }
+    if (Mission.vinnyCalled && Mission.prisonBeacon) {
+      Mission.prisonBeacon.visible = !Mission.gateBreached;
     }
   }
 
@@ -424,7 +429,8 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function hideCasinoPhoneAndWalletProps(scene) {
-    if (!scene || typeof scene.traverse !== 'function') return;
+    if (Mission.propsHidden || !scene || typeof scene.traverse !== 'function') return;
+    Mission.propsHidden = true;
     scene.traverse((obj) => {
       if (!obj || !obj.name) return;
       const n = obj.name.toLowerCase();
@@ -679,8 +685,10 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function clearPrisonForceField() {
+    if (Mission.forceFieldCleared) return;
     const S = GTA7.State;
     if (!S) return;
+    Mission.forceFieldCleared = true;
     if (Array.isArray(S.colliders)) {
       S.colliders = S.colliders.filter((c) => {
         if (!c) return true;
@@ -945,11 +953,15 @@ window.GTA7 = window.GTA7 || {};
       p.objectiveMarker = 'M';
       p.objectiveTarget = { x: gx, z: gz, label: name };
     }
-    const markerEl =
-      document.getElementById('mission-marker') ||
-      document.getElementById('m-marker') ||
-      document.querySelector('[data-mission-marker]');
-    if (markerEl) markerEl.textContent = `M: ${name}`;
+    const nextMarker = `M: ${name}`;
+    if (nextMarker !== Mission.lastMarkerText) {
+      Mission.lastMarkerText = nextMarker;
+      const markerEl =
+        document.getElementById('mission-marker') ||
+        document.getElementById('m-marker') ||
+        document.querySelector('[data-mission-marker]');
+      if (markerEl) markerEl.textContent = nextMarker;
+    }
     if (Mission.prisonBeacon) Mission.prisonBeacon.visible = !Mission.gateBreached;
   }
 
