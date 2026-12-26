@@ -7,26 +7,6 @@ window.GTA7 = window.GTA7 || {};
     pickupRadius: 16
   };
 
-  const PRISON_POS = {
-    name: 'TARTARUS SUPERMAX (AIRBASE MILITARY BUILDING)',
-    x: 920,
-    z: -640,
-    w: 340,
-    d: 290,
-    gateOffsetZ: 147,
-    breachRadius: 48,
-    cellCenterX: 0,
-    cellCenterZ: -78
-  };
-window.GTA7 = window.GTA7 || {};
-
-(function () {
-  const CASINO_DOOR = {
-    x: -1425,
-    z: -312,
-    pickupRadius: 16
-  };
-
   // Align Tartarus Supermax directly with the end of the runway.
   // Update x/z/axis to match your airbase runway centerline & end.
   const RUNWAY_END = {
@@ -131,7 +111,6 @@ window.GTA7 = window.GTA7 || {};
   function resolveAirbaseLocation(S) {
     if (Mission.prisonResolved || !S) return;
     Mission.prisonResolved = true;
-    // Align compound so its front gate sits right at RUNWAY_END
     PRISON_POS.x = RUNWAY_END.x;
     PRISON_POS.z = RUNWAY_END.z - PRISON_POS.gateOffsetZ;
   }
@@ -975,7 +954,13 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function callVinny(S, p) {
+    S = S || GTA7.State;
+    p = p || (S && S.player);
     if (!S || !S.scene || !p) return;
+
+    if (p.hasCasinoPhone && p.hasCasinoWallet) {
+      Mission.hasPhoneAndWallet = true;
+    }
     if (!Mission.hasPhoneAndWallet) {
       showBanner('Pick up your phone & wallet first!', '#facc15', false);
       return;
@@ -984,6 +969,7 @@ window.GTA7 = window.GTA7 || {};
       setPrisonWaypoint(S, p);
       return;
     }
+
     Mission.vinnyCalled = true;
     Mission.phase = 'vinny_exiting';
     S.vinnyPickedUp = true;
@@ -991,11 +977,15 @@ window.GTA7 = window.GTA7 || {};
     const btn = ensureCallVinnyButton();
     btn.style.display = 'none';
 
+    const existing = S.scene.getObjectByName('vinnyMorettiNPC');
+    if (existing) S.scene.remove(existing);
+
     const mesh = makeGangsterVinnyMesh();
     const gy = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(CASINO_DOOR.x, CASINO_DOOR.z, 0) : 0;
     mesh.position.set(CASINO_DOOR.x, gy, CASINO_DOOR.z);
     mesh.scale.set(1.22, 1.22, 1.22);
     mesh.name = 'vinnyMorettiNPC';
+    mesh.visible = true;
     S.scene.add(mesh);
     Mission.vinnyMesh = mesh;
 
@@ -1352,7 +1342,7 @@ window.GTA7 = window.GTA7 || {};
     getPrisonGateCoords,
     setPrisonGateOverride(coords) {
       if (!coords || typeof coords.x !== 'number' || typeof coords.z !== 'number') return;
-      setPrisonLocation(coords.x - PRISON_POS.gateOffsetZ * 0, coords.z - PRISON_POS.gateOffsetZ, {
+      setPrisonLocation(coords.x, coords.z - PRISON_POS.gateOffsetZ, {
         name: coords.name
       });
     },
@@ -1360,6 +1350,7 @@ window.GTA7 = window.GTA7 || {};
     closeContacts: closePhoneContactsModal,
     clearPrisonForceField,
     callVinny: () => GTA7.State && callVinny(GTA7.State, GTA7.State.player),
-    setPrisonLocation
+    setPrisonLocation,
+    update: tick
   };
 })();
