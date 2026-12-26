@@ -136,7 +136,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function isWithinMachineDistance(S, p) {
-    if (!p || !p.hasCasinoPhone) return false;
+    if (!p) return false;
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
 
@@ -638,12 +638,20 @@ window.GTA7 = window.GTA7 || {};
 
     const S = GTA7.State;
     const p = S && S.player;
-    if (!hasPocketGear(p)) grantCasinoPocketGear(S, p, false);
     suppressLegacySlotScreen();
     hideTopPocketBadges();
 
     if (mode === 'phone') {
+      if (!hasPocketGear(p)) {
+        showStoryBanner('Head to [M] outside the casino to pick up your phone & wallet.', false, '#f59e0b');
+        return;
+      }
       openContactsModal();
+      return;
+    }
+
+    if (mode === 'wallet' && !hasPocketGear(p)) {
+      showStoryBanner('No wallet yet — pick up your gear at [M] first.', false, '#f59e0b');
       return;
     }
 
@@ -1356,7 +1364,6 @@ window.GTA7 = window.GTA7 || {};
       showStoryBanner(`Move within ${MACHINE_ACCESS_RADIUS}m of a slot machine to launch Penumbra OS.`, false, '#f59e0b');
       return;
     }
-    if (!hasPocketGear(p)) grantCasinoPocketGear(S, p, false);
     suppressLegacySlotScreen();
     const modal = ensureBasementModal();
     const frame = document.getElementById('royal-mirage-slots-frame');
@@ -1418,19 +1425,17 @@ window.GTA7 = window.GTA7 || {};
       const distToCasino = Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z);
       if (!Story.arrivedAtCasino && distToCasino < 24) {
         Story.arrivedAtCasino = true;
-        grantCasinoPocketGear(S, p, false);
       }
     }
 
     const banner = document.getElementById('prompt-banner');
     if (banner && !p.activeModal && !p.isFreefalling && isNearRoyalMirageBasement(p)) {
-      grantCasinoPocketGear(S, p, false);
       const nearSlot = isWithinMachineDistance(S, p);
       const vinnyActive = isVinnyEnRouteOrPrisonPhase(S);
       if (nearSlot) {
         banner.textContent = 'Press [R] or click machine: Open Penumbra OS';
         banner.classList.remove('hidden');
-      } else if (!vinnyActive) {
+      } else if (hasPocketGear(p) && !vinnyActive) {
         banner.textContent = 'Tap phone to call Vinny';
         banner.classList.remove('hidden');
       }
@@ -1473,8 +1478,7 @@ window.GTA7 = window.GTA7 || {};
         openRoyalMirageBasementSlots();
         return;
       }
-      if (!isInModalCooldown() && isNearRoyalMirageBasement(p) && !isVinnyEnRouteOrPrisonPhase(S)) {
-        grantCasinoPocketGear(S, p, false);
+      if (!isInModalCooldown() && isNearRoyalMirageBasement(p) && hasPocketGear(p) && !isVinnyEnRouteOrPrisonPhase(S)) {
         openPocketUi('phone');
         return;
       }
