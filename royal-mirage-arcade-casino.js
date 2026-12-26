@@ -16,7 +16,7 @@ window.GTA7 = window.GTA7 || {};
     gateOffsetZ: 97
   };
   const MACHINE_ACCESS_RADIUS = 8.5;
-  const MODAL_REOPEN_COOLDOWN_MS = 250;
+  const MODAL_REOPEN_COOLDOWN_MS = 1800;
   const BASEMENT_SLOTS_URL = 'royal-mirage-basement-slots.html';
   const STORAGE_KEY = 'gta7_royal_mirage_machines_v1';
   const SPIN_COST = 12; // £12 per spin
@@ -88,6 +88,17 @@ window.GTA7 = window.GTA7 || {};
       lastAction: 'Ready'
     }
   };
+
+  function getCooldownDeadline() {
+    const vpState = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
+    const vpClose = (vpState && vpState.lastCloseAt) || 0;
+    const vpSuppress = (vpState && vpState.suppressAutoOpenUntil) || 0;
+    return Math.max(Story.lastCloseAt + MODAL_REOPEN_COOLDOWN_MS, vpClose + MODAL_REOPEN_COOLDOWN_MS, vpSuppress);
+  }
+
+  function isInModalCooldown() {
+    return performance.now() < getCooldownDeadline();
+  }
 
   function isVinnyEnRouteOrPrisonPhase(S) {
     const vp = GTA7.VinnyPrisonMission;
@@ -441,7 +452,8 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function closePocketUi() {
-    Story.lastCloseAt = performance.now();
+    const now = performance.now();
+    Story.lastCloseAt = now;
     const modal = document.getElementById('pocket-gear-modal') || Story.pocketUiEl;
     if (modal) modal.style.display = 'none';
     const S = GTA7.State;
@@ -450,7 +462,8 @@ window.GTA7 = window.GTA7 || {};
     const vp = GTA7.VinnyPrisonMission;
     if (vp && vp.state) {
       vp.state.callStatusText = '';
-      vp.state.lastCloseAt = Story.lastCloseAt;
+      vp.state.lastCloseAt = now;
+      vp.state.suppressAutoOpenUntil = Math.max(vp.state.suppressAutoOpenUntil || 0, now + MODAL_REOPEN_COOLDOWN_MS);
     }
     if (vp && typeof vp.closeContacts === 'function' && !GTA7._closingFromStory) {
       GTA7._closingFromStory = true;
@@ -564,8 +577,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function openContactsModal() {
-    const vpLastClose = (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state && GTA7.VinnyPrisonMission.state.lastCloseAt) || 0;
-    if (performance.now() - Math.max(Story.lastCloseAt, vpLastClose) < MODAL_REOPEN_COOLDOWN_MS) return;
+    if (isInModalCooldown()) return;
 
     const S = GTA7.State;
     const p = S && S.player;
@@ -622,6 +634,8 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function openPocketUi(mode, slotNum = null) {
+    if (isInModalCooldown()) return;
+
     const S = GTA7.State;
     const p = S && S.player;
     if (!hasPocketGear(p)) grantCasinoPocketGear(S, p, false);
@@ -1335,6 +1349,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function openRoyalMirageBasementSlots() {
+    if (isInModalCooldown()) return;
     const S = GTA7.State;
     const p = S && S.player;
     if (!isWithinMachineDistance(S, p)) {
@@ -1356,7 +1371,13 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function closeRoyalMirageBasementSlots() {
-    Story.lastCloseAt = performance.now();
+    const now = performance.now();
+    Story.lastCloseAt = now;
+    const vpState = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
+    if (vpState) {
+      vpState.lastCloseAt = now;
+      vpState.suppressAutoOpenUntil = Math.max(vpState.suppressAutoOpenUntil || 0, now + MODAL_REOPEN_COOLDOWN_MS);
+    }
     const S = GTA7.State;
     const p = S && S.player;
     if (Story.basementModalEl) Story.basementModalEl.style.display = 'none';
@@ -1448,11 +1469,11 @@ window.GTA7 = window.GTA7 || {};
       if (!p || p.activeModal || p.inVehicle || isNearAnyVehicle(S, p)) {
         return origInteract.apply(this, arguments);
       }
-      if (isWithinMachineDistance(S, p)) {
+      if (!isInModalCooldown() && isWithinMachineDistance(S, p)) {
         openRoyalMirageBasementSlots();
         return;
       }
-      if (isNearRoyalMirageBasement(p) && !isVinnyEnRouteOrPrisonPhase(S)) {
+      if (!isInModalCooldown() && isNearRoyalMirageBasement(p) && !isVinnyEnRouteOrPrisonPhase(S)) {
         grantCasinoPocketGear(S, p, false);
         openPocketUi('phone');
         return;
