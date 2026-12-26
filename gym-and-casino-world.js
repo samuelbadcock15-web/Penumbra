@@ -42,6 +42,10 @@ window.GTA7 = window.GTA7 || {};
     }
   };
 
+  // Expose cabinet registry for RoyalMiragePinSlotsBridge
+  window.GTA7._pinSlotMeshes = WorldVenues.pinSlotMeshes;
+  window.GTA7.WorldVenues = WorldVenues;
+
   function tagSlotObject(obj, slotNum) {
     if (!obj) return;
     obj.userData = obj.userData || {};
@@ -227,55 +231,76 @@ window.GTA7 = window.GTA7 || {};
     const ctx = c.getContext('2d');
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
-    return { ctx, tex };
+    return { canvas: c, ctx, tex };
   }
 
   function syncPinCabinetVisuals() {
     const sess = WorldVenues.pinSession;
-    const unlocked = Boolean(sess.activeSlot && sess.secondsLeft > 0 && !sess.matPaused);
+    const bridge = window.RoyalMiragePinSlotsBridge || GTA7.pinSlotsBridge;
+    const bState = bridge && bridge.state;
+
+    const unlocked = Boolean(
+      (sess.activeSlot && sess.secondsLeft > 0 && !sess.matPaused) ||
+        (bState && bState.slotUnlocked && !bState.matPausedSlot)
+    );
 
     WorldVenues.pinSlotMeshes.forEach(({ slotNum, lockHeader, matMesh, ctx, tex }) => {
-      const isThisUnlocked = unlocked && sess.activeSlot === slotNum;
+      const anim = bState && bState.spinAnimBySlot && bState.spinAnimBySlot[slotNum];
+      const isSpinning = Boolean(anim && anim.spinning);
+      const isThisUnlocked =
+        (unlocked && (sess.activeSlot === slotNum || (bState && bState.pinBoundSlot === slotNum))) ||
+        isSpinning;
       const isThisPaused =
-        sess.matPausedSlot === slotNum || (sess.matPaused && sess.pinBoundSlot === slotNum);
+        sess.matPausedSlot === slotNum ||
+        (sess.matPaused && sess.pinBoundSlot === slotNum) ||
+        (bState && bState.matPausedSlot === slotNum);
 
       if (lockHeader && lockHeader.material) {
-        lockHeader.material.color.setHex(isThisUnlocked ? 0x10b981 : isThisPaused ? 0xf59e0b : 0xef4444);
+        lockHeader.material.color.setHex(
+          isSpinning ? 0xfacc15 : isThisUnlocked ? 0x10b981 : isThisPaused ? 0xf59e0b : 0xef4444
+        );
       }
       if (matMesh && matMesh.material) {
-        matMesh.material.color.setHex(isThisUnlocked ? 0x10b981 : isThisPaused ? 0xef4444 : 0xf59e0b);
+        matMesh.material.color.setHex(
+          isSpinning ? 0xfacc15 : isThisUnlocked ? 0x10b981 : isThisPaused ? 0xef4444 : 0xf59e0b
+        );
       }
       if (ctx && tex) {
+        const reels = anim && Array.isArray(anim.reelIndices)
+          ? ['🍒', '🍋', '🔔', 'BAR', '7️⃣', '💎'].filter((_, idx) => anim.reelIndices.includes(idx)).join(' ')
+          : '';
         ctx.fillStyle = '#070b16';
         ctx.fillRect(0, 0, 256, 256);
-        ctx.strokeStyle = isThisUnlocked ? '#10b981' : isThisPaused ? '#f59e0b' : '#ef4444';
+        ctx.strokeStyle = isSpinning ? '#facc15' : isThisUnlocked ? '#10b981' : isThisPaused ? '#f59e0b' : '#ef4444';
         ctx.lineWidth = 10;
         ctx.strokeRect(8, 8, 240, 240);
 
-        ctx.fillStyle = isThisUnlocked ? '#059669' : isThisPaused ? '#d97706' : '#dc2626';
+        ctx.fillStyle = isSpinning ? '#d97706' : isThisUnlocked ? '#059669' : isThisPaused ? '#d97706' : '#dc2626';
         ctx.fillRect(18, 18, 220, 44);
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 20px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(`PIN #0${slotNum}`, 128, 47);
 
-        ctx.fillStyle = isThisUnlocked ? '#6ee7b7' : isThisPaused ? '#fde68a' : '#fca5a5';
-        ctx.font = 'bold 28px monospace';
+        ctx.fillStyle = isSpinning ? '#fef08a' : isThisUnlocked ? '#6ee7b7' : isThisPaused ? '#fde68a' : '#fca5a5';
+        ctx.font = 'bold 26px monospace';
         ctx.fillText(
-          isThisUnlocked
-            ? 'UNLOCKED'
-            : isThisPaused
-              ? 'MAT PAUSED'
-              : sess.pinExpiredFromSystem
-                ? 'EXPIRED'
-                : 'LOCKED',
+          isSpinning
+            ? 'SPINNING'
+            : isThisUnlocked
+              ? 'UNLOCKED'
+              : isThisPaused
+                ? 'MAT PAUSED'
+                : sess.pinExpiredFromSystem
+                  ? 'EXPIRED'
+                  : 'LOCKED',
           128,
-          130
+          126
         );
 
         ctx.fillStyle = '#38bdf8';
         ctx.font = 'bold 16px monospace';
-        ctx.fillText('£12 / TAP', 128, 204);
+        ctx.fillText(isSpinning && reels ? reels : '£12 / TAP', 128, 204);
         tex.needsUpdate = true;
       }
     });
@@ -640,7 +665,7 @@ window.GTA7 = window.GTA7 || {};
 
     const pinBankGroup = new THREE.Group();
     pinBankGroup.position.set(cx - 8, 0, cz - 26);
-    WorldVenues.pinSlotMeshes = [];
+    WorldVenues.pinSlotMeshes.length = 0;
 
     for (let i = 0; i < 4; i++) {
       const slotNum = i + 1;
@@ -656,7 +681,7 @@ window.GTA7 = window.GTA7 || {};
       cab.position.set(sx, 2.4, 0);
       tagSlotObject(cab, slotNum);
 
-      const { ctx, tex } = makePinCabinetFaceTexture();
+      const { canvas, ctx, tex } = makePinCabinetFaceTexture();
       const screen = new THREE.Mesh(
         new THREE.PlaneGeometry(2.15, 2.05),
         new THREE.MeshBasicMaterial({ map: tex })
@@ -695,7 +720,7 @@ window.GTA7 = window.GTA7 || {};
 
       cabGroup.add(cab, screen, lockHeader, qrBeacon, matMesh, ring);
       pinBankGroup.add(cabGroup);
-      WorldVenues.pinSlotMeshes.push({ slotNum, lockHeader, screen, matMesh, ctx, tex });
+      WorldVenues.pinSlotMeshes.push({ slotNumber: slotNum, slotNum, lockHeader, screen, matMesh, ctx, tex, canvas });
 
       registerSpot({
         id: `pin_slot_${slotNum}`,
@@ -719,6 +744,7 @@ window.GTA7 = window.GTA7 || {};
 
     scene.add(pinBankGroup);
     if (Array.isArray(S.aimTargets)) S.aimTargets.push(pinBankGroup);
+    window.GTA7._pinSlotMeshes = WorldVenues.pinSlotMeshes;
     syncPinCabinetVisuals();
 
     const pickupGroup = new THREE.Group();
@@ -1004,6 +1030,16 @@ window.GTA7 = window.GTA7 || {};
       }
     }
   }
+
+  window.addEventListener('royal-mirage:pin-slots', (ev) => {
+    const d = ev && ev.detail;
+    if (d && d.unlocked && d.slotNumber) {
+      WorldVenues.pinSession.activeSlot = Number(d.slotNumber);
+      WorldVenues.pinSession.pinBoundSlot = Number(d.slotNumber);
+      WorldVenues.pinSession.secondsLeft = Math.max(WorldVenues.pinSession.secondsLeft, 30 * 60);
+    }
+    syncPinCabinetVisuals();
+  });
 
   GTA7.BASEMENT_SLOTS_URL = BASEMENT_SLOTS_URL;
   GTA7.PinSlots = {
