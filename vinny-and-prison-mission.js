@@ -1,10 +1,10 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  const CASINO_MEET = {
+  const CASINO_DOOR = {
     x: -1425,
-    z: -302,
-    radius: 14
+    z: -312,
+    pickupRadius: 16
   };
 
   // Default fallback coordinates for the airbase military building.
@@ -21,16 +21,20 @@ window.GTA7 = window.GTA7 || {};
     cellCenterZ: -64 // Deep inside the ground-floor rear block
   };
 
+  const SLOT_USE_RADIUS = 18; // Must be within 18 units of a slot machine to use phone for slots
+
   const Mission = {
+    hasPhoneAndWallet: false,
+    vinnyCalled: false,
+    vinnyInCar: false,
+    vinnyMesh: null,
+    vinnyRing: null,
+    vinnyBeacon: null,
     prisonBuilt: false,
     prisonResolved: false,
     prisonGroup: null,
     gateBarsGroup: null,
     gateBreached: false,
-    vinnySpawned: false,
-    vinnyMesh: null,
-    vinnyRing: null,
-    vinnyBeacon: null,
     victorMesh: null,
     victorRing: null,
     cellDoorBars: null,
@@ -39,19 +43,19 @@ window.GTA7 = window.GTA7 || {};
     prisonRing: null,
     guards: [],
     playerSwingTimer: 0,
-    phase: 'meet_vinny', // 'meet_vinny' | 'drive_to_prison' | 'breach_and_fight' | 'free_victor' | 'imprisoned_in_cell'
+    phase: 'need_phone', // 'need_phone' | 'call_vinny' | 'vinny_exiting' | 'drive_to_prison' | 'breach_and_fight' | 'free_victor' | 'imprisoned_in_cell'
     bannerTimer: 0,
     bannerEl: null,
+    phoneBtnEl: null,
     cellHudEl: null,
+    keyBound: false,
     clockPhase: 0,
     cameraShake: 0
   };
 
   function resolveAirbaseLocation(S) {
-    if (Mission.prisonResolved) return;
-    if (!S) return;
+    if (Mission.prisonResolved || !S) return;
 
-    // 1. Check common state landmarks for the airbase / military building
     const candidates = [
       S.airbaseMilitaryBuilding,
       S.militaryBuilding,
@@ -69,7 +73,6 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // 2. Scan scene object names for the airbase / military / hangar building
     if (S.scene && typeof S.scene.traverse === 'function') {
       let found = null;
       S.scene.traverse((obj) => {
@@ -87,8 +90,6 @@ window.GTA7 = window.GTA7 || {};
       if (found && found.position) {
         PRISON_POS.x = found.position.x;
         PRISON_POS.z = found.position.z;
-        Mission.prisonResolved = true;
-        return;
       }
     }
 
@@ -113,7 +114,7 @@ window.GTA7 = window.GTA7 || {};
       'font-family:monospace',
       'font-size:12px',
       'font-weight:800',
-      'z-index:33',
+      'z-index:35',
       'pointer-events:none',
       'display:none',
       'max-width:94vw',
@@ -123,6 +124,39 @@ window.GTA7 = window.GTA7 || {};
     hud.appendChild(el);
     Mission.bannerEl = el;
     return el;
+  }
+
+  function ensureCallVinnyButton() {
+    if (Mission.phoneBtnEl) return Mission.phoneBtnEl;
+    const hud = document.getElementById('hud') || document.body;
+    const btn = document.createElement('button');
+    btn.id = 'call-vinny-phone-btn';
+    btn.type = 'button';
+    btn.style.cssText = [
+      'position:fixed',
+      'bottom:96px',
+      'right:18px',
+      'z-index:45',
+      'display:none',
+      'padding:10px 16px',
+      'border-radius:12px',
+      'border:2px solid #38bdf8',
+      'background:#0f172a',
+      'color:#e0f2fe',
+      'font-family:monospace',
+      'font-size:12px',
+      'font-weight:900',
+      'cursor:pointer',
+      'box-shadow:0 10px 24px rgba(0,0,0,0.7)'
+    ].join(';');
+    btn.textContent = '📞 Call Vinny [P]';
+    btn.addEventListener('click', () => {
+      const S = GTA7.State;
+      callVinny(S, S && S.player);
+    });
+    hud.appendChild(btn);
+    Mission.phoneBtnEl = btn;
+    return btn;
   }
 
   function ensureCellHud() {
@@ -171,6 +205,96 @@ window.GTA7 = window.GTA7 || {};
         u.volume = 0.85;
         window.speechSynthesis.speak(u);
       } catch (_) {}
+    }
+  }
+
+  // Hide any casino phone & wallet pickup props once claimed
+  function hideCasinoPhoneAndWalletProps(scene) {
+    if (!scene || typeof scene.traverse !== 'function') return;
+    scene.traverse((obj) => {
+      if (!obj || !obj.name) return;
+      const n = obj.name.toLowerCase();
+      if (
+        n.includes('casinophoneprop') ||
+        n.includes('casinowalletprop') ||
+        n.includes('phone_pickup') ||
+        n.includes('wallet_pickup')
+      ) {
+        obj.visible = false;
+      }
+    });
+  }
+
+  function isNearAnySlotMachine(S, p) {
+    if (!p || !window.THREE) return false;
+    const px = p.inVehicle ? p.inVehicle.x : p.x;
+    const pz = p.inVehicle ? p.inVehicle.z : p.z;
+    const wp = new THREE.Vector3();
+
+    const meshes = window.GTA7 && window.GTA7._pinSlotMeshes;
+    if (Array.isArray(meshes) && meshes.length) {
+      for (const entry of meshes) {
+        const obj = entry && (entry.mesh || entry.group || entry.cabinet);
+        if (obj && obj.position) {
+          obj.getWorldPosition(wp);
+          if (Math.hypot((px || 0) - wp.x, (pz || 0) - wp.z) <= SLOT_USE_RADIUS) {
+            return true;
+          }
+        }
+      }
+    }
+
+    if (S && S.scene && typeof S.scene.traverse === 'function') {
+      let near = false;
+      S.scene.traverse((obj) => {
+        if (near || !obj) return;
+        const ud = obj.userData || {};
+        const n = (obj.name || '').toLowerCase();
+        if (
+          typeof ud.slotNumber === 'number' ||
+          typeof ud.slotId === 'number' ||
+          n.includes('slots') ||
+          n.includes('slotmachine')
+        ) {
+          obj.getWorldPosition(wp);
+          if (Math.hypot((px || 0) - wp.x, (pz || 0) - wp.z) <= SLOT_USE_RADIUS) {
+            near = true;
+          }
+        }
+      });
+      return near;
+    }
+
+    return false;
+  }
+
+  function guardSlotPhoneCalls() {
+    if (typeof GTA7.openRoyalMirageBasementSlots === 'function' && !GTA7._slotGuardWrapped) {
+      GTA7._slotGuardWrapped = true;
+      const origOpen = GTA7.openRoyalMirageBasementSlots;
+      GTA7.openRoyalMirageBasementSlots = function () {
+        const S = GTA7.State;
+        const p = S && S.player;
+        if (!isNearAnySlotMachine(S, p)) {
+          showBanner('Get closer to a slot machine to use your phone on it.', '#facc15', false);
+          return;
+        }
+        return origOpen.apply(this, arguments);
+      };
+    }
+
+    if (typeof GTA7.spinSlotMachine === 'function' && !GTA7._spinGuardWrapped) {
+      GTA7._spinGuardWrapped = true;
+      const origSpin = GTA7.spinSlotMachine;
+      GTA7.spinSlotMachine = function () {
+        const S = GTA7.State;
+        const p = S && S.player;
+        if (!isNearAnySlotMachine(S, p)) {
+          showBanner('Walk up to a slot machine first!', '#facc15', false);
+          return;
+        }
+        return origSpin.apply(this, arguments);
+      };
     }
   }
 
@@ -304,49 +428,6 @@ window.GTA7 = window.GTA7 || {};
     return grp;
   }
 
-  function spawnVinnyOutsideCasino(scene) {
-    if (!scene || !window.THREE) return;
-    if (Mission.vinnySpawned && Mission.vinnyMesh && Mission.vinnyMesh.parent === scene) return;
-    Mission.vinnySpawned = true;
-
-    const mesh = makeGangsterVinnyMesh();
-    const groundY =
-      typeof GTA7.getSurfaceHeightAt === 'function'
-        ? GTA7.getSurfaceHeightAt(CASINO_MEET.x, CASINO_MEET.z, 0)
-        : 0;
-
-    mesh.position.set(CASINO_MEET.x, groundY, CASINO_MEET.z);
-    mesh.scale.set(1.22, 1.22, 1.22);
-    mesh.name = 'vinnyMorettiNPC';
-    mesh.userData = mesh.userData || {};
-    mesh.userData.isVinny = true;
-    scene.add(mesh);
-    Mission.vinnyMesh = mesh;
-
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(2.0, 2.9, 32),
-      new THREE.MeshBasicMaterial({ color: 0x06b6d4, side: THREE.DoubleSide })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(CASINO_MEET.x, groundY + 0.3, CASINO_MEET.z);
-    ring.raycast = () => {};
-    scene.add(ring);
-    Mission.vinnyRing = ring;
-
-    const beacon = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.5, 0.5, 24, 14),
-      new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.35 })
-    );
-    beacon.position.set(CASINO_MEET.x, groundY + 12, CASINO_MEET.z);
-    beacon.raycast = () => {};
-    scene.add(beacon);
-    Mission.vinnyBeacon = beacon;
-
-    if (Mission.phase !== 'drive_to_prison' && Mission.phase !== 'breach_and_fight' && Mission.phase !== 'imprisoned_in_cell') {
-      Mission.phase = 'meet_vinny';
-    }
-  }
-
   function spawnMeleeGuard(parentGrp, x, z, kind, idx) {
     const createMesh =
       GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function'
@@ -402,13 +483,11 @@ window.GTA7 = window.GTA7 || {};
     const alertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // Massive single-level ground floor slab
     const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), floorMat);
     floor.position.y = 0.15;
     floor.raycast = () => {};
     grp.add(floor);
 
-    // Perimeter walls (all ground floor, open 26-unit south gate)
     const wallH = 15;
     const wallT = 3.5;
     const gateW = 26;
@@ -416,23 +495,17 @@ window.GTA7 = window.GTA7 || {};
 
     const northWall = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, wallT), wallMat);
     northWall.position.set(0, wallH / 2, -d / 2);
-
     const westWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, d), wallMat);
     westWall.position.set(-w / 2, wallH / 2, 0);
-
     const eastWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, d), wallMat);
     eastWall.position.set(w / 2, wallH / 2, 0);
-
     const southLeft = new THREE.Mesh(new THREE.BoxGeometry(segW, wallH, wallT), wallMat);
     southLeft.position.set(-(w / 2 - segW / 2), wallH / 2, d / 2);
-
     const southRight = new THREE.Mesh(new THREE.BoxGeometry(segW, wallH, wallT), wallMat);
     southRight.position.set(w / 2 - segW / 2, wallH / 2, d / 2);
-
     const northWire = new THREE.Mesh(new THREE.BoxGeometry(w, 1.0, 1.0), wireMat);
     northWire.position.set(0, wallH + 0.6, -d / 2);
 
-    // Breakable front gate bars
     const gateGroup = new THREE.Group();
     gateGroup.position.set(0, 0, d / 2);
     for (let i = -5; i <= 5; i++) {
@@ -592,13 +665,37 @@ window.GTA7 = window.GTA7 || {};
     if (Mission.prisonBeacon) Mission.prisonBeacon.visible = true;
   }
 
-  function getDistToVinny(p) {
-    if (!p || !Mission.vinnyMesh) return Infinity;
-    const vx = Mission.vinnyMesh.position.x;
-    const vz = Mission.vinnyMesh.position.z;
-    const px = p.inVehicle ? p.inVehicle.x : p.x;
-    const pz = p.inVehicle ? p.inVehicle.z : p.z;
-    return Math.hypot((px || 0) - vx, (pz || 0) - vz);
+  function callVinny(S, p) {
+    if (!S || !S.scene || !p) return;
+    if (!Mission.hasPhoneAndWallet) {
+      showBanner('Pick up your phone & wallet with [R] first!', '#facc15', false);
+      return;
+    }
+    if (Mission.vinnyCalled) return;
+    Mission.vinnyCalled = true;
+    Mission.phase = 'vinny_exiting';
+
+    const btn = ensureCallVinnyButton();
+    btn.style.display = 'none';
+
+    const mesh = makeGangsterVinnyMesh();
+    const gy =
+      typeof GTA7.getSurfaceHeightAt === 'function'
+        ? GTA7.getSurfaceHeightAt(CASINO_DOOR.x, CASINO_DOOR.z, 0)
+        : 0;
+    mesh.position.set(CASINO_DOOR.x, gy, CASINO_DOOR.z);
+    mesh.scale.set(1.22, 1.22, 1.22);
+    mesh.name = 'vinnyMorettiNPC';
+    mesh.userData = mesh.userData || {};
+    mesh.userData.isVinny = true;
+    S.scene.add(mesh);
+    Mission.vinnyMesh = mesh;
+
+    showBanner(
+      'PHONE: "Vinny, I\'m outside." — Vinny is coming out of the casino to get in the car!',
+      '#38bdf8',
+      true
+    );
   }
 
   function getDistToPrisonGate(p) {
@@ -617,18 +714,6 @@ window.GTA7 = window.GTA7 || {};
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
     return Math.hypot((px || 0) - vx, (pz || 0) - vz);
-  }
-
-  function pickupVinny(S, p) {
-    Mission.phase = 'drive_to_prison';
-    if (Mission.vinnyRing) Mission.vinnyRing.visible = false;
-    if (Mission.vinnyBeacon) Mission.vinnyBeacon.visible = false;
-    setPrisonWaypoint(S, p);
-    showBanner(
-      'VINNY: "Follow [M] to the airbase military building and smash straight through the gates!"',
-      '#ef4444',
-      true
-    );
   }
 
   function breachTartarusGates(S, p) {
@@ -736,6 +821,48 @@ window.GTA7 = window.GTA7 || {};
     );
   }
 
+  function updateVinnyExitAndFollow(S, p) {
+    if (!Mission.vinnyMesh || !p) return;
+
+    if (Mission.phase === 'vinny_exiting') {
+      const tx = p.inVehicle ? p.inVehicle.x : p.x;
+      const tz = p.inVehicle ? p.inVehicle.z : p.z;
+      const dx = (tx || 0) - Mission.vinnyMesh.position.x;
+      const dz = (tz || 0) - Mission.vinnyMesh.position.z;
+      const dist = Math.hypot(dx, dz) || 0.0001;
+
+      if (dist > 4.2) {
+        Mission.vinnyMesh.position.x += (dx / dist) * 0.28;
+        Mission.vinnyMesh.position.z += (dz / dist) * 0.28;
+        Mission.vinnyMesh.rotation.y = Math.atan2(dx, dz);
+      } else {
+        Mission.phase = 'drive_to_prison';
+        Mission.vinnyInCar = Boolean(p.inVehicle);
+        setPrisonWaypoint(S, p);
+        showBanner(
+          'VINNY: "I\'m in. Drive to the airbase military building — [M] is marked!"',
+          '#4ade80',
+          true
+        );
+      }
+      return;
+    }
+
+    if (Mission.phase === 'drive_to_prison') {
+      if (p.inVehicle) {
+        Mission.vinnyMesh.visible = false;
+        Mission.vinnyMesh.position.set(p.inVehicle.x, (p.inVehicle.y || 0) + 0.5, p.inVehicle.z);
+      } else {
+        Mission.vinnyMesh.visible = true;
+        const tx = (p.x || 0) - Math.sin(p.yaw || 0) * 2.5;
+        const tz = (p.z || 0) - Math.cos(p.yaw || 0) * 2.5;
+        Mission.vinnyMesh.position.x += (tx - Mission.vinnyMesh.position.x) * 0.08;
+        Mission.vinnyMesh.position.z += (tz - Mission.vinnyMesh.position.z) * 0.08;
+        Mission.vinnyMesh.position.y = p.y || 0;
+      }
+    }
+  }
+
   function updateGuardsMeleeAI(p) {
     if (!p || Mission.phase === 'imprisoned_in_cell') return;
     const px = p.inVehicle ? p.inVehicle.x : p.x;
@@ -777,19 +904,17 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
-  function updateVinnyFollow(p) {
-    if (!Mission.vinnyMesh || Mission.phase !== 'drive_to_prison' || !p) return;
-    if (p.inVehicle) {
-      Mission.vinnyMesh.visible = false;
-      Mission.vinnyMesh.position.set(p.inVehicle.x, (p.inVehicle.y || 0) + 0.5, p.inVehicle.z);
-    } else {
-      Mission.vinnyMesh.visible = true;
-      const tx = (p.x || 0) - Math.sin(p.yaw || 0) * 2.5;
-      const tz = (p.z || 0) - Math.cos(p.yaw || 0) * 2.5;
-      Mission.vinnyMesh.position.x += (tx - Mission.vinnyMesh.position.x) * 0.08;
-      Mission.vinnyMesh.position.z += (tz - Mission.vinnyMesh.position.z) * 0.08;
-      Mission.vinnyMesh.position.y = p.y || 0;
-    }
+  function bindHotkeys() {
+    if (Mission.keyBound) return;
+    Mission.keyBound = true;
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'p' || e.key === 'P') {
+        const S = GTA7.State;
+        if (Mission.hasPhoneAndWallet && !Mission.vinnyCalled) {
+          callVinny(S, S && S.player);
+        }
+      }
+    });
   }
 
   function tick() {
@@ -797,32 +922,43 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!S || !S.scene || !p) return;
 
+    bindHotkeys();
+    guardSlotPhoneCalls();
+    resolveAirbaseLocation(S);
+    buildPrisonCompound(S.scene);
+
     if (Mission.bannerTimer > 0) {
       Mission.bannerTimer--;
       if (Mission.bannerTimer === 0 && Mission.bannerEl) Mission.bannerEl.style.display = 'none';
     }
 
-    resolveAirbaseLocation(S);
-    buildPrisonCompound(S.scene);
-    spawnVinnyOutsideCasino(S.scene);
+    if (!Mission.hasPhoneAndWallet && p.hasCasinoPhone && p.hasCasinoWallet) {
+      Mission.hasPhoneAndWallet = true;
+      Mission.phase = 'call_vinny';
+      hideCasinoPhoneAndWalletProps(S.scene);
+      const btn = ensureCallVinnyButton();
+      btn.style.display = 'block';
+      showBanner(
+        'Phone & Wallet claimed! Press [P] or tap "Call Vinny" to bring him out of the casino.',
+        '#38bdf8',
+        true
+      );
+    } else if (Mission.hasPhoneAndWallet) {
+      hideCasinoPhoneAndWalletProps(S.scene);
+    }
 
-    // Keep M locked onto the airbase military building after picking up Vinny
     if (Mission.phase === 'drive_to_prison') {
       setPrisonWaypoint(S, p);
     }
 
     Mission.clockPhase += 0.06;
-    if (Mission.vinnyRing && Mission.vinnyRing.visible) {
-      const s = 1 + Math.sin(Mission.clockPhase) * 0.1;
-      Mission.vinnyRing.scale.set(s, s, 1);
-    }
-    if (Mission.vinnyMesh && Mission.phase === 'meet_vinny') {
-      Mission.vinnyMesh.rotation.y = Math.sin(Mission.clockPhase * 0.35) * 0.45;
-    }
     if (Mission.prisonRing && Mission.prisonBeacon && Mission.prisonBeacon.visible) {
       const s = 1 + Math.sin(Mission.clockPhase) * 0.08;
       Mission.prisonRing.scale.set(s, s, 1);
     }
+
+    updateVinnyExitAndFollow(S, p);
+    updateGuardsMeleeAI(p);
 
     if (
       Mission.phase === 'drive_to_prison' &&
@@ -850,9 +986,6 @@ window.GTA7 = window.GTA7 || {};
       if (p.mesh) p.mesh.position.set(p.x, p.y || 0, p.z);
     }
 
-    updateVinnyFollow(p);
-    updateGuardsMeleeAI(p);
-
     if (Mission.cameraShake > 0) {
       Mission.cameraShake--;
       const cam = S.camera || (GTA7 && GTA7.camera);
@@ -864,8 +997,8 @@ window.GTA7 = window.GTA7 || {};
 
     const banner = document.getElementById('prompt-banner');
     if (banner && !p.activeModal && !p.isFreefalling) {
-      if (Mission.phase === 'meet_vinny' && getDistToVinny(p) < CASINO_MEET.radius) {
-        banner.textContent = 'Press [R]: Pick Up Vinny (Move [M] to Airbase Prison)';
+      if (Mission.phase === 'call_vinny') {
+        banner.textContent = 'Press [P] or Click "Call Vinny" to bring him out of the casino';
         banner.classList.remove('hidden');
       } else if (Mission.phase === 'drive_to_prison' && getDistToPrisonGate(p) < PRISON_POS.breachRadius + 6) {
         banner.textContent = 'Press [R]: Smash Airbase Prison Gates!';
@@ -884,10 +1017,6 @@ window.GTA7 = window.GTA7 || {};
       const S = GTA7.State;
       const p = S && S.player;
       if (p && !p.activeModal) {
-        if (Mission.phase === 'meet_vinny' && getDistToVinny(p) < CASINO_MEET.radius) {
-          pickupVinny(S, p);
-          return;
-        }
         if (Mission.phase === 'drive_to_prison' && getDistToPrisonGate(p) < PRISON_POS.breachRadius + 6) {
           breachTartarusGates(S, p);
           return;
@@ -916,9 +1045,9 @@ window.GTA7 = window.GTA7 || {};
 
   GTA7.VinnyPrisonMission = {
     state: Mission,
-    casinoMeet: CASINO_MEET,
+    casinoDoor: CASINO_DOOR,
     prisonPos: PRISON_POS,
-    spawnVinny: () => GTA7.State && spawnVinnyOutsideCasino(GTA7.State.scene),
+    callVinny: () => GTA7.State && callVinny(GTA7.State, GTA7.State.player),
     buildPrison: () => GTA7.State && buildPrisonCompound(GTA7.State.scene),
     breachGates: () => GTA7.State && breachTartarusGates(GTA7.State, GTA7.State.player),
     triggerDoubleCross: () => GTA7.State && triggerVictorDoubleCross(GTA7.State, GTA7.State.player),
