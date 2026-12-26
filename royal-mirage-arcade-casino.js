@@ -54,6 +54,8 @@ window.GTA7 = window.GTA7 || {};
   const Story = {
     wokeUpAlone: false,
     arrivedAtCasino: false,
+    pickupCollected: false,
+    floatingPickupGroup: null,
     crowdSpawned: false,
     prevInVehicle: null,
     crowdMeshes: [],
@@ -72,6 +74,7 @@ window.GTA7 = window.GTA7 || {};
     hudBridgeEl: null,
     clockPhase: 0,
     lastCloseAt: 0,
+    callingVinnyTimer: null,
     machines: loadPersistedMachines(),
     spinAnimBySlot: {},
     phoneFlow: {
@@ -194,9 +197,10 @@ window.GTA7 = window.GTA7 || {};
   function removeInteriorCasinoPickups(scene) {
     if (!scene || typeof scene.traverse !== 'function') return;
     scene.traverse((obj) => {
-      if (!obj) return;
+      if (!obj || obj === Story.floatingPickupGroup) return;
       const n = String(obj.name || '').toLowerCase();
       const ud = obj.userData || {};
+      if (ud.isOutsideMarkerPickup) return;
       const isPickupProp =
         n.includes('casinophone') ||
         n.includes('casinowallet') ||
@@ -209,6 +213,62 @@ window.GTA7 = window.GTA7 || {};
         ud.isCasinoPickup === true;
       if (isPickupProp) obj.visible = false;
     });
+  }
+
+  function ensureOutsideMarkerPickup(scene) {
+    if (!scene || !window.THREE) return null;
+    if (!Story.floatingPickupGroup) {
+      const group = new THREE.Group();
+      group.name = 'outsideMarkerPhoneWalletPickup';
+      group.userData = { isOutsideMarkerPickup: true };
+      group.position.set(ROYAL_MIRAGE_CASINO.x, 1.8, ROYAL_MIRAGE_CASINO.z);
+
+      const phone = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 1.15, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0284c7, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.7 })
+      );
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.48, 0.92),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      );
+      screen.position.z = 0.08;
+      phone.add(screen);
+      phone.position.set(-0.75, 0, 0);
+      phone.userData = { isOutsideMarkerPickup: true };
+
+      const wallet = new THREE.Mesh(
+        new THREE.BoxGeometry(1.05, 0.72, 0.26),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, emissive: 0x451a03, emissiveIntensity: 0.3, roughness: 0.55 })
+      );
+      const clasp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.16, 0.06),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      clasp.position.z = 0.14;
+      wallet.add(clasp);
+      wallet.position.set(0.75, -0.05, 0);
+      wallet.userData = { isOutsideMarkerPickup: true };
+
+      const glowRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.5, 2.0, 28),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+      );
+      glowRing.rotation.x = -Math.PI / 2;
+      glowRing.position.y = -1.45;
+      glowRing.raycast = () => {};
+
+      group.add(phone, wallet, glowRing);
+      scene.add(group);
+      Story.floatingPickupGroup = group;
+    }
+
+    const shouldShow = !Story.pickupCollected && !isVinnyEnRouteOrPrisonPhase(GTA7.State);
+    Story.floatingPickupGroup.visible = shouldShow;
+    if (shouldShow) {
+      Story.floatingPickupGroup.rotation.y += 0.025;
+      Story.floatingPickupGroup.position.y = 1.9 + Math.sin(Story.clockPhase * 2) * 0.32;
+    }
+    return Story.floatingPickupGroup;
   }
 
   function paintFallback3DCabinets(slotNum, opts = {}) {
@@ -452,6 +512,10 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function closePocketUi() {
+    if (Story.callingVinnyTimer) {
+      clearTimeout(Story.callingVinnyTimer);
+      Story.callingVinnyTimer = null;
+    }
     const now = performance.now();
     Story.lastCloseAt = now;
     const modal = document.getElementById('pocket-gear-modal') || Story.pocketUiEl;
@@ -583,11 +647,6 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     const vp = GTA7.VinnyPrisonMission;
 
-    if (vp && typeof vp.openContacts === 'function') {
-      vp.openContacts();
-      return;
-    }
-
     tryLoadVinnyScriptOnce();
 
     const modal = ensurePocketUiModal();
@@ -601,12 +660,12 @@ window.GTA7 = window.GTA7 || {};
       <div style="font-size:11px;color:#94a3b8;margin-bottom:10px;">
         MY NUMBER: <strong style="color:#e2e8f0;">${(p && p.casinoPhoneNumber) || PREFILLED_MEMBER.phone}</strong>
       </div>
-      <div style="background:#070d19;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div id="pc-vinny-row" style="background:#070d19;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
         <div>
           <div style="font-size:13px;font-weight:800;color:#f8fafc;">Vinny "The Clock" Moretti</div>
-          <div style="font-size:11px;color:#94a3b8;">Royal Mirage Marker</div>
+          <div id="pc-call-status" style="font-size:11px;color:#94a3b8;">Royal Mirage Marker</div>
         </div>
-        <button id="pc-call-vinny" type="button" style="padding:9px 12px;border-radius:8px;border:none;background:#22c55e;color:#041a0b;font-weight:900;cursor:pointer;">Call</button>
+        <button id="pc-call-vinny" type="button" style="padding:9px 14px;border-radius:8px;border:none;background:#22c55e;color:#041a0b;font-weight:900;cursor:pointer;">Call Vinny</button>
       </div>
       ${
         showPenumbraBtn
@@ -618,10 +677,26 @@ window.GTA7 = window.GTA7 || {};
     modal.style.display = 'flex';
 
     const callBtn = document.getElementById('pc-call-vinny');
+    const statusEl = document.getElementById('pc-call-status');
     if (callBtn) {
       callBtn.onclick = () => {
-        if (vp && typeof vp.callVinny === 'function') vp.callVinny();
-        closePocketUi();
+        callBtn.disabled = true;
+        callBtn.textContent = 'Ringing...';
+        callBtn.style.background = '#facc15';
+        if (statusEl) {
+          statusEl.textContent = 'Ringing Vinny...';
+          statusEl.style.color = '#facc15';
+        }
+        showStoryBanner('📞 Ringing Vinny...', true, '#facc15');
+        if (Story.callingVinnyTimer) clearTimeout(Story.callingVinnyTimer);
+        Story.callingVinnyTimer = setTimeout(() => {
+          Story.callingVinnyTimer = null;
+          if (GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.callVinny === 'function') {
+            GTA7.VinnyPrisonMission.callVinny();
+          }
+          showStoryBanner('Vinny is coming out of the casino!', false, '#4ade80');
+          closePocketUi();
+        }, 1400);
       };
     }
     const slotsBtn = document.getElementById('pc-open-slots');
@@ -871,6 +946,8 @@ window.GTA7 = window.GTA7 || {};
     const hadBoth = hasPocketGear(p);
     p.hasCasinoPhone = true;
     p.hasCasinoWallet = true;
+    Story.pickupCollected = true;
+    if (Story.floatingPickupGroup) Story.floatingPickupGroup.visible = false;
     if (!p.casinoPhoneNumber) p.casinoPhoneNumber = PREFILLED_MEMBER.phone;
     if (!p.casinoBankCard) p.casinoBankCard = 'Barclays •••• 4829';
 
@@ -880,7 +957,7 @@ window.GTA7 = window.GTA7 || {};
     removeInteriorCasinoPickups(S && S.scene);
 
     if (!hadBoth && announce) {
-      showStoryBanner('Phone & Wallet in your back pockets. Tap phone to call Vinny.', true, '#4ade80');
+      showStoryBanner('Phone & Wallet collected! Click your phone to call Vinny.', true, '#4ade80');
     }
     return true;
   }
@@ -1401,11 +1478,21 @@ window.GTA7 = window.GTA7 || {};
     suppressLegacySlotScreen();
     removeInteriorCasinoPickups(S.scene);
     ensureBackPocketGear(S, p);
+    ensureOutsideMarkerPickup(S.scene);
     bindPocketRaycast();
 
     if (Story.bannerTimer > 0) {
       Story.bannerTimer--;
       if (Story.bannerTimer === 0 && Story.bannerEl) Story.bannerEl.style.display = 'none';
+    }
+
+    // Drive or walk into the [M] pickup zone to collect floating phone & wallet
+    const px = p.inVehicle ? p.inVehicle.x : p.x;
+    const pz = p.inVehicle ? p.inVehicle.z : p.z;
+    const distToMarker = Math.hypot((px || 0) - ROYAL_MIRAGE_CASINO.x, (pz || 0) - ROYAL_MIRAGE_CASINO.z);
+    if (!Story.pickupCollected && !isVinnyEnRouteOrPrisonPhase(S) && distToMarker < ROYAL_MIRAGE_CASINO.pickupRadius) {
+      Story.arrivedAtCasino = true;
+      grantCasinoPocketGear(S, p, true);
     }
 
     if (shouldStartFourYearsLater(S, p)) {
@@ -1419,12 +1506,7 @@ window.GTA7 = window.GTA7 || {};
       syncStoryHudBridge(S, p);
 
       if (firstTime) {
-        showStoryBanner('4 YEARS LATER: Follow [M] to The Royal Mirage Casino.', true, '#facc15');
-      }
-
-      const distToCasino = Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z);
-      if (!Story.arrivedAtCasino && distToCasino < 24) {
-        Story.arrivedAtCasino = true;
+        showStoryBanner('4 YEARS LATER: Drive to [M] at The Royal Mirage Casino.', true, '#facc15');
       }
     }
 
