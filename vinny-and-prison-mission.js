@@ -770,29 +770,41 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function createPoliceCruiser(parentGrp, x, z, rotY, idx) {
-    const car = new THREE.Group();
+    let car = null;
+    if (GTA7.Models && typeof GTA7.Models.createVehicleMesh === 'function') {
+      try {
+        car = GTA7.Models.createVehicleMesh('police', 0x0f172a);
+      } catch (_) {
+        car = null;
+      }
+    }
+
+    if (!car) {
+      car = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.8, 12.2), bodyMat);
+      chassis.position.y = 1.4;
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.5, 12.0), whiteMat);
+      hood.position.y = 2.05;
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.5, 5.8), bodyMat);
+      cabin.position.set(0, 2.95, -0.4);
+      car.add(chassis, hood, cabin);
+    }
+
     car.name = `supermaxPoliceCruiser_${idx}`;
     car.position.set(x, 0, z);
     car.rotation.y = rotY;
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
     const redMat = new THREE.MeshBasicMaterial({ color: 0x450a0a });
     const blueMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.8, 12.2), bodyMat);
-    chassis.position.y = 1.4;
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.5, 12.0), whiteMat);
-    hood.position.y = 2.05;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.5, 5.8), bodyMat);
-    cabin.position.set(0, 2.95, -0.4);
-
     const redLight = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.65, 0.9), redMat);
     redLight.position.set(-1.1, 3.9, -0.4);
     const blueLight = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.65, 0.9), blueMat);
     blueLight.position.set(1.1, 3.9, -0.4);
 
-    car.add(chassis, hood, cabin, redLight, blueLight);
+    car.add(redLight, blueLight);
     parentGrp.add(car);
 
     Mission.policeCruisers.push({
