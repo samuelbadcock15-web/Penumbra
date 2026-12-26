@@ -10,10 +10,11 @@ window.GTA7 = window.GTA7 || {};
     marker: 'M'
   };
   const PRISON_FALLBACK = {
-    name: 'TARTARUS SUPERMAX (AIRBASE MILITARY BUILDING)',
+    name: 'TARTARUS SUPERMAX (RUNWAY END)',
     x: 920,
     z: -640,
-    gateOffsetZ: 97
+    gateOffsetZ: 147,
+    runwayAxis: 'z'
   };
   const MACHINE_ACCESS_RADIUS = 8.5;
   const MODAL_REOPEN_COOLDOWN_MS = 1800;
@@ -130,23 +131,22 @@ window.GTA7 = window.GTA7 || {};
   function getActiveObjectiveCoords(S) {
     if (isVinnyEnRouteOrPrisonPhase(S)) {
       const vp = GTA7.VinnyPrisonMission;
-      if (vp && typeof vp.getPrisonGateCoords === 'function') {
-        return vp.getPrisonGateCoords();
-      }
-      const wp = S && S.waypoint;
-      if (wp && typeof wp.x === 'number' && typeof wp.z === 'number') {
-        return { x: wp.x, z: wp.z, name: wp.label || PRISON_FALLBACK.name };
-      }
-      return {
+      const fallback = {
         x: PRISON_FALLBACK.x,
         z: PRISON_FALLBACK.z + PRISON_FALLBACK.gateOffsetZ,
         name: PRISON_FALLBACK.name
       };
+      if (vp && typeof vp.setPrisonGateOverride === 'function') {
+        vp.setPrisonGateOverride(fallback);
+      }
+      if (vp && typeof vp.getPrisonGateCoords === 'function') {
+        return vp.getPrisonGateCoords();
+      }
+      return fallback;
     }
     return { x: ROYAL_MIRAGE_CASINO.x, z: ROYAL_MIRAGE_CASINO.z, name: ROYAL_MIRAGE_CASINO.name };
   }
 
-  // --- Save / Skip Checkpoint Helpers ---
   function saveCheckpoint(label = 'Saved') {
     const S = GTA7.State;
     const p = S && S.player;
@@ -213,6 +213,7 @@ window.GTA7 = window.GTA7 || {};
       grantCasinoPocketGear(S, p, false);
       const vp = GTA7.VinnyPrisonMission;
       if (vp && vp.state) {
+        vp.state.hasPhoneAndWallet = true;
         vp.state.vinnyCalled = true;
         vp.state.phase = 'drive_to_prison';
       }
@@ -241,6 +242,9 @@ window.GTA7 = window.GTA7 || {};
         if (d.vinnyPhase && GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state) {
           GTA7.VinnyPrisonMission.state.phase = d.vinnyPhase;
           GTA7.VinnyPrisonMission.state.vinnyCalled = d.vinnyPhase !== 'idle';
+          if (p.hasCasinoPhone && p.hasCasinoWallet) {
+            GTA7.VinnyPrisonMission.state.hasPhoneAndWallet = true;
+          }
         }
         ensureBackPocketGear(S, p);
         placeEntity(d.x || ROYAL_MIRAGE_CASINO.x, d.z || ROYAL_MIRAGE_CASINO.z);
@@ -302,7 +306,6 @@ window.GTA7 = window.GTA7 || {};
     return el;
   }
 
-  // --- Police Drones replacing haunted spotlight cones at the airbase ---
   function buildPoliceDroneMesh() {
     const g = new THREE.Group();
     const body = new THREE.Mesh(
@@ -418,27 +421,30 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
-  // Soft anti-forcefield nudge if player/vehicle is pinned against an invisible barrier near the airbase
   function guardAgainstForcefield(S, p) {
     if (!p || !isVinnyEnRouteOrPrisonPhase(S)) return;
     const target = p.inVehicle || p;
     const distAirbase = Math.hypot((target.x || 0) - PRISON_FALLBACK.x, (target.z || 0) - PRISON_FALLBACK.z);
-    if (distAirbase > 240) return;
+    if (distAirbase > 280) return;
 
     if (Story.lastPos) {
       const moved = Math.hypot((target.x || 0) - Story.lastPos.x, (target.z || 0) - Story.lastPos.z);
       const pressingForward = Math.abs(target.speed || 0) > 0.15;
-      if (pressingForward && moved < 0.04) {
-        Story.stuckTicks += 1;
-      } else {
+      Story.stuckTicks = pressingForward && moved < 0.04 ? Story.stuckTicks + 1 : 0;
+
+      if (Story.stuckTicks > 20) {
         Story.stuckTicks = 0;
-      }
-      if (Story.stuckTicks > 35) {
-        Story.stuckTicks = 0;
-        const pushZ = target.z > PRISON_FALLBACK.z ? 3.5 : -3.5;
-        target.z += pushZ;
-        if (target.mesh) target.mesh.position.z = target.z;
-        showStoryBanner('⚡ Barrier nudged — try another lane or breach the gate.', false, '#38bdf8');
+        const step = 14;
+        if (PRISON_FALLBACK.runwayAxis === 'x') {
+          const dir = PRISON_FALLBACK.x >= (target.x || 0) ? 1 : -1;
+          target.x = (target.x || 0) + dir * step;
+          if (target.mesh) target.mesh.position.x = target.x;
+        } else {
+          const dir = PRISON_FALLBACK.z >= (target.z || 0) ? 1 : -1;
+          target.z = (target.z || 0) + dir * step;
+          if (target.mesh) target.mesh.position.z = target.z;
+        }
+        showStoryBanner('⚡ Forcefield bypassed — stepped onto runway line.', false, '#38bdf8');
       }
     }
     Story.lastPos = { x: target.x || 0, z: target.z || 0 };
@@ -568,7 +574,6 @@ window.GTA7 = window.GTA7 || {};
       Story.floatingPickupGroup = group;
     }
 
-    // Floating Save Game disc beside the phone/wallet pickup
     if (!Story.floatingSaveGroup) {
       const saveGroup = new THREE.Group();
       saveGroup.name = 'outsideSaveCheckpointIcon';
@@ -1027,6 +1032,10 @@ window.GTA7 = window.GTA7 || {};
         if (Story.callingVinnyTimer) clearTimeout(Story.callingVinnyTimer);
         Story.callingVinnyTimer = setTimeout(() => {
           Story.callingVinnyTimer = null;
+          grantCasinoPocketGear(S, p, false);
+          if (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state) {
+            GTA7.VinnyPrisonMission.state.hasPhoneAndWallet = true;
+          }
           if (GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.callVinny === 'function') {
             GTA7.VinnyPrisonMission.callVinny();
           }
@@ -1294,6 +1303,10 @@ window.GTA7 = window.GTA7 || {};
     if (Story.floatingPickupGroup) Story.floatingPickupGroup.visible = false;
     if (!p.casinoPhoneNumber) p.casinoPhoneNumber = PREFILLED_MEMBER.phone;
     if (!p.casinoBankCard) p.casinoBankCard = 'Barclays •••• 4829';
+
+    if (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state) {
+      GTA7.VinnyPrisonMission.state.hasPhoneAndWallet = true;
+    }
 
     ensureBackPocketGear(S, p);
     bindPocketRaycast();
@@ -1828,12 +1841,17 @@ window.GTA7 = window.GTA7 || {};
     syncPoliceDrones(S.scene);
     guardAgainstForcefield(S, p);
 
+    if (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state && GTA7.VinnyPrisonMission.state.vinnyCalled) {
+      if (typeof GTA7.VinnyPrisonMission.update === 'function') {
+        GTA7.VinnyPrisonMission.update();
+      }
+    }
+
     if (Story.bannerTimer > 0) {
       Story.bannerTimer--;
       if (Story.bannerTimer === 0 && Story.bannerEl) Story.bannerEl.style.display = 'none';
     }
 
-    // Drive or walk into the [M] pickup zone to collect floating phone & wallet
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
     const distToMarker = Math.hypot((px || 0) - ROYAL_MIRAGE_CASINO.x, (pz || 0) - ROYAL_MIRAGE_CASINO.z);
