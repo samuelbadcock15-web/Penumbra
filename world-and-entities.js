@@ -260,10 +260,10 @@ GTA7.initWorld = function (scene) {
     }
   };
 
-  addBarRow(15, cellW, 'x', -cellD / 2); // North/rear bars
-  addBarRow(15, cellW, 'x', cellD / 2);  // South/front bars
-  addBarRow(13, cellD, 'z', -cellW / 2); // West bars
-  addBarRow(13, cellD, 'z', cellW / 2);  // East bars
+  addBarRow(15, cellW, 'x', -cellD / 2);
+  addBarRow(15, cellW, 'x', cellD / 2);
+  addBarRow(13, cellD, 'z', -cellW / 2);
+  addBarRow(13, cellD, 'z', cellW / 2);
 
   const cageRoof = new THREE.Mesh(new THREE.BoxGeometry(cellW + 1, 1.2, cellD + 1), pDarkMat);
   cageRoof.position.set(0, cellH + 0.6, 0);
@@ -311,7 +311,6 @@ GTA7.initWorld = function (scene) {
       halfW: pSegW / 2,
       halfD: pWallT / 2
     },
-    // All 4 cell cage walls
     { x: cellWorldX, z: cellWorldZ - cellD / 2, halfW: cellW / 2, halfD: 2.2 },
     { x: cellWorldX, z: cellWorldZ + cellD / 2, halfW: cellW / 2, halfD: 2.2 },
     { x: cellWorldX - cellW / 2, z: cellWorldZ, halfW: 2.2, halfD: cellD / 2 },
@@ -618,7 +617,6 @@ GTA7.initWorld = function (scene) {
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -106.5, -106.5, Math.PI / 2, 0xf59e0b, 0.85);
 
-  // Prison perimeter police fleet (stealable + pursuit-ready)
   spawnVehicle('police', 'NCPD Interceptor V8', 612, -296, Math.PI, 0x0f172a, 2.05);
   spawnVehicle('police', 'SWAT Enforcer Van', 648, -296, Math.PI, 0x1d4ed8, 1.7);
   spawnVehicle('police', 'K9 Tactical SUV', 602, -280, Math.PI, 0x111827, 1.85);
@@ -815,12 +813,17 @@ GTA7.bindShopUIEvents = function () {
   const S = GTA7.State;
   const p = S.player;
 
-  document.getElementById('btn-sleep').addEventListener('click', () => {
-    S.timeOfDay = (S.timeOfDay + 6) % 24;
-    p.health = p.maxHealth;
-    document.getElementById('house-status').textContent = 'Slept 6 Hours • Health 100%';
-  });
-  document.getElementById('btn-exit-house').addEventListener('click', GTA7.closeAllModals);
+  const sleepBtn = document.getElementById('btn-sleep');
+  if (sleepBtn) {
+    sleepBtn.addEventListener('click', () => {
+      S.timeOfDay = (S.timeOfDay + 6) % 24;
+      p.health = p.maxHealth;
+      const st = document.getElementById('house-status');
+      if (st) st.textContent = 'Slept 6 Hours • Health 100%';
+    });
+  }
+  const exitHouse = document.getElementById('btn-exit-house');
+  if (exitHouse) exitHouse.addEventListener('click', GTA7.closeAllModals);
 
   document.querySelectorAll('#gunstore-modal button[data-weapon]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -829,38 +832,42 @@ GTA7.bindShopUIEvents = function () {
       const statusEl = document.getElementById('gunstore-status');
 
       if (p.money < cost) {
-        statusEl.textContent = 'Insufficient Funds!';
+        if (statusEl) statusEl.textContent = 'Insufficient Funds!';
         return;
       }
       p.money -= cost;
 
       if (item === 'armor') {
         p.armor = 100;
-        statusEl.textContent = 'Equipped Kevlar Body Armor (+100)!';
+        if (statusEl) statusEl.textContent = 'Equipped Kevlar Body Armor (+100)!';
       } else if (['frag', 'flash', 'smoke'].includes(item)) {
         p.throwables[item] = (p.throwables[item] || 0) + 3;
         p.currentThrowable = item;
-        statusEl.textContent = `Stocked +3 ${item.toUpperCase()} Grenades!`;
+        if (statusEl) statusEl.textContent = `Stocked +3 ${item.toUpperCase()} Grenades!`;
       } else {
         if (!p.weapons.includes(item)) p.weapons.push(item);
         p.currentWeapon = item;
-        statusEl.textContent = `Purchased & Equipped ${item.toUpperCase()}!`;
+        if (statusEl) statusEl.textContent = `Purchased & Equipped ${item.toUpperCase()}!`;
       }
     });
   });
-  document.getElementById('btn-exit-gunstore').addEventListener('click', GTA7.closeAllModals);
+  const exitGun = document.getElementById('btn-exit-gunstore');
+  if (exitGun) exitGun.addEventListener('click', GTA7.closeAllModals);
 
   document.querySelectorAll('#style-modal button[data-hair]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const hex = parseInt(btn.getAttribute('data-hair'), 16);
       if (p.money < 150) return;
       p.money -= 150;
-      const head = p.mesh.userData.rig.headGroup;
-      head.children.forEach((child, idx) => {
-        if (idx === 1 || idx === 2) child.material.color.setHex(hex);
-      });
+      const head = p.mesh && p.mesh.userData && p.mesh.userData.rig && p.mesh.userData.rig.headGroup;
+      if (head) {
+        head.children.forEach((child, idx) => {
+          if (idx === 1 || idx === 2) child.material.color.setHex(hex);
+        });
+      }
       p.wantedLevel = Math.max(0, p.wantedLevel - 1);
-      document.getElementById('style-status').textContent = 'New Hairstyle Applied! (-1 Wanted Star)';
+      const st = document.getElementById('style-status');
+      if (st) st.textContent = 'New Hairstyle Applied! (-1 Wanted Star)';
     });
   });
 
@@ -877,7 +884,7 @@ GTA7.bindShopUIEvents = function () {
         casual: { jacket: 0xf8fafc, accent: 0x0284c7, pants: 0xd97706 }
       };
       const pal = palettes[outfit];
-      const mats = p.mesh.userData.materials;
+      const mats = p.mesh && p.mesh.userData && p.mesh.userData.materials;
       if (mats && pal) {
         mats[1].color.setHex(pal.jacket);
         mats[2].color.setHex(pal.accent);
@@ -885,10 +892,12 @@ GTA7.bindShopUIEvents = function () {
       }
       p.wantedLevel = Math.max(0, p.wantedLevel - 2);
       S.pendingDispatch = null;
-      document.getElementById('style-status').textContent = `Equipped ${outfit.toUpperCase()} Outfit! Cops lost your description (-2 Stars)!`;
+      const st = document.getElementById('style-status');
+      if (st) st.textContent = `Equipped ${outfit.toUpperCase()} Outfit! Cops lost your description (-2 Stars)!`;
     });
   });
-  document.getElementById('btn-exit-style').addEventListener('click', GTA7.closeAllModals);
+  const exitStyle = document.getElementById('btn-exit-style');
+  if (exitStyle) exitStyle.addEventListener('click', GTA7.closeAllModals);
 
   document.querySelectorAll('#customs-modal button[data-paint]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -896,11 +905,14 @@ GTA7.bindShopUIEvents = function () {
       if (!v || p.money < 300) return;
       p.money -= 300;
       const hex = parseInt(btn.getAttribute('data-paint'), 16);
-      if (v.mesh.userData.bodyMat) v.mesh.userData.bodyMat.color.setHex(hex);
-      if (v.mesh.userData.cabinMat) v.mesh.userData.cabinMat.color.setHex(hex);
+      if (v.mesh && v.mesh.userData) {
+        if (v.mesh.userData.bodyMat) v.mesh.userData.bodyMat.color.setHex(hex);
+        if (v.mesh.userData.cabinMat) v.mesh.userData.cabinMat.color.setHex(hex);
+      }
       p.wantedLevel = 0;
       S.pendingDispatch = null;
-      document.getElementById('customs-status').textContent = 'Respray Complete! Vehicle APB & Wanted Level Cleared!';
+      const st = document.getElementById('customs-status');
+      if (st) st.textContent = 'Respray Complete! Vehicle APB & Wanted Level Cleared!';
     });
   });
 
@@ -909,18 +921,19 @@ GTA7.bindShopUIEvents = function () {
       const v = p.inVehicle;
       const mod = btn.getAttribute('data-mod');
       if (!v) return;
+      const statusEl = document.getElementById('customs-status');
 
       if (mod === 'spoiler' && p.money >= 650) {
         p.money -= 650;
-        if (v.mesh.userData.spoiler) v.mesh.userData.spoiler.visible = true;
-        document.getElementById('customs-status').textContent = 'Installed Carbon GT Wing Spoiler!';
+        if (v.mesh && v.mesh.userData && v.mesh.userData.spoiler) v.mesh.userData.spoiler.visible = true;
+        if (statusEl) statusEl.textContent = 'Installed Carbon GT Wing Spoiler!';
       } else if (mod === 'neon' && p.money >= 500) {
         p.money -= 500;
-        if (v.mesh.userData.neonGlow) v.mesh.userData.neonGlow.visible = true;
-        document.getElementById('customs-status').textContent = 'Installed Electric Cyan Neon Underglow!';
+        if (v.mesh && v.mesh.userData && v.mesh.userData.neonGlow) v.mesh.userData.neonGlow.visible = true;
+        if (statusEl) statusEl.textContent = 'Installed Electric Cyan Neon Underglow!';
       } else if (mod === 'turbo' && p.money >= 1500) {
         if ((v.turboTier || 0) >= 5) {
-          document.getElementById('customs-status').textContent = 'Turbo Already Maxed (T5)!';
+          if (statusEl) statusEl.textContent = 'Turbo Already Maxed (T5)!';
           return;
         }
         p.money -= 1500;
@@ -930,11 +943,10 @@ GTA7.bindShopUIEvents = function () {
         v.turboTier = Math.min(5, (v.turboTier || 0) + 1);
         const speedMult = Math.min(1.65, 1 + (v.engineTier || 0) * 0.08 + v.turboTier * 0.04);
         v.maxSpeed = v.baseMaxSpeed * speedMult;
-        document.getElementById('customs-status').textContent =
-          `Twin Turbo Upgraded to T${v.turboTier}! Top Speed Boosted!`;
+        if (statusEl) statusEl.textContent = `Twin Turbo Upgraded to T${v.turboTier}! Top Speed Boosted!`;
       } else if (mod === 'nitro' && p.money >= 1200) {
         if ((v.n2oTier || 0) >= 5) {
-          document.getElementById('customs-status').textContent = 'N2O Already Maxed (T5)!';
+          if (statusEl) statusEl.textContent = 'N2O Already Maxed (T5)!';
           return;
         }
         p.money -= 1200;
@@ -943,8 +955,7 @@ GTA7.bindShopUIEvents = function () {
         v.n2oLevel = v.n2oTier;
         v.maxNitro = v.n2oTier * 100;
         v.nitro = v.maxNitro;
-        document.getElementById('customs-status').textContent =
-          `Nitrous Upgraded to T${v.n2oTier} (${v.maxNitro} Cap)! Hold [SPACE] to Boost!`;
+        if (statusEl) statusEl.textContent = `Nitrous Upgraded to T${v.n2oTier} (${v.maxNitro} Cap)! Hold [SPACE] to Boost!`;
       } else if (mod === 'repair' && p.money >= 250) {
         p.money -= 250;
         p.health = p.maxHealth;
@@ -955,11 +966,12 @@ GTA7.bindShopUIEvents = function () {
           S.scene.remove(v.fireMesh);
           v.fireMesh = null;
         }
-        document.getElementById('customs-status').textContent = 'Chassis & Engine Restored to 100%!';
+        if (statusEl) statusEl.textContent = 'Chassis & Engine Restored to 100%!';
       }
     });
   });
-  document.getElementById('btn-exit-customs').addEventListener('click', GTA7.closeAllModals);
+  const exitCustoms = document.getElementById('btn-exit-customs');
+  if (exitCustoms) exitCustoms.addEventListener('click', GTA7.closeAllModals);
 
   document.querySelectorAll('#shop-modal button[data-snack]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -968,16 +980,19 @@ GTA7.bindShopUIEvents = function () {
       if (p.money < cost) return;
       p.money -= cost;
       p.health = Math.min(p.maxHealth, p.health + heal);
-      document.getElementById('shop-status').textContent = `Restored +${heal} HP!`;
+      const st = document.getElementById('shop-status');
+      if (st) st.textContent = `Restored +${heal} HP!`;
     });
   });
-  document.getElementById('btn-exit-shop').addEventListener('click', GTA7.closeAllModals);
+  const exitShop = document.getElementById('btn-exit-shop');
+  if (exitShop) exitShop.addEventListener('click', GTA7.closeAllModals);
 };
 
 GTA7.closeAllModals = function () {
   GTA7.State.player.activeModal = null;
   ['house-modal', 'gunstore-modal', 'style-modal', 'customs-modal', 'shop-modal'].forEach((id) => {
-    document.getElementById(id).classList.add('hidden');
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
   });
 };
 
@@ -1251,7 +1266,8 @@ GTA7.handleInteract = function () {
     for (const spot of S.interactiveSpots) {
       if (spot.requiresVehicle && Math.hypot(p.inVehicle.x - spot.x, p.inVehicle.z - spot.z) < spot.radius) {
         p.activeModal = spot.modal;
-        document.getElementById(`${spot.modal}-modal`).classList.remove('hidden');
+        const modalEl = document.getElementById(`${spot.modal}-modal`);
+        if (modalEl) modalEl.classList.remove('hidden');
         return;
       }
     }
@@ -1297,12 +1313,16 @@ GTA7.handleInteract = function () {
       p.activeModal = spot.modal;
       if (spot.modal === 'house') {
         p.health = p.maxHealth;
-        document.getElementById('house-title').textContent = spot.name;
+        const titleEl = document.getElementById('house-title');
+        if (titleEl) titleEl.textContent = spot.name;
       }
-      document.getElementById(`${spot.modal}-modal`).classList.remove('hidden');
+      const modalEl = document.getElementById(`${spot.modal}-modal`);
+      if (modalEl) modalEl.classList.remove('hidden');
       return;
     }
   }
+
+  if (GTA7.isPlayerInCellSanctuary()) return;
 
   let closest = null;
   let minDist = 13;
