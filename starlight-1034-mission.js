@@ -1214,12 +1214,6 @@ window.GTA7 = window.GTA7 || {};
         'Injured on the job and retired from active duty, Kalean wakes up at home—alone, without Marcus.',
         1
       );
-      notify1034(
-        '🏠 Retired & injured, Kalean wakes up at home—without Marcus.',
-        true,
-        '#38bdf8'
-      );
-    }
 
     if (t >= 420) {
       dismissMarcusCompletely();
