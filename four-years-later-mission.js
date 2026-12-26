@@ -283,7 +283,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function spawnInitialMBeacon(scene, p) {
-    if (!scene || Story.initialMBeacon) return;
+    if (!scene || Story.initialMBeacon || !window.THREE) return;
 
     const ax = p && typeof p.x === 'number' ? p.x : 0;
     const ay = p && typeof p.y === 'number' ? p.y : 0;
@@ -311,7 +311,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function spawnCheeringCrowd(scene, p) {
-    if (!scene || Story.crowdSpawned) return;
+    if (!scene || Story.crowdSpawned || !window.THREE) return;
     Story.crowdSpawned = true;
 
     const createMesh =
@@ -356,7 +356,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function spawnRoyalMirageCasinoBeacon(scene) {
-    if (!scene || Story.casinoBeacon) return;
+    if (!scene || Story.casinoBeacon || !window.THREE) return;
 
     const beaconGroup = new THREE.Group();
     beaconGroup.position.set(ROYAL_MIRAGE_CASINO.x, 0, ROYAL_MIRAGE_CASINO.z);
@@ -416,6 +416,8 @@ window.GTA7 = window.GTA7 || {};
 
   function shouldStartFourYearsLater(S, p) {
     if (Story.wokeUpAlone || !p) return false;
+    const finale = GTA7.StarlightFinale && GTA7.StarlightFinale.state;
+    if (finale && finale.active && !finale.completed) return false;
     return Boolean(
       (S &&
         (S.homeWakeup ||
@@ -474,18 +476,19 @@ window.GTA7 = window.GTA7 || {};
 
   GTA7.updateFourYearsLater = tick;
 
-  if (typeof GTA7.updateStreetLife === 'function') {
+  if (typeof GTA7.updateStreetLife === 'function' && !GTA7._fourYearsWrapped) {
+    GTA7._fourYearsWrapped = true;
     const origLife = GTA7.updateStreetLife;
     GTA7.updateStreetLife = function () {
       const res = origLife.apply(this, arguments);
       tick();
       return res;
     };
+  } else if (!GTA7._fourYearsInterval) {
+    GTA7._fourYearsInterval = setInterval(() => {
+      if (typeof GTA7.updateStreetLife !== 'function') {
+        tick();
+      }
+    }, 100);
   }
-
-  setInterval(() => {
-    if (typeof GTA7.updateStreetLife !== 'function') {
-      tick();
-    }
-  }, 100);
 })();
