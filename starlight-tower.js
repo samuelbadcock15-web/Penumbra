@@ -12,8 +12,72 @@ window.GTA7 = window.GTA7 || {};
     wallH: 14,
     roofY: 14,
     gateW: 48,
-    rampWidth: 24,
-    rampLength: 62
+    enemyCount: 36
+  };
+
+  const ENEMY_LOADOUTS = {
+    smg: {
+      label: 'SMG',
+      hp: 85,
+      speed: 0.34,
+      range: 75,
+      cooldown: 16,
+      damage: 7,
+      color: 0xfacc15,
+      tracerColor: 0xfef08a,
+      jacket: 0x1e293b,
+      accent: 0x38bdf8
+    },
+    shotgun: {
+      label: 'SHOTGUN',
+      hp: 120,
+      speed: 0.28,
+      range: 46,
+      cooldown: 38,
+      damage: 13,
+      pellets: 4,
+      color: 0xf97316,
+      tracerColor: 0xfdba74,
+      jacket: 0x3f1d1d,
+      accent: 0xf97316
+    },
+    rifle: {
+      label: 'RIFLE',
+      hp: 105,
+      speed: 0.24,
+      range: 115,
+      cooldown: 26,
+      damage: 14,
+      color: 0x22c55e,
+      tracerColor: 0x86efac,
+      jacket: 0x14532d,
+      accent: 0x4ade80
+    },
+    sniper: {
+      label: 'MARKSMAN',
+      hp: 90,
+      speed: 0.14,
+      range: 165,
+      cooldown: 68,
+      damage: 28,
+      color: 0xa855f7,
+      tracerColor: 0xe9d5ff,
+      jacket: 0x3b0764,
+      accent: 0xc084fc
+    },
+    launcher: {
+      label: 'ROCKET',
+      hp: 150,
+      speed: 0.17,
+      range: 145,
+      cooldown: 115,
+      damage: 42,
+      splashRadius: 18,
+      color: 0xef4444,
+      tracerColor: 0xf87171,
+      jacket: 0x450a0a,
+      accent: 0xef4444
+    }
   };
 
   const Bunker = {
@@ -22,7 +86,16 @@ window.GTA7 = window.GTA7 || {};
     collidersAdded: false,
     beaconLight: null,
     animClock: 0,
-    onRoof: false
+    onRoof: false,
+    coverSpots: [],
+    enemies: [],
+    victorBoss: null,
+    projectiles: [],
+    hudEl: null,
+    creditsEl: null,
+    creditsShown: false,
+    gameComplete: false,
+    combatBound: false
   };
 
   function getS() {
@@ -52,6 +125,143 @@ window.GTA7 = window.GTA7 || {};
     return m;
   }
 
+  function createSoldierMesh(loadout, isBoss = false) {
+    const g = new THREE.Group();
+    const scale = isBoss ? 1.45 : 1.0;
+
+    const legs = addBox(
+      g,
+      1.1 * scale,
+      1.2 * scale,
+      0.8 * scale,
+      0,
+      0.6 * scale,
+      0,
+      new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85 })
+    );
+    const torso = addBox(
+      g,
+      1.45 * scale,
+      2.1 * scale,
+      0.95 * scale,
+      0,
+      2.2 * scale,
+      0,
+      new THREE.MeshStandardMaterial({ color: loadout.jacket, roughness: 0.7 })
+    );
+    addBox(
+      g,
+      1.52 * scale,
+      0.32 * scale,
+      1.02 * scale,
+      0,
+      2.65 * scale,
+      0,
+      new THREE.MeshBasicMaterial({ color: loadout.accent })
+    );
+    const head = addBox(
+      g,
+      0.95 * scale,
+      0.95 * scale,
+      0.95 * scale,
+      0,
+      3.75 * scale,
+      0,
+      new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.75 })
+    );
+
+    if (loadout.label === 'ROCKET') {
+      const tube = addBox(
+        g,
+        0.52 * scale,
+        0.52 * scale,
+        4.4 * scale,
+        0.85 * scale,
+        2.85 * scale,
+        1.35 * scale,
+        new THREE.MeshStandardMaterial({ color: 0x14532d, metalness: 0.6, roughness: 0.35 }),
+        'rocketLauncherTube'
+      );
+      addBox(
+        g,
+        0.65 * scale,
+        0.65 * scale,
+        0.7 * scale,
+        0,
+        0,
+        2.1 * scale,
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      ).parent = tube;
+    } else {
+      const len = loadout.label === 'MARKSMAN' ? 3.2 : loadout.label === 'SHOTGUN' ? 2.1 : 1.7;
+      addBox(
+        g,
+        0.24 * scale,
+        0.28 * scale,
+        len * scale,
+        0.75 * scale,
+        2.35 * scale,
+        0.9 * scale,
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.25 })
+      );
+    }
+
+    const hpBar = addBox(
+      g,
+      (isBoss ? 3.8 : 1.8) * scale,
+      0.24,
+      0.24,
+      0,
+      (isBoss ? 5.3 : 4.75) * scale,
+      0,
+      new THREE.MeshBasicMaterial({ color: loadout.color })
+    );
+    g.userData.hpBar = hpBar;
+    g.userData.legs = legs;
+    g.userData.torso = torso;
+    g.userData.head = head;
+    return g;
+  }
+
+  function syncMissionMarkerToBunker() {
+    const S = getS();
+    if (!S || Bunker.gameComplete) return;
+    const p = S.player;
+    const gateX = BUNKER_CONFIG.x;
+    const gateZ = BUNKER_CONFIG.z + BUNKER_CONFIG.d / 2 + 8;
+
+    const shouldMoveM =
+      S.missionStage === 'starlight_plaza_escape' ||
+      (S.activeObjective && S.activeObjective.id === 'starlight_tower_escape') ||
+      (window.GTA7 && GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state && GTA7.VinnyPrisonMission.state.pursuitStarted);
+
+    if (!shouldMoveM) return;
+
+    S.missionMarker = 'M';
+    S.missionName = `DEFEAT VICTOR — ${BUNKER_CONFIG.name}`;
+    S.activeObjective = {
+      id: 'starlight_tower_escape',
+      marker: 'M',
+      label: `M — ${BUNKER_CONFIG.name}`,
+      x: gateX,
+      z: gateZ,
+      targetName: BUNKER_CONFIG.name
+    };
+    S.waypoint = { x: gateX, z: gateZ, label: `M: ${BUNKER_CONFIG.name}` };
+    S.mMarker = { letter: 'M', x: gateX, z: gateZ, title: BUNKER_CONFIG.name };
+
+    if (p) {
+      p.objectiveMarker = 'M';
+      p.objectiveTarget = { x: gateX, z: gateZ, label: BUNKER_CONFIG.name };
+    }
+
+    const markerEl =
+      document.getElementById('mission-marker') ||
+      document.getElementById('m-marker') ||
+      document.querySelector('[data-mission-marker]');
+    if (markerEl) markerEl.textContent = `M: ${BUNKER_CONFIG.name}`;
+  }
+
   function syncStateAndColliders() {
     const S = getS();
     if (!S) return;
@@ -77,19 +287,247 @@ window.GTA7 = window.GTA7 || {};
       );
       Bunker.collidersAdded = true;
     }
+
+    syncMissionMarkerToBunker();
+  }
+
+  function ensureCombatHud() {
+    if (Bunker.hudEl) return Bunker.hudEl;
+    const el = document.createElement('div');
+    el.id = 'starlight-boss-hud';
+    el.style.cssText = [
+      'position:fixed',
+      'top:128px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'background:rgba(24,8,12,0.94)',
+      'border:2px solid #ef4444',
+      'color:#fecaca',
+      'padding:8px 16px',
+      'border-radius:10px',
+      'font-family:monospace',
+      'font-size:12px',
+      'font-weight:900',
+      'z-index:42',
+      'display:none',
+      'min-width:290px',
+      'text-align:center',
+      'box-shadow:0 10px 24px rgba(0,0,0,0.8)'
+    ].join(';');
+    (document.getElementById('hud') || document.body).appendChild(el);
+    Bunker.hudEl = el;
+    return el;
+  }
+
+  function closeCreditsAndResumeFreeRoam() {
+    if (Bunker.creditsEl) {
+      Bunker.creditsEl.style.display = 'none';
+    }
+    const S = getS();
+    const p = S && S.player;
+    if (S) {
+      S.gameComplete = true;
+      S.missionStage = 'free_roam_complete';
+      S.missionName = 'GAME COMPLETE — FREE ROAM';
+      S.missionMarker = null;
+      S.activeObjective = null;
+      S.waypoint = null;
+      S.mMarker = null;
+      S.wantedLevel = 0;
+    }
+    if (p) {
+      p.activeModal = null;
+      p.objectiveMarker = null;
+      p.objectiveTarget = null;
+      p.wantedLevel = 0;
+      p.health = Math.max(p.health || 100, 100);
+    }
+    const hud = ensureCombatHud();
+    hud.style.borderColor = '#4ade80';
+    hud.style.color = '#dcfce7';
+    hud.textContent = 'GAME COMPLETE • FREE ROAM UNLOCKED';
+    hud.style.display = 'block';
+    setTimeout(() => {
+      if (Bunker.hudEl && Bunker.gameComplete) Bunker.hudEl.style.display = 'none';
+    }, 5500);
+  }
+
+  function triggerClosingCredits() {
+    if (Bunker.creditsShown) return;
+    Bunker.creditsShown = true;
+    Bunker.gameComplete = true;
+
+    const S = getS();
+    if (S && S.player) {
+      S.player.activeModal = 'closing_credits';
+    }
+
+    if (!document.getElementById('gta7-credits-style')) {
+      const style = document.createElement('style');
+      style.id = 'gta7-credits-style';
+      style.textContent = `
+        @keyframes gta7CreditsScroll {
+          0% { transform: translateY(100vh); }
+          100% { transform: translateY(-130%); }
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    let overlay = document.getElementById('gta7-closing-credits');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'gta7-closing-credits';
+      overlay.style.cssText = [
+        'position:fixed',
+        'inset:0',
+        'z-index:9999',
+        'background:radial-gradient(circle at top, #1e1b4b 0%, #020617 70%)',
+        'color:#f8fafc',
+        'font-family:monospace',
+        'overflow:hidden',
+        'display:flex',
+        'flex-direction:column',
+        'align-items:center',
+        'justify-content:center'
+      ].join(';');
+
+      overlay.innerHTML = `
+        <div id="gta7-credits-scroll" style="position:absolute;top:0;width:90%;max-width:680px;text-align:center;animation:gta7CreditsScroll 26s linear forwards;">
+          <div style="font-size:14px;letter-spacing:4px;color:#38bdf8;margin-bottom:12px;">MISSION COMPLETE</div>
+          <div style="font-size:42px;font-weight:900;color:#facc15;letter-spacing:3px;margin-bottom:28px;">VICTOR DEFEATED</div>
+          <div style="font-size:18px;color:#94a3b8;margin-bottom:46px;">STARLIGHT BUNKER SECURED • CITY LIBERATED</div>
+
+          <div style="font-size:15px;color:#38bdf8;margin-top:34px;">STARRING</div>
+          <div style="font-size:22px;font-weight:800;margin:8px 0 28px;">YOU — THE OUTLAW</div>
+
+          <div style="font-size:15px;color:#38bdf8;">FEATURING</div>
+          <div style="font-size:18px;line-height:1.9;margin:8px 0 28px;">
+            Vinny Moretti — Casino / Loan Shark<br>
+            Dante — Comms & Directions<br>
+            Maya — Fixer<br>
+            Marcus — Crew<br>
+            Victor — Tartarus & Starlight Boss
+          </div>
+
+          <div style="font-size:15px;color:#38bdf8;">LOCATIONS</div>
+          <div style="font-size:18px;line-height:1.9;margin:8px 0 28px;">
+            Vice-Neo Downtown<br>
+            Royal Mirage Casino<br>
+            Tartarus Supermax Prison<br>
+            Starlight Bunker
+          </div>
+
+          <div style="font-size:28px;font-weight:900;color:#4ade80;margin-top:42px;">THANK YOU FOR PLAYING</div>
+          <div style="font-size:14px;color:#cbd5e1;margin-top:12px;">FREE ROAM CONTINUES WHEN CREDITS END</div>
+        </div>
+        <button id="gta7-credits-continue" type="button" style="position:fixed;bottom:28px;right:28px;z-index:10000;padding:12px 22px;border-radius:10px;border:2px solid #4ade80;background:#0f172a;color:#4ade80;font-family:monospace;font-size:13px;font-weight:900;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.7);">
+          CONTINUE PLAYING (FREE ROAM) →
+        </button>
+      `;
+
+      document.body.appendChild(overlay);
+      const btn = document.getElementById('gta7-credits-continue');
+      if (btn) {
+        btn.addEventListener('click', closeCreditsAndResumeFreeRoam);
+      }
+      const scrollEl = document.getElementById('gta7-credits-scroll');
+      if (scrollEl) {
+        scrollEl.addEventListener('animationend', closeCreditsAndResumeFreeRoam);
+      }
+    }
+
+    Bunker.creditsEl = overlay;
+    overlay.style.display = 'flex';
+  }
+
+  function spawnEnemyRoster(grp, roofY, roofCenterZ) {
+    Bunker.enemies = [];
+    const types = ['smg', 'shotgun', 'rifle', 'sniper', 'launcher'];
+
+    const slots = [
+      [-55, 78, 0, 'shotgun'], [55, 78, 0, 'shotgun'], [-25, 68, 0, 'smg'], [25, 68, 0, 'smg'],
+      [-88, 56, 0, 'rifle'], [88, 56, 0, 'rifle'], [0, 54, 0, 'launcher'],
+      [-54, 16, 0, 'smg'], [54, 16, 0, 'smg'], [-92, 6, 0, 'shotgun'], [92, 6, 0, 'shotgun'],
+      [-22, 8, 0, 'rifle'], [22, 8, 0, 'rifle'], [0, -14, 0, 'launcher'],
+      [-62, -38, 0, 'rifle'], [62, -38, 0, 'rifle'], [-34, -46, 0, 'smg'], [34, -46, 0, 'smg'],
+      [-88, -62, 0, 'sniper'], [88, -62, 0, 'sniper'],
+      [-42, roofCenterZ + 22, roofY, 'sniper'], [42, roofCenterZ + 22, roofY, 'sniper'],
+      [-32, roofCenterZ - 26, roofY, 'launcher'], [32, roofCenterZ - 26, roofY, 'launcher'],
+      [-48, roofCenterZ, roofY, 'rifle'], [48, roofCenterZ, roofY, 'rifle']
+    ];
+
+    for (let i = slots.length; i < BUNKER_CONFIG.enemyCount; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const lx = side * (24 + ((i * 19) % 68));
+      const lz = -62 + ((i * 29) % 130);
+      const onRoof = i % 5 === 0;
+      slots.push([lx, onRoof ? roofCenterZ + ((i % 3) - 1) * 18 : lz, onRoof ? roofY : 0, types[i % types.length]]);
+    }
+
+    slots.forEach(([lx, lz, ly, weaponKey], idx) => {
+      const loadout = ENEMY_LOADOUTS[weaponKey] || ENEMY_LOADOUTS.smg;
+      const mesh = createSoldierMesh(loadout, false);
+      mesh.position.set(lx, ly, lz);
+      mesh.name = `bunkerEnemy_${idx}`;
+      grp.add(mesh);
+
+      Bunker.enemies.push({
+        id: idx,
+        weaponKey,
+        loadout,
+        mesh,
+        x: lx,
+        y: ly,
+        z: lz,
+        hp: loadout.hp,
+        maxHp: loadout.hp,
+        alive: true,
+        state: 'cover',
+        coverIdx: idx % Math.max(1, Bunker.coverSpots.length),
+        cooldown: 15 + (idx % 35),
+        strafeDir: idx % 2 === 0 ? 1 : -1,
+        hitFlash: 0,
+        telegraph: 0
+      });
+    });
+
+    const bossLoadout = ENEMY_LOADOUTS.launcher;
+    const bossMesh = createSoldierMesh(bossLoadout, true);
+    bossMesh.position.set(0, roofY, roofCenterZ);
+    bossMesh.name = 'victorRoofRocketBoss';
+    grp.add(bossMesh);
+
+    Bunker.victorBoss = {
+      name: 'VICTOR (RPG)',
+      weaponKey: 'launcher',
+      loadout: bossLoadout,
+      mesh: bossMesh,
+      x: 0,
+      y: roofY,
+      z: roofCenterZ,
+      hp: 650,
+      maxHp: 650,
+      alive: true,
+      cooldown: 55,
+      strafeDir: 1,
+      hitFlash: 0,
+      telegraph: 0
+    };
   }
 
   function buildBunker(scene) {
     if (!scene || !window.THREE || Bunker.built) return;
     Bunker.built = true;
 
-    const { x: bx, z: bz, w, d, wallH, roofY, gateW, rampWidth, rampLength } = BUNKER_CONFIG;
+    const { x: bx, z: bz, w, d, wallH, roofY, gateW } = BUNKER_CONFIG;
 
     const grp = new THREE.Group();
     grp.name = 'starlightFinalBossBunker';
     grp.position.set(bx, 0, bz);
     scene.add(grp);
     Bunker.group = grp;
+    Bunker.coverSpots = [];
 
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.94 });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.86, metalness: 0.15 });
@@ -99,15 +537,12 @@ window.GTA7 = window.GTA7 || {};
     const alertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     const cyanMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
-    // 1. Huge Flat Apron & Interior Floor
     const floor = addBox(grp, w + 40, 0.4, d + 40, 0, 0.2, 0, floorMat, 'bunkerFloor');
     floor.raycast = () => {};
 
-    // Perimeter glowing tactical strips
     addBox(grp, w + 32, 0.25, 1.5, 0, 0.45, d / 2 + 16, cyanMat);
     addBox(grp, w + 32, 0.25, 1.5, 0, 0.45, -d / 2 - 16, alertMat);
 
-    // 2. Outer Reinforced Blast Walls (South face has wide open breach gate)
     const wallT = 6;
     const segW = (w - gateW) / 2;
 
@@ -118,13 +553,11 @@ window.GTA7 = window.GTA7 || {};
     addBox(grp, segW, wallH, wallT, -(w / 2 - segW / 2), wallH / 2, d / 2, wallMat, 'bunkerSouthLeft');
     addBox(grp, segW, wallH, wallT, w / 2 - segW / 2, wallH / 2, d / 2, wallMat, 'bunkerSouthRight');
 
-    // Entrance Blast Archway
     addBox(grp, gateW + 10, 4.5, wallT + 4, 0, wallH + 2.25, d / 2, darkMat, 'bunkerGateLintel');
     addBox(grp, gateW, 1.2, 1.4, 0, wallH + 2.25, d / 2 + 5.2, alertMat);
     addBox(grp, 4, wallH, 4, -gateW / 2, wallH / 2, d / 2 + 2, hazardMat);
     addBox(grp, 4, wallH, 4, gateW / 2, wallH / 2, d / 2 + 2, hazardMat);
 
-    // 3. Single-Floor Interior Bunker Layout (Complex cover & rooms)
     addBox(grp, 56, 10, 4, -48, 5, 24, darkMat);
     addBox(grp, 56, 10, 4, 48, 5, 24, darkMat);
     addBox(grp, 4, 10, 44, -68, 5, -18, darkMat);
@@ -141,9 +574,10 @@ window.GTA7 = window.GTA7 || {};
     ].forEach(([cx, cz]) => {
       addBox(grp, 10, 4.5, 7, cx, 2.25, cz, steelMat);
       addBox(grp, 10.2, 0.6, 0.6, cx, 4.2, cz + 3.5, hazardMat);
+      Bunker.coverSpots.push({ x: cx, y: 0, z: cz + 6.5 });
+      Bunker.coverSpots.push({ x: cx, y: 0, z: cz - 6.5 });
     });
 
-    // 4. Flat Bunker Roof Over Rear Half (supports the Helipad)
     const roofW = w;
     const roofD = 104;
     const roofCenterZ = -d / 2 + roofD / 2;
@@ -153,23 +587,16 @@ window.GTA7 = window.GTA7 || {};
     addBox(grp, 1.6, 2.4, roofD, -w / 2 + 0.8, roofY + 1.2, roofCenterZ, steelMat);
     addBox(grp, 1.6, 2.4, roofD, w / 2 - 0.8, roofY + 1.2, roofCenterZ, steelMat);
 
-    // 5. Walkable / Driveable Concrete Ramp up to the Roof Helipad (East side)
-    const rampX = w / 2 - rampWidth / 2 - 4;
-    const rampStartZ = roofCenterZ + roofD / 2 + rampLength / 2;
-    const rampLen3D = Math.hypot(rampLength, roofY);
-    const rampAngle = Math.atan2(roofY, rampLength);
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(rampWidth, 2, rampLen3D), floorMat);
-    ramp.position.set(rampX, roofY / 2 - 0.5, rampStartZ);
-    ramp.rotation.x = -rampAngle;
-    ramp.name = 'bunkerRoofRamp';
-    grp.add(ramp);
+    [
+      [-38, roofCenterZ + 18],
+      [38, roofCenterZ + 18],
+      [-28, roofCenterZ - 22],
+      [28, roofCenterZ - 22]
+    ].forEach(([rx, rz]) => {
+      addBox(grp, 11, 4.2, 7, rx, roofY + 2.1, rz, steelMat);
+      Bunker.coverSpots.push({ x: rx, y: roofY, z: rz + 6.5 });
+    });
 
-    const railStripe = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.4, rampLen3D), hazardMat);
-    railStripe.position.set(rampX - rampWidth / 2 + 1, roofY / 2 + 0.8, rampStartZ);
-    railStripe.rotation.x = -rampAngle;
-    grp.add(railStripe);
-
-    // 6. Roof Helipad (Huge Painted Yellow Circle + H)
     const padX = 0;
     const padZ = roofCenterZ;
     const padRing = new THREE.Mesh(
@@ -185,7 +612,6 @@ window.GTA7 = window.GTA7 || {};
     addBox(grp, 3.6, 0.25, 24, padX + 8, roofY + 0.22, padZ, hazardMat);
     addBox(grp, 18, 0.25, 3.6, padX, roofY + 0.22, padZ, hazardMat);
 
-    // 7. Tall Corner Beacon Lights
     [
       [-w / 2 + 3, -d / 2 + 3],
       [w / 2 - 3, -d / 2 + 3],
@@ -205,7 +631,285 @@ window.GTA7 = window.GTA7 || {};
     grp.add(beacon);
     Bunker.beaconLight = beacon;
 
+    spawnEnemyRoster(grp, roofY, roofCenterZ);
     syncStateAndColliders();
+  }
+
+  function spawnProjectile(originX, originY, originZ, targetX, targetY, targetZ, isRocket, colorHex, damage, splashRadius) {
+    const S = getS();
+    if (!S || !S.scene || !window.THREE) return;
+
+    const dx = targetX - originX;
+    const dy = targetY - originY;
+    const dz = targetZ - originZ;
+    const dist = Math.hypot(dx, dy, dz) || 1;
+    const speed = isRocket ? 1.55 : 3.4;
+
+    const mesh = new THREE.Mesh(
+      isRocket ? new THREE.CylinderGeometry(0.45, 0.45, 2.6, 8) : new THREE.BoxGeometry(0.35, 0.35, 2.2),
+      new THREE.MeshBasicMaterial({ color: colorHex })
+    );
+    mesh.position.set(originX, originY, originZ);
+    mesh.lookAt(targetX, targetY, targetZ);
+    if (isRocket) mesh.rotateX(Math.PI / 2);
+    S.scene.add(mesh);
+
+    Bunker.projectiles.push({
+      mesh,
+      vx: (dx / dist) * speed,
+      vy: (dy / dist) * speed,
+      vz: (dz / dist) * speed,
+      life: isRocket ? 180 : 65,
+      isRocket,
+      damage,
+      splashRadius: splashRadius || 0
+    });
+  }
+
+  function pickBestCover(enemy, playerLocalX, playerLocalZ) {
+    const sameLevel = Bunker.coverSpots.filter((c) => Math.abs(c.y - enemy.y) < 4);
+    if (!sameLevel.length) return null;
+
+    let best = null;
+    let bestScore = Infinity;
+    for (const spot of sameLevel) {
+      const distToEnemy = Math.hypot(spot.x - enemy.x, spot.z - enemy.z);
+      const distToPlayer = Math.hypot(spot.x - playerLocalX, spot.z - playerLocalZ);
+      const rangePenalty = Math.abs(distToPlayer - enemy.loadout.range * 0.55) * 0.7;
+      const score = distToEnemy * 0.45 + rangePenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        best = spot;
+      }
+    }
+    return best;
+  }
+
+  function damageEnemyTarget(target, amount) {
+    if (!target || !target.alive) return;
+    target.hp -= amount;
+    target.hitFlash = 6;
+    if (target.hp <= 0) {
+      target.hp = 0;
+      target.alive = false;
+      target.mesh.rotation.x = Math.PI / 2;
+      target.mesh.position.y = target.y + 0.55;
+      if (target === Bunker.victorBoss) {
+        triggerClosingCredits();
+      }
+    }
+  }
+
+  function bindPlayerFireHook() {
+    if (Bunker.combatBound) return;
+    Bunker.combatBound = true;
+    window.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const S = getS();
+      const p = S && S.player;
+      if (!p || p.activeModal || p.inVehicle) return;
+
+      const px = p.x || 0;
+      const py = (p.y || 0) + 2.2;
+      const pz = p.z || 0;
+      const yaw = p.yaw || 0;
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
+
+      const candidates = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive);
+      let bestTarget = null;
+      let bestDist = 175;
+
+      for (const t of candidates) {
+        const tx = BUNKER_CONFIG.x + t.x;
+        const ty = t.y + 2.2;
+        const tz = BUNKER_CONFIG.z + t.z;
+        const dx = tx - px;
+        const dy = ty - py;
+        const dz = tz - pz;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist > bestDist) continue;
+        const dot = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1);
+        if (dot > 0.86) {
+          bestDist = dist;
+          bestTarget = t;
+        }
+      }
+
+      if (bestTarget) {
+        damageEnemyTarget(bestTarget, 34);
+      }
+    });
+  }
+
+  function updateProjectiles(p) {
+    const S = getS();
+    const px = p.inVehicle ? p.inVehicle.x : p.x;
+    const py = (p.inVehicle ? p.inVehicle.y : p.y) + 1.8;
+    const pz = p.inVehicle ? p.inVehicle.z : p.z;
+
+    for (let i = Bunker.projectiles.length - 1; i >= 0; i--) {
+      const pr = Bunker.projectiles[i];
+      pr.life--;
+      pr.mesh.position.x += pr.vx;
+      pr.mesh.position.y += pr.vy;
+      pr.mesh.position.z += pr.vz;
+
+      const dist = Math.hypot(pr.mesh.position.x - px, pr.mesh.position.y - py, pr.mesh.position.z - pz);
+      const hitRadius = pr.isRocket ? pr.splashRadius : 3.4;
+
+      if (dist <= hitRadius) {
+        const falloff = pr.isRocket ? Math.max(0.25, 1 - dist / pr.splashRadius) : 1;
+        p.health = Math.max(0, (p.health || 100) - pr.damage * falloff);
+        if (p.inVehicle) {
+          p.inVehicle.hp = Math.max(0, (p.inVehicle.hp || 180) - pr.damage * 0.65);
+        }
+        pr.life = 0;
+      }
+
+      if (pr.life <= 0) {
+        if (S && S.scene && pr.mesh.parent === S.scene) {
+          S.scene.remove(pr.mesh);
+        }
+        Bunker.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  function updateEnemies(p) {
+    const ent = p.inVehicle || p;
+    const px = ent.x || 0;
+    const py = ent.y || 0;
+    const pz = ent.z || 0;
+    const localPX = px - BUNKER_CONFIG.x;
+    const localPZ = pz - BUNKER_CONFIG.z;
+
+    const distToBunker = Math.hypot(localPX, localPZ);
+    const activeFight = distToBunker < 275 && !Bunker.gameComplete;
+
+    let aliveCount = 0;
+
+    Bunker.enemies.forEach((en) => {
+      if (!en.alive) return;
+      aliveCount++;
+
+      const worldX = BUNKER_CONFIG.x + en.x;
+      const worldY = en.y;
+      const worldZ = BUNKER_CONFIG.z + en.z;
+      const dist = Math.hypot(px - worldX, pz - worldZ);
+
+      if (en.hitFlash > 0) {
+        en.hitFlash--;
+        en.mesh.scale.setScalar(1.06);
+      } else {
+        en.mesh.scale.setScalar(1.0);
+      }
+
+      if (en.mesh.userData.hpBar) {
+        en.mesh.userData.hpBar.scale.x = Math.max(0.05, en.hp / en.maxHp);
+      }
+
+      if (!activeFight) return;
+
+      en.mesh.rotation.y = Math.atan2(px - worldX, pz - worldZ);
+
+      const cover = pickBestCover(en, localPX, localPZ);
+      const isPeeking = en.cooldown < 14;
+      let targetX = en.x;
+      let targetZ = en.z;
+
+      if (cover && !isPeeking) {
+        targetX = cover.x + en.strafeDir * 3.5;
+        targetZ = cover.z;
+      } else if (dist > en.loadout.range * 0.75) {
+        const dx = localPX - en.x;
+        const dz = localPZ - en.z;
+        const d = Math.hypot(dx, dz) || 1;
+        targetX = en.x + (dx / d) * 14;
+        targetZ = en.z + (dz / d) * 14;
+      } else {
+        targetX = en.x + en.strafeDir * 8;
+      }
+
+      const mdx = targetX - en.x;
+      const mdz = targetZ - en.z;
+      const mdist = Math.hypot(mdx, mdz);
+      if (mdist > 1.5 && dist > 10) {
+        en.x += (mdx / mdist) * en.loadout.speed;
+        en.z += (mdz / mdist) * en.loadout.speed;
+        en.mesh.position.set(en.x, en.y, en.z);
+      }
+
+      if (en.cooldown > 0) {
+        en.cooldown--;
+      } else if (dist <= en.loadout.range) {
+        const isRocket = en.weaponKey === 'launcher';
+        const pellets = en.loadout.pellets || 1;
+        for (let k = 0; k < pellets; k++) {
+          const spread = isRocket ? 1.5 : 4.2;
+          spawnProjectile(
+            worldX,
+            worldY + 2.6,
+            worldZ,
+            px + (Math.random() - 0.5) * spread,
+            py + 1.8,
+            pz + (Math.random() - 0.5) * spread,
+            isRocket,
+            en.loadout.tracerColor,
+            en.loadout.damage,
+            en.loadout.splashRadius
+          );
+        }
+        en.cooldown = en.loadout.cooldown + Math.floor(Math.random() * 14);
+        en.strafeDir *= -1;
+      }
+    });
+
+    const boss = Bunker.victorBoss;
+    const hud = ensureCombatHud();
+    if (boss && activeFight) {
+      hud.style.display = 'block';
+      const worldBX = BUNKER_CONFIG.x + boss.x;
+      const worldBZ = BUNKER_CONFIG.z + boss.z;
+      const bossDist = Math.hypot(px - worldBX, pz - worldBZ);
+
+      if (boss.hitFlash > 0) boss.hitFlash--;
+      if (boss.mesh.userData.hpBar) {
+        boss.mesh.userData.hpBar.scale.x = Math.max(0.02, boss.hp / boss.maxHp);
+      }
+
+      if (boss.alive) {
+        boss.mesh.rotation.y = Math.atan2(px - worldBX, pz - worldBZ);
+        boss.x += boss.strafeDir * 0.24;
+        if (Math.abs(boss.x) > 36) boss.strafeDir *= -1;
+        boss.mesh.position.set(boss.x, boss.y, boss.z);
+
+        if (boss.cooldown > 0) {
+          boss.cooldown--;
+          if (boss.cooldown === 24) boss.telegraph = 24;
+        } else if (bossDist < 220) {
+          spawnProjectile(
+            worldBX,
+            boss.y + 3.4,
+            worldBZ,
+            px,
+            py + 1.5,
+            pz,
+            true,
+            0xef4444,
+            boss.loadout.damage,
+            boss.loadout.splashRadius
+          );
+          boss.cooldown = 95;
+          boss.telegraph = 0;
+        }
+
+        const warn = boss.cooldown <= 24 ? ' • ⚠️ ROCKET LOCK!' : '';
+        hud.textContent = `VICTOR [RPG] HP: ${Math.ceil(boss.hp)}/${boss.maxHp} • BUNKER SQUAD ALIVE: ${aliveCount}${warn}`;
+      }
+    } else if (!Bunker.gameComplete) {
+      hud.style.display = 'none';
+    }
   }
 
   function setLocation(x, z) {
@@ -231,7 +935,9 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!S || !S.scene || !p) return;
 
+    bindPlayerFireHook();
     buildBunker(S.scene);
+    syncMissionMarkerToBunker();
 
     Bunker.animClock += 0.04;
     if (Bunker.beaconLight && Bunker.beaconLight.material) {
@@ -241,19 +947,12 @@ window.GTA7 = window.GTA7 || {};
     const ent = p.inVehicle || p;
     const lx = (ent.x || 0) - BUNKER_CONFIG.x;
     const lz = (ent.z || 0) - BUNKER_CONFIG.z;
-    const { w, d, roofY, rampWidth, rampLength } = BUNKER_CONFIG;
+    const { w, d, roofY } = BUNKER_CONFIG;
     const roofD = 104;
     const roofCenterZ = -d / 2 + roofD / 2;
-    const rampX = w / 2 - rampWidth / 2 - 4;
-    const rampMinZ = roofCenterZ + roofD / 2;
-    const rampMaxZ = rampMinZ + rampLength;
 
     let targetY = null;
-    if (Math.abs(lx - rampX) <= rampWidth / 2 + 1 && lz >= rampMinZ && lz <= rampMaxZ) {
-      const t = 1 - (lz - rampMinZ) / rampLength;
-      targetY = Math.max(0, Math.min(roofY, t * roofY));
-      Bunker.onRoof = t > 0.85;
-    } else if (Math.abs(lx) <= w / 2 && lz >= -d / 2 && lz <= roofCenterZ + roofD / 2 && (ent.y || 0) >= roofY - 4) {
+    if (Math.abs(lx) <= w / 2 && lz >= -d / 2 && lz <= roofCenterZ + roofD / 2 && (ent.y || 0) >= roofY - 4) {
       targetY = roofY;
       Bunker.onRoof = true;
     } else if (Math.abs(lx) <= w / 2 + 20 && Math.abs(lz) <= d / 2 + 20 && (ent.y || 0) < 3) {
@@ -268,6 +967,9 @@ window.GTA7 = window.GTA7 || {};
         p.y = targetY;
       }
     }
+
+    updateEnemies(p);
+    updateProjectiles(p);
   }
 
   if (typeof GTA7.updateStreetLife === 'function' && !GTA7._starlightBunkerWrapped) {
@@ -285,6 +987,9 @@ window.GTA7 = window.GTA7 || {};
     state: Bunker,
     setLocation,
     setBetweenPrisonAndBridge,
+    damageEnemyTarget,
+    triggerClosingCredits,
+    resumeFreeRoam: closeCreditsAndResumeFreeRoam,
     update
   };
 })();
