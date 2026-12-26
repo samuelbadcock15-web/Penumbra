@@ -453,13 +453,18 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     const p = S && S.player;
     if (!hasPocketGear(p)) {
-      grantCasinoPocketGear(S, p);
+      grantCasinoPocketGear(S, p, false);
     }
     suppressLegacySlotScreen();
     hideTopPocketBadges();
 
-    if (mode !== 'wallet' && mode !== 'machine' && GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.openContacts === 'function') {
-      GTA7.VinnyPrisonMission.openContacts();
+    // Always route 'phone' to Vinny contacts — NEVER fall through to slot machine #02
+    if (mode === 'phone') {
+      if (GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.openContacts === 'function') {
+        GTA7.VinnyPrisonMission.openContacts();
+      } else {
+        showStoryBanner('Phone Contacts loading — try tapping your phone again.', true, '#38bdf8');
+      }
       return;
     }
 
@@ -471,7 +476,7 @@ window.GTA7 = window.GTA7 || {};
     if (mode === 'wallet') {
       titleEl.textContent = '👛 BACK-POCKET WALLET';
       bodyEl.innerHTML = renderWalletView(p);
-    } else {
+    } else if (mode === 'machine') {
       const n = Number(slotNum) || Story.phoneFlow.selectedSlot || 2;
       Story.phoneFlow.selectedSlot = n;
       titleEl.textContent = `🎰 SLOT MACHINE #0${n}`;
@@ -641,6 +646,7 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
+      // 1. Check back-pocket phone/wallet FIRST
       const rig = Story.pocketRig && Story.pocketRig.group;
       if (rig && hasPocketGear(p)) {
         const pocketHits = raycaster.intersectObjects(rig.children, true);
@@ -658,8 +664,19 @@ window.GTA7 = window.GTA7 || {};
           }
         }
       }
-    });
-  }
+
+      // 2. Only check 3D slot machines if we didn't click the pocket gear
+      if (S && S.scene) {
+        const sceneHits = raycaster.intersectObjects(S.scene.children, true);
+        for (const hit of sceneHits) {
+          const slotNum = findSlotNumber(hit.object);
+          if (slotNum) {
+            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+            spinSlotMachine(S, p, slotNum);
+            return;
+          }
+        }
+      }
 
   function grantCasinoPocketGear(S, p, announce = true) {
     if (!p) return false;
