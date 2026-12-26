@@ -1,11 +1,12 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  // Single-level massive final boss bunker on the open lot east of All Saints Medical
+  // Single-level massive final boss bunker near the second bridge open space
+  // Adjust x/z once verified against your bridge coordinates in-game.
   const BUNKER_CONFIG = {
     name: 'STARLIGHT BUNKER',
-    x: 240,
-    z: -180,
+    x: -1850,
+    z: 420,
     w: 220,
     d: 180,
     wallH: 14,
@@ -34,6 +35,33 @@ window.GTA7 = window.GTA7 || {};
     if (name) m.name = name;
     parent.add(m);
     return m;
+  }
+
+  function syncStateAndColliders() {
+    const S = getS();
+    if (!S) return;
+    const { x: bx, z: bz, w, d, roofY, gateW } = BUNKER_CONFIG;
+    const wallT = 6;
+    const segW = (w - gateW) / 2;
+
+    S.starlightTower = {
+      name: BUNKER_CONFIG.name,
+      x: bx,
+      z: bz + d / 2 + 8,
+      roofY
+    };
+
+    if (Array.isArray(S.colliders)) {
+      S.colliders = S.colliders.filter((c) => !c || !c.isBunkerWall);
+      S.colliders.push(
+        { x: bx, z: bz - d / 2, halfW: w / 2, halfD: wallT / 2, isBunkerWall: true },
+        { x: bx - w / 2, z: bz, halfW: wallT / 2, halfD: d / 2, isBunkerWall: true },
+        { x: bx + w / 2, z: bz, halfW: wallT / 2, halfD: d / 2, isBunkerWall: true },
+        { x: bx - (w / 2 - segW / 2), z: bz + d / 2, halfW: segW / 2, halfD: wallT / 2, isBunkerWall: true },
+        { x: bx + (w / 2 - segW / 2), z: bz + d / 2, halfW: segW / 2, halfD: wallT / 2, isBunkerWall: true }
+      );
+      Bunker.collidersAdded = true;
+    }
   }
 
   function buildBunker(scene) {
@@ -68,12 +96,10 @@ window.GTA7 = window.GTA7 || {};
     const wallT = 6;
     const segW = (w - gateW) / 2;
 
-    // North, West, East solid walls
     addBox(grp, w, wallH, wallT, 0, wallH / 2, -d / 2, wallMat, 'bunkerNorthWall');
     addBox(grp, wallT, wallH, d, -w / 2, wallH / 2, 0, wallMat, 'bunkerWestWall');
     addBox(grp, wallT, wallH, d, w / 2, wallH / 2, 0, wallMat, 'bunkerEastWall');
 
-    // South wall split around main blast entrance
     addBox(grp, segW, wallH, wallT, -(w / 2 - segW / 2), wallH / 2, d / 2, wallMat, 'bunkerSouthLeft');
     addBox(grp, segW, wallH, wallT, w / 2 - segW / 2, wallH / 2, d / 2, wallMat, 'bunkerSouthRight');
 
@@ -84,16 +110,13 @@ window.GTA7 = window.GTA7 || {};
     addBox(grp, 4, wallH, 4, gateW / 2, wallH / 2, d / 2 + 2, hazardMat);
 
     // 3. Single-Floor Interior Bunker Layout (Complex cover & rooms)
-    // Interior partition walls creating side flanks + central boss arena + rear vault
     addBox(grp, 56, 10, 4, -48, 5, 24, darkMat);
     addBox(grp, 56, 10, 4, 48, 5, 24, darkMat);
     addBox(grp, 4, 10, 44, -68, 5, -18, darkMat);
     addBox(grp, 4, 10, 44, 68, 5, -18, darkMat);
-    // Rear command desk / boss barricade
     addBox(grp, 44, 5, 8, 0, 2.5, -52, steelMat, 'bossBarricade');
     addBox(grp, 44, 0.8, 1.2, 0, 5.2, -48, alertMat);
 
-    // Heavy tactical cover crates & pillars spread across the floor
     [
       [-26, 52], [26, 52],
       [-86, 48], [86, 48],
@@ -111,7 +134,6 @@ window.GTA7 = window.GTA7 || {};
     const roofCenterZ = -d / 2 + roofD / 2;
     addBox(grp, roofW, 2.2, roofD, 0, roofY - 1.1, roofCenterZ, wallMat, 'bunkerRoofSlab');
 
-    // Low roof safety railings (keeps helipad clear)
     addBox(grp, roofW, 2.4, 1.6, 0, roofY + 1.2, -d / 2 + 0.8, steelMat);
     addBox(grp, 1.6, 2.4, roofD, -w / 2 + 0.8, roofY + 1.2, roofCenterZ, steelMat);
     addBox(grp, 1.6, 2.4, roofD, w / 2 - 0.8, roofY + 1.2, roofCenterZ, steelMat);
@@ -127,7 +149,6 @@ window.GTA7 = window.GTA7 || {};
     ramp.name = 'bunkerRoofRamp';
     grp.add(ramp);
 
-    // Yellow guide stripes along the ramp
     const railStripe = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.4, rampLen3D), hazardMat);
     railStripe.position.set(rampX - rampWidth / 2 + 1, roofY / 2 + 0.8, rampStartZ);
     railStripe.rotation.x = -rampAngle;
@@ -149,7 +170,7 @@ window.GTA7 = window.GTA7 || {};
     addBox(grp, 3.6, 0.25, 24, padX + 8, roofY + 0.22, padZ, hazardMat);
     addBox(grp, 18, 0.25, 3.6, padX, roofY + 0.22, padZ, hazardMat);
 
-    // 7. Tall Corner Beacon Lights so you can spot the bunker across the flat lot
+    // 7. Tall Corner Beacon Lights
     [
       [-w / 2 + 3, -d / 2 + 3],
       [w / 2 - 3, -d / 2 + 3],
@@ -169,27 +190,17 @@ window.GTA7 = window.GTA7 || {};
     grp.add(beacon);
     Bunker.beaconLight = beacon;
 
-    // Register bunker entrance for Dante's [M] waypoint
-    const S = getS();
-    if (S) {
-      S.starlightTower = {
-        name: BUNKER_CONFIG.name,
-        x: bx,
-        z: bz + d / 2 + 8,
-        roofY
-      };
-      if (Array.isArray(S.colliders) && !Bunker.collidersAdded) {
-        Bunker.collidersAdded = true;
-        // Solid outer perimeter walls (leaves the front gate open)
-        S.colliders.push(
-          { x: bx, z: bz - d / 2, halfW: w / 2, halfD: wallT / 2, isBunkerWall: true },
-          { x: bx - w / 2, z: bz, halfW: wallT / 2, halfD: d / 2, isBunkerWall: true },
-          { x: bx + w / 2, z: bz, halfW: wallT / 2, halfD: d / 2, isBunkerWall: true },
-          { x: bx - (w / 2 - segW / 2), z: bz + d / 2, halfW: segW / 2, halfD: wallT / 2, isBunkerWall: true },
-          { x: bx + (w / 2 - segW / 2), z: bz + d / 2, halfW: segW / 2, halfD: wallT / 2, isBunkerWall: true }
-        );
-      }
+    syncStateAndColliders();
+  }
+
+  function setLocation(x, z) {
+    if (typeof x !== 'number' || typeof z !== 'number') return;
+    BUNKER_CONFIG.x = x;
+    BUNKER_CONFIG.z = z;
+    if (Bunker.group) {
+      Bunker.group.position.set(x, 0, z);
     }
+    syncStateAndColliders();
   }
 
   function update() {
@@ -204,7 +215,6 @@ window.GTA7 = window.GTA7 || {};
       Bunker.beaconLight.material.opacity = 0.1 + Math.sin(Bunker.animClock) * 0.06;
     }
 
-    // Smooth ground/ramp/roof height support for player (and vehicle)
     const ent = p.inVehicle || p;
     const lx = (ent.x || 0) - BUNKER_CONFIG.x;
     const lz = (ent.z || 0) - BUNKER_CONFIG.z;
@@ -250,6 +260,7 @@ window.GTA7 = window.GTA7 || {};
   GTA7.NewStarlightBunker = {
     config: BUNKER_CONFIG,
     state: Bunker,
+    setLocation,
     update
   };
 })();
