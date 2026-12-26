@@ -16,6 +16,7 @@ window.GTA7 = window.GTA7 || {};
     gateOffsetZ: 97
   };
   const MACHINE_ACCESS_RADIUS = 8.5;
+  const MODAL_REOPEN_COOLDOWN_MS = 250;
   const BASEMENT_SLOTS_URL = 'royal-mirage-basement-slots.html';
   const STORAGE_KEY = 'gta7_royal_mirage_machines_v1';
   const SPIN_COST = 12; // £12 per spin
@@ -70,6 +71,7 @@ window.GTA7 = window.GTA7 || {};
     vinnyScriptRequested: false,
     hudBridgeEl: null,
     clockPhase: 0,
+    lastCloseAt: 0,
     machines: loadPersistedMachines(),
     spinAnimBySlot: {},
     phoneFlow: {
@@ -438,6 +440,28 @@ window.GTA7 = window.GTA7 || {};
     return Story.pocketRig;
   }
 
+  function closePocketUi() {
+    Story.lastCloseAt = performance.now();
+    const modal = document.getElementById('pocket-gear-modal') || Story.pocketUiEl;
+    if (modal) modal.style.display = 'none';
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (p && p.activeModal === 'pocket_gear') p.activeModal = null;
+    const vp = GTA7.VinnyPrisonMission;
+    if (vp && vp.state) {
+      vp.state.callStatusText = '';
+      vp.state.lastCloseAt = Story.lastCloseAt;
+    }
+    if (vp && typeof vp.closeContacts === 'function' && !GTA7._closingFromStory) {
+      GTA7._closingFromStory = true;
+      try {
+        vp.closeContacts();
+      } finally {
+        GTA7._closingFromStory = false;
+      }
+    }
+  }
+
   function ensurePocketUiModal() {
     if (Story.pocketUiEl) return Story.pocketUiEl;
     const wrap = document.createElement('div');
@@ -465,17 +489,24 @@ window.GTA7 = window.GTA7 || {};
     `;
     document.body.appendChild(wrap);
     wrap.addEventListener('click', (e) => {
-      if (e.target === wrap) closePocketUi();
+      if (e.target === wrap) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        closePocketUi();
+      }
     });
-    document.getElementById('pocket-gear-close').addEventListener('click', closePocketUi);
+    const closeBtn = document.getElementById('pocket-gear-close');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        closePocketUi();
+      });
+    }
     Story.pocketUiEl = wrap;
     return wrap;
-  }
-
-  function closePocketUi() {
-    if (Story.pocketUiEl) Story.pocketUiEl.style.display = 'none';
-    const p = GTA7.State && GTA7.State.player;
-    if (p && p.activeModal === 'pocket_gear') p.activeModal = null;
   }
 
   function renderWalletView(p) {
@@ -533,6 +564,9 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function openContactsModal() {
+    const vpLastClose = (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state && GTA7.VinnyPrisonMission.state.lastCloseAt) || 0;
+    if (performance.now() - Math.max(Story.lastCloseAt, vpLastClose) < MODAL_REOPEN_COOLDOWN_MS) return;
+
     const S = GTA7.State;
     const p = S && S.player;
     const vp = GTA7.VinnyPrisonMission;
@@ -1276,12 +1310,25 @@ window.GTA7 = window.GTA7 || {};
 
     if (!Story.escBound) {
       Story.escBound = true;
-      window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          if (Story.pocketUiEl && Story.pocketUiEl.style.display !== 'none') closePocketUi();
-          else if (Story.basementModalEl && Story.basementModalEl.style.display !== 'none') closeRoyalMirageBasementSlots();
-        }
-      });
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          if (e.key === 'Escape') {
+            if (Story.pocketUiEl && Story.pocketUiEl.style.display !== 'none') {
+              e.preventDefault();
+              e.stopPropagation();
+              if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+              closePocketUi();
+            } else if (Story.basementModalEl && Story.basementModalEl.style.display !== 'none') {
+              e.preventDefault();
+              e.stopPropagation();
+              if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+              closeRoyalMirageBasementSlots();
+            }
+          }
+        },
+        true
+      );
     }
     bindSlotsBridge();
     return wrap;
@@ -1309,6 +1356,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function closeRoyalMirageBasementSlots() {
+    Story.lastCloseAt = performance.now();
     const S = GTA7.State;
     const p = S && S.player;
     if (Story.basementModalEl) Story.basementModalEl.style.display = 'none';
@@ -1373,6 +1421,7 @@ window.GTA7 = window.GTA7 || {};
   GTA7.ensureRoyalMirageBasementModal = ensureBasementModal;
   GTA7.openRoyalMirageBasementSlots = openRoyalMirageBasementSlots;
   GTA7.closeRoyalMirageBasementSlots = closeRoyalMirageBasementSlots;
+  GTA7.closePocketUi = closePocketUi;
   GTA7.openPocketWallet = () => openPocketUi('wallet');
   GTA7.openPocketPhone = () => openPocketUi('phone');
   GTA7.openPinSlotOverlay = function () {
