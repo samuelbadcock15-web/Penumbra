@@ -13,7 +13,7 @@ window.GTA7 = window.GTA7 || {};
     extractRadius: 16,
     holdSeconds: 8,
     victorMaxHp: 450,
-    storageKey: 'gta7_starlight_finale_v3',
+    storageKey: 'gta7_starlight_finale_v4',
     bannerId: 'starlight-finale-banner',
     modalId: 'starlight-finale-modal'
   };
@@ -24,7 +24,7 @@ window.GTA7 = window.GTA7 || {};
     freeRoamUnlocked: false,
     extractX: FINALE_CONFIG.towerX,
     extractZ: FINALE_CONFIG.towerZ,
-    phase: 'idle', // idle | lift_approach | lift_riding | victor_boss | rescue_maya | roof_siege | extract_hold | epilogue | free_roam
+    phase: 'idle', // idle | heli_escort | lift_approach | lift_riding | victor_boss | rescue_maya | roof_siege | extract_hold | epilogue | free_roam
     liftY: 0,
     liftTargetY: 0,
     liftState: 'ground', // ground | moving | mid | roof
@@ -35,7 +35,11 @@ window.GTA7 = window.GTA7 || {};
     pylonsRemaining: 4,
     guardsRemaining: 6,
     holdRemaining: FINALE_CONFIG.holdSeconds,
+    danteCalled: false,
     danteArrived: false,
+    heliX: 630,
+    heliY: 44,
+    heliZ: -310,
     bannerTimer: 0,
     lastBannerText: ''
   };
@@ -51,6 +55,7 @@ window.GTA7 = window.GTA7 || {};
     padRing: null,
     beam: null,
     chopper: null,
+    escortChopper: null,
     rotors: [],
     pylons: [],
     drones: [],
@@ -61,6 +66,7 @@ window.GTA7 = window.GTA7 || {};
     modalEl: null,
     escBound: false,
     inputBound: false,
+    callTimer: null,
     clock: 0,
     lastFrameMs: 0
   };
@@ -304,8 +310,35 @@ window.GTA7 = window.GTA7 || {};
     return g;
   }
 
+  function buildChopper(accentHex = 0x22c55e, scale = 1) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(3.8 * scale, 2.3 * scale, 9.2 * scale),
+      new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.8, roughness: 0.2 })
+    );
+    body.position.y = 2.2 * scale;
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(3.92 * scale, 0.48 * scale, 7.6 * scale),
+      new THREE.MeshBasicMaterial({ color: accentHex })
+    );
+    stripe.position.y = 2.4 * scale;
+    const rotor = new THREE.Mesh(
+      new THREE.BoxGeometry(14 * scale, 0.2 * scale, 0.55 * scale),
+      new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+    );
+    rotor.position.y = 3.8 * scale;
+    g.add(body, stripe, rotor);
+    g.userData.rotor = rotor;
+    return g;
+  }
+
   function ensureTowerCitadel(scene) {
     if (!scene || !window.THREE) return;
+    if (!Rig.escortChopper) {
+      Rig.escortChopper = buildChopper(0x38bdf8, 1.05);
+      Rig.escortChopper.visible = false;
+      scene.add(Rig.escortChopper);
+    }
     if (Rig.towerGroup) return;
 
     const cx = state.extractX;
@@ -318,7 +351,6 @@ window.GTA7 = window.GTA7 || {};
     group.name = 'starlightCitadelTowerRig';
     group.position.set(cx, 0, cz);
 
-    // Mid-building boss atrium ring (y = 70)
     const midRing = new THREE.Mesh(
       new THREE.RingGeometry(18, 24, 32),
       new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
@@ -327,7 +359,6 @@ window.GTA7 = window.GTA7 || {};
     midRing.position.y = midY + 0.4;
     midRing.raycast = () => {};
 
-    // Victor (final boss) in the middle of the building
     const victorMesh = buildHumanoid(0x111827, 0xef4444, 1.35);
     victorMesh.position.set(0, midY, 0);
     const victorAura = new THREE.Mesh(
@@ -338,12 +369,10 @@ window.GTA7 = window.GTA7 || {};
     victorAura.position.y = 0.25;
     victorMesh.add(victorAura);
 
-    // Maya hostage (appears once Victor falls)
     const mayaMesh = buildHumanoid(0xf43f5e, 0xfacc15, 0.95);
     mayaMesh.position.set(6, midY, -5);
     mayaMesh.visible = state.mayaSaved;
 
-    // Crown helipad & spire
     const crown = new THREE.Mesh(
       new THREE.CylinderGeometry(20, 28, 16, 8),
       new THREE.MeshStandardMaterial({ color: 0x0b1222, metalness: 0.8, roughness: 0.25 })
@@ -373,23 +402,8 @@ window.GTA7 = window.GTA7 || {};
     beam.position.y = padY + 40;
     beam.raycast = () => {};
 
-    const chopper = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(3.8, 2.3, 9.2),
-      new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.8, roughness: 0.2 })
-    );
-    body.position.y = padY + 3.5;
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(3.9, 0.45, 7.6),
-      new THREE.MeshBasicMaterial({ color: 0x22c55e })
-    );
-    stripe.position.y = padY + 3.7;
-    const rotor = new THREE.Mesh(
-      new THREE.BoxGeometry(14, 0.18, 0.55),
-      new THREE.MeshBasicMaterial({ color: 0xf8fafc })
-    );
-    rotor.position.y = padY + 5.2;
-    chopper.add(body, stripe, rotor);
+    const chopper = buildChopper(0x22c55e, 1);
+    chopper.position.set(0, padY + 1.2, 0);
     chopper.visible = false;
 
     group.add(midRing, victorMesh, mayaMesh, crown, spire, padRing, beam, chopper);
@@ -440,7 +454,6 @@ window.GTA7 = window.GTA7 || {};
 
     scene.add(group);
 
-    // Express Lift (ground -> mid atrium y=70 -> crown pad y=154)
     const liftGroup = new THREE.Group();
     liftGroup.name = 'starlightExpressLift';
     liftGroup.position.set(cx + FINALE_CONFIG.liftOffsetX, 0, cz + FINALE_CONFIG.liftOffsetZ);
@@ -476,7 +489,22 @@ window.GTA7 = window.GTA7 || {};
     Rig.padRing = padRing;
     Rig.beam = beam;
     Rig.chopper = chopper;
-    Rig.rotors = [rotor];
+    Rig.rotors = [chopper.userData.rotor, Rig.escortChopper.userData.rotor].filter(Boolean);
+  }
+
+  function closePhoneModalIfOpen() {
+    if (typeof GTA7.closePocketUi === 'function') GTA7.closePocketUi();
+    const pocket = document.getElementById('pocket-gear-modal');
+    if (pocket) pocket.style.display = 'none';
+    const contacts = document.querySelector('[data-phone-contacts], #phone-contacts-modal, .phone-contacts-modal');
+    if (contacts) {
+      contacts.style.display = 'none';
+      contacts.classList.add('hidden');
+    }
+    const p = GTA7.State && GTA7.State.player;
+    if (p && (p.activeModal === 'pocket_gear' || p.activeModal === 'phone_contacts')) {
+      p.activeModal = null;
+    }
   }
 
   function clearWantedForFinale(S, p) {
@@ -500,6 +528,7 @@ window.GTA7 = window.GTA7 || {};
     if (typeof coords.z === 'number') state.extractZ = coords.z;
 
     state.active = true;
+    state.danteCalled = true;
     state.danteArrived = true;
     state.liftY = 0;
     state.liftTargetY = FINALE_CONFIG.midFloorY;
@@ -511,10 +540,19 @@ window.GTA7 = window.GTA7 || {};
     state.pylonsRemaining = 4;
     state.guardsRemaining = 6;
     state.holdRemaining = FINALE_CONFIG.holdSeconds;
-    state.phase = 'lift_approach';
+    state.phase = 'heli_escort';
+
+    const anchor = (p && p.inVehicle) || p || { x: 630, z: -310 };
+    state.heliX = (anchor.x || 630) + 18;
+    state.heliZ = (anchor.z || -310) - 18;
+    state.heliY = (anchor.y || 0) + 32;
 
     if (S && S.scene) {
       ensureTowerCitadel(S.scene);
+      if (Rig.escortChopper) {
+        Rig.escortChopper.visible = true;
+        Rig.escortChopper.position.set(state.heliX, state.heliY, state.heliZ);
+      }
       if (Rig.victorMesh) Rig.victorMesh.visible = true;
       if (Rig.mayaMesh) Rig.mayaMesh.visible = false;
       Rig.pylons.forEach((x) => {
@@ -532,11 +570,21 @@ window.GTA7 = window.GTA7 || {};
     }
 
     clearWantedForFinale(S, p);
-    showBanner('🗼 FINALE: Ride the Express Lift to Atrium (70m) to fight Victor & save Maya.', '#facc15', 520);
+    showBanner('🚁 Dante’s chopper is inbound — escorting your car to Starlight Plaza [M]!', '#38bdf8', 520);
 
     if (typeof GTA7.updateFourYearsLater === 'function') {
       GTA7.updateFourYearsLater();
     }
+  }
+
+  function callDanteFromPhone(coords = {}) {
+    showBanner('📞 Ringing Dante...', '#facc15', 220);
+    if (Rig.callTimer) clearTimeout(Rig.callTimer);
+    Rig.callTimer = setTimeout(() => {
+      Rig.callTimer = null;
+      closePhoneModalIfOpen();
+      startFinale(coords);
+    }, 1100);
   }
 
   function rideLiftTo(targetY, label) {
@@ -560,7 +608,7 @@ window.GTA7 = window.GTA7 || {};
     if (Rig.victorMesh) Rig.victorMesh.visible = false;
     if (Rig.mayaMesh) Rig.mayaMesh.visible = true;
     savePersisted();
-    showBanner('💥 VICTOR DEFEATED! Approach Maya in the atrium to rescue her.', '#4ade80', 460);
+    showBanner('💥 VICTOR DEFEATED! Press [E] or [F] to rescue Maya.', '#4ade80', 460);
     return true;
   }
 
@@ -645,11 +693,16 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function stopFinale() {
+    if (Rig.callTimer) {
+      clearTimeout(Rig.callTimer);
+      Rig.callTimer = null;
+    }
     state.active = false;
     state.playerOnLift = false;
     state.phase = state.completed ? 'free_roam' : 'idle';
     if (Rig.hudEl) Rig.hudEl.style.display = 'none';
     if (Rig.chopper) Rig.chopper.visible = false;
+    if (Rig.escortChopper) Rig.escortChopper.visible = false;
     if (Rig.bannerEl) Rig.bannerEl.style.display = 'none';
     if (Rig.modalEl) Rig.modalEl.style.display = 'none';
     const p = GTA7.State && GTA7.State.player;
@@ -669,6 +722,19 @@ window.GTA7 = window.GTA7 || {};
 
     if (S.scene) {
       ensureTowerCitadel(S.scene);
+
+      if (Rig.escortChopper && state.danteArrived) {
+        const anchor = p.inVehicle || p;
+        const desiredX = (anchor.x || 0) + Math.cos(Rig.clock * 0.7) * 16;
+        const desiredZ = (anchor.z || 0) + Math.sin(Rig.clock * 0.7) * 16;
+        const desiredY = (anchor.y || 0) + 26 + Math.sin(Rig.clock * 2.2) * 1.4;
+        state.heliX += (desiredX - state.heliX) * Math.min(1, dt * 2.4);
+        state.heliZ += (desiredZ - state.heliZ) * Math.min(1, dt * 2.4);
+        state.heliY += (desiredY - state.heliY) * Math.min(1, dt * 2.4);
+        Rig.escortChopper.visible = true;
+        Rig.escortChopper.position.set(state.heliX, state.heliY, state.heliZ);
+        Rig.escortChopper.rotation.y = Math.atan2((anchor.x || 0) - state.heliX, (anchor.z || 0) - state.heliZ);
+      }
 
       if (state.liftState === 'moving') {
         const diff = state.liftTargetY - state.liftY;
@@ -735,9 +801,14 @@ window.GTA7 = window.GTA7 || {};
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
     const py = p.y || 0;
-    const nearMid = Math.abs(py - FINALE_CONFIG.midFloorY) < 14 && Math.hypot((px || 0) - state.extractX, (pz || 0) - state.extractZ) < 35;
+    const nearMid =
+      Math.abs(py - FINALE_CONFIG.midFloorY) < 14 &&
+      Math.hypot((px || 0) - state.extractX, (pz || 0) - state.extractZ) < 35;
     const nearRoof = py >= FINALE_CONFIG.roofDeckY - 8;
-    const liftDist = Math.hypot((px || 0) - (state.extractX + FINALE_CONFIG.liftOffsetX), (pz || 0) - (state.extractZ + FINALE_CONFIG.liftOffsetZ));
+    const liftDist = Math.hypot(
+      (px || 0) - (state.extractX + FINALE_CONFIG.liftOffsetX),
+      (pz || 0) - (state.extractZ + FINALE_CONFIG.liftOffsetZ)
+    );
     const padDist = Math.hypot((px || 0) - state.extractX, (pz || 0) - state.extractZ);
 
     syncBossHud(nearMid);
@@ -770,9 +841,19 @@ window.GTA7 = window.GTA7 || {};
       Rig.inputBound = true;
       window.addEventListener('keydown', (e) => {
         if (e.key !== 'f' && e.key !== 'F') return;
-        if (nearMid && !state.victorDefeated) damageVictor(95);
-        else if (nearMid && state.victorDefeated && !state.mayaSaved) rescueMaya();
-        else if (nearRoof) breachNearestRoofDefense();
+        const curP = GTA7.State && GTA7.State.player;
+        if (!curP) return;
+        const cx = curP.inVehicle ? curP.inVehicle.x : curP.x;
+        const cz = curP.inVehicle ? curP.inVehicle.z : curP.z;
+        const cy = curP.y || 0;
+        const curMid =
+          Math.abs(cy - FINALE_CONFIG.midFloorY) < 14 &&
+          Math.hypot((cx || 0) - state.extractX, (cz || 0) - state.extractZ) < 35;
+        const curRoof = cy >= FINALE_CONFIG.roofDeckY - 8;
+
+        if (curMid && !state.victorDefeated) damageVictor(95);
+        else if (curMid && state.victorDefeated && !state.mayaSaved) rescueMaya();
+        else if (curRoof) breachNearestRoofDefense();
       });
     }
   }
@@ -784,6 +865,7 @@ window.GTA7 = window.GTA7 || {};
     sideMissions: [],
     start: startFinale,
     startHeliExtract: startFinale,
+    callDanteFromPhone,
     rideLiftTo,
     damageVictor,
     rescueMaya,
@@ -807,7 +889,10 @@ window.GTA7 = window.GTA7 || {};
       const px = p.inVehicle ? p.inVehicle.x : p.x;
       const pz = p.inVehicle ? p.inVehicle.z : p.z;
       const py = p.y || 0;
-      const liftDist = Math.hypot((px || 0) - (state.extractX + FINALE_CONFIG.liftOffsetX), (pz || 0) - (state.extractZ + FINALE_CONFIG.liftOffsetZ));
+      const liftDist = Math.hypot(
+        (px || 0) - (state.extractX + FINALE_CONFIG.liftOffsetX),
+        (pz || 0) - (state.extractZ + FINALE_CONFIG.liftOffsetZ)
+      );
       const padDist = Math.hypot((px || 0) - state.extractX, (pz || 0) - state.extractZ);
 
       if (liftDist <= FINALE_CONFIG.liftCallRadius) {
