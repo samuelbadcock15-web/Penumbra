@@ -19,6 +19,7 @@ window.GTA7 = window.GTA7 || {};
   const MODAL_REOPEN_COOLDOWN_MS = 1800;
   const BASEMENT_SLOTS_URL = 'royal-mirage-basement-slots.html';
   const STORAGE_KEY = 'gta7_royal_mirage_machines_v1';
+  const SAVE_KEY = 'gta7_chapter_checkpoint_v1';
   const SPIN_COST = 12; // £12 per spin
   const MAX_WIN = 10;   // £10 max win
   const REEL_SYMBOLS = ['🍒', '🍋', '🔔', 'BAR', '7️⃣', '💎'];
@@ -56,6 +57,7 @@ window.GTA7 = window.GTA7 || {};
     arrivedAtCasino: false,
     pickupCollected: false,
     floatingPickupGroup: null,
+    floatingSaveGroup: null,
     crowdSpawned: false,
     prevInVehicle: null,
     crowdMeshes: [],
@@ -67,14 +69,20 @@ window.GTA7 = window.GTA7 || {};
     bannerTimer: 0,
     basementModalEl: null,
     pocketUiEl: null,
+    skipHudEl: null,
     escBound: false,
     messageBound: false,
     pointerBound: false,
+    hotkeyBound: false,
     vinnyScriptRequested: false,
     hudBridgeEl: null,
     clockPhase: 0,
     lastCloseAt: 0,
     callingVinnyTimer: null,
+    policeDrones: [],
+    dronesBuilt: false,
+    lastPos: null,
+    stuckTicks: 0,
     machines: loadPersistedMachines(),
     spinAnimBySlot: {},
     phoneFlow: {
@@ -138,6 +146,304 @@ window.GTA7 = window.GTA7 || {};
     return { x: ROYAL_MIRAGE_CASINO.x, z: ROYAL_MIRAGE_CASINO.z, name: ROYAL_MIRAGE_CASINO.name };
   }
 
+  // --- Save / Skip Checkpoint Helpers ---
+  function saveCheckpoint(label = 'Saved') {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p) return;
+    const payload = {
+      savedAt: Date.now(),
+      x: p.x,
+      y: p.y || 0,
+      z: p.z,
+      money: p.money,
+      debtToVinny: p.debtToVinny,
+      hasCasinoPhone: Boolean(p.hasCasinoPhone),
+      hasCasinoWallet: Boolean(p.hasCasinoWallet),
+      pickupCollected: Story.pickupCollected,
+      wokeUpAlone: Story.wokeUpAlone,
+      arrivedAtCasino: Story.arrivedAtCasino,
+      missionStage: S.missionStage || null,
+      vinnyPhase: (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state && GTA7.VinnyPrisonMission.state.phase) || null,
+      issuedPin: Story.phoneFlow.issuedPin || null
+    };
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      showStoryBanner(`💾 Checkpoint saved (${label}). Press [F9] or Skip bar to load.`, false, '#38bdf8');
+    } catch (_) {}
+  }
+
+  function skipToStage(stage) {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!S || !p) return;
+
+    S.timeskipYears = 4;
+    S.fourYearsLater = true;
+    Story.wokeUpAlone = true;
+
+    const placeEntity = (x, z) => {
+      const y = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(x, z, 0) : 0;
+      if (p.inVehicle) {
+        p.inVehicle.speed = 0;
+        p.inVehicle.x = x;
+        p.inVehicle.z = z;
+        p.inVehicle.y = y;
+        if (p.inVehicle.mesh) p.inVehicle.mesh.position.set(x, y, z);
+      }
+      p.x = x;
+      p.z = z;
+      p.y = y;
+      if (p.mesh) p.mesh.position.set(x, y, z);
+    };
+
+    if (stage === 'casino') {
+      Story.pickupCollected = false;
+      Story.arrivedAtCasino = false;
+      S.missionStage = 'drive_to_royal_mirage_casino';
+      placeEntity(ROYAL_MIRAGE_CASINO.x + 12, ROYAL_MIRAGE_CASINO.z + 12);
+      showStoryBanner('⏭️ Skipped to Casino [M] pickup.', false, '#facc15');
+    } else if (stage === 'vinny') {
+      grantCasinoPocketGear(S, p, false);
+      Story.arrivedAtCasino = true;
+      placeEntity(ROYAL_MIRAGE_CASINO.x + 4, ROYAL_MIRAGE_CASINO.z + 4);
+      openContactsModal();
+      showStoryBanner('⏭️ Skipped to Vinny call (Phone ready).', false, '#4ade80');
+    } else if (stage === 'prison') {
+      grantCasinoPocketGear(S, p, false);
+      const vp = GTA7.VinnyPrisonMission;
+      if (vp && vp.state) {
+        vp.state.vinnyCalled = true;
+        vp.state.phase = 'drive_to_prison';
+      }
+      S.missionStage = 'drive_vinny_to_airbase_prison';
+      const gate = vp && typeof vp.getPrisonGateCoords === 'function'
+        ? vp.getPrisonGateCoords()
+        : { x: PRISON_FALLBACK.x, z: PRISON_FALLBACK.z + PRISON_FALLBACK.gateOffsetZ + 26 };
+      placeEntity(gate.x, gate.z + 24);
+      showStoryBanner('⏭️ Skipped to Military Airbase / Prison gate.', false, '#38bdf8');
+    } else if (stage === 'load') {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) {
+          showStoryBanner('No saved checkpoint yet.', false, '#f59e0b');
+          return;
+        }
+        const d = JSON.parse(raw);
+        p.money = typeof d.money === 'number' ? d.money : p.money;
+        p.debtToVinny = typeof d.debtToVinny === 'number' ? d.debtToVinny : p.debtToVinny;
+        p.hasCasinoPhone = Boolean(d.hasCasinoPhone);
+        p.hasCasinoWallet = Boolean(d.hasCasinoWallet);
+        Story.pickupCollected = Boolean(d.pickupCollected);
+        Story.arrivedAtCasino = Boolean(d.arrivedAtCasino);
+        Story.phoneFlow.issuedPin = d.issuedPin || null;
+        if (d.missionStage) S.missionStage = d.missionStage;
+        if (d.vinnyPhase && GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state) {
+          GTA7.VinnyPrisonMission.state.phase = d.vinnyPhase;
+          GTA7.VinnyPrisonMission.state.vinnyCalled = d.vinnyPhase !== 'idle';
+        }
+        ensureBackPocketGear(S, p);
+        placeEntity(d.x || ROYAL_MIRAGE_CASINO.x, d.z || ROYAL_MIRAGE_CASINO.z);
+        showStoryBanner('💾 Loaded saved checkpoint.', false, '#4ade80');
+      } catch (_) {}
+    }
+    syncFourYearsLaterState(S, p, false);
+    syncStoryHudBridge(S, p);
+  }
+
+  function ensureSkipToolbar() {
+    if (Story.skipHudEl) return Story.skipHudEl;
+    const hud = document.getElementById('hud') || document.body;
+    const el = document.createElement('div');
+    el.id = 'gta7-dev-skip-bar';
+    el.style.cssText = [
+      'position:fixed',
+      'bottom:58px',
+      'right:14px',
+      'display:flex',
+      'gap:6px',
+      'z-index:35',
+      'background:rgba(9,15,34,0.9)',
+      'border:1px solid rgba(56,189,248,0.55)',
+      'padding:6px 8px',
+      'border-radius:10px',
+      'font-family:monospace',
+      'font-size:10px'
+    ].join(';');
+    const mkBtn = (txt, stage, bg) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = txt;
+      b.style.cssText = `background:${bg};color:#041019;border:none;border-radius:6px;padding:4px 7px;font-weight:900;cursor:pointer;`;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        skipToStage(stage);
+      });
+      return b;
+    };
+    el.appendChild(mkBtn('Skip: Casino', 'casino', '#facc15'));
+    el.appendChild(mkBtn('Vinny', 'vinny', '#4ade80'));
+    el.appendChild(mkBtn('Airbase', 'prison', '#38bdf8'));
+    el.appendChild(mkBtn('Load Save', 'load', '#e2e8f0'));
+    hud.appendChild(el);
+    Story.skipHudEl = el;
+
+    if (!Story.hotkeyBound) {
+      Story.hotkeyBound = true;
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'F8') saveCheckpoint('F8');
+        if (e.key === 'F9') skipToStage('load');
+      });
+      const hash = (window.location.hash || '').toLowerCase();
+      if (hash.includes('skip=prison')) setTimeout(() => skipToStage('prison'), 600);
+      else if (hash.includes('skip=vinny')) setTimeout(() => skipToStage('vinny'), 600);
+      else if (hash.includes('skip=casino')) setTimeout(() => skipToStage('casino'), 600);
+    }
+    return el;
+  }
+
+  // --- Police Drones replacing haunted spotlight cones at the airbase ---
+  function buildPoliceDroneMesh() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(1.8, 0.55, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.25 })
+    );
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(1.86, 0.16, 1.3),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    const beaconR = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    );
+    beaconR.position.set(-0.65, 0.36, 0);
+    const beaconB = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0x3b82f6 })
+    );
+    beaconB.position.set(0.65, 0.36, 0);
+
+    const rotors = [];
+    [
+      [-1.35, 0.25, -1.25],
+      [1.35, 0.25, -1.25],
+      [-1.35, 0.25, 1.25],
+      [1.35, 0.25, 1.25]
+    ].forEach(([rx, ry, rz]) => {
+      const arm = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.12, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0x334155 })
+      );
+      arm.position.set(rx * 0.65, ry - 0.12, rz * 0.65);
+      arm.rotation.y = Math.atan2(rz, rx);
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(1.25, 0.05, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+      );
+      blade.position.set(rx, ry, rz);
+      g.add(arm, blade);
+      rotors.push(blade);
+    });
+
+    g.add(body, stripe, beaconR, beaconB);
+    g.userData.rotors = rotors;
+    g.userData.beaconR = beaconR;
+    g.userData.beaconB = beaconB;
+    return g;
+  }
+
+  function syncPoliceDrones(scene) {
+    if (!scene || !window.THREE) return;
+    if (!Story.dronesBuilt) {
+      Story.dronesBuilt = true;
+      const candidates = [];
+      scene.traverse((obj) => {
+        if (!obj || obj.isLight) return;
+        const name = String(obj.name || '').toLowerCase();
+        const isCone =
+          (obj.geometry && obj.geometry.type === 'ConeGeometry') ||
+          name.includes('spotlight') ||
+          name.includes('searchlight') ||
+          name.includes('cone');
+        if (!isCone) return;
+        const wp = obj.getWorldPosition ? obj.getWorldPosition(new THREE.Vector3()) : obj.position;
+        if (Math.hypot(wp.x - PRISON_FALLBACK.x, wp.z - PRISON_FALLBACK.z) < 280) {
+          candidates.push(obj);
+        }
+      });
+
+      const anchors = candidates.length
+        ? candidates.slice(0, 6)
+        : [-90, -45, 0, 45, 90].map((ox) => ({
+            position: new THREE.Vector3(PRISON_FALLBACK.x + ox, 22, PRISON_FALLBACK.z + 55)
+          }));
+
+      anchors.forEach((anchor, i) => {
+        const drone = buildPoliceDroneMesh();
+        const wp = anchor.getWorldPosition ? anchor.getWorldPosition(new THREE.Vector3()) : anchor.position;
+        drone.position.set(wp.x, Math.max(16, wp.y || 22), wp.z);
+        scene.add(drone);
+        Story.policeDrones.push({
+          mesh: drone,
+          anchor: anchor.isObject3D ? anchor : null,
+          baseX: drone.position.x,
+          baseY: drone.position.y,
+          baseZ: drone.position.z,
+          phase: i * 1.15
+        });
+      });
+    }
+
+    Story.policeDrones.forEach((d, i) => {
+      d.phase += 0.04;
+      const rotors = d.mesh.userData.rotors || [];
+      rotors.forEach((r) => {
+        r.rotation.y += 0.95;
+      });
+      if (d.anchor && d.anchor.getWorldPosition) {
+        const wp = d.anchor.getWorldPosition(new THREE.Vector3());
+        d.mesh.position.set(wp.x, Math.max(14, wp.y + 4) + Math.sin(d.phase) * 1.2, wp.z);
+        d.mesh.rotation.y = Math.sin(d.phase * 0.5) * 0.45;
+      } else {
+        d.mesh.position.set(
+          d.baseX + Math.cos(d.phase * 0.6) * 10,
+          d.baseY + Math.sin(d.phase) * 1.4,
+          d.baseZ + Math.sin(d.phase * 0.6) * 8
+        );
+      }
+      const flash = Math.floor(Story.clockPhase * 4 + i) % 2 === 0;
+      if (d.mesh.userData.beaconR) d.mesh.userData.beaconR.visible = flash;
+      if (d.mesh.userData.beaconB) d.mesh.userData.beaconB.visible = !flash;
+    });
+  }
+
+  // Soft anti-forcefield nudge if player/vehicle is pinned against an invisible barrier near the airbase
+  function guardAgainstForcefield(S, p) {
+    if (!p || !isVinnyEnRouteOrPrisonPhase(S)) return;
+    const target = p.inVehicle || p;
+    const distAirbase = Math.hypot((target.x || 0) - PRISON_FALLBACK.x, (target.z || 0) - PRISON_FALLBACK.z);
+    if (distAirbase > 240) return;
+
+    if (Story.lastPos) {
+      const moved = Math.hypot((target.x || 0) - Story.lastPos.x, (target.z || 0) - Story.lastPos.z);
+      const pressingForward = Math.abs(target.speed || 0) > 0.15;
+      if (pressingForward && moved < 0.04) {
+        Story.stuckTicks += 1;
+      } else {
+        Story.stuckTicks = 0;
+      }
+      if (Story.stuckTicks > 35) {
+        Story.stuckTicks = 0;
+        const pushZ = target.z > PRISON_FALLBACK.z ? 3.5 : -3.5;
+        target.z += pushZ;
+        if (target.mesh) target.mesh.position.z = target.z;
+        showStoryBanner('⚡ Barrier nudged — try another lane or breach the gate.', false, '#38bdf8');
+      }
+    }
+    Story.lastPos = { x: target.x || 0, z: target.z || 0 };
+  }
+
   function isWithinMachineDistance(S, p) {
     if (!p) return false;
     const px = p.inVehicle ? p.inVehicle.x : p.x;
@@ -197,10 +503,10 @@ window.GTA7 = window.GTA7 || {};
   function removeInteriorCasinoPickups(scene) {
     if (!scene || typeof scene.traverse !== 'function') return;
     scene.traverse((obj) => {
-      if (!obj || obj === Story.floatingPickupGroup) return;
+      if (!obj || obj === Story.floatingPickupGroup || obj === Story.floatingSaveGroup) return;
       const n = String(obj.name || '').toLowerCase();
       const ud = obj.userData || {};
-      if (ud.isOutsideMarkerPickup) return;
+      if (ud.isOutsideMarkerPickup || ud.isSaveIcon) return;
       const isPickupProp =
         n.includes('casinophone') ||
         n.includes('casinowallet') ||
@@ -262,11 +568,43 @@ window.GTA7 = window.GTA7 || {};
       Story.floatingPickupGroup = group;
     }
 
+    // Floating Save Game disc beside the phone/wallet pickup
+    if (!Story.floatingSaveGroup) {
+      const saveGroup = new THREE.Group();
+      saveGroup.name = 'outsideSaveCheckpointIcon';
+      saveGroup.userData = { isSaveIcon: true };
+      saveGroup.position.set(ROYAL_MIRAGE_CASINO.x + 3.6, 2.1, ROYAL_MIRAGE_CASINO.z - 2.6);
+
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.95, 0.95, 0.22, 24),
+        new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x0284c7, emissiveIntensity: 0.4, metalness: 0.6, roughness: 0.25 })
+      );
+      disc.rotation.x = Math.PI / 2;
+      disc.userData = { isSaveIcon: true };
+
+      const label = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.55, 0.26),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      label.userData = { isSaveIcon: true };
+
+      saveGroup.add(disc, label);
+      scene.add(saveGroup);
+      Story.floatingSaveGroup = saveGroup;
+    }
+
     const shouldShow = !Story.pickupCollected && !isVinnyEnRouteOrPrisonPhase(GTA7.State);
     Story.floatingPickupGroup.visible = shouldShow;
     if (shouldShow) {
       Story.floatingPickupGroup.rotation.y += 0.025;
       Story.floatingPickupGroup.position.y = 1.9 + Math.sin(Story.clockPhase * 2) * 0.32;
+    }
+
+    const showSave = Story.wokeUpAlone;
+    Story.floatingSaveGroup.visible = showSave;
+    if (showSave) {
+      Story.floatingSaveGroup.rotation.y -= 0.02;
+      Story.floatingSaveGroup.position.y = 2.1 + Math.cos(Story.clockPhase * 1.8) * 0.28;
     }
     return Story.floatingPickupGroup;
   }
@@ -645,8 +983,6 @@ window.GTA7 = window.GTA7 || {};
 
     const S = GTA7.State;
     const p = S && S.player;
-    const vp = GTA7.VinnyPrisonMission;
-
     tryLoadVinnyScriptOnce();
 
     const modal = ensurePocketUiModal();
@@ -905,6 +1241,14 @@ window.GTA7 = window.GTA7 || {};
       pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, cam);
+
+      if (Story.floatingSaveGroup && Story.floatingSaveGroup.visible) {
+        if (raycaster.intersectObjects(Story.floatingSaveGroup.children, true).length > 0) {
+          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+          saveCheckpoint('Disc');
+          return;
+        }
+      }
 
       const rig = Story.pocketRig && Story.pocketRig.group;
       if (rig && hasPocketGear(p)) {
@@ -1479,7 +1823,10 @@ window.GTA7 = window.GTA7 || {};
     removeInteriorCasinoPickups(S.scene);
     ensureBackPocketGear(S, p);
     ensureOutsideMarkerPickup(S.scene);
+    ensureSkipToolbar();
     bindPocketRaycast();
+    syncPoliceDrones(S.scene);
+    guardAgainstForcefield(S, p);
 
     if (Story.bannerTimer > 0) {
       Story.bannerTimer--;
@@ -1493,6 +1840,7 @@ window.GTA7 = window.GTA7 || {};
     if (!Story.pickupCollected && !isVinnyEnRouteOrPrisonPhase(S) && distToMarker < ROYAL_MIRAGE_CASINO.pickupRadius) {
       Story.arrivedAtCasino = true;
       grantCasinoPocketGear(S, p, true);
+      saveCheckpoint('Casino [M]');
     }
 
     if (shouldStartFourYearsLater(S, p)) {
@@ -1525,6 +1873,8 @@ window.GTA7 = window.GTA7 || {};
   }
 
   GTA7.updateFourYearsLater = tick;
+  GTA7.saveCheckpoint = saveCheckpoint;
+  GTA7.skipToStage = skipToStage;
   GTA7.isWithinPenumbraMachineRange = () => isWithinMachineDistance(GTA7.State, GTA7.State && GTA7.State.player);
   GTA7.ensureRoyalMirageBasementModal = ensureBasementModal;
   GTA7.openRoyalMirageBasementSlots = openRoyalMirageBasementSlots;
