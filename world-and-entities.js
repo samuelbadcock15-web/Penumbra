@@ -182,7 +182,7 @@ GTA7.initWorld = function (scene) {
   const prisonCfg = {
     name: 'TARTARUS SUPERMAX PRISON',
     x: 630,
-    z: -457, // South gate sits right at z = -310 (end of runway)
+    z: -457,
     w: 340,
     d: 290,
     gateOffsetZ: 147,
@@ -301,7 +301,6 @@ GTA7.initWorld = function (scene) {
     modal: null
   });
 
-  // Spawn prison guards & police dogs (shootable, melee-hittable, and run-overable)
   const spawnPrisonGuard = (gx, gz, yaw) => {
     const gMesh = GTA7.Models.createHumanMesh({ isCop: true });
     gMesh.position.set(gx, 0, gz);
@@ -641,6 +640,14 @@ GTA7.initWorld = function (scene) {
   GTA7.bindShopUIEvents();
 };
 
+GTA7.isPlayerInCellSanctuary = function () {
+  const S = GTA7.State;
+  const p = S && S.player;
+  const m = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
+  const f = GTA7.StarlightFinale && GTA7.StarlightFinale.state;
+  return Boolean((p && p.inCellSanctuary) || (m && m.phase === 'imprisoned_in_cell' && !(f && f.active)));
+};
+
 GTA7.breachPrisonGateIfHit = function (veh) {
   const S = GTA7.State;
   const gate = S && S.prisonGate;
@@ -671,6 +678,13 @@ GTA7.canVehicleMoveTo = function (x, z, radius = 1.6) {
       return false;
     }
   }
+  const m = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
+  if (m && m.cellDoorCollider) {
+    const dc = m.cellDoorCollider;
+    if (Math.abs(x - dc.x) < dc.halfW + radius * 0.5 && Math.abs(z - dc.z) < dc.halfD + radius * 0.5) {
+      return false;
+    }
+  }
   if (typeof GTA7.collidesWithWorld !== 'function') return true;
   return !GTA7.collidesWithWorld(x, z, radius * 0.65, true);
 };
@@ -690,7 +704,6 @@ GTA7.stepVehicleWithSlide = function (veh, dx, dz, radius = 1.6) {
     GTA7.breachPrisonGateIfHit(veh);
   }
 
-  // Also allow ramming prison guards & police dogs
   const S = GTA7.State;
   const speed = Math.abs(veh.speed || 0);
   if (S && Array.isArray(S.cops) && speed > 0.25) {
@@ -701,7 +714,9 @@ GTA7.stepVehicleWithSlide = function (veh, dx, dz, radius = 1.6) {
         cop.state = 'injured';
         cop.deathTimer = 1080;
         if (cop.mesh) cop.mesh.rotation.z = Math.PI / 2;
-        if (S.player) S.player.wantedLevel = Math.min(5, (S.player.wantedLevel || 0) + 1);
+        if (S.player && !GTA7.isPlayerInCellSanctuary()) {
+          S.player.wantedLevel = Math.min(5, (S.player.wantedLevel || 0) + 1);
+        }
       }
     }
   }
@@ -930,7 +945,7 @@ GTA7.closeAllModals = function () {
 
 GTA7.reportCrimeAt = function (x, z) {
   const S = GTA7.State;
-  if (S.player.smokeConcealTimer > 0) return;
+  if (S.player.smokeConcealTimer > 0 || GTA7.isPlayerInCellSanctuary()) return;
   if (S.player.wantedLevel === 0 && !S.pendingDispatch) {
     S.pendingDispatch = { x, z, timer: 420 };
   } else if (S.player.wantedLevel > 0) {
@@ -980,7 +995,9 @@ GTA7.triggerMelee = function (type) {
         cop.state = 'injured';
         cop.deathTimer = 1080;
         if (cop.mesh) cop.mesh.rotation.z = Math.PI / 2;
-        p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+        if (!GTA7.isPlayerInCellSanctuary()) {
+          p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+        }
       }
       hitAny = true;
     }
@@ -1041,8 +1058,7 @@ GTA7.getAimDirectionFromClick = function (originX, originY, originZ, aimNDC) {
 };
 
 GTA7.fireTankCannon = function (tank) {
-  const S = GTA7.State;
-  if (!tank || tank.exploded) return;
+  if (!tank || tank.exploded || GTA7.isPlayerInCellSanctuary()) return;
   if ((tank.fireCooldown || 0) > 0) return;
 
   tank.fireCooldown = 45;
@@ -1302,7 +1318,8 @@ GTA7.handleInteract = function () {
     if (
       (closest.type === 'police' || closest.type === 'tank') &&
       !closest.isKaleanCruiser &&
-      p.wantedLevel < 2
+      p.wantedLevel < 2 &&
+      !GTA7.isPlayerInCellSanctuary()
     ) {
       p.wantedLevel = closest.type === 'tank' ? 5 : 2;
       closest.sirenOn = true;
@@ -1311,6 +1328,8 @@ GTA7.handleInteract = function () {
 };
 
 GTA7.getDistrictName = function (x, z) {
+  const f = GTA7.StarlightFinale && GTA7.StarlightFinale.state;
+  if (f && f.active) return 'STARLIGHT PLAZA TOWER';
   if (x > 460 && x < 800 && z < -300 && z > -610) return 'TARTARUS SUPERMAX PRISON';
   if (GTA7.Block3 && typeof GTA7.Block3.getDistrictName === 'function') {
     const b3Name = GTA7.Block3.getDistrictName(x, z);
