@@ -122,21 +122,31 @@ window.GTA7 = window.GTA7 || {};
       const y = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(x, z, 0) : 0;
       const mesh = buildPoliceCarMesh(spec);
       mesh.position.set(x, y, z);
+      mesh.rotation.y = Math.PI;
       S.scene.add(mesh);
+      if (S.aimTargets) S.aimTargets.push(mesh);
 
       const v = {
         id: `${spec.id}_${idx}`,
+        type: 'police',
         name: spec.label,
         isPolice: true,
         stealable: true,
+        aiState: 'parked',
+        officers: [],
         x, y, z,
+        yaw: Math.PI,
         angle: Math.PI,
         speed: 0,
         maxSpeed: spec.maxSpeed,
+        baseMaxSpeed: spec.maxSpeed,
         radius: Math.max(spec.w, spec.d) * 0.48,
         mass: spec.mass,
+        hp: 160,
+        maxHp: 160,
         health: 160,
         exploded: false,
+        sirenOn: false,
         mesh,
         driver: null
       };
@@ -144,7 +154,6 @@ window.GTA7 = window.GTA7 || {};
       Overhaul.fleet.push(v);
     });
 
-    // Spawn 6 prison guards + 4 K9 police dogs registered as real shootable/hittable units
     for (let i = 0; i < 10; i++) {
       const isDog = i >= 6;
       const ang = (i / 10) * Math.PI * 2;
@@ -155,17 +164,20 @@ window.GTA7 = window.GTA7 || {};
       const mesh = buildUnitMesh(isDog);
       mesh.position.set(x, y, z);
       S.scene.add(mesh);
+      if (S.aimTargets) S.aimTargets.push(mesh);
 
       const unit = {
         id: isDog ? `k9_${i}` : `guard_${i}`,
         type: isDog ? 'k9_dog' : 'prison_guard',
         isPolice: true,
+        isPrisonGuard: true,
         isDog,
         x, y, z,
+        yaw: Math.PI,
         vx: 0, vy: 0, vz: 0,
         radius: isDog ? 1.15 : 1.35,
         health: isDog ? 45 : 85,
-        state: 'patrol', // patrol | chasing | knocked_down | in_car | dead
+        state: 'patrol',
         assignedCar: null,
         mesh
       };
@@ -192,6 +204,7 @@ window.GTA7 = window.GTA7 || {};
 
   function fireShotAtNearestTarget(S, p) {
     if (!p || p.activeModal) return;
+    if (typeof GTA7.isPlayerInCellSanctuary === 'function' && GTA7.isPlayerInCellSanctuary()) return;
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
 
@@ -256,10 +269,11 @@ window.GTA7 = window.GTA7 || {};
       if (Overhaul.bannerTimer === 0 && Overhaul.bannerEl) Overhaul.bannerEl.style.display = 'none';
     }
 
+    if (typeof GTA7.isPlayerInCellSanctuary === 'function' && GTA7.isPlayerInCellSanctuary()) return;
+
     const escaping = isEscapeTriggered(S, p);
     const targetObj = p.inVehicle || p;
 
-    // 1. Solid vehicle-to-vehicle bump so you don't ghost through police cars
     if (p.inVehicle) {
       Overhaul.fleet.forEach((v) => {
         if (v === p.inVehicle || v.exploded) return;
@@ -280,8 +294,7 @@ window.GTA7 = window.GTA7 || {};
       });
     }
 
-    // 2. Unit collisions (knockdown with car + ragdoll physics) & car mounting for pursuit
-    Overhaul.units.forEach((u, idx) => {
+    Overhaul.units.forEach((u) => {
       if (u.state === 'dead') {
         if (u.vy !== 0 || u.y > 0.25) {
           u.x += u.vx;
@@ -297,7 +310,6 @@ window.GTA7 = window.GTA7 || {};
 
       if (u.state === 'in_car') return;
 
-      // Car ramming check
       if (p.inVehicle) {
         const dx = u.x - p.inVehicle.x;
         const dz = u.z - p.inVehicle.z;
@@ -323,7 +335,6 @@ window.GTA7 = window.GTA7 || {};
         return;
       }
 
-      // Mount nearby unoccupied police vehicle once player escapes
       if (escaping && !u.isDog) {
         const openCar = Overhaul.fleet.find((c) => !c.driver && c !== p.inVehicle && !c.exploded);
         if (openCar) {
@@ -335,7 +346,6 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      // Patrol / chase player on foot
       const dx = (targetObj.x || 0) - u.x;
       const dz = (targetObj.z || 0) - u.z;
       const d = Math.hypot(dx, dz);
@@ -343,14 +353,14 @@ window.GTA7 = window.GTA7 || {};
         const spd = u.isDog ? 0.24 : 0.14;
         u.x += (dx / d) * spd;
         u.z += (dz / d) * spd;
+        u.yaw = Math.atan2(dx, dz);
         if (u.mesh) {
           u.mesh.position.set(u.x, u.y, u.z);
-          u.mesh.rotation.y = Math.atan2(dx, dz);
+          u.mesh.rotation.y = u.yaw;
         }
       }
     });
 
-    // 3. Police fleet flashes lights & chases player to Starlight Plaza when occupied
     const flash = Math.floor(Overhaul.clock * 6) % 2 === 0;
     Overhaul.fleet.forEach((v) => {
       if (v.mesh && v.mesh.userData.barR && v.mesh.userData.barB) {
@@ -368,10 +378,11 @@ window.GTA7 = window.GTA7 || {};
         const spd = Math.min(v.maxSpeed * 0.65, dist * 0.08);
         v.x += (dx / dist) * spd;
         v.z += (dz / dist) * spd;
-        v.angle = Math.atan2(dx, dz);
+        v.yaw = Math.atan2(dx, dz);
+        v.angle = v.yaw;
         if (v.mesh) {
           v.mesh.position.set(v.x, v.y, v.z);
-          v.mesh.rotation.y = v.angle;
+          v.mesh.rotation.y = v.yaw;
         }
       }
     });
