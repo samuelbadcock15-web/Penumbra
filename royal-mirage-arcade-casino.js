@@ -10,17 +10,19 @@ window.GTA7 = window.GTA7 || {};
     marker: 'M'
   };
   const PRISON_FALLBACK = {
-    name: 'TARTARUS SUPERMAX (MAIN ROAD)',
-    x: -1120,
-    z: -312,
+    name: 'TARTARUS SUPERMAX PRISON',
+    x: 630,
+    z: -457,
     gateOffsetZ: 147,
-    runwayAxis: 'x'
+    runwayAxis: 'z'
   };
   const MACHINE_ACCESS_RADIUS = 8.5;
   const MODAL_REOPEN_COOLDOWN_MS = 1800;
   const BASEMENT_SLOTS_URL = 'royal-mirage-basement-slots.html';
   const STORAGE_KEY = 'gta7_royal_mirage_machines_v1';
   const SAVE_KEY = 'gta7_chapter_checkpoint_v1';
+  const SAVES_LIST_KEY = 'gta7_saved_games_v1';
+  const MAX_SAVES = 12;
   const SPIN_COST = 12;
   const MAX_WIN = 10;
   const REEL_SYMBOLS = ['🍒', '🍋', '🔔', 'BAR', '7️⃣', '💎'];
@@ -49,6 +51,28 @@ window.GTA7 = window.GTA7 || {};
     } catch (_) {}
   }
 
+  function loadAllSaves() {
+    try {
+      const raw = localStorage.getItem(SAVES_LIST_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(list) && list.length) return list;
+      const legacy = localStorage.getItem(SAVE_KEY);
+      if (legacy) {
+        const d = JSON.parse(legacy);
+        return [{ id: 'legacy_1', label: d.label || 'Autosave', ...d }];
+      }
+      return [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeAllSaves(list) {
+    try {
+      localStorage.setItem(SAVES_LIST_KEY, JSON.stringify(list.slice(0, MAX_SAVES)));
+    } catch (_) {}
+  }
+
   function getBridge() {
     return window.RoyalMiragePinSlotsBridge || (window.GTA7 && window.GTA7.pinSlotsBridge) || null;
   }
@@ -60,6 +84,7 @@ window.GTA7 = window.GTA7 || {};
     interiorPickupsHidden: false,
     floatingPickupGroup: null,
     floatingSaveGroup: null,
+    floatingLoadKioskGroup: null,
     crowdSpawned: false,
     crowdMeshes: [],
     casinoBeacon: null,
@@ -70,7 +95,6 @@ window.GTA7 = window.GTA7 || {};
     bannerTimer: 0,
     basementModalEl: null,
     pocketUiEl: null,
-    skipHudEl: null,
     escBound: false,
     messageBound: false,
     pointerBound: false,
@@ -105,6 +129,30 @@ window.GTA7 = window.GTA7 || {};
     }
   };
 
+  function getPrisonCoords(S) {
+    if (S && S.prisonConfig && typeof S.prisonConfig.x === 'number' && typeof S.prisonConfig.z === 'number') {
+      return {
+        x: S.prisonConfig.x,
+        z: S.prisonConfig.z,
+        gateOffsetZ: typeof S.prisonConfig.gateOffsetZ === 'number' ? S.prisonConfig.gateOffsetZ : PRISON_FALLBACK.gateOffsetZ,
+        name: S.prisonConfig.name || PRISON_FALLBACK.name,
+        axis: PRISON_FALLBACK.runwayAxis
+      };
+    }
+    const vp = GTA7.VinnyPrisonMission;
+    if (vp && typeof vp.getPrisonGateCoords === 'function') {
+      const gate = vp.getPrisonGateCoords();
+      return {
+        x: gate.x,
+        z: gate.z - PRISON_FALLBACK.gateOffsetZ,
+        gateOffsetZ: PRISON_FALLBACK.gateOffsetZ,
+        name: gate.name || PRISON_FALLBACK.name,
+        axis: PRISON_FALLBACK.runwayAxis
+      };
+    }
+    return PRISON_FALLBACK;
+  }
+
   function getCooldownDeadline() {
     const vpState = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
     const vpClose = (vpState && vpState.lastCloseAt) || 0;
@@ -132,17 +180,17 @@ window.GTA7 = window.GTA7 || {};
     return Boolean(S && (S.missionStage === 'drive_vinny_to_airbase_prison' || S.vinnyPickedUp));
   }
 
-  // No longer calls setPrisonGateOverride every frame (was causing rebuild loops)
   function getActiveObjectiveCoords(S) {
     if (isVinnyEnRouteOrPrisonPhase(S)) {
       const vp = GTA7.VinnyPrisonMission;
       if (vp && typeof vp.getPrisonGateCoords === 'function') {
         return vp.getPrisonGateCoords();
       }
+      const pr = getPrisonCoords(S);
       return {
-        x: PRISON_FALLBACK.x,
-        z: PRISON_FALLBACK.z + PRISON_FALLBACK.gateOffsetZ,
-        name: PRISON_FALLBACK.name
+        x: pr.x,
+        z: pr.z + pr.gateOffsetZ,
+        name: pr.name
       };
     }
     return { x: ROYAL_MIRAGE_CASINO.x, z: ROYAL_MIRAGE_CASINO.z, name: ROYAL_MIRAGE_CASINO.name };
@@ -153,6 +201,8 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!p) return;
     const payload = {
+      id: `save_${Date.now()}`,
+      label,
       savedAt: Date.now(),
       x: p.x,
       y: p.y || 0,
@@ -170,14 +220,17 @@ window.GTA7 = window.GTA7 || {};
     };
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-      showStoryBanner(`💾 Checkpoint saved (${label}). Press [F9] or Skip bar to load.`, false, '#38bdf8');
+      const all = loadAllSaves();
+      all.unshift(payload);
+      writeAllSaves(all);
+      showStoryBanner(`💾 Saved "${label}". Use the Load Kiosk next to the Save icon or press [F9].`, false, '#38bdf8');
     } catch (_) {}
   }
 
-  function skipToStage(stage) {
+  function applySaveData(d) {
     const S = GTA7.State;
     const p = S && S.player;
-    if (!S || !p) return;
+    if (!S || !p || !d) return;
 
     S.timeskipYears = 4;
     S.fourYearsLater = true;
@@ -198,113 +251,112 @@ window.GTA7 = window.GTA7 || {};
       if (p.mesh) p.mesh.position.set(x, y, z);
     };
 
-    if (stage === 'casino') {
-      Story.pickupCollected = false;
-      Story.arrivedAtCasino = false;
-      S.missionStage = 'drive_to_royal_mirage_casino';
-      placeEntity(ROYAL_MIRAGE_CASINO.x + 12, ROYAL_MIRAGE_CASINO.z + 12);
-      showStoryBanner('⏭️ Skipped to Casino [M] pickup.', false, '#facc15');
-    } else if (stage === 'vinny') {
-      grantCasinoPocketGear(S, p, false);
-      Story.arrivedAtCasino = true;
-      placeEntity(ROYAL_MIRAGE_CASINO.x + 4, ROYAL_MIRAGE_CASINO.z + 4);
-      openContactsModal();
-      showStoryBanner('⏭️ Skipped to Vinny call (Phone ready).', false, '#4ade80');
-    } else if (stage === 'prison') {
-      grantCasinoPocketGear(S, p, false);
-      const vp = GTA7.VinnyPrisonMission;
-      if (vp && vp.state) {
-        vp.state.hasPhoneAndWallet = true;
-        vp.state.vinnyCalled = true;
-        vp.state.phase = 'drive_to_prison';
+    p.money = typeof d.money === 'number' ? d.money : p.money;
+    p.debtToVinny = typeof d.debtToVinny === 'number' ? d.debtToVinny : p.debtToVinny;
+    p.hasCasinoPhone = Boolean(d.hasCasinoPhone);
+    p.hasCasinoWallet = Boolean(d.hasCasinoWallet);
+    Story.pickupCollected = Boolean(d.pickupCollected);
+    Story.arrivedAtCasino = Boolean(d.arrivedAtCasino);
+    Story.phoneFlow.issuedPin = d.issuedPin || null;
+    if (d.missionStage) S.missionStage = d.missionStage;
+    if (d.vinnyPhase && GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state) {
+      GTA7.VinnyPrisonMission.state.phase = d.vinnyPhase;
+      GTA7.VinnyPrisonMission.state.vinnyCalled = d.vinnyPhase !== 'idle';
+      if (p.hasCasinoPhone && p.hasCasinoWallet) {
+        GTA7.VinnyPrisonMission.state.hasPhoneAndWallet = true;
       }
-      S.missionStage = 'drive_vinny_to_airbase_prison';
-      const gate = vp && typeof vp.getPrisonGateCoords === 'function'
-        ? vp.getPrisonGateCoords()
-        : { x: PRISON_FALLBACK.x, z: PRISON_FALLBACK.z + PRISON_FALLBACK.gateOffsetZ };
-      placeEntity(gate.x, gate.z + 24);
-      showStoryBanner('⏭️ Skipped to Tartarus Supermax gate.', false, '#38bdf8');
-    } else if (stage === 'load') {
-      try {
-        const raw = localStorage.getItem(SAVE_KEY);
-        if (!raw) {
-          showStoryBanner('No saved checkpoint yet.', false, '#f59e0b');
-          return;
-        }
-        const d = JSON.parse(raw);
-        p.money = typeof d.money === 'number' ? d.money : p.money;
-        p.debtToVinny = typeof d.debtToVinny === 'number' ? d.debtToVinny : p.debtToVinny;
-        p.hasCasinoPhone = Boolean(d.hasCasinoPhone);
-        p.hasCasinoWallet = Boolean(d.hasCasinoWallet);
-        Story.pickupCollected = Boolean(d.pickupCollected);
-        Story.arrivedAtCasino = Boolean(d.arrivedAtCasino);
-        Story.phoneFlow.issuedPin = d.issuedPin || null;
-        if (d.missionStage) S.missionStage = d.missionStage;
-        if (d.vinnyPhase && GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state) {
-          GTA7.VinnyPrisonMission.state.phase = d.vinnyPhase;
-          GTA7.VinnyPrisonMission.state.vinnyCalled = d.vinnyPhase !== 'idle';
-          if (p.hasCasinoPhone && p.hasCasinoWallet) {
-            GTA7.VinnyPrisonMission.state.hasPhoneAndWallet = true;
-          }
-        }
-        ensureBackPocketGear(S, p);
-        placeEntity(d.x || ROYAL_MIRAGE_CASINO.x, d.z || ROYAL_MIRAGE_CASINO.z);
-        showStoryBanner('💾 Loaded saved checkpoint.', false, '#4ade80');
-      } catch (_) {}
     }
+    ensureBackPocketGear(S, p);
+    placeEntity(d.x || ROYAL_MIRAGE_CASINO.x, d.z || ROYAL_MIRAGE_CASINO.z);
     syncFourYearsLaterState(S, p, false);
     syncStoryHudBridge(S, p);
+    showStoryBanner(`💾 Loaded "${d.label || 'Save'}".`, false, '#4ade80');
   }
 
-  function ensureSkipToolbar() {
-    if (Story.skipHudEl) return Story.skipHudEl;
-    const hud = document.getElementById('hud') || document.body;
-    const el = document.createElement('div');
-    el.id = 'gta7-dev-skip-bar';
-    el.style.cssText = [
-      'position:fixed',
-      'bottom:58px',
-      'right:14px',
-      'display:flex',
-      'gap:6px',
-      'z-index:35',
-      'background:rgba(9,15,34,0.9)',
-      'border:1px solid rgba(56,189,248,0.55)',
-      'padding:6px 8px',
-      'border-radius:10px',
-      'font-family:monospace',
-      'font-size:10px'
-    ].join(';');
-    const mkBtn = (txt, stage, bg) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = txt;
-      b.style.cssText = `background:${bg};color:#041019;border:none;border-radius:6px;padding:4px 7px;font-weight:900;cursor:pointer;`;
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        skipToStage(stage);
-      });
-      return b;
-    };
-    el.appendChild(mkBtn('Skip: Casino', 'casino', '#facc15'));
-    el.appendChild(mkBtn('Vinny', 'vinny', '#4ade80'));
-    el.appendChild(mkBtn('Prison', 'prison', '#38bdf8'));
-    el.appendChild(mkBtn('Load Save', 'load', '#e2e8f0'));
-    hud.appendChild(el);
-    Story.skipHudEl = el;
-
-    if (!Story.hotkeyBound) {
-      Story.hotkeyBound = true;
-      window.addEventListener('keydown', (e) => {
-        if (e.key === 'F8') saveCheckpoint('F8');
-        if (e.key === 'F9') skipToStage('load');
-      });
-      const hash = (window.location.hash || '').toLowerCase();
-      if (hash.includes('skip=prison')) setTimeout(() => skipToStage('prison'), 600);
-      else if (hash.includes('skip=vinny')) setTimeout(() => skipToStage('vinny'), 600);
-      else if (hash.includes('skip=casino')) setTimeout(() => skipToStage('casino'), 600);
+  function loadLatestSave() {
+    const saves = loadAllSaves();
+    if (!saves.length) {
+      showStoryBanner('No saved games yet.', false, '#f59e0b');
+      return;
     }
-    return el;
+    applySaveData(saves[0]);
+  }
+
+  function bindHotkeys() {
+    if (Story.hotkeyBound) return;
+    Story.hotkeyBound = true;
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'F8') saveCheckpoint('F8 Quick Save');
+      if (e.key === 'F9') openLoadKioskModal();
+    });
+  }
+
+  function openLoadKioskModal() {
+    if (isInModalCooldown()) return;
+    const S = GTA7.State;
+    const p = S && S.player;
+    const modal = ensurePocketUiModal();
+    const titleEl = document.getElementById('pocket-gear-title');
+    const bodyEl = document.getElementById('pocket-gear-body');
+    if (!titleEl || !bodyEl) return;
+
+    const saves = loadAllSaves();
+    titleEl.textContent = '📂 LOAD GAME KIOSK';
+
+    if (!saves.length) {
+      bodyEl.innerHTML = `
+        <div style="text-align:center;color:#94a3b8;font-size:12px;padding:18px 0;">
+          No saved games yet. Tap the blue <strong>SAVE</strong> icon (or press <strong>F8</strong>) to create one.
+        </div>
+      `;
+    } else {
+      bodyEl.innerHTML = `
+        <div style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+          ${saves
+            .map((s, idx) => {
+              const dt = s.savedAt ? new Date(s.savedAt).toLocaleString() : 'Unknown time';
+              const cash = Math.round(typeof s.money === 'number' ? s.money : 0).toLocaleString();
+              const stage = s.vinnyPhase || s.missionStage || 'roam';
+              return `
+                <div style="background:#070d19;border:1px solid #334155;border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <div style="min-width:0;">
+                    <div style="font-size:12px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.label || `Save #${idx + 1}`}</div>
+                    <div style="font-size:10px;color:#94a3b8;">${dt} • £${cash} • ${stage}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0;">
+                    <button data-load-idx="${idx}" type="button" style="padding:6px 10px;border-radius:6px;border:none;background:#22c55e;color:#041a0b;font-weight:900;font-size:11px;cursor:pointer;">Load</button>
+                    <button data-del-idx="${idx}" type="button" style="padding:6px 8px;border-radius:6px;border:1px solid #ef4444;background:#1e293b;color:#fca5a5;font-weight:900;font-size:11px;cursor:pointer;">Del</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `;
+    }
+
+    if (p) p.activeModal = 'pocket_gear';
+    modal.style.display = 'flex';
+
+    bodyEl.querySelectorAll('[data-load-idx]').forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.getAttribute('data-load-idx'));
+        const list = loadAllSaves();
+        if (list[i]) {
+          closePocketUi();
+          applySaveData(list[i]);
+        }
+      };
+    });
+    bodyEl.querySelectorAll('[data-del-idx]').forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.getAttribute('data-del-idx'));
+        const list = loadAllSaves();
+        list.splice(i, 1);
+        writeAllSaves(list);
+        openLoadKioskModal();
+      };
+    });
   }
 
   function buildPoliceDroneMesh() {
@@ -357,14 +409,15 @@ window.GTA7 = window.GTA7 || {};
     return g;
   }
 
-  function syncPoliceDrones(scene) {
+  function syncPoliceDrones(scene, S) {
     if (!scene || !window.THREE) return;
     if (!Story.dronesBuilt) {
       Story.dronesBuilt = true;
+      const pr = getPrisonCoords(S);
       const offsets = [-90, -45, 0, 45, 90];
       offsets.forEach((ox, i) => {
         const drone = buildPoliceDroneMesh();
-        drone.position.set(PRISON_FALLBACK.x + ox, 22, PRISON_FALLBACK.z + 55);
+        drone.position.set(pr.x + ox, 22, pr.z + pr.gateOffsetZ + 55);
         scene.add(drone);
         Story.policeDrones.push({
           mesh: drone,
@@ -396,8 +449,9 @@ window.GTA7 = window.GTA7 || {};
 
   function guardAgainstForcefield(S, p) {
     if (!p || !isVinnyEnRouteOrPrisonPhase(S)) return;
+    const pr = getPrisonCoords(S);
     const target = p.inVehicle || p;
-    const distPrison = Math.hypot((target.x || 0) - PRISON_FALLBACK.x, (target.z || 0) - PRISON_FALLBACK.z);
+    const distPrison = Math.hypot((target.x || 0) - pr.x, (target.z || 0) - pr.z);
     if (distPrison > 280) return;
 
     if (Story.lastPos) {
@@ -408,12 +462,12 @@ window.GTA7 = window.GTA7 || {};
       if (Story.stuckTicks > 20) {
         Story.stuckTicks = 0;
         const step = 14;
-        if (PRISON_FALLBACK.runwayAxis === 'x') {
-          const dir = PRISON_FALLBACK.x >= (target.x || 0) ? 1 : -1;
+        if (pr.axis === 'x') {
+          const dir = pr.x >= (target.x || 0) ? 1 : -1;
           target.x = (target.x || 0) + dir * step;
           if (target.mesh) target.mesh.position.x = target.x;
         } else {
-          const dir = PRISON_FALLBACK.z >= (target.z || 0) ? 1 : -1;
+          const dir = pr.z >= (target.z || 0) ? 1 : -1;
           target.z = (target.z || 0) + dir * step;
           if (target.mesh) target.mesh.position.z = target.z;
         }
@@ -446,7 +500,6 @@ window.GTA7 = window.GTA7 || {};
       return false;
     }
 
-    // Cache slot machine positions once instead of traversing the scene every frame
     if (Story.cachedSlotPositions === null && S && S.scene && window.THREE) {
       Story.cachedSlotPositions = [];
       const wp = new THREE.Vector3();
@@ -487,15 +540,19 @@ window.GTA7 = window.GTA7 || {};
     return Story.machines[key];
   }
 
-  // Runs ONCE instead of every frame
   function removeInteriorCasinoPickups(scene) {
     if (Story.interiorPickupsHidden || !scene || typeof scene.traverse !== 'function') return;
     Story.interiorPickupsHidden = true;
     scene.traverse((obj) => {
-      if (!obj || obj === Story.floatingPickupGroup || obj === Story.floatingSaveGroup) return;
+      if (
+        !obj ||
+        obj === Story.floatingPickupGroup ||
+        obj === Story.floatingSaveGroup ||
+        obj === Story.floatingLoadKioskGroup
+      ) return;
       const n = String(obj.name || '').toLowerCase();
       const ud = obj.userData || {};
-      if (ud.isOutsideMarkerPickup || ud.isSaveIcon) return;
+      if (ud.isOutsideMarkerPickup || ud.isSaveIcon || ud.isLoadKiosk) return;
       if (
         n.includes('casinophone') ||
         n.includes('casinowallet') ||
@@ -559,11 +616,12 @@ window.GTA7 = window.GTA7 || {};
       Story.floatingPickupGroup = group;
     }
 
+    // Save icon placed outside the phone/wallet circle
     if (!Story.floatingSaveGroup) {
       const saveGroup = new THREE.Group();
       saveGroup.name = 'outsideSaveCheckpointIcon';
       saveGroup.userData = { isSaveIcon: true };
-      saveGroup.position.set(ROYAL_MIRAGE_CASINO.x + 3.6, 2.1, ROYAL_MIRAGE_CASINO.z - 2.6);
+      saveGroup.position.set(ROYAL_MIRAGE_CASINO.x + 8.5, 2.1, ROYAL_MIRAGE_CASINO.z - 5.2);
 
       const disc = new THREE.Mesh(
         new THREE.CylinderGeometry(0.95, 0.95, 0.22, 18),
@@ -583,6 +641,39 @@ window.GTA7 = window.GTA7 || {};
       Story.floatingSaveGroup = saveGroup;
     }
 
+    // Load Game Kiosk placed right next to the Save icon (outside the phone/wallet circle)
+    if (!Story.floatingLoadKioskGroup) {
+      const kioskGroup = new THREE.Group();
+      kioskGroup.name = 'outsideLoadGameKiosk';
+      kioskGroup.userData = { isLoadKiosk: true };
+      kioskGroup.position.set(ROYAL_MIRAGE_CASINO.x + 12.2, 0, ROYAL_MIRAGE_CASINO.z - 5.2);
+
+      const stand = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 2.6, 0.8),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.35 })
+      );
+      stand.position.y = 1.3;
+      stand.userData = { isLoadKiosk: true };
+
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.2, 0.95),
+        new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })
+      );
+      screen.position.set(0, 1.75, 0.42);
+      screen.userData = { isLoadKiosk: true };
+
+      const header = new THREE.Mesh(
+        new THREE.BoxGeometry(1.58, 0.32, 0.86),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      header.position.y = 2.7;
+      header.userData = { isLoadKiosk: true };
+
+      kioskGroup.add(stand, screen, header);
+      scene.add(kioskGroup);
+      Story.floatingLoadKioskGroup = kioskGroup;
+    }
+
     const shouldShow = !Story.pickupCollected && !isVinnyEnRouteOrPrisonPhase(GTA7.State);
     Story.floatingPickupGroup.visible = shouldShow;
     if (shouldShow) {
@@ -596,6 +687,8 @@ window.GTA7 = window.GTA7 || {};
       Story.floatingSaveGroup.rotation.y -= 0.02;
       Story.floatingSaveGroup.position.y = 2.1 + Math.cos(Story.clockPhase * 1.8) * 0.28;
     }
+    Story.floatingLoadKioskGroup.visible = showSave;
+
     return Story.floatingPickupGroup;
   }
 
@@ -1225,7 +1318,7 @@ window.GTA7 = window.GTA7 || {};
       const S = GTA7.State;
       const p = S && S.player;
       const cam = findCamera(S);
-      if (!p || !cam || p.activeModal === 'pocket_gear' || p.activeModal === 'royal_mirage_slots') return;
+      if (!p || !cam || p.activeModal) return;
 
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -1236,7 +1329,15 @@ window.GTA7 = window.GTA7 || {};
       if (Story.floatingSaveGroup && Story.floatingSaveGroup.visible) {
         if (raycaster.intersectObjects(Story.floatingSaveGroup.children, true).length > 0) {
           if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-          saveCheckpoint('Disc');
+          saveCheckpoint('Save Disc');
+          return;
+        }
+      }
+
+      if (Story.floatingLoadKioskGroup && Story.floatingLoadKioskGroup.visible) {
+        if (raycaster.intersectObjects(Story.floatingLoadKioskGroup.children, true).length > 0) {
+          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+          openLoadKioskModal();
           return;
         }
       }
@@ -1825,9 +1926,9 @@ window.GTA7 = window.GTA7 || {};
     removeInteriorCasinoPickups(S.scene);
     ensureBackPocketGear(S, p);
     ensureOutsideMarkerPickup(S.scene);
-    ensureSkipToolbar();
+    bindHotkeys();
     bindPocketRaycast();
-    syncPoliceDrones(S.scene);
+    syncPoliceDrones(S.scene, S);
     guardAgainstForcefield(S, p);
 
     if (Story.bannerTimer > 0) {
@@ -1875,7 +1976,8 @@ window.GTA7 = window.GTA7 || {};
 
   GTA7.updateFourYearsLater = tick;
   GTA7.saveCheckpoint = saveCheckpoint;
-  GTA7.skipToStage = skipToStage;
+  GTA7.openLoadKioskModal = openLoadKioskModal;
+  GTA7.loadLatestSave = loadLatestSave;
   GTA7.isWithinPenumbraMachineRange = () => isWithinMachineDistance(GTA7.State, GTA7.State && GTA7.State.player);
   GTA7.ensureRoyalMirageBasementModal = ensureBasementModal;
   GTA7.openRoyalMirageBasementSlots = openRoyalMirageBasementSlots;
@@ -1898,7 +2000,8 @@ window.GTA7 = window.GTA7 || {};
     hideTopPocketBadges();
   };
 
-  if (typeof GTA7.handleInteract === 'function') {
+  if (typeof GTA7.handleInteract === 'function' && !GTA7._royalMirageInteractWrapped) {
+    GTA7._royalMirageInteractWrapped = true;
     const origInteract = GTA7.handleInteract;
     GTA7.handleInteract = function () {
       const S = GTA7.State;
