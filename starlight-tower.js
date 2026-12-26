@@ -1053,8 +1053,12 @@ window.GTA7 = window.GTA7 || {};
     const cz = car.z || 0;
     const hitRadius = 6.5;
 
-    const targets = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive && !t.dormant);
+    const targets = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && !t.dormant);
     targets.forEach((t) => {
+      if (!t.alive) {
+        t.ramCooldown = 0;
+        return;
+      }
       if (t.ramCooldown > 0) {
         t.ramCooldown--;
         return;
@@ -1074,7 +1078,7 @@ window.GTA7 = window.GTA7 || {};
         const willDie = t.hp - dmg <= 0;
         damageEnemyTarget(t, dmg);
 
-        if (!willDie) {
+        if (!willDie && t.alive) {
           const nx = dx / (dist || 1);
           const nz = dz / (dist || 1);
           t.x += nx * 2.5;
@@ -1155,7 +1159,7 @@ window.GTA7 = window.GTA7 || {};
 
     Bunker.enemies.forEach((en) => {
       if (!en.alive) {
-        if (en.ramCooldown > 0) en.ramCooldown--;
+        en.ramCooldown = 0;
         return;
       }
 
@@ -1237,6 +1241,11 @@ window.GTA7 = window.GTA7 || {};
 
     const boss = Bunker.victorBoss;
     if (boss) {
+      if (!boss.alive) {
+        boss.ramCooldown = 0;
+        return;
+      }
+
       if (boss.hitFlash > 0) boss.hitFlash--;
       if (boss.mesh.userData.hpBar) {
         boss.mesh.userData.hpBar.scale.x = Math.max(0.02, boss.hp / boss.maxHp);
@@ -1248,11 +1257,7 @@ window.GTA7 = window.GTA7 || {};
         boss.mesh.userData.crown.position.y = 5.45 + Math.sin(Bunker.animClock * 2.5) * 0.35;
       }
 
-      if (!boss.alive && boss.ramCooldown > 0) {
-        boss.ramCooldown--;
-      }
-
-      if (boss.alive && !boss.dormant && activeFight) {
+      if (!boss.dormant && activeFight) {
         const worldBX = BUNKER_CONFIG.x + boss.x;
         const worldBZ = BUNKER_CONFIG.z + boss.z;
         const bossDist = Math.hypot(px - worldBX, pz - worldBZ);
