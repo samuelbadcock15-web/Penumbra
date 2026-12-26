@@ -27,6 +27,7 @@ window.GTA7 = window.GTA7 || {};
   ];
 
   const SLOT_USE_RADIUS = 8.5;
+  const MODAL_REOPEN_COOLDOWN_MS = 250;
 
   const Mission = {
     hasPhoneAndWallet: false,
@@ -55,6 +56,7 @@ window.GTA7 = window.GTA7 || {};
     phoneBtnEl: null,
     cellHudEl: null,
     keyBound: false,
+    lastCloseAt: 0,
     cameraShake: 0
   };
 
@@ -210,10 +212,32 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function closePhoneContactsModal() {
+    Mission.lastCloseAt = performance.now();
+    Mission.callStatusText = '';
     const modal = document.getElementById('pocket-gear-modal');
     if (modal) modal.style.display = 'none';
     const p = GTA7.State && GTA7.State.player;
     if (p && p.activeModal === 'pocket_gear') p.activeModal = null;
+    if (typeof GTA7.closePocketUi === 'function' && !GTA7._closingFromMission) {
+      GTA7._closingFromMission = true;
+      try {
+        GTA7.closePocketUi();
+      } finally {
+        GTA7._closingFromMission = false;
+      }
+    }
+  }
+
+  function bindCloseButtonCleanly() {
+    const closeBtn = document.getElementById('pocket-gear-close');
+    if (!closeBtn || closeBtn.dataset.vinnyCloseBound === '1') return;
+    closeBtn.dataset.vinnyCloseBound = '1';
+    closeBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      closePhoneContactsModal();
+    });
   }
 
   function isNearAnySlotMachine(S, p) {
@@ -242,6 +266,8 @@ window.GTA7 = window.GTA7 || {};
     const titleEl = document.getElementById('pocket-gear-title');
     const bodyEl = document.getElementById('pocket-gear-body');
     if (!modal || !titleEl || !bodyEl) return;
+
+    bindCloseButtonCleanly();
 
     const S = GTA7.State;
     const p = S && S.player;
@@ -340,6 +366,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function openPhoneContactsModal() {
+    if (performance.now() - Mission.lastCloseAt < MODAL_REOPEN_COOLDOWN_MS) return;
     const S = GTA7.State;
     const p = S && S.player;
     if (!p || !(p.hasCasinoPhone && p.hasCasinoWallet)) {
@@ -355,6 +382,7 @@ window.GTA7 = window.GTA7 || {};
     GTA7._vinnyPhoneWrapped = true;
     const origOpenPhone = GTA7.openPocketPhone;
     GTA7.openPocketPhone = function () {
+      if (performance.now() - Mission.lastCloseAt < MODAL_REOPEN_COOLDOWN_MS) return;
       const S = GTA7.State;
       const p = S && S.player;
       if (p && p.hasCasinoPhone && p.hasCasinoWallet) {
@@ -874,39 +902,51 @@ window.GTA7 = window.GTA7 || {};
   function bindHotkeys() {
     if (Mission.keyBound) return;
     Mission.keyBound = true;
-    window.addEventListener('keydown', (e) => {
-      const modal = document.getElementById('pocket-gear-modal');
-      const modalOpen = modal && modal.style.display !== 'none';
-      const S = GTA7.State;
-      const p = S && S.player;
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        const modal = document.getElementById('pocket-gear-modal');
+        const modalOpen = modal && modal.style.display !== 'none';
+        const S = GTA7.State;
+        const p = S && S.player;
 
-      if (modalOpen && Mission.hasPhoneAndWallet) {
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        if (modalOpen && e.key === 'Escape') {
           e.preventDefault();
-          const delta = e.key === 'ArrowUp' ? -1 : 1;
-          Mission.selectedContactIndex = (Mission.selectedContactIndex + delta + CONTACTS.length) % CONTACTS.length;
-          Mission.callStatusText = '';
-          renderContactsModal();
+          e.stopPropagation();
+          if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+          closePhoneContactsModal();
           return;
         }
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          const active = CONTACTS[Mission.selectedContactIndex] || CONTACTS[2];
-          if (active.id === 'vinny' && !Mission.vinnyCalled) {
-            callVinny(S, p);
-            closePhoneContactsModal();
-          } else if (active.id !== 'vinny') {
-            Mission.callStatusText = `Dialing ${active.name}... ${active.status}.`;
+
+        if (modalOpen && Mission.hasPhoneAndWallet) {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const delta = e.key === 'ArrowUp' ? -1 : 1;
+            Mission.selectedContactIndex = (Mission.selectedContactIndex + delta + CONTACTS.length) % CONTACTS.length;
+            Mission.callStatusText = '';
             renderContactsModal();
+            return;
           }
-          return;
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const active = CONTACTS[Mission.selectedContactIndex] || CONTACTS[2];
+            if (active.id === 'vinny' && !Mission.vinnyCalled) {
+              callVinny(S, p);
+              closePhoneContactsModal();
+            } else if (active.id !== 'vinny') {
+              Mission.callStatusText = `Dialing ${active.name}... ${active.status}.`;
+              renderContactsModal();
+            }
+            return;
+          }
         }
-      }
 
-      if ((e.key === 'p' || e.key === 'P') && Mission.hasPhoneAndWallet && !Mission.vinnyCalled) {
-        openPhoneContactsModal();
-      }
-    });
+        if ((e.key === 'p' || e.key === 'P') && Mission.hasPhoneAndWallet && !Mission.vinnyCalled) {
+          openPhoneContactsModal();
+        }
+      },
+      true
+    );
   }
 
   function tick() {
@@ -915,6 +955,7 @@ window.GTA7 = window.GTA7 || {};
     if (!S || !S.scene || !p) return;
 
     bindHotkeys();
+    bindCloseButtonCleanly();
     installPhoneOverride();
     guardSlotPhoneCalls();
     resolveAirbaseLocation(S);
@@ -995,6 +1036,10 @@ window.GTA7 = window.GTA7 || {};
     GTA7.handleInteract = function () {
       const S = GTA7.State;
       const p = S && S.player;
+      if (p && p.activeModal === 'pocket_gear') {
+        closePhoneContactsModal();
+        return;
+      }
       if (p && !p.activeModal) {
         const uncollectedIdx = Mission.droppedBatons.findIndex(
           (b) => b && !b.collected && Math.hypot((p.x || 0) - b.x, (p.z || 0) - b.z) < 6.5
@@ -1034,6 +1079,7 @@ window.GTA7 = window.GTA7 || {};
     contacts: CONTACTS,
     getPrisonGateCoords,
     openContacts: openPhoneContactsModal,
+    closeContacts: closePhoneContactsModal,
     callVinny: () => GTA7.State && callVinny(GTA7.State, GTA7.State.player),
     setPrisonLocation(x, z) {
       PRISON_POS.x = x;
