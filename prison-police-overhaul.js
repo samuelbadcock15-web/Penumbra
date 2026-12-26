@@ -24,6 +24,12 @@ window.GTA7 = window.GTA7 || {};
     bannerTimer: 0
   };
 
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
   function showNotice(text, color = '#38bdf8') {
     if (!Overhaul.bannerEl) {
       const el = document.createElement('div');
@@ -39,6 +45,20 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function buildPoliceCarMesh(spec) {
+    if (GTA7.Models && typeof GTA7.Models.createVehicleMesh === 'function') {
+      try {
+        const custom = GTA7.Models.createVehicleMesh({
+          type: 'police',
+          color: spec.color,
+          accent: spec.accent,
+          width: spec.w,
+          height: spec.h,
+          length: spec.d
+        });
+        if (custom) return custom;
+      } catch (_) {}
+    }
+
     const g = new THREE.Group();
     const chassis = new THREE.Mesh(
       new THREE.BoxGeometry(spec.w, spec.h * 0.65, spec.d),
@@ -251,6 +271,31 @@ window.GTA7 = window.GTA7 || {};
     return false;
   }
 
+  function resolveFleetCollisions(v, fleet, vehicles) {
+    const pool = [];
+    if (Array.isArray(fleet)) pool.push(...fleet);
+    if (Array.isArray(vehicles)) {
+      for (const other of vehicles) {
+        if (other && other !== v && !pool.includes(other)) pool.push(other);
+      }
+    }
+    for (const other of pool) {
+      if (!other || other === v || other.exploded) continue;
+      const dx = v.x - other.x;
+      const dz = v.z - other.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = (v.radius || 2.5) + (other.radius || 2.5);
+      if (dist > 0.001 && dist < minDist) {
+        const push = (minDist - dist) * 0.6;
+        const nx = dx / dist;
+        const nz = dz / dist;
+        v.x += nx * push;
+        v.z += nz * push;
+        v.speed *= 0.5;
+      }
+    }
+  }
+
   function tick() {
     const S = GTA7.State;
     const p = S && S.player;
@@ -365,27 +410,53 @@ window.GTA7 = window.GTA7 || {};
 
     const flash = Math.floor(Overhaul.clock * 6) % 2 === 0;
     Overhaul.fleet.forEach((v) => {
+      if (v.exploded) return;
       if (v.mesh && v.mesh.userData.barR && v.mesh.userData.barB) {
         v.mesh.userData.barR.visible = flash;
         v.mesh.userData.barB.visible = !flash;
       }
-      if (!v.driver || v === p.inVehicle || v.exploded || !escaping) return;
 
-      const destX = targetObj.x || STARLIGHT_TOWER.x;
-      const destZ = targetObj.z || STARLIGHT_TOWER.z;
-      const dx = destX - v.x;
-      const dz = destZ - v.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 12) {
-        const spd = Math.min(v.maxSpeed * 0.65, dist * 0.08);
-        v.x += (dx / dist) * spd;
-        v.z += (dz / dist) * spd;
-        v.yaw = Math.atan2(dx, dz);
-        v.angle = v.yaw;
-        if (v.mesh) {
-          v.mesh.position.set(v.x, v.y, v.z);
-          v.mesh.rotation.y = v.yaw;
+      if (typeof GTA7.getSurfaceHeightAt === 'function') {
+        const gy = GTA7.getSurfaceHeightAt(v.x, v.z, v.y || 0);
+        v.y += (gy - (v.y || 0)) * Math.min(1, dt * 12);
+      }
+
+      if (v.driver && v !== p.inVehicle && escaping) {
+        const destX = targetObj.x || STARLIGHT_TOWER.x;
+        const destZ = targetObj.z || STARLIGHT_TOWER.z;
+        const dx = destX - v.x;
+        const dz = destZ - v.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist > 14) {
+          const desiredYaw = Math.atan2(dx, dz);
+          const diff = normalizeAngle(desiredYaw - (v.yaw || 0));
+          v.yaw = normalizeAngle((v.yaw || 0) + diff * Math.min(1, dt * 4.5));
+          v.angle = v.yaw;
+
+          const turnPenalty = Math.max(0.35, 1 - Math.abs(diff) / Math.PI);
+          const targetSpd = Math.min(v.maxSpeed * 0.55, dist * 0.04) * turnPenalty;
+          v.speed = (v.speed || 0) + (targetSpd - (v.speed || 0)) * Math.min(1, dt * 3.5);
+
+          const stepX = Math.sin(v.yaw) * v.speed;
+          const stepZ = Math.cos(v.yaw) * v.speed;
+
+          if (typeof GTA7.stepVehicleWithSlide === 'function') {
+            GTA7.stepVehicleWithSlide(v, stepX, stepZ, v.radius || 2.5);
+          } else {
+            v.x += stepX;
+            v.z += stepZ;
+          }
+        } else {
+          v.speed *= 0.85;
         }
+      }
+
+      resolveFleetCollisions(v, Overhaul.fleet, S.vehicles);
+
+      if (v.mesh) {
+        v.mesh.position.set(v.x, v.y, v.z);
+        v.mesh.rotation.y = v.yaw || 0;
       }
     });
   }
