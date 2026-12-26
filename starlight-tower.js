@@ -563,7 +563,6 @@ window.GTA7 = window.GTA7 || {};
         state: 'cover',
         coverIdx: idx % Math.max(1, Bunker.coverSpots.length),
         cooldown: 15 + (idx % 35),
-        ramCooldown: 0,
         strafeDir: idx % 2 === 0 ? 1 : -1,
         hitFlash: 0,
         telegraph: 0
@@ -593,7 +592,6 @@ window.GTA7 = window.GTA7 || {};
       dormant: true,
       deployedToRoof: false,
       cooldown: 55,
-      ramCooldown: 0,
       strafeDir: 1,
       hitFlash: 0,
       telegraph: 0
@@ -983,8 +981,6 @@ window.GTA7 = window.GTA7 || {};
     if (target.hp <= 0) {
       target.hp = 0;
       target.alive = false;
-      target.ramCooldown = 0;
-      target.mesh.scale.setScalar(1.0);
       target.mesh.rotation.x = Math.PI / 2;
       target.mesh.position.y = target.y + 0.55;
       if (target === Bunker.victorBoss) {
@@ -1055,11 +1051,6 @@ window.GTA7 = window.GTA7 || {};
 
     const targets = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive && !t.dormant);
     targets.forEach((t) => {
-      if (t.ramCooldown > 0) {
-        t.ramCooldown--;
-        return;
-      }
-
       const wx = BUNKER_CONFIG.x + t.x;
       const wy = t.y;
       const wz = BUNKER_CONFIG.z + t.z;
@@ -1069,21 +1060,15 @@ window.GTA7 = window.GTA7 || {};
       const dz = wz - cz;
       const dist = Math.hypot(dx, dz);
       if (dist < hitRadius) {
-        t.ramCooldown = 20;
-        const dmg = Math.max(45, speed * 140);
-        const willDie = t.hp - dmg <= 0;
-        damageEnemyTarget(t, dmg);
-
-        if (!willDie) {
-          const nx = dx / (dist || 1);
-          const nz = dz / (dist || 1);
-          t.x += nx * 2.5;
-          t.z += nz * 2.5;
-          const pushed = pushOutFromSolids(t.x, t.z, t.y, 1.0);
-          t.x = pushed.x;
-          t.z = pushed.z;
-          t.mesh.position.set(t.x, t.y, t.z);
-        }
+        damageEnemyTarget(t, Math.max(45, speed * 140));
+        const nx = dx / (dist || 1);
+        const nz = dz / (dist || 1);
+        t.x += nx * 4.5;
+        t.z += nz * 4.5;
+        const pushed = pushOutFromSolids(t.x, t.z, t.y, 1.0);
+        t.x = pushed.x;
+        t.z = pushed.z;
+        t.mesh.position.set(t.x, t.y, t.z);
       }
     });
   }
@@ -1154,10 +1139,7 @@ window.GTA7 = window.GTA7 || {};
     const activeFight = distToBunker < 275 && !Bunker.gameComplete;
 
     Bunker.enemies.forEach((en) => {
-      if (!en.alive) {
-        if (en.ramCooldown > 0) en.ramCooldown--;
-        return;
-      }
+      if (!en.alive) return;
 
       const worldX = BUNKER_CONFIG.x + en.x;
       const worldY = en.y;
@@ -1246,10 +1228,6 @@ window.GTA7 = window.GTA7 || {};
       }
       if (boss.mesh.userData.crown) {
         boss.mesh.userData.crown.position.y = 5.45 + Math.sin(Bunker.animClock * 2.5) * 0.35;
-      }
-
-      if (!boss.alive && boss.ramCooldown > 0) {
-        boss.ramCooldown--;
       }
 
       if (boss.alive && !boss.dormant && activeFight) {
