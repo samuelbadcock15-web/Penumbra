@@ -1,6 +1,9 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
+  if (window.GTA7._royalMirageStoryLoaded) return;
+  window.GTA7._royalMirageStoryLoaded = true;
+
   const ROYAL_MIRAGE_CASINO = {
     name: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)',
     x: -1425,
@@ -134,6 +137,15 @@ window.GTA7 = window.GTA7 || {};
     }
   };
 
+  function getVinnyState() {
+    return (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state) || null;
+  }
+
+  function isCellLocked() {
+    const vp = getVinnyState();
+    return Boolean(vp && (vp.cellLocked || vp.phase === 'imprisoned_in_cell'));
+  }
+
   function getPrisonCoords(S) {
     if (S && S.prisonConfig && typeof S.prisonConfig.x === 'number' && typeof S.prisonConfig.z === 'number') {
       return {
@@ -159,7 +171,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function getCooldownDeadline() {
-    const vpState = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
+    const vpState = getVinnyState();
     const vpClose = (vpState && vpState.lastCloseAt) || 0;
     const vpSuppress = (vpState && vpState.suppressAutoOpenUntil) || 0;
     return Math.max(Story.lastCloseAt + MODAL_REOPEN_COOLDOWN_MS, vpClose + MODAL_REOPEN_COOLDOWN_MS, vpSuppress);
@@ -174,14 +186,15 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function isPrisonGateBroken(S) {
-    return Boolean(S && S.prisonGate && S.prisonGate.broken);
+    const vp = getVinnyState();
+    return Boolean((S && S.prisonGate && S.prisonGate.broken) || (vp && vp.gateBreached));
   }
 
   function isVinnyEnRouteOrPrisonPhase(S) {
-    const vp = GTA7.VinnyPrisonMission;
-    const phase = vp && vp.state && vp.state.phase;
+    const vp = getVinnyState();
+    const phase = vp && vp.phase;
     if (
-      (vp && vp.state && vp.state.vinnyCalled) ||
+      (vp && vp.vinnyCalled) ||
       phase === 'vinny_exiting' ||
       phase === 'drive_to_prison' ||
       phase === 'breach_and_fight' ||
@@ -203,6 +216,13 @@ window.GTA7 = window.GTA7 || {};
       };
     }
     if (isPrisonGateBroken(S)) {
+      if (S && S.starlightTower && typeof S.starlightTower.x === 'number' && typeof S.starlightTower.z === 'number') {
+        return {
+          x: S.starlightTower.x,
+          z: S.starlightTower.z,
+          name: S.starlightTower.name || 'STARLIGHT TOWER'
+        };
+      }
       return {
         x: STARLIGHT_PLAZA.x,
         z: STARLIGHT_PLAZA.z,
@@ -228,6 +248,7 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     const p = S && S.player;
     if (!p) return;
+    const vp = getVinnyState();
     const payload = {
       id: `save_${Date.now()}`,
       label,
@@ -243,7 +264,7 @@ window.GTA7 = window.GTA7 || {};
       wokeUpAlone: Story.wokeUpAlone,
       arrivedAtCasino: Story.arrivedAtCasino,
       missionStage: S.missionStage || null,
-      vinnyPhase: (GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state && GTA7.VinnyPrisonMission.state.phase) || null,
+      vinnyPhase: (vp && vp.phase) || null,
       issuedPin: Story.phoneFlow.issuedPin || null
     };
     try {
@@ -287,11 +308,14 @@ window.GTA7 = window.GTA7 || {};
     Story.arrivedAtCasino = Boolean(d.arrivedAtCasino);
     Story.phoneFlow.issuedPin = d.issuedPin || null;
     if (d.missionStage) S.missionStage = d.missionStage;
-    if (d.vinnyPhase && GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state) {
-      GTA7.VinnyPrisonMission.state.phase = d.vinnyPhase;
-      GTA7.VinnyPrisonMission.state.vinnyCalled = d.vinnyPhase !== 'idle';
+
+    const vp = getVinnyState();
+    if (d.vinnyPhase && vp) {
+      vp.phase = d.vinnyPhase;
+      vp.vinnyCalled = d.vinnyPhase !== 'idle';
+      vp.cellLocked = d.vinnyPhase === 'imprisoned_in_cell';
       if (p.hasCasinoPhone && p.hasCasinoWallet) {
-        GTA7.VinnyPrisonMission.state.hasPhoneAndWallet = true;
+        vp.hasPhoneAndWallet = true;
       }
     }
     ensureBackPocketGear(S, p);
@@ -439,7 +463,7 @@ window.GTA7 = window.GTA7 || {};
 
   function syncPoliceDrones(scene, S) {
     if (!scene || !window.THREE) return;
-    if (isFinaleActive() || (S && S.player && S.player.inCellSanctuary)) {
+    if (isFinaleActive() || isCellLocked() || (S && S.player && S.player.inCellSanctuary)) {
       Story.policeDrones.forEach((d) => {
         if (d.mesh) d.mesh.visible = false;
       });
@@ -483,7 +507,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function guardAgainstForcefield(S, p) {
-    if (!p || p.inCellSanctuary || isFinaleActive() || isPrisonGateBroken(S) || !isVinnyEnRouteOrPrisonPhase(S)) return;
+    if (!p || isCellLocked() || p.inCellSanctuary || isFinaleActive() || isPrisonGateBroken(S) || !isVinnyEnRouteOrPrisonPhase(S)) return;
     const pr = getPrisonCoords(S);
     const target = p.inVehicle || p;
     const distPrison = Math.hypot((target.x || 0) - pr.x, (target.z || 0) - pr.z);
@@ -513,7 +537,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function isWithinMachineDistance(S, p) {
-    if (!p) return false;
+    if (!p || isCellLocked()) return false;
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
 
@@ -1093,6 +1117,10 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function openContactsModal() {
+    if (isCellLocked() && GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.openContacts === 'function') {
+      GTA7.VinnyPrisonMission.openContacts();
+      return;
+    }
     if (isInModalCooldown()) return;
 
     const S = GTA7.State;
@@ -1163,6 +1191,10 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function openPocketUi(mode, slotNum = null) {
+    if (mode === 'phone' && isCellLocked() && GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.openContacts === 'function') {
+      GTA7.VinnyPrisonMission.openContacts();
+      return;
+    }
     if (isInModalCooldown()) return;
 
     const S = GTA7.State;
@@ -1396,6 +1428,8 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
+      if (isCellLocked()) return;
+
       const slotList = window.GTA7 && window.GTA7._pinSlotMeshes;
       if (Array.isArray(slotList) && slotList.length) {
         for (let i = 0; i < slotList.length; i++) {
@@ -1531,10 +1565,10 @@ window.GTA7 = window.GTA7 || {};
     const pinTag = Story.phoneFlow.issuedPin ? `PIN:${Story.phoneFlow.issuedPin}` : 'NO PIN';
     const stageTag = isFinaleActive()
       ? 'FINALE'
-      : isPrisonGateBroken(S)
-        ? 'STARLIGHT [M]'
-        : p && p.inCellSanctuary
-          ? 'CELL #09'
+      : isCellLocked()
+        ? 'CELL #09'
+        : isPrisonGateBroken(S)
+          ? 'STARLIGHT [M]'
           : isVinnyEnRouteOrPrisonPhase(S)
             ? 'PRISON [M]'
             : 'CASINO [M]';
@@ -1708,9 +1742,13 @@ window.GTA7 = window.GTA7 || {};
           ? S.royalMirageCasino.debtAmount
           : 85000;
 
+    const vp = getVinnyState();
     if (isFinaleActive()) {
       const target = getActiveObjectiveCoords(S);
       setMarkerTarget(S, p, target.x, target.z, target.name, 'starlight_finale');
+    } else if (vp && vp.pursuitStarted) {
+      const target = getActiveObjectiveCoords(S);
+      setMarkerTarget(S, p, target.x, target.z, target.name, 'starlight_plaza_escape');
     } else if (isPrisonGateBroken(S)) {
       const target = getActiveObjectiveCoords(S);
       setMarkerTarget(S, p, target.x, target.z, target.name, 'starlight_plaza_escape');
@@ -1928,6 +1966,10 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function openRoyalMirageBasementSlots() {
+    if (isCellLocked() && GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.openContacts === 'function') {
+      GTA7.VinnyPrisonMission.openContacts();
+      return;
+    }
     if (isInModalCooldown()) return;
     const S = GTA7.State;
     const p = S && S.player;
@@ -1951,7 +1993,7 @@ window.GTA7 = window.GTA7 || {};
   function closeRoyalMirageBasementSlots() {
     const now = performance.now();
     Story.lastCloseAt = now;
-    const vpState = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
+    const vpState = getVinnyState();
     if (vpState) {
       vpState.lastCloseAt = now;
       vpState.suppressAutoOpenUntil = Math.max(vpState.suppressAutoOpenUntil || 0, now + MODAL_REOPEN_COOLDOWN_MS);
@@ -2008,7 +2050,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const banner = document.getElementById('prompt-banner');
-    if (banner && !p.activeModal && !p.isFreefalling && isNearRoyalMirageBasement(p)) {
+    if (banner && !p.activeModal && !p.isFreefalling && !isCellLocked() && isNearRoyalMirageBasement(p)) {
       const nearSlot = isWithinMachineDistance(S, p);
       const vinnyActive = isVinnyEnRouteOrPrisonPhase(S);
       if (nearSlot) {
@@ -2053,6 +2095,10 @@ window.GTA7 = window.GTA7 || {};
     GTA7.handleInteract = function () {
       const S = GTA7.State;
       const p = S && S.player;
+      if (isCellLocked() && GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.openContacts === 'function') {
+        GTA7.VinnyPrisonMission.openContacts();
+        return;
+      }
       if (p && p.activeModal === 'pocket_gear') return closePocketUi();
       if (p && p.activeModal === 'royal_mirage_slots') return closeRoyalMirageBasementSlots();
       if (!p || p.activeModal || p.inVehicle || isNearAnyVehicle(S, p)) {
