@@ -241,15 +241,35 @@ GTA7.initWorld = function (scene) {
   pGate.add(pLintel, pSign);
   prisonGroup.add(pGate);
 
+  // === 360° CELL #09 CAGE (BARS ON ALL 4 SIDES SO YOU CANNOT GHOST OUT REAR) ===
   const cellW = 48,
-    cellD = 38;
-  const cBack = new THREE.Mesh(new THREE.BoxGeometry(cellW, 14, 4), pWallMat);
-  cBack.position.set(prisonCfg.cellCenterX, 7, prisonCfg.cellCenterZ - cellD / 2);
-  const cLeft = new THREE.Mesh(new THREE.BoxGeometry(4, 14, cellD), pWallMat);
-  cLeft.position.set(prisonCfg.cellCenterX - cellW / 2, 7, prisonCfg.cellCenterZ);
-  const cRight = new THREE.Mesh(new THREE.BoxGeometry(4, 14, cellD), pWallMat);
-  cRight.position.set(prisonCfg.cellCenterX + cellW / 2, 7, prisonCfg.cellCenterZ);
-  prisonGroup.add(cBack, cLeft, cRight);
+    cellD = 38,
+    cellH = 14;
+  const cellCage = new THREE.Group();
+  cellCage.name = 'cell09BarsAllSides';
+  cellCage.position.set(prisonCfg.cellCenterX, 0, prisonCfg.cellCenterZ);
+
+  const addBarRow = (count, span, axis, fixedOffset) => {
+    const step = span / Math.max(1, count - 1);
+    for (let i = 0; i < count; i++) {
+      const p = -span / 2 + i * step;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, cellH, 6), pBarMat);
+      if (axis === 'x') bar.position.set(p, cellH / 2, fixedOffset);
+      else bar.position.set(fixedOffset, cellH / 2, p);
+      cellCage.add(bar);
+    }
+  };
+
+  addBarRow(15, cellW, 'x', -cellD / 2); // North/rear bars
+  addBarRow(15, cellW, 'x', cellD / 2);  // South/front bars
+  addBarRow(13, cellD, 'z', -cellW / 2); // West bars
+  addBarRow(13, cellD, 'z', cellW / 2);  // East bars
+
+  const cageRoof = new THREE.Mesh(new THREE.BoxGeometry(cellW + 1, 1.2, cellD + 1), pDarkMat);
+  cageRoof.position.set(0, cellH + 0.6, 0);
+  cageRoof.raycast = () => {};
+  cellCage.add(cageRoof);
+  prisonGroup.add(cellCage);
 
   scene.add(prisonGroup);
   S.aimTargets.push(prisonGroup);
@@ -272,6 +292,9 @@ GTA7.initWorld = function (scene) {
     broken: false
   };
 
+  const cellWorldX = prisonCfg.x + prisonCfg.cellCenterX;
+  const cellWorldZ = prisonCfg.z + prisonCfg.cellCenterZ;
+
   S.colliders.push(
     { x: prisonCfg.x, z: prisonCfg.z - prisonCfg.d / 2, halfW: prisonCfg.w / 2, halfD: pWallT / 2 },
     { x: prisonCfg.x - prisonCfg.w / 2, z: prisonCfg.z, halfW: pWallT / 2, halfD: prisonCfg.d / 2 },
@@ -288,6 +311,11 @@ GTA7.initWorld = function (scene) {
       halfW: pSegW / 2,
       halfD: pWallT / 2
     },
+    // All 4 cell cage walls
+    { x: cellWorldX, z: cellWorldZ - cellD / 2, halfW: cellW / 2, halfD: 2.2 },
+    { x: cellWorldX, z: cellWorldZ + cellD / 2, halfW: cellW / 2, halfD: 2.2 },
+    { x: cellWorldX - cellW / 2, z: cellWorldZ, halfW: 2.2, halfD: cellD / 2 },
+    { x: cellWorldX + cellW / 2, z: cellWorldZ, halfW: 2.2, halfD: cellD / 2 },
     gateCollider
   );
 
@@ -590,6 +618,13 @@ GTA7.initWorld = function (scene) {
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -106.5, -106.5, Math.PI / 2, 0xf59e0b, 0.85);
 
+  // Prison perimeter police fleet (stealable + pursuit-ready)
+  spawnVehicle('police', 'NCPD Interceptor V8', 612, -296, Math.PI, 0x0f172a, 2.05);
+  spawnVehicle('police', 'SWAT Enforcer Van', 648, -296, Math.PI, 0x1d4ed8, 1.7);
+  spawnVehicle('police', 'K9 Tactical SUV', 602, -280, Math.PI, 0x111827, 1.85);
+  spawnVehicle('police', 'Unmarked Charger GT', 658, -280, Math.PI, 0x334155, 2.12);
+  spawnVehicle('police', 'Armored Riot Carrier', 630, -266, Math.PI, 0x090d16, 1.55);
+
   spawnVehicle('helicopter', 'LSPD Buzzard Chopper', 520, -180, -Math.PI / 2, 0x0f172a, 2.35);
   spawnVehicle('jet', 'P-996 Lazer Fighter Jet', 535, 140, 0, 0x475569, 4.4);
   spawnVehicle('plane', 'GTA-747 Airliner', 630, -220, 0, 0xf8fafc, 3.2);
@@ -663,6 +698,9 @@ GTA7.breachPrisonGateIfHit = function (veh) {
     if (S.colliders && gate.collider) {
       const idx = S.colliders.indexOf(gate.collider);
       if (idx !== -1) S.colliders.splice(idx, 1);
+    }
+    if (GTA7.PrisonPoliceOverhaul && GTA7.PrisonPoliceOverhaul.state) {
+      GTA7.PrisonPoliceOverhaul.state.pursuitActive = true;
     }
     return true;
   }
