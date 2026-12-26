@@ -1198,11 +1198,11 @@ window.GTA7 = window.GTA7 || {};
       if (p) {
         p.wantedLevel = 0;
         p.wanted = 0;
-        p.smokeConcealTimer = 180;p.y = 0;
+        p.smokeConcealTimer = 180;
         p.retired = true;
         p.injured = true;
         p.x = 0;
-       p.y = 0;
+        p.y = 0;
         p.z = 0;
         p.health = 65;
         if (p.mesh) p.mesh.position.set(0, 0, 0);
@@ -1210,13 +1210,6 @@ window.GTA7 = window.GTA7 || {};
 
       setBlackoutState(true, '', '', 1);
     }
-
-    if (t >= 420) {
-      dismissMarcusCompletely();
-      setBlackoutState(false);
-      Siege.phase = 'RETIRED_HOME';
-    }
-  }
 
     if (t >= 420) {
       dismissMarcusCompletely();
