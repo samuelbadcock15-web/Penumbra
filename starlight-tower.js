@@ -1,12 +1,12 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  // Single-level massive final boss bunker near the second bridge open space
-  // Adjust x/z once verified against your bridge coordinates in-game.
+  // Default midpoint slot between Tartarus Prison (x: 630, z: -457) and the bridge corridor.
+  // Call GTA7.NewStarlightBunker.setBetweenPrisonAndBridge(bridgeX, bridgeZ, 0.5) to lock exact midpoint.
   const BUNKER_CONFIG = {
     name: 'STARLIGHT BUNKER',
-    x: -1850,
-    z: 420,
+    x: 240,
+    z: -457,
     w: 220,
     d: 180,
     wallH: 14,
@@ -27,6 +27,21 @@ window.GTA7 = window.GTA7 || {};
 
   function getS() {
     return window.GTA7 && GTA7.State;
+  }
+
+  function getPrisonAnchor() {
+    const S = getS();
+    if (S && S.prisonConfig && typeof S.prisonConfig.x === 'number' && typeof S.prisonConfig.z === 'number') {
+      return { x: S.prisonConfig.x, z: S.prisonConfig.z };
+    }
+    const vp = window.GTA7 && GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.getPrisonGateCoords;
+    if (typeof vp === 'function') {
+      const g = vp();
+      if (g && typeof g.x === 'number' && typeof g.z === 'number') {
+        return { x: g.x, z: g.z - 147 };
+      }
+    }
+    return { x: 630, z: -457 };
   }
 
   function addBox(parent, w, h, d, x, y, z, mat, name) {
@@ -203,6 +218,14 @@ window.GTA7 = window.GTA7 || {};
     syncStateAndColliders();
   }
 
+  function setBetweenPrisonAndBridge(bridgeX, bridgeZ, ratio = 0.5) {
+    const prison = getPrisonAnchor();
+    const t = Math.max(0.1, Math.min(0.9, ratio));
+    const midX = prison.x + (bridgeX - prison.x) * t;
+    const midZ = prison.z + (bridgeZ - prison.z) * t;
+    setLocation(midX, midZ);
+  }
+
   function update() {
     const S = getS();
     const p = S && S.player;
@@ -261,6 +284,7 @@ window.GTA7 = window.GTA7 || {};
     config: BUNKER_CONFIG,
     state: Bunker,
     setLocation,
+    setBetweenPrisonAndBridge,
     update
   };
 })();
