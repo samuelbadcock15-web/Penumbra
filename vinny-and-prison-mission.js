@@ -732,9 +732,10 @@ window.GTA7 = window.GTA7 || {};
     if (Array.isArray(S.colliders)) {
       S.colliders = S.colliders.filter((c) => {
         if (!c) return true;
+        if (c.isPrisonGate) return false;
         const cx = typeof c.x === 'number' ? c.x : 0;
         const cz = typeof c.z === 'number' ? c.z : 0;
-        return Math.hypot(cx - PRISON_POS.x, cz - PRISON_POS.z) > PRISON_POS.w * 1.1;
+        return Math.hypot(cx - PRISON_POS.x, cz - PRISON_POS.z) > PRISON_POS.w * 1.35;
       });
     }
     if (Array.isArray(S.barriers)) {
@@ -796,7 +797,6 @@ window.GTA7 = window.GTA7 || {};
     const { x: px, z: pz, w, d, gateOffsetZ, cellCenterX, cellCenterZ } = PRISON_POS;
     const barMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.25 });
 
-    // Reuse existing compound built by world-and-entities.js so there are no duplicate walls/colliders
     let grp = scene.getObjectByName('tartarusSupermaxCompound');
     const reusingExisting = Boolean(grp);
     if (!grp) {
@@ -859,7 +859,6 @@ window.GTA7 = window.GTA7 || {};
       Mission.gateBarsGroup = grp.getObjectByName('tartarusGateBars') || null;
     }
 
-    // Mission props attached cleanly to the compound
     const wireMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
     const wallH = 22;
     const northWire = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, 2.2), wireMat);
@@ -963,8 +962,6 @@ window.GTA7 = window.GTA7 || {};
     vRing.raycast = () => {};
     grp.add(vRing);
     Mission.victorRing = vRing;
-
-    clearPrisonForceField();
   }
 
   function animateSupermaxSecurity() {
@@ -1056,7 +1053,6 @@ window.GTA7 = window.GTA7 || {};
     S.scene.add(mesh);
     Mission.vinnyMesh = mesh;
 
-    clearPrisonForceField();
     setPrisonWaypoint(S, p);
     showBanner('VINNY PICKED UP! [M] moved to Tartarus Supermax — drive through the gates!', '#4ade80', true);
   }
@@ -1086,14 +1082,17 @@ window.GTA7 = window.GTA7 || {};
     Mission.cameraShake = 42;
     if (Mission.prisonBeacon) Mission.prisonBeacon.visible = false;
 
+    if (S && S.prisonGate) {
+      S.prisonGate.broken = true;
+      if (S.colliders && S.prisonGate.collider) {
+        const idx = S.colliders.indexOf(S.prisonGate.collider);
+        if (idx !== -1) S.colliders.splice(idx, 1);
+      }
+    }
+
     if (Mission.gateBarsGroup) {
-      Mission.gateBarsGroup.children.forEach((child, i) => {
-        if (i < 19) {
-          child.rotation.z = (i % 2 === 0 ? 1 : -1) * 1.45;
-          child.position.y = 1.2;
-          child.position.z += (i - 9) * 1.2;
-        }
-      });
+      Mission.gateBarsGroup.rotation.x = -Math.PI / 2;
+      Mission.gateBarsGroup.position.y = 0.25;
     }
     if (Mission.vinnyMesh) {
       Mission.vinnyMesh.visible = true;
@@ -1291,6 +1290,12 @@ window.GTA7 = window.GTA7 || {};
     buildPrisonCompound(S.scene);
     animateSupermaxSecurity();
 
+    if (S.prisonGate && S.prisonGate.broken && !Mission.gateBreached) {
+      Mission.gateBreached = true;
+      Mission.phase = 'breach_and_fight';
+      if (Mission.prisonBeacon) Mission.prisonBeacon.visible = false;
+    }
+
     if (Mission.bannerTimer > 0) {
       Mission.bannerTimer--;
       if (Mission.bannerTimer === 0 && Mission.bannerEl) Mission.bannerEl.style.display = 'none';
@@ -1308,7 +1313,6 @@ window.GTA7 = window.GTA7 || {};
 
     if (Mission.vinnyCalled && Mission.phase !== 'imprisoned_in_cell') {
       setPrisonWaypoint(S, p);
-      clearPrisonForceField();
       bypassAirbaseForceField(S, p);
     }
 
