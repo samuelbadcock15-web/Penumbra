@@ -9,6 +9,13 @@ window.GTA7 = window.GTA7 || {};
     pickupRadius: 7.5,
     marker: 'M'
   };
+  const PRISON_FALLBACK = {
+    name: 'TARTARUS SUPERMAX (AIRBASE MILITARY BUILDING)',
+    x: 920,
+    z: -640,
+    gateOffsetZ: 97
+  };
+  const MACHINE_ACCESS_RADIUS = 8.5;
   const BASEMENT_SLOTS_URL = 'royal-mirage-basement-slots.html';
   const STORAGE_KEY = 'gta7_royal_mirage_machines_v1';
   const SPIN_COST = 12; // £12 per spin
@@ -79,6 +86,82 @@ window.GTA7 = window.GTA7 || {};
       lastAction: 'Ready'
     }
   };
+
+  function isVinnyEnRouteOrPrisonPhase(S) {
+    const vp = GTA7.VinnyPrisonMission;
+    const phase = vp && vp.state && vp.state.phase;
+    if (
+      phase === 'vinny_exiting' ||
+      phase === 'drive_to_prison' ||
+      phase === 'breach_and_fight' ||
+      phase === 'free_victor' ||
+      phase === 'imprisoned_in_cell'
+    ) {
+      return true;
+    }
+    return Boolean(S && (S.missionStage === 'drive_vinny_to_airbase_prison' || S.vinnyPickedUp));
+  }
+
+  function getActiveObjectiveCoords(S) {
+    if (isVinnyEnRouteOrPrisonPhase(S)) {
+      const wp = S && S.waypoint;
+      if (wp && typeof wp.x === 'number' && typeof wp.z === 'number') {
+        return { x: wp.x, z: wp.z, name: wp.label || PRISON_FALLBACK.name };
+      }
+      return {
+        x: PRISON_FALLBACK.x,
+        z: PRISON_FALLBACK.z + PRISON_FALLBACK.gateOffsetZ,
+        name: PRISON_FALLBACK.name
+      };
+    }
+    return { x: ROYAL_MIRAGE_CASINO.x, z: ROYAL_MIRAGE_CASINO.z, name: ROYAL_MIRAGE_CASINO.name };
+  }
+
+  function isWithinMachineDistance(S, p) {
+    if (!p) return false;
+    const px = p.inVehicle ? p.inVehicle.x : p.x;
+    const pz = p.inVehicle ? p.inVehicle.z : p.z;
+
+    const list = window.GTA7 && window.GTA7._pinSlotMeshes;
+    if (Array.isArray(list) && list.length) {
+      for (const entry of list) {
+        const obj = entry && (entry.mesh || entry.group || entry.root || entry.cabinet);
+        if (obj && obj.position) {
+          const wp = obj.getWorldPosition && window.THREE ? obj.getWorldPosition(new THREE.Vector3()) : obj.position;
+          if (Math.hypot((px || 0) - wp.x, (pz || 0) - wp.z) <= MACHINE_ACCESS_RADIUS) {
+            return true;
+          }
+        }
+      }
+    }
+
+    if (S && S.scene && typeof S.scene.traverse === 'function' && window.THREE) {
+      let foundMachine = false;
+      let nearMachine = false;
+      const wp = new THREE.Vector3();
+      S.scene.traverse((obj) => {
+        if (nearMachine || !obj) return;
+        const ud = obj.userData || {};
+        const n = String(obj.name || '').toLowerCase();
+        if (
+          typeof ud.slotNumber === 'number' ||
+          typeof ud.slotId === 'number' ||
+          n.includes('slotmachine') ||
+          n.includes('pinslot')
+        ) {
+          foundMachine = true;
+          obj.getWorldPosition(wp);
+          if (Math.hypot((px || 0) - wp.x, (pz || 0) - wp.z) <= MACHINE_ACCESS_RADIUS) {
+            nearMachine = true;
+          }
+        }
+      });
+      if (foundMachine) return nearMachine;
+    }
+
+    // Fallback if no 3D slot cabinet nodes are registered yet
+    return Math.hypot((px || 0) - ROYAL_MIRAGE_CASINO.x, (pz || 0) - ROYAL_MIRAGE_CASINO.z) <= MACHINE_ACCESS_RADIUS;
+  }
 
   function getMachineState(slotNum) {
     const key = String(slotNum);
@@ -320,7 +403,6 @@ window.GTA7 = window.GTA7 || {};
     const playerMesh = findPlayerMesh(S, p);
     if (!playerMesh) return null;
 
-    // Remove any orphaned duplicate rigs on the player mesh
     const existingRigs = playerMesh.children.filter((c) => c && c.name === 'backPocketGearRig');
     if (existingRigs.length > 1) {
       existingRigs.slice(1).forEach((dup) => playerMesh.remove(dup));
@@ -336,11 +418,7 @@ window.GTA7 = window.GTA7 || {};
 
       const phoneMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.18, 0.34, 0.06),
-        new THREE.MeshStandardMaterial({
-          color: 0x0f172a,
-          roughness: 0.25,
-          metalness: 0.65
-        })
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.65 })
       );
       const phoneScreen = new THREE.Mesh(
         new THREE.PlaneGeometry(0.13, 0.27),
@@ -356,11 +434,7 @@ window.GTA7 = window.GTA7 || {};
 
       const walletMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.26, 0.2, 0.08),
-        new THREE.MeshStandardMaterial({
-          color: 0x451a03,
-          roughness: 0.78,
-          metalness: 0.08
-        })
+        new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.78, metalness: 0.08 })
       );
       const walletClasp = new THREE.Mesh(
         new THREE.BoxGeometry(0.07, 0.06, 0.02),
@@ -402,7 +476,7 @@ window.GTA7 = window.GTA7 || {};
     wrap.innerHTML = `
       <div id="pocket-gear-card" style="width:100%;max-width:440px;background:#0b1222;border:2px solid #38bdf8;border-radius:18px;padding:16px;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.88);">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(148,163,184,0.25);padding-bottom:10px;margin-bottom:12px;">
-          <strong id="pocket-gear-title" style="font-size:14px;color:#38bdf8;">BACK POCKET</strong>
+          <strong id="pocket-gear-title" style="font-size:14px;color:#38bdf8;">PENUMBRA OS</strong>
           <button id="pocket-gear-close" type="button" style="background:#1e293b;border:1px solid #475569;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-weight:800;">✕</button>
         </div>
         <div id="pocket-gear-body"></div>
@@ -426,9 +500,10 @@ window.GTA7 = window.GTA7 || {};
   function renderWalletView(p) {
     const cash = Math.round(p && typeof p.money === 'number' ? p.money : 25000);
     const card = (p && p.casinoBankCard) || 'Barclays •••• 4829';
+    const batonTag = p && p.hasGuardBaton ? ' • RIOT BATON LOOTED' : '';
     return `
       <div style="background:#120b05;border:1px solid #b45309;border-radius:12px;padding:14px;margin-bottom:10px;">
-        <div style="font-size:11px;color:#fbbf24;font-weight:800;margin-bottom:8px;">VIEW-ONLY BACK-POCKET WALLET</div>
+        <div style="font-size:11px;color:#fbbf24;font-weight:800;margin-bottom:8px;">VIEW-ONLY BACK-POCKET WALLET${batonTag}</div>
         <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(251,191,36,0.2);">
           <span style="color:#cbd5e1;font-size:12px;">CASH</span>
           <strong style="color:#4ade80;font-size:16px;">£${cash.toLocaleString()}</strong>
@@ -447,7 +522,7 @@ window.GTA7 = window.GTA7 || {};
     const suggestedPin = Story.phoneFlow.issuedPin || '';
     const cash = Math.round(p && typeof p.money === 'number' ? p.money : 25000);
     return `
-      <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">MACHINE #0${slotNum} • PIN GATE (£${SPIN_COST}/SPIN • £${MAX_WIN} MAX WIN)</div>
+      <div style="font-size:11px;color:#38bdf8;margin-bottom:8px;">PENUMBRA OS • MACHINE #0${slotNum} (£${SPIN_COST}/SPIN • £${MAX_WIN} MAX WIN)</div>
       <div style="background:#070d19;border:1px solid #334155;border-radius:10px;padding:10px;font-size:12px;margin-bottom:10px;">
         <div>Balance: <strong style="color:#4ade80;">£${cash.toLocaleString()}</strong></div>
         <div>Saved Spins: <strong>${m.spins}</strong> • Net: <strong style="color:${m.net >= 0 ? '#4ade80' : '#f87171'};">£${m.net}</strong></div>
@@ -497,7 +572,7 @@ window.GTA7 = window.GTA7 || {};
         <button id="pc-call-vinny" type="button" style="padding:9px 12px;border-radius:8px;border:none;background:#22c55e;color:#041a0b;font-weight:900;cursor:pointer;">Call</button>
       </div>
       <div id="pc-call-status" style="font-size:11px;color:#38bdf8;min-height:16px;margin-bottom:10px;"></div>
-      <button id="pc-open-slots" type="button" style="width:100%;padding:10px;border-radius:8px;border:1px solid #facc15;background:#1e293b;color:#fef08a;font-weight:900;cursor:pointer;">Open Basement Slots</button>
+      <button id="pc-open-slots" type="button" style="width:100%;padding:10px;border-radius:8px;border:1px solid #facc15;background:#1e293b;color:#fef08a;font-weight:900;cursor:pointer;">Open Penumbra OS Slots</button>
     `;
   }
 
@@ -542,13 +617,13 @@ window.GTA7 = window.GTA7 || {};
       callBtn.onclick = () => {
         if (typeof GTA7.callVinny === 'function') {
           GTA7.callVinny();
-        } else if (vp && typeof vp.startCall === 'function') {
-          vp.startCall('vinny');
+        } else if (vp && typeof vp.callVinny === 'function') {
+          vp.callVinny();
         }
         if (statusEl) {
-          statusEl.textContent = 'Calling Vinny: "Basement parlors are open. Bring cash or stay out of my sight."';
+          statusEl.textContent = 'Calling Vinny: "I am coming out — head to [M] Tartarus Prison!"';
         }
-        showStoryBanner('Vinny: "Basement parlors are open — watch your back."', true, '#4ade80');
+        showStoryBanner('Vinny picked up! [M] moved to Tartarus Supermax Prison.', true, '#4ade80');
       };
     }
 
@@ -574,6 +649,15 @@ window.GTA7 = window.GTA7 || {};
       return;
     }
 
+    if (mode === 'machine' && !isWithinMachineDistance(S, p)) {
+      showStoryBanner(
+        `Penumbra OS only opens within ${MACHINE_ACCESS_RADIUS}m of a PIN slot machine.`,
+        false,
+        '#f59e0b'
+      );
+      return;
+    }
+
     const modal = ensurePocketUiModal();
     const titleEl = document.getElementById('pocket-gear-title');
     const bodyEl = document.getElementById('pocket-gear-body');
@@ -585,7 +669,7 @@ window.GTA7 = window.GTA7 || {};
     } else if (mode === 'machine') {
       const n = Number(slotNum) || Story.phoneFlow.selectedSlot || 2;
       Story.phoneFlow.selectedSlot = n;
-      titleEl.textContent = `🎰 SLOT MACHINE #0${n}`;
+      titleEl.textContent = `🔐 PENUMBRA OS • SLOT #0${n}`;
       bodyEl.innerHTML = renderMachinePinView(p, n);
       bindMachinePinHandlers(S, p, n);
     }
@@ -602,6 +686,15 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function spinSlotMachine(S, p, slotNum) {
+    if (!isWithinMachineDistance(S, p)) {
+      showStoryBanner(
+        `Move within ${MACHINE_ACCESS_RADIUS}m of the machine to access Penumbra OS.`,
+        false,
+        '#f59e0b'
+      );
+      return;
+    }
+
     const num = Number(slotNum) || 2;
     const m = getMachineState(num);
     Story.phoneFlow.selectedSlot = num;
@@ -740,7 +833,6 @@ window.GTA7 = window.GTA7 || {};
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, cam);
 
-      // 1. Check back-pocket phone/wallet FIRST
       const rig = Story.pocketRig && Story.pocketRig.group;
       if (rig && hasPocketGear(p)) {
         const pocketHits = raycaster.intersectObjects(rig.children, true);
@@ -762,13 +854,20 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      // 2. Check 3D slot machines if we didn't click pocket gear
       if (S && S.scene) {
         const sceneHits = raycaster.intersectObjects(S.scene.children, true);
         for (const hit of sceneHits) {
           const slotNum = findSlotNumber(hit.object);
           if (slotNum) {
             if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+            if (!isWithinMachineDistance(S, p)) {
+              showStoryBanner(
+                `Get within ${MACHINE_ACCESS_RADIUS}m of Slot #0${slotNum} for Penumbra OS.`,
+                false,
+                '#f59e0b'
+              );
+              return;
+            }
             spinSlotMachine(S, p, slotNum);
             return;
           }
@@ -791,11 +890,7 @@ window.GTA7 = window.GTA7 || {};
     removeInteriorCasinoPickups(S && S.scene);
 
     if (!hadBoth && announce) {
-      showStoryBanner(
-        'Phone & Wallet already in your back pockets. Tap phone to call Vinny.',
-        true,
-        '#4ade80'
-      );
+      showStoryBanner('Phone & Wallet in your back pockets. Tap phone to call Vinny.', true, '#4ade80');
     }
     return true;
   }
@@ -887,11 +982,11 @@ window.GTA7 = window.GTA7 || {};
         : S && S.royalMirageCasino && typeof S.royalMirageCasino.debtAmount === 'number'
           ? S.royalMirageCasino.debtAmount
           : 85000;
-    const dist = p
-      ? Math.round(Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z))
-      : 0;
+    const target = getActiveObjectiveCoords(S);
+    const dist = p ? Math.round(Math.hypot((p.x || 0) - target.x, (p.z || 0) - target.z)) : 0;
     const pinTag = Story.phoneFlow.issuedPin ? `PIN:${Story.phoneFlow.issuedPin}` : 'NO PIN';
-    el.textContent = `VINNY DEBT: £${Math.round(debt).toLocaleString()} • [M] ${dist}m • ${pinTag}`;
+    const stageTag = isVinnyEnRouteOrPrisonPhase(S) ? 'PRISON [M]' : 'CASINO [M]';
+    el.textContent = `${stageTag} ${dist}m • DEBT £${Math.round(debt).toLocaleString()} • ${pinTag}`;
     el.style.display = 'block';
   }
 
@@ -999,7 +1094,7 @@ window.GTA7 = window.GTA7 || {};
     if (markerEl) markerEl.textContent = `M: ${label}`;
   }
 
-  function syncBeaconPosition(scene) {
+  function syncBeaconPosition(scene, S) {
     if (!Story.casinoBeacon && scene && window.THREE) {
       const beaconGroup = new THREE.Group();
       const ring = new THREE.Mesh(
@@ -1031,8 +1126,9 @@ window.GTA7 = window.GTA7 || {};
       Story.beaconRing = ring;
       Story.beaconPillar = pillar;
     }
+    const target = getActiveObjectiveCoords(S);
     if (Story.casinoBeacon) {
-      Story.casinoBeacon.position.set(ROYAL_MIRAGE_CASINO.x, 0, ROYAL_MIRAGE_CASINO.z);
+      Story.casinoBeacon.position.set(target.x, 0, target.z);
     }
   }
 
@@ -1061,8 +1157,19 @@ window.GTA7 = window.GTA7 || {};
           ? S.royalMirageCasino.debtAmount
           : 85000;
 
-    S.currentMission = 'four_years_later_royal_mirage';
-    S.missionName = 'FOUR YEARS LATER — THE ROYAL MIRAGE';
+    if (!isVinnyEnRouteOrPrisonPhase(S)) {
+      S.currentMission = 'four_years_later_royal_mirage';
+      S.missionName = 'FOUR YEARS LATER — THE ROYAL MIRAGE';
+      setMarkerTarget(
+        S,
+        p,
+        ROYAL_MIRAGE_CASINO.x,
+        ROYAL_MIRAGE_CASINO.z,
+        ROYAL_MIRAGE_CASINO.name,
+        Story.arrivedAtCasino ? 'enter_royal_mirage_casino' : 'drive_to_royal_mirage_casino'
+      );
+    }
+
     S.royalMirageCasino = {
       x: ROYAL_MIRAGE_CASINO.x,
       z: ROYAL_MIRAGE_CASINO.z,
@@ -1073,40 +1180,6 @@ window.GTA7 = window.GTA7 || {};
       lostChip: 'Silver LSPD Lucky Chip',
       estrangedWife: 'Maya'
     };
-    S.fourYearsLaterStory = {
-      yearsLater: 4,
-      wokeUpAlone: true,
-      heroStatus: 'City Hero',
-      injury: 'Shattered knee from Starlight Plaza blast',
-      role: 'Quiet desk role (chronic pain & missing street adrenaline)',
-      addiction: 'Underground high-stakes poker & off-track markers',
-      loanShark: 'Vinny "The Clock" Moretti',
-      debt: currentDebt,
-      hoursLeft: 48,
-      lostItem: 'Silver LSPD Lucky Chip',
-      mayaMovedToSeparateApartment: true
-    };
-
-    if (p) {
-      p.kneeInjured = true;
-      p.deskRole = true;
-      if (typeof p.debtToVinny !== 'number') p.debtToVinny = currentDebt;
-      p.vinnyDeadlineHours = 48;
-      p.hasSilverLuckyChip = false;
-    }
-
-    if (typeof GTA7.setRoyalMirageCasinoCenter === 'function') {
-      GTA7.setRoyalMirageCasinoCenter(ROYAL_MIRAGE_CASINO.x, ROYAL_MIRAGE_CASINO.z);
-    }
-
-    setMarkerTarget(
-      S,
-      p,
-      ROYAL_MIRAGE_CASINO.x,
-      ROYAL_MIRAGE_CASINO.z,
-      ROYAL_MIRAGE_CASINO.name,
-      Story.arrivedAtCasino ? 'enter_royal_mirage_casino' : 'drive_to_royal_mirage_casino'
-    );
   }
 
   function makeFallbackPersonMesh(jacketHex, accentHex) {
@@ -1169,110 +1242,16 @@ window.GTA7 = window.GTA7 || {};
       const baseY = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(baseX, baseZ, ay) : ay;
       m.position.set(baseX, baseY, baseZ);
       m.rotation.y = Math.atan2(ax - baseX, az - baseZ);
-      m.userData = m.userData || {};
-      m.userData.crowdIndex = idx;
-      m.traverse((child) => {
-        child.userData = child.userData || {};
-        child.userData.crowdIndex = idx;
-      });
       scene.add(m);
       Story.crowdMeshes.push({ mesh: m, baseX, baseY, baseZ, phase: idx * 0.9, radius: 0.95, hp: 100, alive: true });
     });
   }
 
-  function escalateCrowdHeat(S, p, lethal) {
-    if (!S || !p) return;
-    if (typeof GTA7.reportCrimeAt === 'function') GTA7.reportCrimeAt(p.x, p.z);
-    const nextStars = Math.min(
-      5,
-      Math.max(Math.max(p.wantedLevel || 0, S.wantedLevel || 0) + (lethal ? 2 : 1), lethal ? 4 : 2)
-    );
-    p.wantedLevel = nextStars;
-    p.wanted = nextStars;
-    S.wantedLevel = nextStars;
-    S.wanted = nextStars;
-  }
-
-  function damageCrowdMember(S, p, c, amount, source = 'gun') {
-    if (!c || !c.alive) return;
-    c.hp -= amount;
-    if (c.hp <= 0) {
-      c.alive = false;
-      c.vanishTimer = 180;
-      c.maxVanishTimer = 180;
-      if (c.mesh) {
-        c.mesh.rotation.x = Math.PI / 2;
-        c.mesh.position.y = c.baseY + 0.35;
-      }
-      escalateCrowdHeat(S, p, true);
-    } else if (source === 'gun' || source === 'explosion') {
-      escalateCrowdHeat(S, p, false);
-    }
-  }
-
-  function resolveCrowdCollisions(S, p) {
-    if (!p || !Array.isArray(Story.crowdMeshes)) return;
-    const vehicles = S && Array.isArray(S.vehicles) ? S.vehicles : [];
-    const activeVeh = p.inVehicle || null;
-
-    for (const c of Story.crowdMeshes) {
-      if (!c || !c.alive || !c.mesh) continue;
-      const body = activeVeh || p;
-      const bodyRadius = activeVeh ? activeVeh.radius || 2.4 : 0.75;
-      const dx = (body.x || 0) - c.baseX;
-      const dz = (body.z || 0) - c.baseZ;
-      const dist = Math.hypot(dx, dz) || 0.0001;
-      const minDist = bodyRadius + (c.radius || 0.95);
-      if (dist < minDist) {
-        const push = (minDist - dist) / dist;
-        body.x = (body.x || 0) + dx * push;
-        body.z = (body.z || 0) + dz * push;
-        if (activeVeh && Math.abs(activeVeh.speed || 0) > 0.35) damageCrowdMember(S, p, c, 120, 'vehicle');
-      }
-      for (const v of vehicles) {
-        if (!v || v === activeVeh || v.exploded) continue;
-        const vdx = (v.x || 0) - c.baseX;
-        const vdz = (v.z || 0) - c.baseZ;
-        const vDist = Math.hypot(vdx, vdz) || 0.0001;
-        const vMin = (v.radius || 2.4) + (c.radius || 0.95);
-        if (vDist < vMin) {
-          const vPush = (vMin - vDist) / vDist;
-          v.x = (v.x || 0) + vdx * vPush;
-          v.z = (v.z || 0) + vdz * vPush;
-        }
-      }
-    }
-  }
-
   function updateCrowdCheers() {
     for (const c of Story.crowdMeshes) {
-      if (!c || !c.mesh) continue;
-      if (!c.alive) {
-        if (typeof c.vanishTimer === 'number' && c.vanishTimer > 0) {
-          c.vanishTimer--;
-          const alpha = Math.max(0, c.vanishTimer / (c.maxVanishTimer || 180));
-          c.mesh.traverse((child) => {
-            if (child.material) {
-              for (const m of Array.isArray(child.material) ? child.material : [child.material]) {
-                m.transparent = true;
-                m.opacity = alpha;
-              }
-            }
-          });
-          if (c.vanishTimer === 0) c.mesh.visible = false;
-        }
-        continue;
-      }
+      if (!c || !c.mesh || !c.alive) continue;
       c.phase += 0.28;
       c.mesh.position.set(c.baseX, c.baseY + Math.abs(Math.sin(c.phase)) * 0.35, c.baseZ);
-      const rig = c.mesh.userData && c.mesh.userData.rig;
-      if (rig) {
-        const wave = Math.sin(c.phase) * 0.85;
-        if (rig.leftArm) rig.leftArm.rotation.x = -2.4 + wave * 0.3;
-        if (rig.rightArm) rig.rightArm.rotation.x = -2.4 - wave * 0.3;
-        if (rig.leftLeg) rig.leftLeg.rotation.x = wave * 0.25;
-        if (rig.rightLeg) rig.rightLeg.rotation.x = -wave * 0.25;
-      }
     }
   }
 
@@ -1293,24 +1272,12 @@ window.GTA7 = window.GTA7 || {};
   function postSlotsInit(frame) {
     const S = GTA7.State;
     const p = S && S.player;
-    const debt =
-      p && typeof p.debtToVinny === 'number'
-        ? p.debtToVinny
-        : S && S.royalMirageCasino && typeof S.royalMirageCasino.debtAmount === 'number'
-          ? S.royalMirageCasino.debtAmount
-          : 85000;
+    const debt = p && typeof p.debtToVinny === 'number' ? p.debtToVinny : 85000;
     const cash = p && typeof p.money === 'number' ? p.money : 25000;
-    const pocket = {
-      hasPhone: Boolean(p && p.hasCasinoPhone),
-      hasWallet: Boolean(p && p.hasCasinoWallet),
-      phoneNumber: (p && p.casinoPhoneNumber) || PREFILLED_MEMBER.phone,
-      bankCard: (p && p.casinoBankCard) || 'Barclays •••• 4829'
-    };
-    const pinSession = { pinCode: Story.phoneFlow.issuedPin };
     if (frame && frame.contentWindow) {
       try {
         frame.contentWindow.postMessage(
-          { type: 'GTA7_SLOTS_INIT', debt, cash, pocket, pinSession },
+          { type: 'GTA7_SLOTS_INIT', debt, cash, pinSession: { pinCode: Story.phoneFlow.issuedPin } },
           '*'
         );
       } catch (_) {}
@@ -1329,10 +1296,6 @@ window.GTA7 = window.GTA7 || {};
       }
       if (data.type === 'GTA7_SLOTS_PIN_SYNC' && data.pinSession && data.pinSession.pinCode) {
         Story.phoneFlow.issuedPin = data.pinSession.pinCode;
-        const bridge = getBridge();
-        if (bridge && typeof bridge.issueFreshPinSession === 'function') {
-          bridge.issueFreshPinSession(data.pinSession.pinCode);
-        }
         syncStoryHudBridge(GTA7.State, GTA7.State && GTA7.State.player);
         return;
       }
@@ -1343,21 +1306,8 @@ window.GTA7 = window.GTA7 || {};
       if (typeof data.cashDelta === 'number' && Number.isFinite(data.cashDelta)) {
         p.money = Math.max(0, (p.money || 0) + data.cashDelta);
       }
-      if (typeof data.debtPayment === 'number' && data.debtPayment > 0) {
-        const baseDebt =
-          typeof p.debtToVinny === 'number'
-            ? p.debtToVinny
-            : S && S.royalMirageCasino && typeof S.royalMirageCasino.debtAmount === 'number'
-              ? S.royalMirageCasino.debtAmount
-              : 85000;
-        p.debtToVinny = Math.max(0, baseDebt - data.debtPayment);
-        if (S.fourYearsLaterStory) S.fourYearsLaterStory.debt = p.debtToVinny;
-        if (S.royalMirageCasino) S.royalMirageCasino.debtAmount = p.debtToVinny;
-      }
       syncStoryHudBridge(S, p);
-      if (data.exitAfter) {
-        closeRoyalMirageBasementSlots();
-      }
+      if (data.exitAfter) closeRoyalMirageBasementSlots();
     });
   }
 
@@ -1375,7 +1325,7 @@ window.GTA7 = window.GTA7 || {};
     wrap.style.cssText = 'position:fixed;inset:0;z-index:80;display:none;background:rgba(2,6,23,0.92);flex-direction:column;';
     wrap.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#0f172a;border-bottom:1px solid #facc15;font-family:monospace;color:#f8fafc;">
-        <span>ROYAL MIRAGE BASEMENT PARLORS — PIN-PROTECTED SLOTS™</span>
+        <span>PENUMBRA OS — PIN-PROTECTED SLOTS™</span>
         <button id="close-royal-mirage-slots" type="button" style="padding:4px 10px;border-radius:6px;border:1px solid #facc15;background:#1e293b;color:#facc15;font-weight:800;cursor:pointer;">Exit [ESC]</button>
       </div>
       <iframe id="royal-mirage-slots-frame" src="" style="flex:1;width:100%;border:0;background:#040711;" sandbox="allow-scripts allow-same-origin"></iframe>
@@ -1385,20 +1335,14 @@ window.GTA7 = window.GTA7 || {};
 
     const frame = document.getElementById('royal-mirage-slots-frame');
     if (frame) frame.addEventListener('load', () => postSlotsInit(frame));
-
     Story.basementModalEl = wrap;
 
     if (!Story.escBound) {
       Story.escBound = true;
       window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-          if (Story.pocketUiEl && Story.pocketUiEl.style.display !== 'none') {
-            closePocketUi();
-            return;
-          }
-          if (Story.basementModalEl && Story.basementModalEl.style.display !== 'none') {
-            closeRoyalMirageBasementSlots();
-          }
+          if (Story.pocketUiEl && Story.pocketUiEl.style.display !== 'none') closePocketUi();
+          else if (Story.basementModalEl && Story.basementModalEl.style.display !== 'none') closeRoyalMirageBasementSlots();
         }
       });
     }
@@ -1409,9 +1353,15 @@ window.GTA7 = window.GTA7 || {};
   function openRoyalMirageBasementSlots() {
     const S = GTA7.State;
     const p = S && S.player;
-    if (!hasPocketGear(p)) {
-      grantCasinoPocketGear(S, p, false);
+    if (!isWithinMachineDistance(S, p)) {
+      showStoryBanner(
+        `Move within ${MACHINE_ACCESS_RADIUS}m of a PIN slot machine to launch Penumbra OS.`,
+        false,
+        '#f59e0b'
+      );
+      return;
     }
+    if (!hasPocketGear(p)) grantCasinoPocketGear(S, p, false);
     suppressLegacySlotScreen();
     const modal = ensureBasementModal();
     const frame = document.getElementById('royal-mirage-slots-frame');
@@ -1433,21 +1383,6 @@ window.GTA7 = window.GTA7 || {};
     syncStoryHudBridge(S, p);
   }
 
-  function isNearRoyalMirageBasement(p) {
-    if (!p || p.inVehicle || p.isFreefalling) return false;
-    const center = (GTA7.State && GTA7.State.royalMirageCasino) || ROYAL_MIRAGE_CASINO;
-    const cx = typeof center.x === 'number' ? center.x : ROYAL_MIRAGE_CASINO.x;
-    const cz = typeof center.z === 'number' ? center.z : ROYAL_MIRAGE_CASINO.z;
-    return Math.hypot((p.x || 0) - cx, (p.z || 0) - cz) < ROYAL_MIRAGE_CASINO.radius;
-  }
-
-  function isNearAnyVehicle(S, p) {
-    if (!S || !p || !Array.isArray(S.vehicles)) return false;
-    return S.vehicles.some(
-      (v) => v && !v.exploded && Math.hypot((v.x || 0) - (p.x || 0), (v.z || 0) - (p.z || 0)) < (v.radius || 3.4) + 3.5
-    );
-  }
-
   function tick() {
     const S = GTA7.State;
     const p = S && S.player;
@@ -1467,47 +1402,40 @@ window.GTA7 = window.GTA7 || {};
     if (shouldStartFourYearsLater(S, p)) {
       const firstTime = !Story.wokeUpAlone;
       Story.wokeUpAlone = true;
-      Story.prevInVehicle = p.inVehicle || null;
       spawnCheeringCrowd(S.scene, p);
-      syncBeaconPosition(S.scene);
+      syncFourYearsLaterState(S, p, firstTime);
+      syncBeaconPosition(S.scene, S);
       animateBeacon();
+      updateCrowdCheers();
+      syncStoryHudBridge(S, p);
 
       if (firstTime) {
-        syncFourYearsLaterState(S, p, true);
         showStoryBanner(
-          '4 YEARS LATER: Shattered knee, desk job, £85,000 debt to Vinny "The Clock" Moretti (48h) & lost silver LSPD chip. Follow [M] to The Royal Mirage Casino!',
+          '4 YEARS LATER: Follow [M] to The Royal Mirage Casino. Walk within 8.5m of a slot for Penumbra OS.',
           true,
           '#facc15'
         );
-      } else {
-        syncFourYearsLaterState(S, p, false);
       }
-
-      updateCrowdCheers();
-      resolveCrowdCollisions(S, p);
-      syncStoryHudBridge(S, p);
 
       const distToCasino = Math.hypot((p.x || 0) - ROYAL_MIRAGE_CASINO.x, (p.z || 0) - ROYAL_MIRAGE_CASINO.z);
       if (!Story.arrivedAtCasino && distToCasino < 24) {
         Story.arrivedAtCasino = true;
         grantCasinoPocketGear(S, p, false);
-        showStoryBanner(
-          'THE ROYAL MIRAGE CASINO: Phone & Wallet are in your back pockets. Tap phone to call Vinny.',
-          true,
-          '#4ade80'
-        );
       }
     }
 
     const banner = document.getElementById('prompt-banner');
-    if (banner && !p.activeModal && !p.isFreefalling && isNearRoyalMirageBasement(p)) {
+    if (banner && !p.activeModal && !p.isFreefalling && isNearRoyalMirageBasement(p) && !isVinnyEnRouteOrPrisonPhase(S)) {
       grantCasinoPocketGear(S, p, false);
-      banner.textContent = 'Tap phone to call Vinny';
+      banner.textContent = isWithinMachineDistance(S, p)
+        ? 'Tap phone to call Vinny • Click machine for Penumbra OS'
+        : 'Tap phone to call Vinny';
       banner.classList.remove('hidden');
     }
   }
 
   GTA7.updateFourYearsLater = tick;
+  GTA7.isWithinPenumbraMachineRange = () => isWithinMachineDistance(GTA7.State, GTA7.State && GTA7.State.player);
   GTA7.ensureRoyalMirageBasementModal = ensureBasementModal;
   GTA7.openRoyalMirageBasementSlots = openRoyalMirageBasementSlots;
   GTA7.closeRoyalMirageBasementSlots = closeRoyalMirageBasementSlots;
@@ -1526,56 +1454,23 @@ window.GTA7 = window.GTA7 || {};
     bindPocketRaycast();
     hideTopPocketBadges();
   };
-  GTA7.setCasinoLocation = function (x, z) {
-    if (typeof x === 'number') ROYAL_MIRAGE_CASINO.x = x;
-    if (typeof z === 'number') ROYAL_MIRAGE_CASINO.z = z;
-    Story.arrivedAtCasino = false;
-    const S = GTA7.State;
-    syncFourYearsLaterState(S, S && S.player, false);
-    syncBeaconPosition(S && S.scene);
-  };
-  GTA7.getCheeringCrowdTargets = function () {
-    return Story.crowdMeshes.map((c, index) => ({ ...c, index })).filter((c) => c && c.alive && c.mesh);
-  };
-  GTA7.damageCheeringCrowdAt = function (index, amount, source) {
-    const S = GTA7.State;
-    const c = Story.crowdMeshes[index];
-    if (!c) return false;
-    damageCrowdMember(S, S && S.player, c, amount, source);
-    return true;
-  };
 
   if (typeof GTA7.handleInteract === 'function') {
     const origInteract = GTA7.handleInteract;
     GTA7.handleInteract = function () {
       const S = GTA7.State;
       const p = S && S.player;
-      if (p && p.activeModal === 'pocket_gear') {
-        closePocketUi();
-        return;
-      }
-      if (p && p.activeModal === 'royal_mirage_slots') {
-        closeRoyalMirageBasementSlots();
-        return;
-      }
+      if (p && p.activeModal === 'pocket_gear') return closePocketUi();
+      if (p && p.activeModal === 'royal_mirage_slots') return closeRoyalMirageBasementSlots();
       if (!p || p.activeModal || p.inVehicle || isNearAnyVehicle(S, p)) {
         return origInteract.apply(this, arguments);
       }
-      if (isNearRoyalMirageBasement(p)) {
+      if (isNearRoyalMirageBasement(p) && !isVinnyEnRouteOrPrisonPhase(S)) {
         grantCasinoPocketGear(S, p, false);
         openPocketUi('phone');
         return;
       }
       return origInteract.apply(this, arguments);
-    };
-  }
-
-  if (typeof GTA7.updateStreetLife === 'function') {
-    const origLife = GTA7.updateStreetLife;
-    GTA7.updateStreetLife = function () {
-      const res = origLife.apply(this, arguments);
-      ensureBasementModal();
-      return res;
     };
   }
 })();
