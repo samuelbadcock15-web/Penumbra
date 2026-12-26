@@ -38,6 +38,10 @@ window.GTA7 = window.GTA7 || {};
     } catch (_) {}
   }
 
+  function getBridge() {
+    return window.RoyalMiragePinSlotsBridge || (window.GTA7 && window.GTA7.pinSlotsBridge) || null;
+  }
+
   const Story = {
     wokeUpAlone: false,
     arrivedAtCasino: false,
@@ -86,6 +90,66 @@ window.GTA7 = window.GTA7 || {};
       };
     }
     return Story.machines[key];
+  }
+
+  function syncMachineVisualToBridge(slotNum, opts = {}) {
+    const m = getMachineState(slotNum);
+    const bridge = getBridge();
+    if (!bridge || !bridge.state) return;
+
+    const s = bridge.state;
+    s.lastSlotNumber = Number(slotNum) || 1;
+
+    if (typeof opts.unlocked === 'boolean') {
+      s.slotUnlocked = opts.unlocked;
+      s.pinBoundSlot = opts.unlocked ? Number(slotNum) : null;
+      if (opts.unlocked && (!s.pinSessionSecondsRemaining || s.pinSessionSecondsRemaining <= 0)) {
+        s.pinSessionSecondsRemaining = 30 * 60;
+      }
+    }
+
+    if (opts.spinning || typeof opts.lastWin === 'number') {
+      const prev = s.spinAnimBySlot[slotNum] || { spinning: false, reelIndices: [0, 2, 4], lastWin: 0 };
+      s.spinAnimBySlot[slotNum] = {
+        spinning: Boolean(opts.spinning),
+        reelIndices: Array.isArray(opts.reelIndices) ? opts.reelIndices : prev.reelIndices,
+        lastWin: typeof opts.lastWin === 'number' ? opts.lastWin : prev.lastWin
+      };
+    }
+
+    if (typeof bridge.syncAll3DCabinets === 'function') {
+      bridge.syncAll3DCabinets();
+    }
+  }
+
+  function animate3DMachineReels(slotNum, winAmount) {
+    const bridge = getBridge();
+    let ticks = 14;
+    let indices = [
+      Math.floor(Math.random() * 6),
+      Math.floor(Math.random() * 6),
+      Math.floor(Math.random() * 6)
+    ];
+
+    syncMachineVisualToBridge(slotNum, {
+      unlocked: true,
+      spinning: true,
+      reelIndices: indices,
+      lastWin: winAmount
+    });
+
+    const iv = setInterval(() => {
+      ticks -= 1;
+      indices = indices.map((r) => (r + 1) % 6);
+      const done = ticks <= 0;
+      syncMachineVisualToBridge(slotNum, {
+        unlocked: true,
+        spinning: !done,
+        reelIndices: done && winAmount > 0 ? [4, 4, 4] : indices,
+        lastWin: winAmount
+      });
+      if (done) clearInterval(iv);
+    }, 65);
   }
 
   function hideTopPocketBadges() {
@@ -158,7 +222,6 @@ window.GTA7 = window.GTA7 || {};
       const rig = new THREE.Group();
       rig.name = 'backPocketGearRig';
 
-      // Left back pocket: smartphone (clickable/tappable)
       const phoneMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.18, 0.34, 0.06),
         new THREE.MeshStandardMaterial({
@@ -179,7 +242,6 @@ window.GTA7 = window.GTA7 || {};
       phoneMesh.userData.pocketTarget = 'phone';
       phoneScreen.userData.pocketTarget = 'phone';
 
-      // Right back pocket: wallet (clickable/tappable, view-only cash + card)
       const walletMesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.26, 0.2, 0.08),
         new THREE.MeshStandardMaterial({
@@ -366,11 +428,10 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function rollBiasedMicroWin() {
-    // House-biased: ~82% no win, ~12% £2–£5, ~6% £6–£10 (never > £10, net trends down vs £12 spin)
     const r = Math.random();
     if (r < 0.82) return 0;
-    if (r < 0.94) return 2 + Math.floor(Math.random() * 4); // £2-£5
-    return 6 + Math.floor(Math.random() * (MAX_WIN - 5)); // £6-£10
+    if (r < 0.94) return 2 + Math.floor(Math.random() * 4);
+    return 6 + Math.floor(Math.random() * (MAX_WIN - 5));
   }
 
   function spinSlotMachine(S, p, slotNum) {
@@ -396,6 +457,9 @@ window.GTA7 = window.GTA7 || {};
     m.net += win - SPIN_COST;
     savePersistedMachines(Story.machines);
 
+    animate3DMachineReels(slotNum, win);
+    syncStoryHudBridge(S, p);
+
     showStoryBanner(
       win > 0
         ? `Slot #0${slotNum}: -£${SPIN_COST} / +£${win} (Net £${m.net})`
@@ -419,6 +483,14 @@ window.GTA7 = window.GTA7 || {};
     const m = getMachineState(slotNum);
     m.unlocked = true;
     savePersistedMachines(Story.machines);
+
+    const bridge = getBridge();
+    if (bridge && bridge.engine && bridge.engine.state) {
+      bridge.engine.state.pinSession.checkedIn = true;
+      bridge.engine.state.pinSession.issuedPin = clean;
+      bridge.engine.unlockSlot(Number(slotNum), clean);
+    }
+    syncMachineVisualToBridge(slotNum, { unlocked: true });
     return true;
   }
 
@@ -441,6 +513,7 @@ window.GTA7 = window.GTA7 || {};
         const m = getMachineState(slotNum);
         m.armed = true;
         savePersistedMachines(Story.machines);
+        syncMachineVisualToBridge(slotNum, { unlocked: true });
         closePocketUi();
         showStoryBanner(`PLAY ARMED: Tap Machine #0${slotNum} to spin (£${SPIN_COST}).`, false, '#4ade80');
       };
@@ -490,6 +563,11 @@ window.GTA7 = window.GTA7 || {};
         if (GTA7.PinSlots && GTA7.PinSlots.session) {
           GTA7.PinSlots.session.pinCode = f.issuedPin;
         }
+        const bridge = getBridge();
+        if (bridge && typeof bridge.issueFreshPinSession === 'function') {
+          bridge.issueFreshPinSession(f.issuedPin);
+        }
+        syncStoryHudBridge(S, p);
         openPocketUi('phone');
       };
     }
@@ -530,7 +608,6 @@ window.GTA7 = window.GTA7 || {};
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, cam);
 
-      // 1. Tap/click Kalean's back-pocket phone & wallet
       const rig = Story.pocketRig && Story.pocketRig.group;
       if (rig && hasPocketGear(p)) {
         const pocketHits = raycaster.intersectObjects(rig.children, true);
@@ -547,7 +624,6 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      // 2. Tap/click a 3D slot machine: PIN gate -> Play -> spin
       if (S && S.scene) {
         const sceneHits = raycaster.intersectObjects(S.scene.children, true);
         for (const hit of sceneHits) {
@@ -1140,6 +1216,10 @@ window.GTA7 = window.GTA7 || {};
       }
       if (data.type === 'GTA7_SLOTS_PIN_SYNC' && data.pinSession && data.pinSession.pinCode) {
         Story.phoneFlow.issuedPin = data.pinSession.pinCode;
+        const bridge = getBridge();
+        if (bridge && typeof bridge.issueFreshPinSession === 'function') {
+          bridge.issueFreshPinSession(data.pinSession.pinCode);
+        }
         syncStoryHudBridge(GTA7.State, GTA7.State && GTA7.State.player);
         return;
       }
