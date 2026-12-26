@@ -288,7 +288,7 @@ window.GTA7 = window.GTA7 || {};
   function closePhoneContactsModal() {
     const now = performance.now();
     Mission.lastCloseAt = now;
-    Mission.suppressAutoOpenUntil = now + MODAL_REOPEN_COOLDOWN_MS;
+    Mission.suppressAutoOpenUntil = Math.max(Mission.suppressAutoOpenUntil || 0, now + MODAL_REOPEN_COOLDOWN_MS);
     Mission.callStatusText = '';
     hideAllSlotModals();
 
@@ -772,7 +772,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function bypassAirbaseForceField(S, p) {
-    if (!p || !Mission.vinnyCalled || Mission.phase === 'imprisoned_in_cell' || isFinaleActive()) return;
+    if (!p || !Mission.vinnyCalled || Mission.gateBreached || Mission.phase === 'imprisoned_in_cell' || isFinaleActive()) return;
     const entity = p.inVehicle || p;
     const gate = getPrisonGateCoords();
     const dist = Math.hypot((entity.x || 0) - gate.x, (entity.z || 0) - gate.z);
@@ -1105,6 +1105,8 @@ window.GTA7 = window.GTA7 || {};
     Mission.cameraShake = 42;
     if (Mission.prisonBeacon) Mission.prisonBeacon.visible = false;
 
+    clearPrisonForceField();
+
     if (S && S.prisonGate) {
       S.prisonGate.broken = true;
       if (S.colliders && S.prisonGate.collider) {
@@ -1331,6 +1333,7 @@ window.GTA7 = window.GTA7 || {};
     if (S.prisonGate && S.prisonGate.broken && !Mission.gateBreached) {
       Mission.gateBreached = true;
       Mission.phase = 'breach_and_fight';
+      clearPrisonForceField();
       if (Mission.prisonBeacon) Mission.prisonBeacon.visible = false;
     }
 
@@ -1349,7 +1352,7 @@ window.GTA7 = window.GTA7 || {};
       hideCasinoPhoneAndWalletProps(S.scene);
     }
 
-    if (Mission.vinnyCalled && Mission.phase !== 'imprisoned_in_cell' && !isFinaleActive()) {
+    if (Mission.vinnyCalled && !Mission.gateBreached && Mission.phase !== 'imprisoned_in_cell' && !isFinaleActive()) {
       setPrisonWaypoint(S, p);
       bypassAirbaseForceField(S, p);
     }
@@ -1411,7 +1414,8 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  if (typeof GTA7.handleInteract === 'function') {
+  if (typeof GTA7.handleInteract === 'function' && !GTA7._vinnyInteractWrapped) {
+    GTA7._vinnyInteractWrapped = true;
     const origInteract = GTA7.handleInteract;
     GTA7.handleInteract = function () {
       const S = GTA7.State;
@@ -1449,7 +1453,8 @@ window.GTA7 = window.GTA7 || {};
     };
   }
 
-  if (typeof GTA7.updateStreetLife === 'function') {
+  if (typeof GTA7.updateStreetLife === 'function' && !GTA7._vinnyStreetLifeWrapped) {
+    GTA7._vinnyStreetLifeWrapped = true;
     const origLife = GTA7.updateStreetLife;
     GTA7.updateStreetLife = function () {
       const res = origLife.apply(this, arguments);
