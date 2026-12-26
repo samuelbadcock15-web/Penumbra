@@ -1165,7 +1165,7 @@ window.GTA7 = window.GTA7 || {};
           statusEl.textContent = 'Ringing Vinny...';
           statusEl.style.color = '#facc15';
         }
-        showStoryBanner('📞 Ringing Vinny...', false, '#facc15');
+        showStoryBanner('📞 Ringing Vinny...', true, '#facc15');
         if (Story.callingVinnyTimer) clearTimeout(Story.callingVinnyTimer);
         Story.callingVinnyTimer = setTimeout(() => {
           Story.callingVinnyTimer = null;
@@ -1490,10 +1490,34 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function ensureBanner() {
-    const existing = document.getElementById('four-years-later-banner');
-    if (existing) existing.remove();
-    Story.bannerEl = null;
-    return null;
+    if (Story.bannerEl) return Story.bannerEl;
+    const hud = document.getElementById('hud') || document.body;
+    const el = document.createElement('div');
+    el.id = 'four-years-later-banner';
+    el.style.cssText = [
+      'position:fixed',
+      'top:126px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'background:rgba(10,16,32,0.96)',
+      'border:2px solid #facc15',
+      'color:#f8fafc',
+      'padding:10px 18px',
+      'border-radius:12px',
+      'font-family:monospace',
+      'font-size:12px',
+      'font-weight:800',
+      'letter-spacing:0.4px',
+      'z-index:32',
+      'pointer-events:none',
+      'display:none',
+      'max-width:94vw',
+      'text-align:center',
+      'box-shadow:0 10px 28px rgba(0,0,0,0.78)'
+    ].join(';');
+    hud.appendChild(el);
+    Story.bannerEl = el;
+    return el;
   }
 
   function ensureStoryHudBridge() {
@@ -1556,15 +1580,14 @@ window.GTA7 = window.GTA7 || {};
     if (el.style.display !== 'block') el.style.display = 'block';
   }
 
-  function showStoryBanner(text, speak = false, borderHex = '#facc15') {
-    Story.bannerTimer = 0;
-    if (Story.bannerEl) {
-      Story.bannerEl.remove();
-      Story.bannerEl = null;
+  function showStoryBanner(text, speak = true, borderHex = '#facc15') {
+    const el = ensureBanner();
+    if (el) {
+      el.style.borderColor = borderHex;
+      el.textContent = text;
+      el.style.display = 'block';
+      Story.bannerTimer = 420;
     }
-    const existing = document.getElementById('four-years-later-banner');
-    if (existing) existing.remove();
-
     const audio = GTA7.Audio;
     if (speak && (!audio || !audio.muted) && 'speechSynthesis' in window) {
       try {
@@ -1996,7 +2019,11 @@ window.GTA7 = window.GTA7 || {};
     bindPocketRaycast();
     syncPoliceDrones(S.scene, S);
     guardAgainstForcefield(S, p);
-    ensureBanner();
+
+    if (Story.bannerTimer > 0) {
+      Story.bannerTimer--;
+      if (Story.bannerTimer === 0 && Story.bannerEl) Story.bannerEl.style.display = 'none';
+    }
 
     const px = p.inVehicle ? p.inVehicle.x : p.x;
     const pz = p.inVehicle ? p.inVehicle.z : p.z;
