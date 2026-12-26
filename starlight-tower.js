@@ -26,7 +26,8 @@ window.GTA7 = window.GTA7 || {};
       color: 0xfacc15,
       tracerColor: 0xfef08a,
       jacket: 0x1e293b,
-      accent: 0x38bdf8
+      accent: 0x38bdf8,
+      visor: 0x38bdf8
     },
     shotgun: {
       label: 'SHOTGUN',
@@ -39,7 +40,8 @@ window.GTA7 = window.GTA7 || {};
       color: 0xf97316,
       tracerColor: 0xfdba74,
       jacket: 0x3f1d1d,
-      accent: 0xf97316
+      accent: 0xf97316,
+      visor: 0xfb923c
     },
     rifle: {
       label: 'RIFLE',
@@ -51,7 +53,8 @@ window.GTA7 = window.GTA7 || {};
       color: 0x22c55e,
       tracerColor: 0x86efac,
       jacket: 0x14532d,
-      accent: 0x4ade80
+      accent: 0x4ade80,
+      visor: 0x4ade80
     },
     sniper: {
       label: 'MARKSMAN',
@@ -63,7 +66,8 @@ window.GTA7 = window.GTA7 || {};
       color: 0xa855f7,
       tracerColor: 0xe9d5ff,
       jacket: 0x3b0764,
-      accent: 0xc084fc
+      accent: 0xc084fc,
+      visor: 0xe879f9
     },
     launcher: {
       label: 'ROCKET',
@@ -76,7 +80,8 @@ window.GTA7 = window.GTA7 || {};
       color: 0xef4444,
       tracerColor: 0xf87171,
       jacket: 0x450a0a,
-      accent: 0xef4444
+      accent: 0xef4444,
+      visor: 0xf87171
     }
   };
 
@@ -89,6 +94,16 @@ window.GTA7 = window.GTA7 || {};
     doorW: 10
   };
 
+  // Victor hides inside this sealed rear vault until the prison mission is complete
+  const VICTOR_VAULT = {
+    x: 0,
+    z: -68,
+    w: 34,
+    d: 24,
+    h: 12,
+    doorW: 12
+  };
+
   const Bunker = {
     built: false,
     group: null,
@@ -98,6 +113,9 @@ window.GTA7 = window.GTA7 || {};
     safeRoomBeacon: null,
     safeRoomUnlocked: false,
     safeRoomHealCooldown: 0,
+    victorVaultDoor: null,
+    victorVaultBeacon: null,
+    victorVaultUnlocked: false,
     mayaMesh: null,
     mayaRescued: false,
     animClock: 0,
@@ -180,18 +198,12 @@ window.GTA7 = window.GTA7 || {};
     g.add(ring);
     g.userData.ring = ring;
 
-    // Legs
     addBox(g, 1.0, 1.25, 0.75, 0, 0.62, 0, new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 }));
-    // Jacket (teal/cyan so she stands out immediately)
     addBox(g, 1.35, 1.95, 0.88, 0, 2.15, 0, new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.65 }));
-    // Scarf / accent
     addBox(g, 1.42, 0.32, 0.94, 0, 2.8, 0, new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
-    // Head
     addBox(g, 0.92, 0.92, 0.92, 0, 3.6, 0, new THREE.MeshStandardMaterial({ color: 0xe2b086, roughness: 0.75 }));
-    // Hair
     addBox(g, 0.98, 0.62, 0.98, 0, 3.92, -0.08, new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.9 }));
 
-    // Friendly floating cyan indicator above Maya
     const marker = addBox(g, 0.75, 0.75, 0.75, 0, 4.95, 0, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
     marker.rotation.y = Math.PI / 4;
     marker.rotation.x = Math.PI / 4;
@@ -202,11 +214,21 @@ window.GTA7 = window.GTA7 || {};
 
   function createSoldierMesh(loadout, isBoss = false) {
     const g = new THREE.Group();
-    const scale = isBoss ? 1.75 : 1.0;
+    const scale = isBoss ? 1.85 : 1.05;
+
+    const armorDark = new THREE.MeshStandardMaterial({ color: 0x0b1120, metalness: 0.65, roughness: 0.35 });
+    const armorMat = new THREE.MeshStandardMaterial({
+      color: isBoss ? 0x991b1b : loadout.jacket,
+      metalness: isBoss ? 0.55 : 0.25,
+      roughness: 0.55
+    });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
+    const accentMat = new THREE.MeshBasicMaterial({ color: isBoss ? 0xfacc15 : loadout.accent });
+    const visorMat = new THREE.MeshBasicMaterial({ color: isBoss ? 0xff2a2a : loadout.visor });
 
     if (isBoss) {
       const aura = new THREE.Mesh(
-        new THREE.RingGeometry(4.2, 5.4, 32),
+        new THREE.RingGeometry(4.6, 6.0, 36),
         new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
       );
       aura.rotation.x = -Math.PI / 2;
@@ -216,99 +238,77 @@ window.GTA7 = window.GTA7 || {};
       g.userData.aura = aura;
     }
 
-    const legs = addBox(
-      g,
-      1.1 * scale,
-      1.2 * scale,
-      0.8 * scale,
-      0,
-      0.6 * scale,
-      0,
-      new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85 })
-    );
-    const torso = addBox(
-      g,
-      1.45 * scale,
-      2.1 * scale,
-      0.95 * scale,
-      0,
-      2.2 * scale,
-      0,
-      new THREE.MeshStandardMaterial({ color: isBoss ? 0x7f1d1d : loadout.jacket, roughness: 0.7 })
-    );
-    addBox(
-      g,
-      1.56 * scale,
-      0.38 * scale,
-      1.06 * scale,
-      0,
-      2.65 * scale,
-      0,
-      new THREE.MeshBasicMaterial({ color: isBoss ? 0xfacc15 : loadout.accent })
-    );
-    const head = addBox(
-      g,
-      0.95 * scale,
-      0.95 * scale,
-      0.95 * scale,
-      0,
-      3.75 * scale,
-      0,
-      new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.75 })
-    );
+    // Legs + knee pads
+    const legL = addBox(g, 0.48 * scale, 1.25 * scale, 0.62 * scale, -0.34 * scale, 0.62 * scale, 0, armorDark);
+    const legR = addBox(g, 0.48 * scale, 1.25 * scale, 0.62 * scale, 0.34 * scale, 0.62 * scale, 0, armorDark);
+    addBox(g, 0.54 * scale, 0.32 * scale, 0.72 * scale, -0.34 * scale, 0.92 * scale, 0.05 * scale, accentMat);
+    addBox(g, 0.54 * scale, 0.32 * scale, 0.72 * scale, 0.34 * scale, 0.92 * scale, 0.05 * scale, accentMat);
 
+    // Torso, tactical rig & backpack
+    const torso = addBox(g, 1.52 * scale, 2.05 * scale, 1.0 * scale, 0, 2.22 * scale, 0, armorMat);
+    addBox(g, 1.62 * scale, 0.42 * scale, 1.12 * scale, 0, 2.65 * scale, 0.02 * scale, accentMat);
+    addBox(g, 1.58 * scale, 0.32 * scale, 1.08 * scale, 0, 1.48 * scale, 0, armorDark);
+    addBox(g, 1.12 * scale, 1.45 * scale, 0.52 * scale, 0, 2.25 * scale, -0.68 * scale, armorDark);
+
+    // Shoulder pauldrons (spiked for Victor)
+    addBox(g, 0.68 * scale, 0.62 * scale, 1.16 * scale, -1.04 * scale, 2.98 * scale, 0, isBoss ? goldMat : armorMat);
+    addBox(g, 0.68 * scale, 0.62 * scale, 1.16 * scale, 1.04 * scale, 2.98 * scale, 0, isBoss ? goldMat : armorMat);
     if (isBoss) {
-      addBox(g, 1.25 * scale, 0.45 * scale, 1.25 * scale, 0, 4.35 * scale, 0, new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      addBox(g, 0.34 * scale, 1.1 * scale, 0.34 * scale, -1.16 * scale, 3.68 * scale, 0, goldMat);
+      addBox(g, 0.34 * scale, 1.1 * scale, 0.34 * scale, 1.16 * scale, 3.68 * scale, 0, goldMat);
+      // Twin thruster packs
+      addBox(g, 0.44 * scale, 0.95 * scale, 0.44 * scale, -0.45 * scale, 2.2 * scale, -1.02 * scale, goldMat);
+      addBox(g, 0.44 * scale, 0.95 * scale, 0.44 * scale, 0.45 * scale, 2.2 * scale, -1.02 * scale, goldMat);
     }
 
+    // Helmet + glowing visor
+    const head = addBox(g, 0.98 * scale, 0.98 * scale, 1.02 * scale, 0, 3.78 * scale, 0, isBoss ? armorDark : armorMat);
+    addBox(g, 0.92 * scale, 0.28 * scale, 0.25 * scale, 0, 3.82 * scale, 0.48 * scale, visorMat);
+    if (isBoss) {
+      const crown = addBox(g, 1.45 * scale, 0.48 * scale, 0.48 * scale, 0, 5.45 * scale, 0, goldMat);
+      crown.rotation.z = Math.PI;
+      g.userData.crown = crown;
+    }
+
+    // Distinct weapons per archetype
     if (loadout.label === 'ROCKET') {
       const tube = addBox(
         g,
-        0.58 * scale,
-        0.58 * scale,
-        4.8 * scale,
-        0.92 * scale,
-        2.95 * scale,
-        1.45 * scale,
-        new THREE.MeshStandardMaterial({ color: 0x14532d, metalness: 0.6, roughness: 0.35 }),
+        0.62 * scale,
+        0.62 * scale,
+        5.0 * scale,
+        0.95 * scale,
+        3.02 * scale,
+        1.35 * scale,
+        new THREE.MeshStandardMaterial({ color: 0x14532d, metalness: 0.65, roughness: 0.3 }),
         'rocketLauncherTube'
       );
-      addBox(
-        g,
-        0.72 * scale,
-        0.72 * scale,
-        0.75 * scale,
-        0,
-        0,
-        2.2 * scale,
-        new THREE.MeshBasicMaterial({ color: 0xef4444 })
-      ).parent = tube;
+      addBox(g, 0.78 * scale, 0.78 * scale, 0.75 * scale, 0, 0, 2.35 * scale, visorMat).parent = tube;
+      addBox(g, 0.36 * scale, 0.36 * scale, 0.9 * scale, 0, 0.55 * scale, 0.4 * scale, goldMat).parent = tube;
+    } else if (loadout.label === 'MARKSMAN') {
+      addBox(g, 0.22 * scale, 0.26 * scale, 3.8 * scale, 0.76 * scale, 2.38 * scale, 1.25 * scale, armorDark);
+      addBox(g, 0.26 * scale, 0.26 * scale, 1.1 * scale, 0.76 * scale, 2.66 * scale, 0.85 * scale, accentMat);
+    } else if (loadout.label === 'SHOTGUN') {
+      addBox(g, 0.34 * scale, 0.36 * scale, 2.25 * scale, 0.76 * scale, 2.36 * scale, 0.95 * scale, armorDark);
+      addBox(g, 0.36 * scale, 0.24 * scale, 0.85 * scale, 0.76 * scale, 2.18 * scale, 1.35 * scale, accentMat);
     } else {
-      const len = loadout.label === 'MARKSMAN' ? 3.2 : loadout.label === 'SHOTGUN' ? 2.1 : 1.7;
-      addBox(
-        g,
-        0.24 * scale,
-        0.28 * scale,
-        len * scale,
-        0.75 * scale,
-        2.35 * scale,
-        0.9 * scale,
-        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.25 })
-      );
+      addBox(g, 0.24 * scale, 0.28 * scale, 1.95 * scale, 0.76 * scale, 2.36 * scale, 0.95 * scale, armorDark);
+      addBox(g, 0.28 * scale, 0.28 * scale, 0.55 * scale, 0.76 * scale, 2.36 * scale, 2.02 * scale, accentMat);
     }
 
     const hpBar = addBox(
       g,
-      (isBoss ? 5.2 : 1.8) * scale,
-      isBoss ? 0.42 : 0.24,
+      (isBoss ? 5.6 : 1.9) * scale,
+      isBoss ? 0.44 : 0.24,
       0.26,
       0,
-      (isBoss ? 5.65 : 4.75) * scale,
+      (isBoss ? 6.15 : 4.85) * scale,
       0,
       new THREE.MeshBasicMaterial({ color: isBoss ? 0xef4444 : loadout.color })
     );
     g.userData.hpBar = hpBar;
-    g.userData.legs = legs;
+    g.userData.legL = legL;
+    g.userData.legR = legR;
     g.userData.torso = torso;
     g.userData.head = head;
     return g;
@@ -559,9 +559,11 @@ window.GTA7 = window.GTA7 || {};
         hp: loadout.hp,
         maxHp: loadout.hp,
         alive: true,
+        dormant: false,
         state: 'cover',
         coverIdx: idx % Math.max(1, Bunker.coverSpots.length),
         cooldown: 15 + (idx % 35),
+        ramCooldown: 0,
         strafeDir: idx % 2 === 0 ? 1 : -1,
         hitFlash: 0,
         telegraph: 0
@@ -570,9 +572,10 @@ window.GTA7 = window.GTA7 || {};
       Bunker.enemies.push(enemyObj);
     });
 
+    // Victor starts LOCKED inside the rear bunker vault until the prison mission is complete
     const bossLoadout = ENEMY_LOADOUTS.launcher;
     const bossMesh = createSoldierMesh(bossLoadout, true);
-    bossMesh.position.set(0, roofY, roofCenterZ);
+    bossMesh.position.set(VICTOR_VAULT.x, 0, VICTOR_VAULT.z);
     bossMesh.name = 'victorRoofRocketBoss';
     grp.add(bossMesh);
 
@@ -581,19 +584,55 @@ window.GTA7 = window.GTA7 || {};
       weaponKey: 'launcher',
       loadout: bossLoadout,
       mesh: bossMesh,
-      x: 0,
-      y: roofY,
-      z: roofCenterZ,
+      x: VICTOR_VAULT.x,
+      y: 0,
+      z: VICTOR_VAULT.z,
       hp: 650,
       maxHp: 650,
       alive: true,
+      dormant: true,
+      deployedToRoof: false,
       cooldown: 55,
+      ramCooldown: 0,
       strafeDir: 1,
       hitFlash: 0,
       telegraph: 0
     };
     registerAimTarget(bossMesh, bossObj);
     Bunker.victorBoss = bossObj;
+  }
+
+  function buildVictorVault(grp, wallMat, steelMat, alertMat) {
+    const { x: vx, z: vz, w, d, h, doorW } = VICTOR_VAULT;
+    const wallT = 3.0;
+    const segW = (w - doorW) / 2;
+
+    addBox(grp, w + 4, 0.5, d + 4, vx, 0.25, vz, steelMat, 'victorVaultFloor');
+    addBox(grp, w + 2, 1.8, d + 2, vx, h + 0.9, vz, wallMat, 'victorVaultRoof');
+
+    addSolidBox(grp, w, h, wallT, vx, h / 2, vz - d / 2, wallMat, 'victorVaultWallN');
+    addSolidBox(grp, wallT, h, d, vx - w / 2, h / 2, vz, wallMat, 'victorVaultWallW');
+    addSolidBox(grp, wallT, h, d, vx + w / 2, h / 2, vz, wallMat, 'victorVaultWallE');
+
+    addSolidBox(grp, segW, h, wallT, vx - (w / 2 - segW / 2), h / 2, vz + d / 2, wallMat, 'victorVaultWallFL');
+    addSolidBox(grp, segW, h, wallT, vx + (w / 2 - segW / 2), h / 2, vz + d / 2, wallMat, 'victorVaultWallFR');
+
+    const doorBuilt = addSolidBox(
+      grp,
+      doorW,
+      h - 0.5,
+      2.2,
+      vx,
+      (h - 0.5) / 2,
+      vz + d / 2,
+      alertMat,
+      'victorVaultDoor',
+      true
+    );
+    Bunker.victorVaultDoor = doorBuilt;
+
+    const beacon = addBox(grp, doorW + 3, 1.2, 2.4, vx, h + 0.7, vz + d / 2, alertMat, 'victorVaultBeacon');
+    Bunker.victorVaultBeacon = beacon;
   }
 
   function buildRoofSafeRoom(grp, roofY, wallMat, steelMat, safeMat, cyanMat, alertMat) {
@@ -631,7 +670,6 @@ window.GTA7 = window.GTA7 || {};
     const pad = addBox(grp, 10, 0.3, 10, sx, roofY + 0.55, sz, cyanMat, 'safeRoomMedPad');
     pad.raycast = () => {};
 
-    // Place Maya alive inside the safe room
     const maya = createMayaMesh();
     maya.position.set(sx, roofY + 0.35, sz - 2);
     grp.add(maya);
@@ -688,6 +726,8 @@ window.GTA7 = window.GTA7 || {};
     addSolidBox(grp, 4, 10, 44, 68, 5, -18, darkMat, 'bunkerRoomWallR');
     addSolidBox(grp, 44, 5, 8, 0, 2.5, -52, steelMat, 'bossBarricade');
     addBox(grp, 44, 0.8, 1.2, 0, 5.2, -48, alertMat);
+
+    buildVictorVault(grp, wallMat, steelMat, alertMat);
 
     [
       [-26, 52], [26, 52],
@@ -777,13 +817,37 @@ window.GTA7 = window.GTA7 || {};
       syncStateAndColliders();
     }
 
+    if (unlocked !== Bunker.victorVaultUnlocked) {
+      Bunker.victorVaultUnlocked = unlocked;
+      if (Bunker.victorVaultDoor) {
+        Bunker.victorVaultDoor.collider.disabled = unlocked;
+        Bunker.victorVaultDoor.mesh.position.y = unlocked
+          ? VICTOR_VAULT.h + 6.5
+          : (VICTOR_VAULT.h - 0.5) / 2;
+      }
+      if (Bunker.victorVaultBeacon && Bunker.victorVaultBeacon.material) {
+        Bunker.victorVaultBeacon.material.color.setHex(unlocked ? 0x4ade80 : 0xef4444);
+      }
+      if (Bunker.victorBoss && Bunker.victorBoss.alive) {
+        Bunker.victorBoss.dormant = !unlocked;
+        if (unlocked && !Bunker.victorBoss.deployedToRoof) {
+          const roofCenterZ = -BUNKER_CONFIG.d / 2 + 52;
+          Bunker.victorBoss.deployedToRoof = true;
+          Bunker.victorBoss.x = 0;
+          Bunker.victorBoss.y = BUNKER_CONFIG.roofY;
+          Bunker.victorBoss.z = roofCenterZ;
+          Bunker.victorBoss.mesh.position.set(0, BUNKER_CONFIG.roofY, roofCenterZ);
+        }
+      }
+      syncStateAndColliders();
+    }
+
     if (Bunker.mayaMesh) {
       const m = Bunker.mayaMesh.userData.marker;
       if (m) {
         m.rotation.y += 0.05;
         m.position.y = 4.95 + Math.sin(Bunker.animClock * 2) * 0.28;
       }
-      // Maya turns to face the player when they enter the safe room
       if (Bunker.onRoof) {
         Bunker.mayaMesh.rotation.y = Math.atan2(localX - SAFE_ROOM.x, localZ - (SAFE_ROOM.z - 2));
       }
@@ -803,7 +867,6 @@ window.GTA7 = window.GTA7 || {};
         Bunker.safeRoomHealCooldown = 45;
       }
 
-      // Finding Maya alive after Victor is defeated triggers the closing credits ending
       const victorDown = Bunker.victorBoss && !Bunker.victorBoss.alive;
       if (victorDown && !Bunker.mayaRescued) {
         Bunker.mayaRescued = true;
@@ -914,12 +977,14 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function damageEnemyTarget(target, amount) {
-    if (!target || !target.alive) return;
+    if (!target || !target.alive || target.dormant) return;
     target.hp -= amount;
     target.hitFlash = 6;
     if (target.hp <= 0) {
       target.hp = 0;
       target.alive = false;
+      target.ramCooldown = 0;
+      target.mesh.scale.setScalar(1.0);
       target.mesh.rotation.x = Math.PI / 2;
       target.mesh.position.y = target.y + 0.55;
       if (target === Bunker.victorBoss) {
@@ -941,7 +1006,7 @@ window.GTA7 = window.GTA7 || {};
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
 
-    const candidates = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive);
+    const candidates = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive && !t.dormant);
     let bestTarget = null;
     let bestDist = 195;
 
@@ -988,8 +1053,13 @@ window.GTA7 = window.GTA7 || {};
     const cz = car.z || 0;
     const hitRadius = 6.5;
 
-    const targets = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive);
+    const targets = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive && !t.dormant);
     targets.forEach((t) => {
+      if (t.ramCooldown > 0) {
+        t.ramCooldown--;
+        return;
+      }
+
       const wx = BUNKER_CONFIG.x + t.x;
       const wy = t.y;
       const wz = BUNKER_CONFIG.z + t.z;
@@ -999,15 +1069,21 @@ window.GTA7 = window.GTA7 || {};
       const dz = wz - cz;
       const dist = Math.hypot(dx, dz);
       if (dist < hitRadius) {
-        damageEnemyTarget(t, Math.max(45, speed * 140));
-        const nx = dx / (dist || 1);
-        const nz = dz / (dist || 1);
-        t.x += nx * 4.5;
-        t.z += nz * 4.5;
-        const pushed = pushOutFromSolids(t.x, t.z, t.y, 1.0);
-        t.x = pushed.x;
-        t.z = pushed.z;
-        t.mesh.position.set(t.x, t.y, t.z);
+        t.ramCooldown = 20;
+        const dmg = Math.max(45, speed * 140);
+        const willDie = t.hp - dmg <= 0;
+        damageEnemyTarget(t, dmg);
+
+        if (!willDie) {
+          const nx = dx / (dist || 1);
+          const nz = dz / (dist || 1);
+          t.x += nx * 2.5;
+          t.z += nz * 2.5;
+          const pushed = pushOutFromSolids(t.x, t.z, t.y, 1.0);
+          t.x = pushed.x;
+          t.z = pushed.z;
+          t.mesh.position.set(t.x, t.y, t.z);
+        }
       }
     });
   }
@@ -1059,6 +1135,13 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  function animateSoldierStride(mesh, phase, speed) {
+    if (!mesh || !mesh.userData) return;
+    const swing = Math.sin(phase) * Math.min(0.65, speed * 1.4);
+    if (mesh.userData.legL) mesh.userData.legL.rotation.x = swing;
+    if (mesh.userData.legR) mesh.userData.legR.rotation.x = -swing;
+  }
+
   function updateEnemies(p) {
     const ent = p.inVehicle || p;
     const px = ent.x || 0;
@@ -1071,7 +1154,10 @@ window.GTA7 = window.GTA7 || {};
     const activeFight = distToBunker < 275 && !Bunker.gameComplete;
 
     Bunker.enemies.forEach((en) => {
-      if (!en.alive) return;
+      if (!en.alive) {
+        if (en.ramCooldown > 0) en.ramCooldown--;
+        return;
+      }
 
       const worldX = BUNKER_CONFIG.x + en.x;
       const worldY = en.y;
@@ -1080,7 +1166,7 @@ window.GTA7 = window.GTA7 || {};
 
       if (en.hitFlash > 0) {
         en.hitFlash--;
-        en.mesh.scale.setScalar(1.06);
+        en.mesh.scale.setScalar(1.08);
       } else {
         en.mesh.scale.setScalar(1.0);
       }
@@ -1121,6 +1207,7 @@ window.GTA7 = window.GTA7 || {};
         en.x = pushed.x;
         en.z = pushed.z;
         en.mesh.position.set(en.x, en.y, en.z);
+        animateSoldierStride(en.mesh, Bunker.animClock * 4.5 + en.id, en.loadout.speed);
       }
 
       if (en.cooldown > 0) {
@@ -1149,17 +1236,27 @@ window.GTA7 = window.GTA7 || {};
     });
 
     const boss = Bunker.victorBoss;
-    if (boss && activeFight) {
-      const worldBX = BUNKER_CONFIG.x + boss.x;
-      const worldBZ = BUNKER_CONFIG.z + boss.z;
-      const bossDist = Math.hypot(px - worldBX, pz - worldBZ);
-
+    if (boss) {
       if (boss.hitFlash > 0) boss.hitFlash--;
       if (boss.mesh.userData.hpBar) {
         boss.mesh.userData.hpBar.scale.x = Math.max(0.02, boss.hp / boss.maxHp);
       }
+      if (boss.mesh.userData.aura) {
+        boss.mesh.userData.aura.rotation.z += 0.04;
+      }
+      if (boss.mesh.userData.crown) {
+        boss.mesh.userData.crown.position.y = 5.45 + Math.sin(Bunker.animClock * 2.5) * 0.35;
+      }
 
-      if (boss.alive) {
+      if (!boss.alive && boss.ramCooldown > 0) {
+        boss.ramCooldown--;
+      }
+
+      if (boss.alive && !boss.dormant && activeFight) {
+        const worldBX = BUNKER_CONFIG.x + boss.x;
+        const worldBZ = BUNKER_CONFIG.z + boss.z;
+        const bossDist = Math.hypot(px - worldBX, pz - worldBZ);
+
         boss.mesh.rotation.y = Math.atan2(px - worldBX, pz - worldBZ);
         boss.x += boss.strafeDir * 0.24;
         if (Math.abs(boss.x) > 36) boss.strafeDir *= -1;
@@ -1167,6 +1264,7 @@ window.GTA7 = window.GTA7 || {};
         boss.x = pushedBoss.x;
         boss.z = pushedBoss.z;
         boss.mesh.position.set(boss.x, boss.y, boss.z);
+        animateSoldierStride(boss.mesh, Bunker.animClock * 3.8, 0.24);
 
         if (boss.cooldown > 0) {
           boss.cooldown--;
