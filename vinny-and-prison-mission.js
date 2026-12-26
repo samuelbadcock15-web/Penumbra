@@ -1,0 +1,829 @@
+window.GTA7 = window.GTA7 || {};
+
+(function () {
+  const CASINO_MEET = {
+    x: -1425,
+    z: -302,
+    radius: 10
+  };
+
+  // Unused green space near the airport in the first area (adjust x/z if needed)
+  const PRISON_POS = {
+    name: 'TARTARUS SUPERMAX PENITENTIARY',
+    x: 920,
+    z: -640,
+    w: 220,
+    d: 190,
+    gateOffsetZ: 97, // Front gate south edge
+    breachRadius: 22,
+    cellCenterX: 0,
+    cellCenterZ: -64 // Deep inside the ground-floor rear block
+  };
+
+  const Mission = {
+    prisonBuilt: false,
+    prisonGroup: null,
+    gateBarsGroup: null,
+    gateBreached: false,
+    gateShards: [],
+    vinnySpawned: false,
+    vinnyMesh: null,
+    vinnyRing: null,
+    victorMesh: null,
+    victorRing: null,
+    cellDoorBars: null,
+    cellLocked: false,
+    prisonBeacon: null,
+    prisonRing: null,
+    guards: [],
+    guardAttackCooldown: 0,
+    playerSwingTimer: 0,
+    phase: 'waiting_for_timeskip', // 'waiting_for_timeskip' | 'meet_vinny' | 'drive_to_prison' | 'breach_and_fight' | 'free_victor' | 'imprisoned_in_cell'
+    bannerTimer: 0,
+    bannerEl: null,
+    cellHudEl: null,
+    clockPhase: 0,
+    cameraShake: 0
+  };
+
+  function ensureBanner() {
+    if (Mission.bannerEl) return Mission.bannerEl;
+    const hud = document.getElementById('hud') || document.body;
+    const el = document.createElement('div');
+    el.id = 'vinny-prison-banner';
+    el.style.cssText = [
+      'position:fixed',
+      'top:174px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'background:rgba(10,16,32,0.96)',
+      'border:2px solid #06b6d4',
+      'color:#f8fafc',
+      'padding:9px 18px',
+      'border-radius:12px',
+      'font-family:monospace',
+      'font-size:12px',
+      'font-weight:800',
+      'z-index:33',
+      'pointer-events:none',
+      'display:none',
+      'max-width:94vw',
+      'text-align:center',
+      'box-shadow:0 10px 26px rgba(0,0,0,0.75)'
+    ].join(';');
+    hud.appendChild(el);
+    Mission.bannerEl = el;
+    return el;
+  }
+
+  function ensureCellHud() {
+    if (Mission.cellHudEl) return Mission.cellHudEl;
+    const hud = document.getElementById('hud') || document.body;
+    const el = document.createElement('div');
+    el.id = 'tartarus-cell-hud';
+    el.style.cssText = [
+      'position:fixed',
+      'bottom:132px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'background:rgba(28,8,12,0.95)',
+      'border:2px solid #ef4444',
+      'color:#fecaca',
+      'padding:10px 18px',
+      'border-radius:12px',
+      'font-family:monospace',
+      'font-size:12px',
+      'font-weight:900',
+      'z-index:36',
+      'display:none',
+      'text-align:center',
+      'box-shadow:0 12px 30px rgba(0,0,0,0.85)'
+    ].join(';');
+    el.textContent = 'LOCKED IN TARTARUS CELL #09 • DOUBLE-CROSSED BY VICTOR';
+    hud.appendChild(el);
+    Mission.cellHudEl = el;
+    return el;
+  }
+
+  function showBanner(text, borderHex = '#06b6d4', speak = true) {
+    const el = ensureBanner();
+    el.style.borderColor = borderHex;
+    el.textContent = text;
+    el.style.display = 'block';
+    Mission.bannerTimer = 420;
+
+    const audio = GTA7.Audio;
+    if (speak && (!audio || !audio.muted) && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.02;
+        u.pitch = 0.88;
+        u.volume = 0.85;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+  }
+
+  function isFourYearsLaterActive(S, p) {
+    if (!S && !p) return false;
+    return Boolean(
+      (S &&
+        (S.currentMission === 'four_years_later_royal_mirage' ||
+          S.fourYearsLater ||
+          S.timeskipYears === 4 ||
+          S.homeWakeup ||
+          S.playerRetired ||
+          (S.siegeReport && S.siegeReport.cleared))) ||
+        (p && p.retired)
+    );
+  }
+
+  function makeFallbackHumanMesh(jacketHex, accentHex, pantsHex = 0x0f172a) {
+    const g = new THREE.Group();
+    const coat = new THREE.Mesh(
+      new THREE.BoxGeometry(1.35, 2.25, 0.9),
+      new THREE.MeshStandardMaterial({ color: jacketHex, roughness: 0.72 })
+    );
+    coat.position.y = 1.65;
+    const head = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.92, 0.92),
+      new THREE.MeshStandardMaterial({ color: 0xe0ac69 })
+    );
+    head.position.y = 3.25;
+    const legs = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 1.1, 0.75),
+      new THREE.MeshStandardMaterial({ color: pantsHex, roughness: 0.85 })
+    );
+    legs.position.y = 0.55;
+    const trim = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.28, 0.95),
+      new THREE.MeshBasicMaterial({ color: accentHex })
+    );
+    trim.position.y = 2.25;
+    g.add(coat, head, legs, trim);
+    return g;
+  }
+
+  function createMeleeWeapon(kind) {
+    const grp = new THREE.Group();
+    if (kind === 'sword') {
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 2.6, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 })
+      );
+      blade.position.y = 1.4;
+      const guard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.16, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.3 })
+      );
+      guard.position.y = 0.1;
+      grp.add(blade, guard);
+    } else {
+      const baton = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.1, 1.75, 10),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.35 })
+      );
+      baton.position.y = 0.85;
+      grp.add(baton);
+    }
+    return grp;
+  }
+
+  function spawnVinnyOutsideCasino(scene) {
+    if (!scene || !window.THREE) return;
+    if (Mission.vinnySpawned && Mission.vinnyMesh && Mission.vinnyMesh.parent === scene) return;
+    Mission.vinnySpawned = true;
+
+    const createMesh =
+      GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function'
+        ? (opts) => GTA7.Models.createHumanMesh(opts)
+        : (opts) => makeFallbackHumanMesh(opts.jacketHex, opts.accentHex, opts.pantsHex);
+
+    const mesh = createMesh({
+      isPlayer: false,
+      jacketHex: 0x111827,
+      accentHex: 0xef4444,
+      pantsHex: 0x090d16,
+      skinHex: 0xe0ac69,
+      hairHex: 0x3f3f46
+    });
+
+    const groundY =
+      typeof GTA7.getSurfaceHeightAt === 'function'
+        ? GTA7.getSurfaceHeightAt(CASINO_MEET.x, CASINO_MEET.z, 0)
+        : 0;
+
+    mesh.position.set(CASINO_MEET.x, groundY, CASINO_MEET.z);
+    mesh.name = 'vinnyMorettiNPC';
+    mesh.userData = mesh.userData || {};
+    mesh.userData.isVinny = true;
+    scene.add(mesh);
+    Mission.vinnyMesh = mesh;
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.6, 2.3, 28),
+      new THREE.MeshBasicMaterial({ color: 0x06b6d4, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(CASINO_MEET.x, groundY + 0.25, CASINO_MEET.z);
+    ring.raycast = () => {};
+    scene.add(ring);
+    Mission.vinnyRing = ring;
+
+    if (Mission.phase === 'waiting_for_timeskip') {
+      Mission.phase = 'meet_vinny';
+    }
+  }
+
+  function spawnMeleeGuard(parentGrp, x, z, kind, idx) {
+    const createMesh =
+      GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function'
+        ? (opts) => GTA7.Models.createHumanMesh(opts)
+        : (opts) => makeFallbackHumanMesh(opts.jacketHex, opts.accentHex, opts.pantsHex);
+
+    const mesh = createMesh({
+      isPlayer: false,
+      jacketHex: kind === 'sword' ? 0x312e81 : 0x1e293b,
+      accentHex: kind === 'sword' ? 0xfacc15 : 0x38bdf8,
+      pantsHex: 0x090d16,
+      skinHex: 0xd9a066,
+      hairHex: 0x111827
+    });
+
+    const weapon = createMeleeWeapon(kind);
+    weapon.position.set(0.85, 1.9, 0.75);
+    weapon.rotation.x = Math.PI / 3;
+    mesh.add(weapon);
+
+    mesh.position.set(x, 0, z);
+    mesh.name = `tartarusMeleeGuard_${idx}`;
+    parentGrp.add(mesh);
+
+    return {
+      id: idx,
+      kind,
+      mesh,
+      weapon,
+      hp: kind === 'sword' ? 120 : 90,
+      alive: true,
+      swingPhase: idx * 0.7,
+      hitCooldown: 0
+    };
+  }
+
+  function buildPrisonCompound(scene) {
+    if (!scene || !window.THREE || Mission.prisonBuilt) return;
+    Mission.prisonBuilt = true;
+
+    const { x: px, z: pz, w, d, gateOffsetZ, cellCenterX, cellCenterZ } = PRISON_POS;
+    const grp = new THREE.Group();
+    grp.name = 'tartarusSupermaxCompound';
+    grp.position.set(px, 0, pz);
+    Mission.prisonGroup = grp;
+
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 });
+    const barMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.25 });
+    const wireMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    const alertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+    // Massive single-level ground floor slab
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), floorMat);
+    floor.position.y = 0.15;
+    floor.raycast = () => {};
+    grp.add(floor);
+
+    // Perimeter walls (all ground floor, open 26-unit south gate)
+    const wallH = 15;
+    const wallT = 3.5;
+    const gateW = 26;
+    const segW = (w - gateW) / 2;
+
+    const northWall = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, wallT), wallMat);
+    northWall.position.set(0, wallH / 2, -d / 2);
+
+    const westWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, d), wallMat);
+    westWall.position.set(-w / 2, wallH / 2, 0);
+
+    const eastWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, d), wallMat);
+    eastWall.position.set(w / 2, wallH / 2, 0);
+
+    const southLeft = new THREE.Mesh(new THREE.BoxGeometry(segW, wallH, wallT), wallMat);
+    southLeft.position.set(-(w / 2 - segW / 2), wallH / 2, d / 2);
+
+    const southRight = new THREE.Mesh(new THREE.BoxGeometry(segW, wallH, wallT), wallMat);
+    southRight.position.set(w / 2 - segW / 2, wallH / 2, d / 2);
+
+    const northWire = new THREE.Mesh(new THREE.BoxGeometry(w, 1.0, 1.0), wireMat);
+    northWire.position.set(0, wallH + 0.6, -d / 2);
+
+    // Breakable front gate bars (smash straight through!)
+    const gateGroup = new THREE.Group();
+    gateGroup.position.set(0, 0, d / 2);
+    for (let i = -5; i <= 5; i++) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 12.5, 8), barMat);
+      bar.position.set(i * 2.1, 6.25, 0);
+      gateGroup.add(bar);
+    }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(gateW + 2, 2.8, wallT + 1.2), darkMat);
+    lintel.position.set(0, 13.5, 0);
+    const titlePlate = new THREE.Mesh(new THREE.BoxGeometry(24, 1.8, 0.7), alertMat);
+    titlePlate.position.set(0, 15.8, 1.8);
+    gateGroup.add(lintel, titlePlate);
+    grp.add(gateGroup);
+    Mission.gateBarsGroup = gateGroup;
+
+    // Ground-floor massive interior walls & corridors (wide lanes so player/cars can push in)
+    const addInteriorWall = (bx, bz, bw, bd) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, 10, bd), concreteMat);
+      m.position.set(bx, 5, bz);
+      grp.add(m);
+    };
+
+    // Intake chokepoint dividers
+    addInteriorWall(-58, 54, 72, 4);
+    addInteriorWall(58, 54, 72, 4);
+
+    // Central rotunda pillars
+    [
+      [-34, 14],
+      [34, 14],
+      [-34, -26],
+      [34, -26]
+    ].forEach(([cx, cz]) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(10, 11, 10), darkMat);
+      pillar.position.set(cx, 5.5, cz);
+      grp.add(pillar);
+    });
+
+    // East & West cell blocks (ground floor)
+    addInteriorWall(-78, -6, 36, 6);
+    addInteriorWall(78, -6, 36, 6);
+    addInteriorWall(-78, -48, 36, 6);
+    addInteriorWall(78, -48, 36, 6);
+
+    // Deep rear Supermax Cellblock (houses Victor at cellCenterX, cellCenterZ)
+    const cellW = 34;
+    const cellD = 26;
+    const cellBack = new THREE.Mesh(new THREE.BoxGeometry(cellW, 10, 3), wallMat);
+    cellBack.position.set(cellCenterX, 5, cellCenterZ - cellD / 2);
+    const cellLeft = new THREE.Mesh(new THREE.BoxGeometry(3, 10, cellD), wallMat);
+    cellLeft.position.set(cellCenterX - cellW / 2, 5, cellCenterZ);
+    const cellRight = new THREE.Mesh(new THREE.BoxGeometry(3, 10, cellD), wallMat);
+    cellRight.position.set(cellCenterX + cellW / 2, 5, cellCenterZ);
+    grp.add(cellBack, cellLeft, cellRight);
+
+    // Cell front bars (closes & locks after Victor shoves you inside!)
+    const cellDoorGroup = new THREE.Group();
+    cellDoorGroup.position.set(cellCenterX, 0, cellCenterZ + cellD / 2);
+    for (let i = -6; i <= 6; i++) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 9.5, 8), barMat);
+      bar.position.set(i * 2.2, 4.75, 0);
+      cellDoorGroup.add(bar);
+    }
+    grp.add(cellDoorGroup);
+    Mission.cellDoorBars = cellDoorGroup;
+
+    // 4 Corner guard towers
+    [
+      [-w / 2, -d / 2],
+      [w / 2, -d / 2],
+      [-w / 2, d / 2],
+      [w / 2, d / 2]
+    ].forEach(([cx, cz]) => {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(10, 26, 10), concreteMat);
+      tower.position.set(cx, 13, cz);
+      const beacon = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.0, 2.0), goldMat);
+      beacon.position.set(cx, 27.5, cz);
+      grp.add(tower, beacon);
+    });
+
+    // Gate beacon
+    const beaconGrp = new THREE.Group();
+    beaconGrp.position.set(0, 0, gateOffsetZ);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(5.5, 7.6, 32),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.35;
+    ring.raycast = () => {};
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 1.3, 48, 16),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.28 })
+    );
+    pillar.position.y = 24;
+    pillar.raycast = () => {};
+    beaconGrp.add(ring, pillar);
+    beaconGrp.visible = false;
+    grp.add(beaconGrp);
+    Mission.prisonBeacon = beaconGrp;
+    Mission.prisonRing = ring;
+
+    // Spawn melee-only guards (batons & swords — NO GUNS)
+    const guardSpawns = [
+      [-12, 74, 'baton'],
+      [12, 74, 'baton'],
+      [-26, 42, 'sword'],
+      [26, 42, 'sword'],
+      [0, 22, 'baton'],
+      [-48, -4, 'sword'],
+      [48, -4, 'sword'],
+      [-18, -28, 'baton'],
+      [18, -28, 'baton'],
+      [-12, -45, 'sword'],
+      [12, -45, 'sword']
+    ];
+    Mission.guards = guardSpawns.map(([gx, gz, kind], idx) => spawnMeleeGuard(grp, gx, gz, kind, idx));
+
+    // Spawn Victor deep inside the rear cellblock
+    const victorMesh = makeFallbackHumanMesh(0x7f1d1d, 0xfacc15, 0x111827);
+    victorMesh.position.set(cellCenterX, 0, cellCenterZ - 3);
+    victorMesh.name = 'victorPrisonerNPC';
+    grp.add(victorMesh);
+    Mission.victorMesh = victorMesh;
+
+    const vRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.0, 2.8, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+    );
+    vRing.rotation.x = -Math.PI / 2;
+    vRing.position.set(cellCenterX, 0.35, cellCenterZ - 3);
+    vRing.raycast = () => {};
+    grp.add(vRing);
+    Mission.victorRing = vRing;
+
+    scene.add(grp);
+  }
+
+  function setPrisonWaypoint(S, p) {
+    const gx = PRISON_POS.x;
+    const gz = PRISON_POS.z + PRISON_POS.gateOffsetZ;
+    if (S) {
+      S.missionMarker = 'M';
+      S.missionStage = 'drive_vinny_to_tartarus';
+      S.activeObjective = {
+        id: 'tartarus_prison_run',
+        marker: 'M',
+        label: `M — ${PRISON_POS.name}`,
+        x: gx,
+        z: gz,
+        targetName: PRISON_POS.name
+      };
+      S.waypoint = { x: gx, z: gz, label: `M: ${PRISON_POS.name}` };
+      S.mMarker = { letter: 'M', x: gx, z: gz, title: PRISON_POS.name };
+    }
+    if (p) {
+      p.objectiveMarker = 'M';
+      p.objectiveTarget = { x: gx, z: gz, label: PRISON_POS.name };
+    }
+    if (Mission.prisonBeacon) Mission.prisonBeacon.visible = true;
+  }
+
+  function getDistToVinny(p) {
+    if (!p || !Mission.vinnyMesh) return Infinity;
+    const vx = Mission.vinnyMesh.position.x;
+    const vz = Mission.vinnyMesh.position.z;
+    const px = p.inVehicle ? p.inVehicle.x : p.x;
+    const pz = p.inVehicle ? p.inVehicle.z : p.z;
+    return Math.hypot((px || 0) - vx, (pz || 0) - vz);
+  }
+
+  function getDistToPrisonGate(p) {
+    if (!p) return Infinity;
+    const gx = PRISON_POS.x;
+    const gz = PRISON_POS.z + PRISON_POS.gateOffsetZ;
+    const px = p.inVehicle ? p.inVehicle.x : p.x;
+    const pz = p.inVehicle ? p.inVehicle.z : p.z;
+    return Math.hypot((px || 0) - gx, (pz || 0) - gz);
+  }
+
+  function getDistToVictorLocal(p) {
+    if (!p || !Mission.victorMesh) return Infinity;
+    const vx = PRISON_POS.x + Mission.victorMesh.position.x;
+    const vz = PRISON_POS.z + Mission.victorMesh.position.z;
+    const px = p.inVehicle ? p.inVehicle.x : p.x;
+    const pz = p.inVehicle ? p.inVehicle.z : p.z;
+    return Math.hypot((px || 0) - vx, (pz || 0) - vz);
+  }
+
+  function pickupVinny(S, p) {
+    Mission.phase = 'drive_to_prison';
+    if (Mission.vinnyRing) Mission.vinnyRing.visible = false;
+    setPrisonWaypoint(S, p);
+    showBanner(
+      'VINNY: "Smash straight through Tartarus Supermax gates and get Victor out!"',
+      '#ef4444',
+      true
+    );
+  }
+
+  function breachTartarusGates(S, p) {
+    if (Mission.gateBreached) return;
+    Mission.gateBreached = true;
+    Mission.phase = 'breach_and_fight';
+    Mission.cameraShake = 36;
+    if (Mission.prisonBeacon) Mission.prisonBeacon.visible = false;
+
+    if (Mission.gateBarsGroup) {
+      Mission.gateBarsGroup.children.forEach((child, i) => {
+        if (i < 11) {
+          child.rotation.z = (i % 2 === 0 ? 1 : -1) * 1.35;
+          child.position.y = 1.1;
+          child.position.z += (i - 5) * 0.9;
+        }
+      });
+    }
+
+    // Drop Vinny at the breach point so you fight inward
+    if (Mission.vinnyMesh) {
+      Mission.vinnyMesh.visible = true;
+      Mission.vinnyMesh.position.set(PRISON_POS.x - 9, 0, PRISON_POS.z + PRISON_POS.gateOffsetZ - 14);
+    }
+
+    // Strip firearms temporarily in the melee zone (batons & swords only)
+    if (p) p.weapon = 'FISTS';
+    showBanner(
+      'GATES SHATTERED! Melee-only guards (batons & swords) incoming — fight to Victor’s deep cell!',
+      '#facc15',
+      true
+    );
+  }
+
+  function performMeleeStrike(p) {
+    if (!p || Mission.phase === 'imprisoned_in_cell') return;
+    Mission.playerSwingTimer = 18;
+    const px = p.x || 0;
+    const pz = p.z || 0;
+    let hits = 0;
+
+    Mission.guards.forEach((g) => {
+      if (!g.alive || !g.mesh) return;
+      const gx = PRISON_POS.x + g.mesh.position.x;
+      const gz = PRISON_POS.z + g.mesh.position.z;
+      if (Math.hypot(px - gx, pz - gz) < 9.5) {
+        g.hp -= 55;
+        hits += 1;
+        if (g.hp <= 0) {
+          g.alive = false;
+          g.mesh.rotation.x = Math.PI / 2;
+          g.mesh.position.y = 0.45;
+        }
+      }
+    });
+
+    if (hits > 0) {
+      showBanner(`Melee strike landed on ${hits} guard(s)!`, '#38bdf8', false);
+    }
+  }
+
+  function triggerVictorDoubleCross(S, p) {
+    if (Mission.cellLocked) return;
+    Mission.cellLocked = true;
+    Mission.phase = 'imprisoned_in_cell';
+    Mission.cameraShake = 24;
+
+    if (Mission.victorRing) Mission.victorRing.visible = false;
+
+    // Close & lock the deep cell bars
+    if (Mission.cellDoorBars) {
+      Mission.cellDoorBars.position.y = 0;
+      Mission.cellDoorBars.visible = true;
+    }
+
+    // Victor steps outside the cell & shoves player inside
+    if (Mission.victorMesh) {
+      Mission.victorMesh.position.set(
+        PRISON_POS.cellCenterX + 5,
+        0,
+        PRISON_POS.cellCenterZ + 17
+      );
+    }
+
+    if (p) {
+      p.inVehicle = null;
+      p.x = PRISON_POS.x + PRISON_POS.cellCenterX;
+      p.z = PRISON_POS.z + PRISON_POS.cellCenterZ - 4;
+      p.y = 0;
+      if (p.mesh) {
+        p.mesh.visible = true;
+        p.mesh.position.set(p.x, p.y, p.z);
+      }
+      p.activeModal = null;
+    }
+
+    if (S) {
+      S.currentMission = 'tartarus_double_cross_cell';
+      S.missionName = 'TARTARUS SUPERMAX — DOUBLE-CROSSED';
+    }
+
+    const cellHud = ensureCellHud();
+    cellHud.style.display = 'block';
+
+    showBanner(
+      'DOUBLE-CROSSED! Victor shoves you inside the cell and locks the bars: "Enjoy Tartarus."',
+      '#ef4444',
+      true
+    );
+  }
+
+  function updateGuardsMeleeAI(p) {
+    if (!p || Mission.phase === 'imprisoned_in_cell') return;
+    const px = p.inVehicle ? p.inVehicle.x : p.x;
+    const pz = p.inVehicle ? p.inVehicle.z : p.z;
+
+    const insideCompound =
+      Math.abs((px || 0) - PRISON_POS.x) < PRISON_POS.w * 0.55 &&
+      Math.abs((pz || 0) - PRISON_POS.z) < PRISON_POS.d * 0.65;
+
+    if (!insideCompound && Mission.phase !== 'breach_and_fight') return;
+
+    Mission.guards.forEach((g) => {
+      if (!g.alive || !g.mesh) return;
+      const worldX = PRISON_POS.x + g.mesh.position.x;
+      const worldZ = PRISON_POS.z + g.mesh.position.z;
+      const dx = (px || 0) - worldX;
+      const dz = (pz || 0) - worldZ;
+      const dist = Math.hypot(dx, dz) || 0.0001;
+
+      if (dist < 62) {
+        const step = g.kind === 'sword' ? 0.24 : 0.2;
+        g.mesh.position.x += (dx / dist) * step;
+        g.mesh.position.z += (dz / dist) * step;
+        g.mesh.rotation.y = Math.atan2(dx, dz);
+
+        g.swingPhase += 0.26;
+        if (g.weapon) {
+          g.weapon.rotation.x = Math.PI / 3 + Math.sin(g.swingPhase) * 1.1;
+        }
+
+        if (g.hitCooldown > 0) g.hitCooldown--;
+        if (dist < 4.2 && g.hitCooldown === 0 && !p.inVehicle) {
+          g.hitCooldown = g.kind === 'sword' ? 42 : 52;
+          const dmg = g.kind === 'sword' ? 14 : 9;
+          p.health = Math.max(15, (p.health || 100) - dmg);
+          Mission.cameraShake = 8;
+        }
+      }
+    });
+  }
+
+  function updateVinnyFollow(p) {
+    if (!Mission.vinnyMesh || Mission.phase !== 'drive_to_prison' || !p) return;
+    if (p.inVehicle) {
+      Mission.vinnyMesh.visible = false;
+      Mission.vinnyMesh.position.set(p.inVehicle.x, (p.inVehicle.y || 0) + 0.5, p.inVehicle.z);
+    } else {
+      Mission.vinnyMesh.visible = true;
+      const tx = (p.x || 0) - Math.sin(p.yaw || 0) * 2.5;
+      const tz = (p.z || 0) - Math.cos(p.yaw || 0) * 2.5;
+      Mission.vinnyMesh.position.x += (tx - Mission.vinnyMesh.position.x) * 0.08;
+      Mission.vinnyMesh.position.z += (tz - Mission.vinnyMesh.position.z) * 0.08;
+      Mission.vinnyMesh.position.y = p.y || 0;
+    }
+  }
+
+  function tick() {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!S || !S.scene || !p) return;
+
+    if (Mission.bannerTimer > 0) {
+      Mission.bannerTimer--;
+      if (Mission.bannerTimer === 0 && Mission.bannerEl) Mission.bannerEl.style.display = 'none';
+    }
+
+    buildPrisonCompound(S.scene);
+
+    if (isFourYearsLaterActive(S, p)) {
+      spawnVinnyOutsideCasino(S.scene);
+    }
+
+    Mission.clockPhase += 0.06;
+    if (Mission.vinnyRing && Mission.vinnyRing.visible) {
+      const s = 1 + Math.sin(Mission.clockPhase) * 0.1;
+      Mission.vinnyRing.scale.set(s, s, 1);
+    }
+    if (Mission.prisonRing && Mission.prisonBeacon && Mission.prisonBeacon.visible) {
+      const s = 1 + Math.sin(Mission.clockPhase) * 0.08;
+      Mission.prisonRing.scale.set(s, s, 1);
+    }
+
+    // Auto-smash through Tartarus gates when arriving with Vinny
+    if (
+      Mission.phase === 'drive_to_prison' &&
+      !Mission.gateBreached &&
+      getDistToPrisonGate(p) < PRISON_POS.breachRadius
+    ) {
+      breachTartarusGates(S, p);
+    }
+
+    // Trigger Victor double-cross when reaching his deep cell
+    if (
+      (Mission.phase === 'breach_and_fight' || Mission.phase === 'free_victor') &&
+      !Mission.cellLocked &&
+      getDistToVictorLocal(p) < 10.5
+    ) {
+      triggerVictorDoubleCross(S, p);
+    }
+
+    // Keep player inside the locked cell once double-crossed
+    if (Mission.phase === 'imprisoned_in_cell' && p) {
+      const minX = PRISON_POS.x + PRISON_POS.cellCenterX - 13;
+      const maxX = PRISON_POS.x + PRISON_POS.cellCenterX + 13;
+      const minZ = PRISON_POS.z + PRISON_POS.cellCenterZ - 10;
+      const maxZ = PRISON_POS.z + PRISON_POS.cellCenterZ + 9;
+      p.x = Math.max(minX, Math.min(maxX, p.x));
+      p.z = Math.max(minZ, Math.min(maxZ, p.z));
+      if (p.mesh) p.mesh.position.set(p.x, p.y || 0, p.z);
+    }
+
+    updateVinnyFollow(p);
+    updateGuardsMeleeAI(p);
+
+    if (Mission.cameraShake > 0) {
+      Mission.cameraShake--;
+      const cam = S.camera || (GTA7 && GTA7.camera);
+      if (cam) {
+        cam.position.x += (Math.random() - 0.5) * 0.65;
+        cam.position.y += (Math.random() - 0.5) * 0.45;
+      }
+    }
+
+    const banner = document.getElementById('prompt-banner');
+    if (banner && !p.activeModal && !p.isFreefalling) {
+      if (Mission.phase === 'meet_vinny' && getDistToVinny(p) < CASINO_MEET.radius) {
+        banner.textContent = 'Press [R]: Pick Up Vinny (Head to Tartarus Supermax)';
+        banner.classList.remove('hidden');
+      } else if (Mission.phase === 'drive_to_prison' && getDistToPrisonGate(p) < PRISON_POS.breachRadius + 6) {
+        banner.textContent = 'Press [R]: Smash Tartarus Gates!';
+        banner.classList.remove('hidden');
+      } else if (Mission.phase === 'breach_and_fight') {
+        const aliveCount = Mission.guards.filter((g) => g.alive).length;
+        banner.textContent = `Press [R]: Melee Strike (${aliveCount} guards left) • Push to Victor's Cell`;
+        banner.classList.remove('hidden');
+      }
+    }
+  }
+
+  if (typeof GTA7.handleInteract === 'function') {
+    const origInteract = GTA7.handleInteract;
+    GTA7.handleInteract = function () {
+      const S = GTA7.State;
+      const p = S && S.player;
+      if (p && !p.activeModal) {
+        if (Mission.phase === 'meet_vinny' && getDistToVinny(p) < CASINO_MEET.radius) {
+          pickupVinny(S, p);
+          return;
+        }
+        if (Mission.phase === 'drive_to_prison' && getDistToPrisonGate(p) < PRISON_POS.breachRadius + 6) {
+          breachTartarusGates(S, p);
+          return;
+        }
+        if (Mission.phase === 'breach_and_fight') {
+          if (getDistToVictorLocal(p) < 10.5) {
+            triggerVictorDoubleCross(S, p);
+            return;
+          }
+          performMeleeStrike(p);
+          return;
+        }
+      }
+      return origInteract.apply(this, arguments);
+    };
+  }
+
+  if (typeof GTA7.updateStreetLife === 'function') {
+    const origLife = GTA7.updateStreetLife;
+    GTA7.updateStreetLife = function () {
+      const res = origLife.apply(this, arguments);
+      tick();
+      return res;
+    };
+  }
+
+  GTA7.VinnyPrisonMission = {
+    state: Mission,
+    casinoMeet: CASINO_MEET,
+    prisonPos: PRISON_POS,
+    spawnVinny: () => GTA7.State && spawnVinnyOutsideCasino(GTA7.State.scene),
+    buildPrison: () => GTA7.State && buildPrisonCompound(GTA7.State.scene),
+    breachGates: () => GTA7.State && breachTartarusGates(GTA7.State, GTA7.State.player),
+    triggerDoubleCross: () => GTA7.State && triggerVictorDoubleCross(GTA7.State, GTA7.State.player),
+    setPrisonLocation(x, z) {
+      PRISON_POS.x = x;
+      PRISON_POS.z = z;
+      if (GTA7.State && GTA7.State.scene) {
+        const old = GTA7.State.scene.getObjectByName('tartarusSupermaxCompound');
+        if (old) GTA7.State.scene.remove(old);
+        Mission.prisonBuilt = false;
+        Mission.guards = [];
+        buildPrisonCompound(GTA7.State.scene);
+      }
+    }
+  };
+})();
