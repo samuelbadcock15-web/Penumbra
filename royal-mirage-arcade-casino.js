@@ -449,6 +449,14 @@ window.GTA7 = window.GTA7 || {};
     `;
   }
 
+  function openContactsModal() {
+    if (GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.openContacts === 'function') {
+      GTA7.VinnyPrisonMission.openContacts();
+      return;
+    }
+    showStoryBanner('Phone Contacts loading — try tapping your phone again.', true, '#38bdf8');
+  }
+
   function openPocketUi(mode, slotNum = null) {
     const S = GTA7.State;
     const p = S && S.player;
@@ -458,13 +466,9 @@ window.GTA7 = window.GTA7 || {};
     suppressLegacySlotScreen();
     hideTopPocketBadges();
 
-    // Always route 'phone' to Vinny contacts — NEVER fall through to slot machine #02
+    // Always route 'phone' to Vinny contacts — never fall through to slot machine #02
     if (mode === 'phone') {
-      if (GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.openContacts === 'function') {
-        GTA7.VinnyPrisonMission.openContacts();
-      } else {
-        showStoryBanner('Phone Contacts loading — try tapping your phone again.', true, '#38bdf8');
-      }
+      openContactsModal();
       return;
     }
 
@@ -634,24 +638,15 @@ window.GTA7 = window.GTA7 || {};
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, cam);
 
-      if (S && S.scene) {
-        const sceneHits = raycaster.intersectObjects(S.scene.children, true);
-        for (const hit of sceneHits) {
-          const slotNum = findSlotNumber(hit.object);
-          if (slotNum) {
-            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-            spinSlotMachine(S, p, slotNum);
-            return;
-          }
-        }
-      }
-
       // 1. Check back-pocket phone/wallet FIRST
       const rig = Story.pocketRig && Story.pocketRig.group;
       if (rig && hasPocketGear(p)) {
         const pocketHits = raycaster.intersectObjects(rig.children, true);
         if (pocketHits.length) {
-          const target = pocketHits[0].object && pocketHits[0].object.userData && pocketHits[0].object.userData.pocketTarget;
+          const target =
+            pocketHits[0].object &&
+            pocketHits[0].object.userData &&
+            pocketHits[0].object.userData.pocketTarget;
           if (target === 'wallet') {
             if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
             openPocketUi('wallet');
@@ -665,7 +660,7 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      // 2. Only check 3D slot machines if we didn't click the pocket gear
+      // 2. Check 3D slot machines if we didn't click pocket gear
       if (S && S.scene) {
         const sceneHits = raycaster.intersectObjects(S.scene.children, true);
         for (const hit of sceneHits) {
@@ -677,6 +672,8 @@ window.GTA7 = window.GTA7 || {};
           }
         }
       }
+    });
+  }
 
   function grantCasinoPocketGear(S, p, announce = true) {
     if (!p) return false;
@@ -1413,9 +1410,7 @@ window.GTA7 = window.GTA7 || {};
   GTA7.openRoyalMirageBasementSlots = openRoyalMirageBasementSlots;
   GTA7.closeRoyalMirageBasementSlots = closeRoyalMirageBasementSlots;
   GTA7.openPocketWallet = () => openPocketUi('wallet');
-  if (typeof GTA7.openPocketPhone !== 'function') {
-    GTA7.openPocketPhone = () => openPocketUi('phone');
-  }
+  GTA7.openPocketPhone = () => openPocketUi('phone');
   GTA7.openPinSlotOverlay = function () {
     suppressLegacySlotScreen();
     openPocketUi('machine', Story.phoneFlow.selectedSlot || 2);
