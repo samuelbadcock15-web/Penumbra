@@ -191,7 +191,6 @@ GTA7.initWorld = function (scene) {
   };
 
   S.prisonConfig = prisonCfg;
-  S.prisonGate = { x: prisonCfg.x, z: prisonCfg.z + prisonCfg.gateOffsetZ, name: prisonCfg.name };
 
   const prisonGroup = new THREE.Group();
   prisonGroup.name = 'tartarusSupermaxCompound';
@@ -255,6 +254,24 @@ GTA7.initWorld = function (scene) {
   scene.add(prisonGroup);
   S.aimTargets.push(prisonGroup);
 
+  const gateWorldZ = prisonCfg.z + prisonCfg.gateOffsetZ;
+  const gateCollider = {
+    x: prisonCfg.x,
+    z: gateWorldZ,
+    halfW: pGateW / 2,
+    halfD: 4.5,
+    isPrisonGate: true
+  };
+
+  S.prisonGate = {
+    x: prisonCfg.x,
+    z: gateWorldZ,
+    name: prisonCfg.name,
+    mesh: pGate,
+    collider: gateCollider,
+    broken: false
+  };
+
   S.colliders.push(
     { x: prisonCfg.x, z: prisonCfg.z - prisonCfg.d / 2, halfW: prisonCfg.w / 2, halfD: pWallT / 2 },
     { x: prisonCfg.x - prisonCfg.w / 2, z: prisonCfg.z, halfW: pWallT / 2, halfD: prisonCfg.d / 2 },
@@ -270,7 +287,8 @@ GTA7.initWorld = function (scene) {
       z: prisonCfg.z + prisonCfg.d / 2,
       halfW: pSegW / 2,
       halfD: pWallT / 2
-    }
+    },
+    gateCollider
   );
 
   S.allBuildings.push({
@@ -282,6 +300,94 @@ GTA7.initWorld = function (scene) {
     interiorType: 'office',
     modal: null
   });
+
+  // Spawn prison guards & police dogs (shootable, melee-hittable, and run-overable)
+  const spawnPrisonGuard = (gx, gz, yaw) => {
+    const gMesh = GTA7.Models.createHumanMesh({ isCop: true });
+    gMesh.position.set(gx, 0, gz);
+    gMesh.rotation.y = yaw;
+    scene.add(gMesh);
+    S.aimTargets.push(gMesh);
+    S.cops.push({
+      cruiser: null,
+      side: 0,
+      isPrisonGuard: true,
+      isDog: false,
+      radius: 1.5,
+      x: gx,
+      z: gz,
+      yaw,
+      health: 120,
+      state: 'combat',
+      deathTimer: 1080,
+      fadeAlpha: 1,
+      fireCooldown: 25 + Math.floor(Math.random() * 35),
+      stunTimer: 0,
+      walkCycle: Math.random() * 10,
+      mesh: gMesh
+    });
+  };
+
+  const spawnPoliceDog = (dx, dz, yaw) => {
+    const dogGroup = new THREE.Group();
+    dogGroup.name = 'policeDog';
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.85, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.85 })
+    );
+    body.position.y = 0.82;
+    const head = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.62, 0.62),
+      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 })
+    );
+    head.position.set(0.85, 1.05, 0);
+    const snout = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.32, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.8 })
+    );
+    snout.position.set(1.25, 0.96, 0);
+    dogGroup.add(body, head, snout);
+    dogGroup.position.set(dx, 0, dz);
+    dogGroup.rotation.y = yaw;
+    scene.add(dogGroup);
+    S.aimTargets.push(dogGroup);
+
+    S.cops.push({
+      cruiser: null,
+      side: 0,
+      isPrisonGuard: true,
+      isDog: true,
+      radius: 1.4,
+      x: dx,
+      z: dz,
+      yaw,
+      health: 75,
+      state: 'combat',
+      deathTimer: 1080,
+      fadeAlpha: 1,
+      fireCooldown: 999999,
+      stunTimer: 0,
+      walkCycle: Math.random() * 10,
+      mesh: dogGroup
+    });
+  };
+
+  [
+    [-36, 118],
+    [36, 118],
+    [-65, 55],
+    [65, 55],
+    [-28, -42],
+    [28, -42]
+  ].forEach(([ox, oz]) => spawnPrisonGuard(prisonCfg.x + ox, prisonCfg.z + oz, Math.PI));
+
+  [
+    [-18, 126],
+    [18, 126],
+    [-48, 78],
+    [48, 78],
+    [0, 35]
+  ].forEach(([ox, oz]) => spawnPoliceDog(prisonCfg.x + ox, prisonCfg.z + oz, Math.PI));
 
   const walkInBuildings = [
     { name: 'VICE-NEO TOWER', x: -200, z: -200, w: 68, h: 175, d: 68, color: '#1e293b', sky: true, neon: 0x38bdf8, interiorType: 'office' },
@@ -535,7 +641,36 @@ GTA7.initWorld = function (scene) {
   GTA7.bindShopUIEvents();
 };
 
+GTA7.breachPrisonGateIfHit = function (veh) {
+  const S = GTA7.State;
+  const gate = S && S.prisonGate;
+  if (!veh || !gate || gate.broken) return false;
+  const speed = Math.abs(veh.speed || 0);
+  const dist = Math.hypot((veh.x || 0) - gate.x, (veh.z || 0) - gate.z);
+  if (dist < 34 && speed > 0.25) {
+    gate.broken = true;
+    if (gate.mesh) {
+      gate.mesh.rotation.x = -Math.PI / 2;
+      gate.mesh.position.y = 0.25;
+    }
+    if (S.colliders && gate.collider) {
+      const idx = S.colliders.indexOf(gate.collider);
+      if (idx !== -1) S.colliders.splice(idx, 1);
+    }
+    return true;
+  }
+  return false;
+};
+
 GTA7.canVehicleMoveTo = function (x, z, radius = 1.6) {
+  const S = GTA7.State;
+  const gate = S && S.prisonGate;
+  if (gate && !gate.broken && gate.collider) {
+    const c = gate.collider;
+    if (Math.abs(x - c.x) < c.halfW + radius * 0.65 && Math.abs(z - c.z) < c.halfD + radius * 0.65) {
+      return false;
+    }
+  }
   if (typeof GTA7.collidesWithWorld !== 'function') return true;
   return !GTA7.collidesWithWorld(x, z, radius * 0.65, true);
 };
@@ -546,9 +681,29 @@ GTA7.stepVehicleWithSlide = function (veh, dx, dz, radius = 1.6) {
 
   if (GTA7.canVehicleMoveTo(veh.x + dx, veh.z, effRadius)) {
     veh.x += dx;
+  } else {
+    GTA7.breachPrisonGateIfHit(veh);
   }
   if (GTA7.canVehicleMoveTo(veh.x, veh.z + dz, effRadius)) {
     veh.z += dz;
+  } else {
+    GTA7.breachPrisonGateIfHit(veh);
+  }
+
+  // Also allow ramming prison guards & police dogs
+  const S = GTA7.State;
+  const speed = Math.abs(veh.speed || 0);
+  if (S && Array.isArray(S.cops) && speed > 0.25) {
+    for (const cop of S.cops) {
+      if (!cop || cop.state === 'injured' || cop.state === 'faded' || cop.state === 'in_car') continue;
+      if (Math.hypot((cop.x || 0) - veh.x, (cop.z || 0) - veh.z) < (cop.radius || 1.5) + radius + 1.2) {
+        cop.health = 0;
+        cop.state = 'injured';
+        cop.deathTimer = 1080;
+        if (cop.mesh) cop.mesh.rotation.z = Math.PI / 2;
+        if (S.player) S.player.wantedLevel = Math.min(5, (S.player.wantedLevel || 0) + 1);
+      }
+    }
   }
 
   if (typeof GTA7.unstickVehicle === 'function') {
@@ -799,9 +954,10 @@ GTA7.triggerMelee = function (type) {
   const strikeX = p.x + Math.sin(p.yaw) * reach;
   const strikeZ = p.z + Math.cos(p.yaw) * reach;
 
+  let hitAny = false;
   for (const ped of S.pedestrians) {
     if (ped.state !== 'walking') continue;
-    if (Math.hypot(ped.x - strikeX, ped.z - strikeZ) < 3.4) {
+    if (Math.hypot(ped.x - strikeX, ped.z - strikeZ) < 3.6) {
       ped.x += Math.sin(p.yaw) * knockback;
       ped.z += Math.cos(p.yaw) * knockback;
       ped.health -= damage;
@@ -810,24 +966,26 @@ GTA7.triggerMelee = function (type) {
         ped.deathTimer = 1080;
         GTA7.reportCrimeAt(ped.x, ped.z);
       }
-      return;
+      hitAny = true;
     }
   }
 
   for (const cop of S.cops) {
     if (cop.state !== 'combat') continue;
-    if (Math.hypot(cop.x - strikeX, cop.z - strikeZ) < 3.4) {
+    if (Math.hypot(cop.x - strikeX, cop.z - strikeZ) < 3.8) {
       cop.x += Math.sin(p.yaw) * knockback;
       cop.z += Math.cos(p.yaw) * knockback;
       cop.health -= damage;
       if (cop.health <= 0) {
         cop.state = 'injured';
         cop.deathTimer = 1080;
+        if (cop.mesh) cop.mesh.rotation.z = Math.PI / 2;
         p.wantedLevel = Math.min(5, p.wantedLevel + 1);
       }
-      return;
+      hitAny = true;
     }
   }
+  return hitAny;
 };
 
 GTA7.getAimDirectionFromClick = function (originX, originY, originZ, aimNDC) {
