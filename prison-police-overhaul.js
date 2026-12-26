@@ -187,7 +187,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function knockDownUnit(unit, hitX, hitZ, power = 1.4, label = 'DOWN') {
-    if (!unit || unit.state === 'dead') return;
+    if (!unit || unit.state === 'dead' || unit.state === 'injured') return;
     unit.health -= power * 55;
     unit.vx = hitX * Math.max(0.55, power);
     unit.vz = hitZ * Math.max(0.55, power);
@@ -211,7 +211,7 @@ window.GTA7 = window.GTA7 || {};
     let best = null;
     let bestDist = 42;
     Overhaul.units.forEach((u) => {
-      if (u.state === 'dead' || u.state === 'in_car') return;
+      if (u.state === 'dead' || u.state === 'injured' || u.state === 'in_car') return;
       const d = Math.hypot(u.x - px, u.z - pz);
       if (d < bestDist) {
         bestDist = d;
@@ -295,7 +295,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     Overhaul.units.forEach((u) => {
-      if (u.state === 'dead') {
+      if (u.state === 'dead' || u.state === 'injured') {
         if (u.vy !== 0 || u.y > 0.25) {
           u.x += u.vx;
           u.z += u.vz;
@@ -315,10 +315,12 @@ window.GTA7 = window.GTA7 || {};
         const dz = u.z - p.inVehicle.z;
         const dist = Math.hypot(dx, dz);
         const speed = Math.abs(p.inVehicle.speed || 0);
-        if (dist < (p.inVehicle.radius || 2.4) + u.radius && speed > 0.12) {
+        const hitRadius = (p.inVehicle.radius || 2.6) + (u.isDog ? 2.2 : u.radius);
+        if (dist < hitRadius && speed > 0.05) {
           const nx = dx / Math.max(0.01, dist);
           const nz = dz / Math.max(0.01, dist);
-          knockDownUnit(u, nx, nz, Math.max(1.1, speed * 1.9), 'RAMMED');
+          knockDownUnit(u, nx, nz, Math.max(1.4, speed * 2.1), 'RAMMED');
+          u.state = 'dead';
           return;
         }
       }
