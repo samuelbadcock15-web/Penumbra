@@ -28,16 +28,17 @@ window.GTA7 = window.GTA7 || {};
   };
 
   const FINAL_TOWER_POS = {
-    x: 0,
-    z: -200,
-    name: 'STARLIGHT TOWER'
+    x: 240,
+    z: -180,
+    name: 'STARLIGHT BUNKER'
   };
 
   const CONTACTS = [
     { id: 'maya', name: 'Maya', role: 'Fixer', number: '07700 900112', status: 'Available' },
     { id: 'marcus', name: 'Marcus', role: 'Crew', number: '07700 900219', status: 'No answer' },
     { id: 'vinny', name: 'Vinny', role: 'Casino / Loan Shark', number: '07700 900304', status: 'Outside Casino' },
-    { id: 'victor', name: 'Victor', role: 'Supermax Wing', number: '07700 900998', status: 'Blocked' }
+    { id: 'victor', name: 'Victor', role: 'Supermax Wing', number: '07700 900998', status: 'Blocked' },
+    { id: 'dante', name: 'Dante', role: 'Comms / Directions', number: '07700 900777', status: 'Gives Directions' }
   ];
 
   // Coordinated pursuit slots around the player so cruisers flank instead of clumping
@@ -58,6 +59,7 @@ window.GTA7 = window.GTA7 || {};
     vinnyCalled: false,
     vinnyInCar: false,
     vinnyMesh: null,
+    danteCalled: false,
     prisonBuilt: false,
     prisonResolved: false,
     forceFieldCleared: false,
@@ -133,6 +135,14 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function getFinalTowerCoords(S) {
+    if (window.GTA7 && GTA7.NewStarlightBunker && GTA7.NewStarlightBunker.config) {
+      const cfg = GTA7.NewStarlightBunker.config;
+      return {
+        x: cfg.x,
+        z: cfg.z + cfg.d / 2 + 8,
+        name: cfg.name || FINAL_TOWER_POS.name
+      };
+    }
     if (isFinaleActive()) {
       const f = GTA7.StarlightFinale.state;
       return {
@@ -289,7 +299,7 @@ window.GTA7 = window.GTA7 || {};
       'text-align:center',
       'box-shadow:0 12px 30px rgba(0,0,0,0.85)'
     ].join(';');
-    el.textContent = 'TARTARUS CELL #09 BREACHED • DRIVE OUT TO STARLIGHT TOWER [M]';
+    el.textContent = 'TARTARUS CELL #09 • CLICK MOBILE TO PHONE DANTE OR DRIVE OUT TO [M]';
     hud.appendChild(el);
     Mission.cellHudEl = el;
     return el;
@@ -446,6 +456,7 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  // Keep prison cruisers in the world during escape so they remain driveable / active
   function cleanupUnstolenPrisonCruisers(keepVeh) {
     const S = GTA7.State;
     if (!S) return;
@@ -515,7 +526,7 @@ window.GTA7 = window.GTA7 || {};
     if (S) {
       S.missionMarker = 'M';
       S.missionStage = 'starlight_plaza_escape';
-      S.missionName = `ESCAPE TO ${tower.name}`;
+      S.missionName = `DRIVE TO ${tower.name}`;
       S.activeObjective = {
         id: 'starlight_tower_escape',
         marker: 'M',
@@ -533,6 +544,52 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  // Dante gives directions / waypoint; no cutscene or cruiser removal
+  function callDante(S, p) {
+    S = S || GTA7.State;
+    p = p || (S && S.player);
+    Mission.danteCalled = true;
+    if (Mission.cellLocked) {
+      Mission.cellLocked = false;
+      if (Mission.cellHudEl) Mission.cellHudEl.style.display = 'none';
+      if (Mission.cellDoorBars) Mission.cellDoorBars.visible = false;
+      if (S && Array.isArray(S.colliders) && Mission.cellDoorCollider) {
+        const idx = S.colliders.indexOf(Mission.cellDoorCollider);
+        if (idx !== -1) S.colliders.splice(idx, 1);
+        Mission.cellDoorCollider = null;
+      }
+      if (p) {
+        p.trappedInCell = false;
+        p.inCellSanctuary = false;
+      }
+    }
+    Mission.pursuitStarted = true;
+    Mission.phase = 'escape_pursuit';
+    cleanupUnstolenPrisonCruisers(p && p.inVehicle ? p.inVehicle : null);
+
+    const tower = getFinalTowerCoords(S);
+    if (S) {
+      S.missionMarker = 'M';
+      S.missionStage = 'starlight_plaza_escape';
+      S.missionName = `DRIVE TO ${tower.name}`;
+      S.activeObjective = {
+        id: 'starlight_tower_escape',
+        marker: 'M',
+        label: `M — ${tower.name}`,
+        x: tower.x,
+        z: tower.z,
+        targetName: tower.name
+      };
+      S.waypoint = { x: tower.x, z: tower.z, label: `M: ${tower.name}` };
+      S.mMarker = { letter: 'M', x: tower.x, z: tower.z, title: tower.name };
+    }
+    if (p) {
+      p.objectiveMarker = 'M';
+      p.objectiveTarget = { x: tower.x, z: tower.z, label: tower.name };
+    }
+    showBanner(`DANTE: "Head straight to ${tower.name} [M] (${Math.round(tower.x)}, ${Math.round(tower.z)}) — keep moving!"`, '#f59e0b', true);
+  }
+
   function renderContactsModal() {
     const { modal, titleEl, bodyEl } = getModalElements();
     if (!modal || !titleEl || !bodyEl) return;
@@ -544,8 +601,10 @@ window.GTA7 = window.GTA7 || {};
     const nearSlot = isNearAnySlotMachine(S, p);
     const active = CONTACTS[Mission.selectedContactIndex] || CONTACTS[2];
     const isVinny = active.id === 'vinny';
+    const isDante = active.id === 'dante';
     const vinnyDisabled = isVinny && Mission.vinnyCalled;
-    const callEnabled = isVinny && !vinnyDisabled;
+    const callEnabled = (isVinny && !vinnyDisabled) || isDante;
+    const tower = getFinalTowerCoords(S);
 
     titleEl.textContent = '📱 PHONE • CONTACTS';
     bodyEl.innerHTML = `
@@ -555,13 +614,14 @@ window.GTA7 = window.GTA7 || {};
           const selected = idx === Mission.selectedContactIndex;
           let status = c.status;
           if (c.id === 'vinny' && Mission.vinnyCalled) status = 'With You (En Route)';
+          if (c.id === 'dante') status = Mission.danteCalled ? `Route Set → ${tower.name}` : 'Gives Directions';
           return `
             <button type="button" data-contact-idx="${idx}" style="display:flex;justify-content:space-between;align-items:center;width:100%;padding:9px 12px;border-radius:10px;border:1px solid ${selected ? '#38bdf8' : '#334155'};background:${selected ? '#132540' : '#070d19'};color:#f8fafc;font-family:inherit;cursor:pointer;text-align:left;">
               <span>
                 <strong style="color:${selected ? '#7dd3fc' : '#f8fafc'};">${selected ? '▶ ' : ''}${c.name}</strong>
                 <span style="color:#94a3b8;font-size:11px;margin-left:6px;">${c.role}</span>
               </span>
-              <span style="font-size:10px;color:${c.id === 'vinny' ? '#4ade80' : '#64748b'};">${status}</span>
+              <span style="font-size:10px;color:${c.id === 'vinny' || c.id === 'dante' ? '#4ade80' : '#64748b'};">${status}</span>
             </button>
           `;
         }).join('')}
@@ -569,7 +629,7 @@ window.GTA7 = window.GTA7 || {};
       <div style="background:#070d19;border:1px solid #334155;border-radius:10px;padding:10px;font-size:12px;margin-bottom:10px;">
         <div><strong>Selected:</strong> ${active.name} (${active.number})</div>
         <div id="vp-call-status" style="margin-top:4px;color:${callEnabled ? '#4ade80' : '#facc15'};">
-          ${Mission.callStatusText || (vinnyDisabled ? 'Vinny is already with you. Follow [M] to Tartarus Supermax.' : isVinny ? 'Ready to call Vinny outside the casino.' : 'No response from this contact right now.')}
+          ${Mission.callStatusText || (isDante ? `Phone Dante to mark ${tower.name} [M] and hear where to drive.` : vinnyDisabled ? 'Vinny is already with you. Follow [M] to Tartarus Supermax.' : isVinny ? 'Ready to call Vinny outside the casino.' : 'No response from this contact right now.')}
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;${nearSlot ? 'margin-bottom:8px;' : ''}">
@@ -618,6 +678,9 @@ window.GTA7 = window.GTA7 || {};
         if (isVinny) {
           callVinny(S, p);
           closePhoneContactsModal();
+        } else if (isDante) {
+          callDante(S, p);
+          closePhoneContactsModal();
         }
       };
     }
@@ -645,6 +708,9 @@ window.GTA7 = window.GTA7 || {};
       return;
     }
     Mission.hasPhoneAndWallet = true;
+    if (Mission.cellLocked && !Mission.danteCalled) {
+      Mission.selectedContactIndex = 4; // Dante
+    }
     renderContactsModal();
   }
 
@@ -1374,8 +1440,8 @@ window.GTA7 = window.GTA7 || {};
       const targetX = px + fwdX * (slot.forward + slotWave) + rightX * slot.lateral;
       const targetZ = pz + fwdZ * (slot.forward + slotWave) + rightZ * slot.lateral;
 
-      let dx = targetX - worldCarX;
-      let dz = targetZ - worldCarZ;
+      const dx = targetX - worldCarX;
+      const dz = targetZ - worldCarZ;
       const distToSlot = Math.hypot(dx, dz) || 0.0001;
 
       // Separation force so cruisers never stack or ghost through each other
@@ -1399,7 +1465,6 @@ window.GTA7 = window.GTA7 || {};
       if (distToSlot > 8 || Math.hypot(sepX, sepZ) > 0.15) {
         const dirX = dx / distToSlot + sepX;
         const dirZ = dz / distToSlot + sepZ;
-        const dirLen = Math.hypot(dirX, dirZ) || 0.0001;
         const desiredYaw = Math.atan2(dirX, dirZ);
         const curYaw = veh ? veh.yaw : car.mesh.rotation.y || 0;
         let deltaYaw = desiredYaw - curYaw;
@@ -1641,7 +1706,7 @@ window.GTA7 = window.GTA7 || {};
       }
     }
     ensureCellHud().style.display = 'block';
-    showBanner('DOUBLE-CROSSED! Click your mobile phone or drive out to Starlight Tower [M]!', '#ef4444', true);
+    showBanner('DOUBLE-CROSSED! Click your mobile phone to call Dante for directions to Starlight Bunker [M]!', '#ef4444', true);
   }
 
   function clampInsideCell(p) {
@@ -1828,6 +1893,9 @@ window.GTA7 = window.GTA7 || {};
             if (active.id === 'vinny' && !Mission.vinnyCalled) {
               callVinny(S, p);
               closePhoneContactsModal();
+            } else if (active.id === 'dante') {
+              callDante(S, p);
+              closePhoneContactsModal();
             } else if (active.id !== 'vinny') {
               Mission.callStatusText = `Dialing ${active.name}... ${active.status}.`;
               renderContactsModal();
@@ -1931,7 +1999,7 @@ window.GTA7 = window.GTA7 || {};
     const banner = document.getElementById('prompt-banner');
     if (banner && !p.activeModal && !p.isFreefalling) {
       if (Mission.phase === 'imprisoned_in_cell' && !isFinaleActive()) {
-        banner.textContent = 'Click your mobile phone or drive out to Starlight Tower [M]';
+        banner.textContent = 'Click your mobile phone to call Dante for directions to Starlight Bunker [M]';
         banner.classList.remove('hidden');
       } else if (Mission.phase === 'call_vinny') {
         banner.textContent = 'Click your mobile phone to call Vinny';
@@ -2014,6 +2082,7 @@ window.GTA7 = window.GTA7 || {};
     closeContacts: closePhoneContactsModal,
     clearPrisonForceField,
     callVinny: () => GTA7.State && callVinny(GTA7.State, GTA7.State.player),
+    callDante: () => GTA7.State && callDante(GTA7.State, GTA7.State.player),
     triggerEscapePursuit: () => GTA7.State && triggerEscapePursuitToTower(GTA7.State, GTA7.State.player),
     setPrisonLocation,
     update: tick
