@@ -617,12 +617,6 @@ GTA7.initWorld = function (scene) {
   spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
   spawnVehicle('bus', 'City Express Bus', -106.5, -106.5, Math.PI / 2, 0xf59e0b, 0.85);
 
-  spawnVehicle('police', 'NCPD Interceptor V8', 612, -296, Math.PI, 0x0f172a, 2.05);
-  spawnVehicle('police', 'SWAT Enforcer Van', 648, -296, Math.PI, 0x1d4ed8, 1.7);
-  spawnVehicle('police', 'K9 Tactical SUV', 602, -280, Math.PI, 0x111827, 1.85);
-  spawnVehicle('police', 'Unmarked Charger GT', 658, -280, Math.PI, 0x334155, 2.12);
-  spawnVehicle('police', 'Armored Riot Carrier', 630, -266, Math.PI, 0x090d16, 1.55);
-
   spawnVehicle('helicopter', 'LSPD Buzzard Chopper', 520, -180, -Math.PI / 2, 0x0f172a, 2.35);
   spawnVehicle('jet', 'P-996 Lazer Fighter Jet', 535, 140, 0, 0x475569, 4.4);
   spawnVehicle('plane', 'GTA-747 Airliner', 630, -220, 0, 0xf8fafc, 3.2);
