@@ -37,8 +37,17 @@ window.GTA7 = window.GTA7 || {};
     { id: 'maya', name: 'Maya', role: 'Fixer', number: '07700 900112', status: 'Available' },
     { id: 'marcus', name: 'Marcus', role: 'Crew', number: '07700 900219', status: 'No answer' },
     { id: 'vinny', name: 'Vinny', role: 'Casino / Loan Shark', number: '07700 900304', status: 'Outside Casino' },
-    { id: 'victor', name: 'Victor', role: 'Supermax Wing', number: '07700 900998', status: 'Blocked' },
-    { id: 'dante', name: 'Dante', role: 'Heli Extract', number: '07700 900777', status: 'Standing By' }
+    { id: 'victor', name: 'Victor', role: 'Supermax Wing', number: '07700 900998', status: 'Blocked' }
+  ];
+
+  // Coordinated pursuit slots around the player so cruisers flank instead of clumping
+  const PURSUIT_SLOTS = [
+    { lateral: 0, forward: 44, role: 'intercept' },
+    { lateral: -34, forward: 18, role: 'left_flank' },
+    { lateral: 34, forward: 18, role: 'right_flank' },
+    { lateral: -22, forward: -34, role: 'rear_left' },
+    { lateral: 22, forward: -34, role: 'rear_right' },
+    { lateral: 0, forward: 78, role: 'roadblock' }
   ];
 
   const SLOT_USE_RADIUS = 8.5;
@@ -49,7 +58,6 @@ window.GTA7 = window.GTA7 || {};
     vinnyCalled: false,
     vinnyInCar: false,
     vinnyMesh: null,
-    danteCalled: false,
     prisonBuilt: false,
     prisonResolved: false,
     forceFieldCleared: false,
@@ -251,7 +259,7 @@ window.GTA7 = window.GTA7 || {};
       'cursor:pointer',
       'box-shadow:0 10px 24px rgba(0,0,0,0.7)'
     ].join(';');
-    btn.textContent = '📞 Tap Phone to Call Vinny';
+    btn.textContent = '📞 Click Mobile to Call Vinny';
     btn.addEventListener('click', () => openPhoneContactsModal(true));
     hud.appendChild(btn);
     Mission.phoneBtnEl = btn;
@@ -281,7 +289,7 @@ window.GTA7 = window.GTA7 || {};
       'text-align:center',
       'box-shadow:0 12px 30px rgba(0,0,0,0.85)'
     ].join(';');
-    el.textContent = 'LOCKED IN TARTARUS CELL #09 • PRESS [P] TO CALL DANTE FOR HELI EXTRACT';
+    el.textContent = 'TARTARUS CELL #09 BREACHED • DRIVE OUT TO STARLIGHT TOWER [M]';
     hud.appendChild(el);
     Mission.cellHudEl = el;
     return el;
@@ -438,7 +446,6 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Keep prison cruisers in the world during escape so they remain driveable / active
   function cleanupUnstolenPrisonCruisers(keepVeh) {
     const S = GTA7.State;
     if (!S) return;
@@ -526,18 +533,6 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function callDanteExtract(S, p) {
-    Mission.danteCalled = true;
-    triggerEscapePursuitToTower(S, p);
-    showBanner('DANTE ON HIS WAY! Prison cruisers active in pursuit — head to Starlight Tower [M]!', '#f59e0b', true);
-
-    try {
-      if (window.GTA7 && GTA7.StarlightFinale && typeof GTA7.StarlightFinale.startHeliExtract === 'function') {
-        GTA7.StarlightFinale.startHeliExtract();
-      }
-    } catch (_) {}
-  }
-
   function renderContactsModal() {
     const { modal, titleEl, bodyEl } = getModalElements();
     if (!modal || !titleEl || !bodyEl) return;
@@ -549,10 +544,8 @@ window.GTA7 = window.GTA7 || {};
     const nearSlot = isNearAnySlotMachine(S, p);
     const active = CONTACTS[Mission.selectedContactIndex] || CONTACTS[2];
     const isVinny = active.id === 'vinny';
-    const isDante = active.id === 'dante';
-    const canCallDante = isDante && Mission.cellLocked && !Mission.danteCalled;
     const vinnyDisabled = isVinny && Mission.vinnyCalled;
-    const callEnabled = (isVinny && !vinnyDisabled) || canCallDante;
+    const callEnabled = isVinny && !vinnyDisabled;
 
     titleEl.textContent = '📱 PHONE • CONTACTS';
     bodyEl.innerHTML = `
@@ -562,14 +555,13 @@ window.GTA7 = window.GTA7 || {};
           const selected = idx === Mission.selectedContactIndex;
           let status = c.status;
           if (c.id === 'vinny' && Mission.vinnyCalled) status = 'With You (En Route)';
-          if (c.id === 'dante' && Mission.cellLocked) status = Mission.danteCalled ? 'Chopper Inbound' : 'Ready for Extract';
           return `
             <button type="button" data-contact-idx="${idx}" style="display:flex;justify-content:space-between;align-items:center;width:100%;padding:9px 12px;border-radius:10px;border:1px solid ${selected ? '#38bdf8' : '#334155'};background:${selected ? '#132540' : '#070d19'};color:#f8fafc;font-family:inherit;cursor:pointer;text-align:left;">
               <span>
                 <strong style="color:${selected ? '#7dd3fc' : '#f8fafc'};">${selected ? '▶ ' : ''}${c.name}</strong>
                 <span style="color:#94a3b8;font-size:11px;margin-left:6px;">${c.role}</span>
               </span>
-              <span style="font-size:10px;color:${c.id === 'vinny' || (c.id === 'dante' && Mission.cellLocked) ? '#4ade80' : '#64748b'};">${status}</span>
+              <span style="font-size:10px;color:${c.id === 'vinny' ? '#4ade80' : '#64748b'};">${status}</span>
             </button>
           `;
         }).join('')}
@@ -577,14 +569,14 @@ window.GTA7 = window.GTA7 || {};
       <div style="background:#070d19;border:1px solid #334155;border-radius:10px;padding:10px;font-size:12px;margin-bottom:10px;">
         <div><strong>Selected:</strong> ${active.name} (${active.number})</div>
         <div id="vp-call-status" style="margin-top:4px;color:${callEnabled ? '#4ade80' : '#facc15'};">
-          ${Mission.callStatusText || (canCallDante ? 'Call Dante for a helicopter rope extract out of Cell #09.' : vinnyDisabled ? 'Vinny is already with you. Follow [M] to Tartarus Supermax.' : isVinny ? 'Ready to call Vinny outside the casino.' : 'No response from this contact right now.')}
+          ${Mission.callStatusText || (vinnyDisabled ? 'Vinny is already with you. Follow [M] to Tartarus Supermax.' : isVinny ? 'Ready to call Vinny outside the casino.' : 'No response from this contact right now.')}
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;${nearSlot ? 'margin-bottom:8px;' : ''}">
         <button id="vp-prev-contact" type="button" style="padding:10px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-weight:800;cursor:pointer;">↑ Prev</button>
         <button id="vp-next-contact" type="button" style="padding:10px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-weight:800;cursor:pointer;">↓ Next</button>
         <button id="vp-call-btn" type="button" ${callEnabled ? '' : 'disabled'} style="padding:10px;border-radius:10px;border:none;background:${callEnabled ? '#10b981' : '#334155'};color:${callEnabled ? '#031b12' : '#94a3b8'};font-weight:900;cursor:${callEnabled ? 'pointer' : 'not-allowed'};">
-          ${Mission.danteCalled && isDante ? '✓ Inbound' : vinnyDisabled ? '✓ With You' : `📞 Call ${active.name}`}
+          ${vinnyDisabled ? '✓ With You' : `📞 Call ${active.name}`}
         </button>
       </div>
       ${
@@ -626,9 +618,6 @@ window.GTA7 = window.GTA7 || {};
         if (isVinny) {
           callVinny(S, p);
           closePhoneContactsModal();
-        } else if (canCallDante) {
-          callDanteExtract(S, p);
-          closePhoneContactsModal();
         }
       };
     }
@@ -656,9 +645,6 @@ window.GTA7 = window.GTA7 || {};
       return;
     }
     Mission.hasPhoneAndWallet = true;
-    if (Mission.cellLocked && !Mission.danteCalled) {
-      Mission.selectedContactIndex = 4; // Dante
-    }
     renderContactsModal();
   }
 
@@ -989,7 +975,7 @@ window.GTA7 = window.GTA7 || {};
       mesh,
       x,
       z,
-      state: 'idle_courtyard', // idle_courtyard | running_to_car | pursuit | down
+      state: 'idle_courtyard',
       targetCar: null
     });
   }
@@ -1027,7 +1013,7 @@ window.GTA7 = window.GTA7 || {};
     baton.name = `fallenGuardBaton_${Mission.droppedBatons.length}`;
     S.scene.add(baton);
     Mission.droppedBatons.push({ mesh: baton, x: worldX, z: worldZ, collected: false });
-    showBanner('Guard down! Walk over the glowing BATON (or press [R]) to pick it up.', '#facc15', true);
+    showBanner('Guard down! Walk over the glowing BATON (or click interact) to pick it up.', '#facc15', true);
   }
 
   function collectGuardBaton(p, idx) {
@@ -1329,10 +1315,16 @@ window.GTA7 = window.GTA7 || {};
   function updateCourtyardPursuit(p) {
     if (!Mission.pursuitStarted) return;
     const S = GTA7.State;
-    const px = p ? (p.inVehicle ? p.inVehicle.x : p.x) || 0 : 0;
-    const pz = p ? (p.inVehicle ? p.inVehicle.z : p.z) || 0 : 0;
+    const entity = p && p.inVehicle ? p.inVehicle : p;
+    const px = entity ? entity.x || 0 : 0;
+    const pz = entity ? entity.z || 0 : 0;
+    const playerYaw = entity ? entity.yaw || 0 : 0;
+    const fwdX = Math.sin(playerYaw);
+    const fwdZ = Math.cos(playerYaw);
+    const rightX = Math.cos(playerYaw);
+    const rightZ = -Math.sin(playerYaw);
 
-    Mission.courtyardOfficers.forEach((off) => {
+    Mission.courtyardOfficers.forEach((off, i) => {
       if (!off || !off.mesh || !off.mesh.visible || off.state === 'down') return;
       if (off.state === 'running_to_car' && off.targetCar) {
         if (off.targetCar.stolenByPlayer) {
@@ -1353,38 +1345,86 @@ window.GTA7 = window.GTA7 || {};
           off.targetCar.manned = true;
           off.targetCar.sirensActive = true;
         }
+      } else if (off.state === 'pursuit') {
+        const angle = (i / Math.max(1, Mission.courtyardOfficers.length)) * Math.PI * 2;
+        const tx = px + Math.cos(angle) * 26;
+        const tz = pz + Math.sin(angle) * 26;
+        const dx = tx - (PRISON_POS.x + off.x);
+        const dz = tz - (PRISON_POS.z + off.z);
+        const dist = Math.hypot(dx, dz) || 0.0001;
+        if (dist > 6) {
+          off.x += (dx / dist) * 0.25;
+          off.z += (dz / dist) * 0.25;
+          off.mesh.position.set(off.x, 0, off.z);
+          off.mesh.rotation.y = Math.atan2(dx, dz);
+        }
       }
     });
 
-    const tower = getFinalTowerCoords(S);
-    Mission.policeCruisers.forEach((car) => {
-      if (!car || !car.mesh || !car.manned || car.stolenByPlayer) return;
+    const activeCars = Mission.policeCruisers.filter((c) => c && c.mesh && c.manned && !c.stolenByPlayer);
+    const minSpacing = 18;
+
+    activeCars.forEach((car, slotIdx) => {
       const veh = car.vehicleRef;
       const worldCarX = veh ? veh.x : PRISON_POS.x + car.x;
       const worldCarZ = veh ? veh.z : PRISON_POS.z + car.z;
-      const targetX = Math.hypot(px - worldCarX, pz - worldCarZ) < 260 ? px : tower.x;
-      const targetZ = Math.hypot(px - worldCarX, pz - worldCarZ) < 260 ? pz : tower.z;
-      const dx = targetX - worldCarX;
-      const dz = targetZ - worldCarZ;
-      const dist = Math.hypot(dx, dz) || 0.0001;
-      if (dist > 14) {
-        const nextX = worldCarX + (dx / dist) * 0.72;
-        const nextZ = worldCarZ + (dz / dist) * 0.72;
-        const yaw = Math.atan2(dx, dz);
+
+      const slot = PURSUIT_SLOTS[slotIdx % PURSUIT_SLOTS.length];
+      const slotWave = Math.floor(slotIdx / PURSUIT_SLOTS.length) * 24;
+      const targetX = px + fwdX * (slot.forward + slotWave) + rightX * slot.lateral;
+      const targetZ = pz + fwdZ * (slot.forward + slotWave) + rightZ * slot.lateral;
+
+      let dx = targetX - worldCarX;
+      let dz = targetZ - worldCarZ;
+      const distToSlot = Math.hypot(dx, dz) || 0.0001;
+
+      // Separation force so cruisers never stack or ghost through each other
+      let sepX = 0;
+      let sepZ = 0;
+      for (const other of activeCars) {
+        if (other === car) continue;
+        const oVeh = other.vehicleRef;
+        const ox = oVeh ? oVeh.x : PRISON_POS.x + other.x;
+        const oz = oVeh ? oVeh.z : PRISON_POS.z + other.z;
+        const diffX = worldCarX - ox;
+        const diffZ = worldCarZ - oz;
+        const d = Math.hypot(diffX, diffZ);
+        if (d > 0.001 && d < minSpacing) {
+          const push = (minSpacing - d) / minSpacing;
+          sepX += (diffX / d) * push * 1.45;
+          sepZ += (diffZ / d) * push * 1.45;
+        }
+      }
+
+      if (distToSlot > 8 || Math.hypot(sepX, sepZ) > 0.15) {
+        const dirX = dx / distToSlot + sepX;
+        const dirZ = dz / distToSlot + sepZ;
+        const dirLen = Math.hypot(dirX, dirZ) || 0.0001;
+        const desiredYaw = Math.atan2(dirX, dirZ);
+        const curYaw = veh ? veh.yaw : car.mesh.rotation.y || 0;
+        let deltaYaw = desiredYaw - curYaw;
+        while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
+        while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
+        const nextYaw = curYaw + Math.max(-0.08, Math.min(0.08, deltaYaw));
+
+        const speed = Math.min(0.95, Math.max(0.22, distToSlot * 0.022));
+        const nextX = worldCarX + Math.sin(nextYaw) * speed;
+        const nextZ = worldCarZ + Math.cos(nextYaw) * speed;
+
         if (veh) {
           veh.x = nextX;
           veh.z = nextZ;
-          veh.yaw = yaw;
-          veh.speed = 0.72;
+          veh.yaw = nextYaw;
+          veh.speed = speed;
         }
         if (S && car.mesh.parent === S.scene) {
           car.mesh.position.set(nextX, 0, nextZ);
-          car.mesh.rotation.y = yaw;
+          car.mesh.rotation.y = nextYaw;
         } else {
           car.x = nextX - PRISON_POS.x;
           car.z = nextZ - PRISON_POS.z;
           car.mesh.position.set(car.x, 0, car.z);
-          car.mesh.rotation.y = yaw;
+          car.mesh.rotation.y = nextYaw;
         }
       }
     });
@@ -1557,7 +1597,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function triggerVictorDoubleCross(S, p) {
-    if (Mission.cellLocked) return;
+    if (Mission.cellLocked || Mission.pursuitStarted) return;
     Mission.cellLocked = true;
     Mission.phase = 'imprisoned_in_cell';
     Mission.cameraShake = 28;
@@ -1601,7 +1641,7 @@ window.GTA7 = window.GTA7 || {};
       }
     }
     ensureCellHud().style.display = 'block';
-    showBanner('DOUBLE-CROSSED! Victor shuts the cell bars — press [P] to call Dante for heli extract!', '#ef4444', true);
+    showBanner('DOUBLE-CROSSED! Click your mobile phone or drive out to Starlight Tower [M]!', '#ef4444', true);
   }
 
   function clampInsideCell(p) {
@@ -1741,7 +1781,6 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    // Also allow running over world-space prison guards/dogs in S.cops after escaping the cell
     if (S && Array.isArray(S.cops)) {
       for (const cop of S.cops) {
         if (!cop || !cop.isPrisonGuard || cop.state === 'injured' || cop.state === 'faded') continue;
@@ -1788,9 +1827,6 @@ window.GTA7 = window.GTA7 || {};
             const active = CONTACTS[Mission.selectedContactIndex] || CONTACTS[2];
             if (active.id === 'vinny' && !Mission.vinnyCalled) {
               callVinny(S, p);
-              closePhoneContactsModal();
-            } else if (active.id === 'dante' && Mission.cellLocked && !Mission.danteCalled) {
-              callDanteExtract(S, p);
               closePhoneContactsModal();
             } else if (active.id !== 'vinny') {
               Mission.callStatusText = `Dialing ${active.name}... ${active.status}.`;
@@ -1844,7 +1880,7 @@ window.GTA7 = window.GTA7 || {};
       Mission.phase = 'call_vinny';
       hideCasinoPhoneAndWalletProps(S.scene);
       ensureCallVinnyButton().style.display = 'block';
-      showBanner('Tap phone to call Vinny — open Contacts to dial him out of the casino.', '#38bdf8', true);
+      showBanner('Click your mobile phone to call Vinny — open Contacts to dial him out of the casino.', '#38bdf8', true);
     } else if (Mission.hasPhoneAndWallet) {
       hideCasinoPhoneAndWalletProps(S.scene);
     }
@@ -1870,6 +1906,7 @@ window.GTA7 = window.GTA7 || {};
     if (
       (Mission.phase === 'breach_and_fight' || Mission.phase === 'free_victor') &&
       !Mission.cellLocked &&
+      !Mission.pursuitStarted &&
       getDistToVictorLocal(p) < 13.0
     ) {
       triggerVictorDoubleCross(S, p);
@@ -1894,17 +1931,17 @@ window.GTA7 = window.GTA7 || {};
     const banner = document.getElementById('prompt-banner');
     if (banner && !p.activeModal && !p.isFreefalling) {
       if (Mission.phase === 'imprisoned_in_cell' && !isFinaleActive()) {
-        banner.textContent = 'Press [P] to call Dante for helicopter rope extract';
+        banner.textContent = 'Click your mobile phone or drive out to Starlight Tower [M]';
         banner.classList.remove('hidden');
       } else if (Mission.phase === 'call_vinny') {
-        banner.textContent = 'Tap phone to call Vinny';
+        banner.textContent = 'Click your mobile phone to call Vinny';
         banner.classList.remove('hidden');
       } else if (Mission.vinnyCalled && !Mission.gateBreached && getDistToPrisonGate(p) < PRISON_POS.breachRadius + 16) {
-        banner.textContent = 'Drive through the Supermax Gates (or [R] to smash)';
+        banner.textContent = 'Drive through the Supermax Gates (or click interact to smash)';
         banner.classList.remove('hidden');
       } else if (Mission.phase === 'breach_and_fight') {
         const aliveCount = Mission.guards.filter((g) => g.alive).length;
-        banner.textContent = `Press [R]: ${Mission.hasGuardBaton ? 'Baton' : 'Melee'} Strike (${aliveCount} guards) • Reach Victor`;
+        banner.textContent = `Click interact: ${Mission.hasGuardBaton ? 'Baton' : 'Melee'} Strike (${aliveCount} guards) • Reach Victor`;
         banner.classList.remove('hidden');
       }
     }
@@ -1977,7 +2014,7 @@ window.GTA7 = window.GTA7 || {};
     closeContacts: closePhoneContactsModal,
     clearPrisonForceField,
     callVinny: () => GTA7.State && callVinny(GTA7.State, GTA7.State.player),
-    callDanteExtract: () => GTA7.State && callDanteExtract(GTA7.State, GTA7.State.player),
+    triggerEscapePursuit: () => GTA7.State && triggerEscapePursuitToTower(GTA7.State, GTA7.State.player),
     setPrisonLocation,
     update: tick
   };
