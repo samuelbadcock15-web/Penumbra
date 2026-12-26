@@ -9,6 +9,11 @@ window.GTA7 = window.GTA7 || {};
     pickupRadius: 7.5,
     marker: 'M'
   };
+  const STARLIGHT_PLAZA = {
+    name: 'STARLIGHT PLAZA',
+    x: 0,
+    z: -200
+  };
   const PRISON_FALLBACK = {
     name: 'TARTARUS SUPERMAX PRISON',
     x: 630,
@@ -168,6 +173,10 @@ window.GTA7 = window.GTA7 || {};
     return Boolean(GTA7.StarlightFinale && GTA7.StarlightFinale.state && GTA7.StarlightFinale.state.active);
   }
 
+  function isPrisonGateBroken(S) {
+    return Boolean(S && S.prisonGate && S.prisonGate.broken);
+  }
+
   function isVinnyEnRouteOrPrisonPhase(S) {
     const vp = GTA7.VinnyPrisonMission;
     const phase = vp && vp.state && vp.state.phase;
@@ -188,9 +197,16 @@ window.GTA7 = window.GTA7 || {};
     if (isFinaleActive()) {
       const f = GTA7.StarlightFinale.state;
       return {
-        x: f.extractX || 0,
-        z: f.extractZ || -200,
+        x: f.extractX || STARLIGHT_PLAZA.x,
+        z: f.extractZ || STARLIGHT_PLAZA.z,
         name: 'STARLIGHT PLAZA HELIPAD'
+      };
+    }
+    if (isPrisonGateBroken(S)) {
+      return {
+        x: STARLIGHT_PLAZA.x,
+        z: STARLIGHT_PLAZA.z,
+        name: STARLIGHT_PLAZA.name
       };
     }
     if (isVinnyEnRouteOrPrisonPhase(S)) {
@@ -467,7 +483,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function guardAgainstForcefield(S, p) {
-    if (!p || p.inCellSanctuary || isFinaleActive() || !isVinnyEnRouteOrPrisonPhase(S)) return;
+    if (!p || p.inCellSanctuary || isFinaleActive() || isPrisonGateBroken(S) || !isVinnyEnRouteOrPrisonPhase(S)) return;
     const pr = getPrisonCoords(S);
     const target = p.inVehicle || p;
     const distPrison = Math.hypot((target.x || 0) - pr.x, (target.z || 0) - pr.z);
@@ -1515,11 +1531,13 @@ window.GTA7 = window.GTA7 || {};
     const pinTag = Story.phoneFlow.issuedPin ? `PIN:${Story.phoneFlow.issuedPin}` : 'NO PIN';
     const stageTag = isFinaleActive()
       ? 'FINALE'
-      : p && p.inCellSanctuary
-        ? 'CELL #09'
-        : isVinnyEnRouteOrPrisonPhase(S)
-          ? 'PRISON [M]'
-          : 'CASINO [M]';
+      : isPrisonGateBroken(S)
+        ? 'STARLIGHT [M]'
+        : p && p.inCellSanctuary
+          ? 'CELL #09'
+          : isVinnyEnRouteOrPrisonPhase(S)
+            ? 'PRISON [M]'
+            : 'CASINO [M]';
     const nextText = `${stageTag} ${dist}m • DEBT £${Math.round(debt).toLocaleString()} • ${pinTag}`;
     if (nextText !== Story.lastHudText) {
       Story.lastHudText = nextText;
@@ -1693,6 +1711,9 @@ window.GTA7 = window.GTA7 || {};
     if (isFinaleActive()) {
       const target = getActiveObjectiveCoords(S);
       setMarkerTarget(S, p, target.x, target.z, target.name, 'starlight_finale');
+    } else if (isPrisonGateBroken(S)) {
+      const target = getActiveObjectiveCoords(S);
+      setMarkerTarget(S, p, target.x, target.z, target.name, 'starlight_plaza_escape');
     } else if (isVinnyEnRouteOrPrisonPhase(S)) {
       const target = getActiveObjectiveCoords(S);
       setMarkerTarget(S, p, target.x, target.z, target.name, 'drive_vinny_to_airbase_prison');
