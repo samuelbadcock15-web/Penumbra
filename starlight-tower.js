@@ -87,6 +87,7 @@ window.GTA7 = window.GTA7 || {};
     beaconLight: null,
     animClock: 0,
     onRoof: false,
+    solids: [],
     coverSpots: [],
     enemies: [],
     victorBoss: null,
@@ -122,6 +123,20 @@ window.GTA7 = window.GTA7 || {};
     m.position.set(x, y, z);
     if (name) m.name = name;
     parent.add(m);
+    return m;
+  }
+
+  function addSolidBox(parent, w, h, d, lx, ly, lz, mat, name) {
+    const m = addBox(parent, w, h, d, lx, ly, lz, mat, name);
+    Bunker.solids.push({
+      x: lx,
+      y: ly,
+      z: lz,
+      halfW: w / 2,
+      halfH: h / 2,
+      halfD: d / 2,
+      name: name || 'bunkerSolid'
+    });
     return m;
   }
 
@@ -265,9 +280,7 @@ window.GTA7 = window.GTA7 || {};
   function syncStateAndColliders() {
     const S = getS();
     if (!S) return;
-    const { x: bx, z: bz, w, d, roofY, gateW } = BUNKER_CONFIG;
-    const wallT = 6;
-    const segW = (w - gateW) / 2;
+    const { x: bx, z: bz, roofY, d } = BUNKER_CONFIG;
 
     S.starlightTower = {
       name: BUNKER_CONFIG.name,
@@ -278,13 +291,16 @@ window.GTA7 = window.GTA7 || {};
 
     if (Array.isArray(S.colliders)) {
       S.colliders = S.colliders.filter((c) => !c || !c.isBunkerWall);
-      S.colliders.push(
-        { x: bx, z: bz - d / 2, halfW: w / 2, halfD: wallT / 2, isBunkerWall: true },
-        { x: bx - w / 2, z: bz, halfW: wallT / 2, halfD: d / 2, isBunkerWall: true },
-        { x: bx + w / 2, z: bz, halfW: wallT / 2, halfD: d / 2, isBunkerWall: true },
-        { x: bx - (w / 2 - segW / 2), z: bz + d / 2, halfW: segW / 2, halfD: wallT / 2, isBunkerWall: true },
-        { x: bx + (w / 2 - segW / 2), z: bz + d / 2, halfW: segW / 2, halfD: wallT / 2, isBunkerWall: true }
-      );
+      for (const s of Bunker.solids) {
+        S.colliders.push({
+          x: bx + s.x,
+          z: bz + s.z,
+          halfW: s.halfW,
+          halfD: s.halfD,
+          isBunkerWall: true,
+          name: s.name
+        });
+      }
       Bunker.collidersAdded = true;
     }
 
@@ -428,17 +444,21 @@ window.GTA7 = window.GTA7 || {};
 
       document.body.appendChild(overlay);
       const btn = document.getElementById('gta7-credits-continue');
-      if (btn) {
-        btn.addEventListener('click', closeCreditsAndResumeFreeRoam);
-      }
+      if (btn) btn.addEventListener('click', closeCreditsAndResumeFreeRoam);
       const scrollEl = document.getElementById('gta7-credits-scroll');
-      if (scrollEl) {
-        scrollEl.addEventListener('animationend', closeCreditsAndResumeFreeRoam);
-      }
+      if (scrollEl) scrollEl.addEventListener('animationend', closeCreditsAndResumeFreeRoam);
     }
 
     Bunker.creditsEl = overlay;
     overlay.style.display = 'flex';
+  }
+
+  function registerAimTarget(mesh, enemyRef) {
+    mesh.userData.bunkerEnemyRef = enemyRef;
+    const S = getS();
+    if (S && Array.isArray(S.aimTargets) && !S.aimTargets.includes(mesh)) {
+      S.aimTargets.push(mesh);
+    }
   }
 
   function spawnEnemyRoster(grp, roofY, roofCenterZ) {
@@ -472,7 +492,7 @@ window.GTA7 = window.GTA7 || {};
       mesh.name = `bunkerEnemy_${idx}`;
       grp.add(mesh);
 
-      Bunker.enemies.push({
+      const enemyObj = {
         id: idx,
         weaponKey,
         loadout,
@@ -489,7 +509,9 @@ window.GTA7 = window.GTA7 || {};
         strafeDir: idx % 2 === 0 ? 1 : -1,
         hitFlash: 0,
         telegraph: 0
-      });
+      };
+      registerAimTarget(mesh, enemyObj);
+      Bunker.enemies.push(enemyObj);
     });
 
     const bossLoadout = ENEMY_LOADOUTS.launcher;
@@ -498,7 +520,7 @@ window.GTA7 = window.GTA7 || {};
     bossMesh.name = 'victorRoofRocketBoss';
     grp.add(bossMesh);
 
-    Bunker.victorBoss = {
+    const bossObj = {
       name: 'VICTOR (RPG)',
       weaponKey: 'launcher',
       loadout: bossLoadout,
@@ -514,6 +536,8 @@ window.GTA7 = window.GTA7 || {};
       hitFlash: 0,
       telegraph: 0
     };
+    registerAimTarget(bossMesh, bossObj);
+    Bunker.victorBoss = bossObj;
   }
 
   function buildBunker(scene) {
@@ -527,6 +551,7 @@ window.GTA7 = window.GTA7 || {};
     grp.position.set(bx, 0, bz);
     scene.add(grp);
     Bunker.group = grp;
+    Bunker.solids = [];
     Bunker.coverSpots = [];
 
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.94 });
@@ -537,32 +562,35 @@ window.GTA7 = window.GTA7 || {};
     const alertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     const cyanMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
+    // 1. Flat apron & interior floor (non-colliding)
     const floor = addBox(grp, w + 40, 0.4, d + 40, 0, 0.2, 0, floorMat, 'bunkerFloor');
     floor.raycast = () => {};
 
     addBox(grp, w + 32, 0.25, 1.5, 0, 0.45, d / 2 + 16, cyanMat);
     addBox(grp, w + 32, 0.25, 1.5, 0, 0.45, -d / 2 - 16, alertMat);
 
+    // 2. Solid outer blast walls & gate pillars
     const wallT = 6;
     const segW = (w - gateW) / 2;
 
-    addBox(grp, w, wallH, wallT, 0, wallH / 2, -d / 2, wallMat, 'bunkerNorthWall');
-    addBox(grp, wallT, wallH, d, -w / 2, wallH / 2, 0, wallMat, 'bunkerWestWall');
-    addBox(grp, wallT, wallH, d, w / 2, wallH / 2, 0, wallMat, 'bunkerEastWall');
+    addSolidBox(grp, w, wallH, wallT, 0, wallH / 2, -d / 2, wallMat, 'bunkerNorthWall');
+    addSolidBox(grp, wallT, wallH, d, -w / 2, wallH / 2, 0, wallMat, 'bunkerWestWall');
+    addSolidBox(grp, wallT, wallH, d, w / 2, wallH / 2, 0, wallMat, 'bunkerEastWall');
 
-    addBox(grp, segW, wallH, wallT, -(w / 2 - segW / 2), wallH / 2, d / 2, wallMat, 'bunkerSouthLeft');
-    addBox(grp, segW, wallH, wallT, w / 2 - segW / 2, wallH / 2, d / 2, wallMat, 'bunkerSouthRight');
+    addSolidBox(grp, segW, wallH, wallT, -(w / 2 - segW / 2), wallH / 2, d / 2, wallMat, 'bunkerSouthLeft');
+    addSolidBox(grp, segW, wallH, wallT, w / 2 - segW / 2, wallH / 2, d / 2, wallMat, 'bunkerSouthRight');
 
     addBox(grp, gateW + 10, 4.5, wallT + 4, 0, wallH + 2.25, d / 2, darkMat, 'bunkerGateLintel');
     addBox(grp, gateW, 1.2, 1.4, 0, wallH + 2.25, d / 2 + 5.2, alertMat);
-    addBox(grp, 4, wallH, 4, -gateW / 2, wallH / 2, d / 2 + 2, hazardMat);
-    addBox(grp, 4, wallH, 4, gateW / 2, wallH / 2, d / 2 + 2, hazardMat);
+    addSolidBox(grp, 4.5, wallH, 4.5, -gateW / 2, wallH / 2, d / 2 + 2, hazardMat, 'bunkerGatePillarL');
+    addSolidBox(grp, 4.5, wallH, 4.5, gateW / 2, wallH / 2, d / 2 + 2, hazardMat, 'bunkerGatePillarR');
 
-    addBox(grp, 56, 10, 4, -48, 5, 24, darkMat);
-    addBox(grp, 56, 10, 4, 48, 5, 24, darkMat);
-    addBox(grp, 4, 10, 44, -68, 5, -18, darkMat);
-    addBox(grp, 4, 10, 44, 68, 5, -18, darkMat);
-    addBox(grp, 44, 5, 8, 0, 2.5, -52, steelMat, 'bossBarricade');
+    // 3. Solid interior walls, boss barricade & steel cover crates
+    addSolidBox(grp, 56, 10, 4, -48, 5, 24, darkMat, 'bunkerWallWest');
+    addSolidBox(grp, 56, 10, 4, 48, 5, 24, darkMat, 'bunkerWallEast');
+    addSolidBox(grp, 4, 10, 44, -68, 5, -18, darkMat, 'bunkerRoomWallL');
+    addSolidBox(grp, 4, 10, 44, 68, 5, -18, darkMat, 'bunkerRoomWallR');
+    addSolidBox(grp, 44, 5, 8, 0, 2.5, -52, steelMat, 'bossBarricade');
     addBox(grp, 44, 0.8, 1.2, 0, 5.2, -48, alertMat);
 
     [
@@ -571,32 +599,34 @@ window.GTA7 = window.GTA7 || {};
       [-34, 0],  [34, 0],
       [-84, -48], [84, -48],
       [-22, -28], [22, -28]
-    ].forEach(([cx, cz]) => {
-      addBox(grp, 10, 4.5, 7, cx, 2.25, cz, steelMat);
+    ].forEach(([cx, cz], idx) => {
+      addSolidBox(grp, 10, 4.5, 7, cx, 2.25, cz, steelMat, `bunkerCrate_${idx}`);
       addBox(grp, 10.2, 0.6, 0.6, cx, 4.2, cz + 3.5, hazardMat);
-      Bunker.coverSpots.push({ x: cx, y: 0, z: cz + 6.5 });
-      Bunker.coverSpots.push({ x: cx, y: 0, z: cz - 6.5 });
+      Bunker.coverSpots.push({ x: cx, y: 0, z: cz + 7.5 });
+      Bunker.coverSpots.push({ x: cx, y: 0, z: cz - 7.5 });
     });
 
+    // 4. Flat roof slab & parapets
     const roofW = w;
     const roofD = 104;
     const roofCenterZ = -d / 2 + roofD / 2;
     addBox(grp, roofW, 2.2, roofD, 0, roofY - 1.1, roofCenterZ, wallMat, 'bunkerRoofSlab');
 
-    addBox(grp, roofW, 2.4, 1.6, 0, roofY + 1.2, -d / 2 + 0.8, steelMat);
-    addBox(grp, 1.6, 2.4, roofD, -w / 2 + 0.8, roofY + 1.2, roofCenterZ, steelMat);
-    addBox(grp, 1.6, 2.4, roofD, w / 2 - 0.8, roofY + 1.2, roofCenterZ, steelMat);
+    addSolidBox(grp, roofW, 2.4, 1.6, 0, roofY + 1.2, -d / 2 + 0.8, steelMat, 'roofParapetN');
+    addSolidBox(grp, 1.6, 2.4, roofD, -w / 2 + 0.8, roofY + 1.2, roofCenterZ, steelMat, 'roofParapetW');
+    addSolidBox(grp, 1.6, 2.4, roofD, w / 2 - 0.8, roofY + 1.2, roofCenterZ, steelMat, 'roofParapetE');
 
     [
       [-38, roofCenterZ + 18],
       [38, roofCenterZ + 18],
       [-28, roofCenterZ - 22],
       [28, roofCenterZ - 22]
-    ].forEach(([rx, rz]) => {
-      addBox(grp, 11, 4.2, 7, rx, roofY + 2.1, rz, steelMat);
-      Bunker.coverSpots.push({ x: rx, y: roofY, z: rz + 6.5 });
+    ].forEach(([rx, rz], idx) => {
+      addSolidBox(grp, 11, 4.2, 7, rx, roofY + 2.1, rz, steelMat, `roofCrate_${idx}`);
+      Bunker.coverSpots.push({ x: rx, y: roofY, z: rz + 7.5 });
     });
 
+    // 5. Roof Helipad
     const padX = 0;
     const padZ = roofCenterZ;
     const padRing = new THREE.Mesh(
@@ -612,13 +642,14 @@ window.GTA7 = window.GTA7 || {};
     addBox(grp, 3.6, 0.25, 24, padX + 8, roofY + 0.22, padZ, hazardMat);
     addBox(grp, 18, 0.25, 3.6, padX, roofY + 0.22, padZ, hazardMat);
 
+    // 6. Solid corner beacon towers & light beam
     [
       [-w / 2 + 3, -d / 2 + 3],
       [w / 2 - 3, -d / 2 + 3],
       [-w / 2 + 3, d / 2 - 3],
       [w / 2 - 3, d / 2 - 3]
-    ].forEach(([lx, lz]) => {
-      addBox(grp, 3, 22, 3, lx, 11, lz, steelMat);
+    ].forEach(([lx, lz], idx) => {
+      addSolidBox(grp, 3.4, 22, 3.4, lx, 11, lz, steelMat, `bunkerBeaconTower_${idx}`);
       addBox(grp, 4.2, 2.2, 4.2, lx, 22.5, lz, alertMat);
     });
 
@@ -633,6 +664,56 @@ window.GTA7 = window.GTA7 || {};
 
     spawnEnemyRoster(grp, roofY, roofCenterZ);
     syncStateAndColliders();
+  }
+
+  function pushOutFromSolids(localX, localZ, entityY, pad) {
+    let lx = localX;
+    let lz = localZ;
+    let hit = false;
+
+    for (const s of Bunker.solids) {
+      const minY = s.y - s.halfH;
+      const maxY = s.y + s.halfH;
+      if (entityY + 2.5 < minY || entityY > maxY) continue;
+
+      const dx = lx - s.x;
+      const dz = lz - s.z;
+      const overlapX = s.halfW + pad - Math.abs(dx);
+      const overlapZ = s.halfD + pad - Math.abs(dz);
+
+      if (overlapX > 0 && overlapZ > 0) {
+        hit = true;
+        if (overlapX < overlapZ) {
+          lx += dx >= 0 ? overlapX : -overlapX;
+        } else {
+          lz += dz >= 0 ? overlapZ : -overlapZ;
+        }
+      }
+    }
+
+    return { x: lx, z: lz, hit };
+  }
+
+  function resolveBunkerCollisions(p) {
+    if (!p || !Bunker.solids.length) return;
+    const ent = p.inVehicle || p;
+    const pad = p.inVehicle ? 3.2 : 1.15;
+    const lx = (ent.x || 0) - BUNKER_CONFIG.x;
+    const lz = (ent.z || 0) - BUNKER_CONFIG.z;
+
+    const res = pushOutFromSolids(lx, lz, ent.y || 0, pad);
+    if (res.hit) {
+      const newX = BUNKER_CONFIG.x + res.x;
+      const newZ = BUNKER_CONFIG.z + res.z;
+      ent.x = newX;
+      ent.z = newZ;
+      if (ent.mesh) ent.mesh.position.set(newX, ent.y || 0, newZ);
+      if (p.inVehicle) {
+        p.x = newX;
+        p.z = newZ;
+        p.inVehicle.speed *= -0.15;
+      }
+    }
   }
 
   function spawnProjectile(originX, originY, originZ, targetX, targetY, targetZ, isRocket, colorHex, damage, splashRadius) {
@@ -700,44 +781,86 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  function fireAtBunkerEnemies() {
+    const S = getS();
+    const p = S && S.player;
+    if (!p || p.activeModal || Bunker.gameComplete) return;
+
+    const ent = p.inVehicle || p;
+    const px = ent.x || 0;
+    const py = (ent.y || 0) + 2.2;
+    const pz = ent.z || 0;
+    const yaw = ent.yaw || 0;
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+
+    const candidates = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive);
+    let bestTarget = null;
+    let bestDist = 195;
+
+    for (const t of candidates) {
+      const tx = BUNKER_CONFIG.x + t.x;
+      const ty = t.y + 2.2;
+      const tz = BUNKER_CONFIG.z + t.z;
+      const dx = tx - px;
+      const dy = ty - py;
+      const dz = tz - pz;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > bestDist) continue;
+      const dot = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1);
+      if (dot > 0.65) {
+        bestDist = dist;
+        bestTarget = t;
+      }
+    }
+
+    if (bestTarget) {
+      damageEnemyTarget(bestTarget, 45);
+    }
+  }
+
   function bindPlayerFireHook() {
     if (Bunker.combatBound) return;
     Bunker.combatBound = true;
     window.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      const S = getS();
-      const p = S && S.player;
-      if (!p || p.activeModal || p.inVehicle) return;
+      if (e.button === 0) fireAtBunkerEnemies();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'f' || e.key === 'F') fireAtBunkerEnemies();
+    });
+  }
 
-      const px = p.x || 0;
-      const py = (p.y || 0) + 2.2;
-      const pz = p.z || 0;
-      const yaw = p.yaw || 0;
-      const fx = Math.sin(yaw);
-      const fz = Math.cos(yaw);
+  function checkVehicleRamEnemies(p) {
+    if (!p || !p.inVehicle || Bunker.gameComplete) return;
+    const car = p.inVehicle;
+    const speed = Math.abs(car.speed || 0);
+    if (speed < 0.08) return;
 
-      const candidates = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive);
-      let bestTarget = null;
-      let bestDist = 175;
+    const cx = car.x || 0;
+    const cy = car.y || 0;
+    const cz = car.z || 0;
+    const hitRadius = 6.5;
 
-      for (const t of candidates) {
-        const tx = BUNKER_CONFIG.x + t.x;
-        const ty = t.y + 2.2;
-        const tz = BUNKER_CONFIG.z + t.z;
-        const dx = tx - px;
-        const dy = ty - py;
-        const dz = tz - pz;
-        const dist = Math.hypot(dx, dy, dz);
-        if (dist > bestDist) continue;
-        const dot = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1);
-        if (dot > 0.86) {
-          bestDist = dist;
-          bestTarget = t;
-        }
-      }
+    const targets = [...Bunker.enemies, Bunker.victorBoss].filter((t) => t && t.alive);
+    targets.forEach((t) => {
+      const wx = BUNKER_CONFIG.x + t.x;
+      const wy = t.y;
+      const wz = BUNKER_CONFIG.z + t.z;
+      if (Math.abs(cy - wy) > 5) return;
 
-      if (bestTarget) {
-        damageEnemyTarget(bestTarget, 34);
+      const dx = wx - cx;
+      const dz = wz - cz;
+      const dist = Math.hypot(dx, dz);
+      if (dist < hitRadius) {
+        damageEnemyTarget(t, Math.max(45, speed * 140));
+        const nx = dx / (dist || 1);
+        const nz = dz / (dist || 1);
+        t.x += nx * 4.5;
+        t.z += nz * 4.5;
+        const pushed = pushOutFromSolids(t.x, t.z, t.y, 1.0);
+        t.x = pushed.x;
+        t.z = pushed.z;
+        t.mesh.position.set(t.x, t.y, t.z);
       }
     });
   }
@@ -755,10 +878,23 @@ window.GTA7 = window.GTA7 || {};
       pr.mesh.position.y += pr.vy;
       pr.mesh.position.z += pr.vz;
 
+      // Projectiles also stop on solid bunker walls/crates
+      const lx = pr.mesh.position.x - BUNKER_CONFIG.x;
+      const lz = pr.mesh.position.z - BUNKER_CONFIG.z;
+      const ly = pr.mesh.position.y;
+      const hitWall = Bunker.solids.some(
+        (s) =>
+          Math.abs(lx - s.x) < s.halfW &&
+          Math.abs(lz - s.z) < s.halfD &&
+          ly >= s.y - s.halfH &&
+          ly <= s.y + s.halfH
+      );
+      if (hitWall) pr.life = 0;
+
       const dist = Math.hypot(pr.mesh.position.x - px, pr.mesh.position.y - py, pr.mesh.position.z - pz);
       const hitRadius = pr.isRocket ? pr.splashRadius : 3.4;
 
-      if (dist <= hitRadius) {
+      if (pr.life > 0 && dist <= hitRadius) {
         const falloff = pr.isRocket ? Math.max(0.25, 1 - dist / pr.splashRadius) : 1;
         p.health = Math.max(0, (p.health || 100) - pr.damage * falloff);
         if (p.inVehicle) {
@@ -837,6 +973,9 @@ window.GTA7 = window.GTA7 || {};
       if (mdist > 1.5 && dist > 10) {
         en.x += (mdx / mdist) * en.loadout.speed;
         en.z += (mdz / mdist) * en.loadout.speed;
+        const pushed = pushOutFromSolids(en.x, en.z, en.y, 1.0);
+        en.x = pushed.x;
+        en.z = pushed.z;
         en.mesh.position.set(en.x, en.y, en.z);
       }
 
@@ -882,6 +1021,9 @@ window.GTA7 = window.GTA7 || {};
         boss.mesh.rotation.y = Math.atan2(px - worldBX, pz - worldBZ);
         boss.x += boss.strafeDir * 0.24;
         if (Math.abs(boss.x) > 36) boss.strafeDir *= -1;
+        const pushedBoss = pushOutFromSolids(boss.x, boss.z, boss.y, 1.4);
+        boss.x = pushedBoss.x;
+        boss.z = pushedBoss.z;
         boss.mesh.position.set(boss.x, boss.y, boss.z);
 
         if (boss.cooldown > 0) {
@@ -968,7 +1110,9 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
+    resolveBunkerCollisions(p);
     updateEnemies(p);
+    checkVehicleRamEnemies(p);
     updateProjectiles(p);
   }
 
