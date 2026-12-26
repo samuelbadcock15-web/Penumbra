@@ -60,6 +60,7 @@ window.GTA7 = window.GTA7 || {};
     escBound: false,
     messageBound: false,
     pointerBound: false,
+    vinnyScriptRequested: false,
     hudBridgeEl: null,
     clockPhase: 0,
     machines: loadPersistedMachines(),
@@ -96,14 +97,21 @@ window.GTA7 = window.GTA7 || {};
   function removeInteriorCasinoPickups(scene) {
     if (!scene || typeof scene.traverse !== 'function') return;
     scene.traverse((obj) => {
-      if (!obj || !obj.name) return;
-      const n = obj.name.toLowerCase();
-      if (
-        n.includes('casinophoneprop') ||
-        n.includes('casinowalletprop') ||
+      if (!obj) return;
+      const n = String(obj.name || '').toLowerCase();
+      const ud = obj.userData || {};
+      const isPickupProp =
+        n.includes('casinophone') ||
+        n.includes('casinowallet') ||
         n.includes('phone_pickup') ||
-        n.includes('wallet_pickup')
-      ) {
+        n.includes('wallet_pickup') ||
+        n.includes('phoneprop') ||
+        n.includes('walletprop') ||
+        ud.pickupType === 'phone' ||
+        ud.pickupType === 'wallet' ||
+        ud.isCasinoPickup === true;
+
+      if (isPickupProp) {
         obj.visible = false;
       }
     });
@@ -312,6 +320,12 @@ window.GTA7 = window.GTA7 || {};
     const playerMesh = findPlayerMesh(S, p);
     if (!playerMesh) return null;
 
+    // Remove any orphaned duplicate rigs on the player mesh
+    const existingRigs = playerMesh.children.filter((c) => c && c.name === 'backPocketGearRig');
+    if (existingRigs.length > 1) {
+      existingRigs.slice(1).forEach((dup) => playerMesh.remove(dup));
+    }
+
     if (!Story.pocketRig || Story.pocketRig.parent !== playerMesh) {
       if (Story.pocketRig && Story.pocketRig.parent) {
         Story.pocketRig.parent.remove(Story.pocketRig.group);
@@ -449,12 +463,101 @@ window.GTA7 = window.GTA7 || {};
     `;
   }
 
+  function tryLoadVinnyScriptOnce() {
+    if (Story.vinnyScriptRequested || typeof document === 'undefined') return;
+    Story.vinnyScriptRequested = true;
+    const existing = Array.from(document.scripts || []).find((s) =>
+      (s.src || '').includes('vinny-and-prison-mission')
+    );
+    if (existing) return;
+    const script = document.createElement('script');
+    script.src = 'vinny-and-prison-mission.js';
+    script.async = true;
+    document.head.appendChild(script);
+  }
+
+  function renderFallbackContactsView(S, p) {
+    const debt =
+      p && typeof p.debtToVinny === 'number'
+        ? p.debtToVinny
+        : S && S.royalMirageCasino && typeof S.royalMirageCasino.debtAmount === 'number'
+          ? S.royalMirageCasino.debtAmount
+          : 85000;
+    const phoneNum = (p && p.casinoPhoneNumber) || PREFILLED_MEMBER.phone;
+
+    return `
+      <div style="font-size:11px;color:#94a3b8;margin-bottom:10px;">
+        MY NUMBER: <strong style="color:#e2e8f0;">${phoneNum}</strong> • DEBT: <strong style="color:#facc15;">£${Math.round(debt).toLocaleString()}</strong>
+      </div>
+      <div style="background:#070d19;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div>
+          <div style="font-size:13px;font-weight:800;color:#f8fafc;">Vinny "The Clock" Moretti</div>
+          <div style="font-size:11px;color:#94a3b8;">Royal Mirage Marker • 48h Deadline</div>
+        </div>
+        <button id="pc-call-vinny" type="button" style="padding:9px 12px;border-radius:8px;border:none;background:#22c55e;color:#041a0b;font-weight:900;cursor:pointer;">Call</button>
+      </div>
+      <div id="pc-call-status" style="font-size:11px;color:#38bdf8;min-height:16px;margin-bottom:10px;"></div>
+      <button id="pc-open-slots" type="button" style="width:100%;padding:10px;border-radius:8px;border:1px solid #facc15;background:#1e293b;color:#fef08a;font-weight:900;cursor:pointer;">Open Basement Slots</button>
+    `;
+  }
+
   function openContactsModal() {
-    if (GTA7.VinnyPrisonMission && typeof GTA7.VinnyPrisonMission.openContacts === 'function') {
-      GTA7.VinnyPrisonMission.openContacts();
-      return;
+    const S = GTA7.State;
+    const p = S && S.player;
+    const vp = GTA7.VinnyPrisonMission;
+
+    const candidates = [
+      vp && vp.openContacts,
+      vp && vp.openPhoneContacts,
+      vp && vp.openVinnyPhone,
+      GTA7.openVinnyContacts,
+      GTA7.openContactsModal,
+      window.openVinnyContacts
+    ];
+
+    for (const fn of candidates) {
+      if (typeof fn === 'function') {
+        fn.call(vp || GTA7);
+        return;
+      }
     }
-    showStoryBanner('Phone Contacts loading — try tapping your phone again.', true, '#38bdf8');
+
+    tryLoadVinnyScriptOnce();
+
+    const modal = ensurePocketUiModal();
+    const titleEl = document.getElementById('pocket-gear-title');
+    const bodyEl = document.getElementById('pocket-gear-body');
+    if (!titleEl || !bodyEl) return;
+
+    titleEl.textContent = '📱 PHONE • CONTACTS';
+    bodyEl.innerHTML = renderFallbackContactsView(S, p);
+    if (p) p.activeModal = 'pocket_gear';
+    modal.style.display = 'flex';
+
+    const callBtn = document.getElementById('pc-call-vinny');
+    const statusEl = document.getElementById('pc-call-status');
+    const slotsBtn = document.getElementById('pc-open-slots');
+
+    if (callBtn) {
+      callBtn.onclick = () => {
+        if (typeof GTA7.callVinny === 'function') {
+          GTA7.callVinny();
+        } else if (vp && typeof vp.startCall === 'function') {
+          vp.startCall('vinny');
+        }
+        if (statusEl) {
+          statusEl.textContent = 'Calling Vinny: "Basement parlors are open. Bring cash or stay out of my sight."';
+        }
+        showStoryBanner('Vinny: "Basement parlors are open — watch your back."', true, '#4ade80');
+      };
+    }
+
+    if (slotsBtn) {
+      slotsBtn.onclick = () => {
+        closePocketUi();
+        openRoyalMirageBasementSlots();
+      };
+    }
   }
 
   function openPocketUi(mode, slotNum = null) {
@@ -466,7 +569,6 @@ window.GTA7 = window.GTA7 || {};
     suppressLegacySlotScreen();
     hideTopPocketBadges();
 
-    // Always route 'phone' to Vinny contacts — never fall through to slot machine #02
     if (mode === 'phone') {
       openContactsModal();
       return;
