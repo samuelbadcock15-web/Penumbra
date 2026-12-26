@@ -589,6 +589,15 @@ window.GTA7 = window.GTA7 || {};
 
   function rideLiftTo(targetY, label) {
     if (!state.active && !state.freeRoamUnlocked) return;
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (p && p.inVehicle) {
+      const v = p.inVehicle;
+      p.inVehicle = null;
+      if (p.mesh) p.mesh.visible = true;
+      v.aiState = 'parked';
+      v.speed = 0;
+    }
     state.liftTargetY = targetY;
     state.liftState = 'moving';
     state.playerOnLift = true;
@@ -650,6 +659,7 @@ window.GTA7 = window.GTA7 || {};
   function openExtractModal() {
     const S = GTA7.State;
     const p = S && S.player;
+    if (p && p.activeModal === 'starlight_finale') return;
     const modal = ensureFinaleModal();
     const title = document.getElementById('starlight-finale-title');
     const summary = document.getElementById('starlight-finale-summary');
@@ -813,6 +823,11 @@ window.GTA7 = window.GTA7 || {};
 
     syncBossHud(nearMid);
 
+    if (nearRoof && padDist <= FINALE_CONFIG.extractRadius && !state.completed && !p.activeModal) {
+      state.holdRemaining = Math.max(0, state.holdRemaining - dt);
+      if (state.holdRemaining <= 0) openExtractModal();
+    }
+
     const promptEl = document.getElementById('prompt-banner');
     if (promptEl && !p.activeModal) {
       if (liftDist <= FINALE_CONFIG.liftCallRadius) {
@@ -828,12 +843,8 @@ window.GTA7 = window.GTA7 || {};
         promptEl.textContent = `Press [F]: Breach Crown Defenses (${state.pylonsRemaining + state.guardsRemaining} left)`;
         promptEl.classList.remove('hidden');
       } else if (nearRoof && padDist <= FINALE_CONFIG.extractRadius && !state.completed) {
-        state.holdRemaining = Math.max(0, state.holdRemaining - dt);
-        if (state.holdRemaining <= 0) openExtractModal();
-        else {
-          promptEl.textContent = `HOLDING LZ: ${state.holdRemaining.toFixed(1)}s (or Press [E] to board)`;
-          promptEl.classList.remove('hidden');
-        }
+        promptEl.textContent = `HOLDING LZ: ${state.holdRemaining.toFixed(1)}s (or Press [E] to board)`;
+        promptEl.classList.remove('hidden');
       }
     }
 
@@ -842,7 +853,7 @@ window.GTA7 = window.GTA7 || {};
       window.addEventListener('keydown', (e) => {
         if (e.key !== 'f' && e.key !== 'F') return;
         const curP = GTA7.State && GTA7.State.player;
-        if (!curP) return;
+        if (!curP || curP.activeModal) return;
         const cx = curP.inVehicle ? curP.inVehicle.x : curP.x;
         const cz = curP.inVehicle ? curP.inVehicle.z : curP.z;
         const cy = curP.y || 0;
