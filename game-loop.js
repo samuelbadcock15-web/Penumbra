@@ -1343,14 +1343,17 @@ window.GTA7 = window.GTA7 || {};
   function knockDownPedestrian(ped, impactYaw = 0, reportAsPlayer = false, carX = null, carZ = null) {
     const S = GTA7.State;
     const p = S.player;
-    if (!ped || ped.isDowned || ped.state === 'fading' || ped.state === 'dead' || (ped.reviveCooldown || 0) > 0) return;
+    if (!ped || ped.state === 'fading' || ped.state === 'dead') return;
+    if (ped.isDowned && ped.state === 'injured') return;
 
     ped.claimedByAmbulance = false;
+    ped.reviveCooldown = 0;
     if (Array.isArray(S.vehicles)) {
       for (const v of S.vehicles) {
         if (v && v.type === 'ambulance' && v.targetPed === ped) {
           v.targetPed = null;
           v.treatTimer = 0;
+          v.sirenOn = false;
         }
       }
     }
@@ -1369,8 +1372,15 @@ window.GTA7 = window.GTA7 || {};
       const rightX = Math.cos(impactYaw);
       const rightZ = -Math.sin(impactYaw);
       const side = (ped.x - carX) * rightX + (ped.z - carZ) * rightZ >= 0 ? 1 : -1;
-      ped.downX = (ped.x || 0) + rightX * side * 3.8;
-      ped.downZ = (ped.z || 0) + rightZ * side * 3.8;
+      let downX = (ped.x || 0) + rightX * side * 4.4;
+      let downZ = (ped.z || 0) + rightZ * side * 4.4;
+      if (Math.hypot(downX - carX, downZ - carZ) < 5.6) {
+        const awayYaw = Math.atan2((ped.x || 0) - carX, (ped.z || 0) - carZ);
+        downX = carX + Math.sin(awayYaw) * 6.0;
+        downZ = carZ + Math.cos(awayYaw) * 6.0;
+      }
+      ped.downX = downX;
+      ped.downZ = downZ;
     } else {
       ped.downX = ped.x || 0;
       ped.downZ = ped.z || 0;
@@ -1380,6 +1390,7 @@ window.GTA7 = window.GTA7 || {};
     ped.downYaw = impactYaw || ped.yaw || 0;
 
     if (ped.mesh) {
+      setPedOpacity(ped.mesh, 1);
       ped.mesh.rotation.set(0, ped.downYaw, Math.PI / 2);
       ped.mesh.position.set(ped.downX, 0.55, ped.downZ);
     }
@@ -1403,7 +1414,9 @@ window.GTA7 = window.GTA7 || {};
 
     const hitRadius = radius + 2.4;
     for (const ped of S.pedestrians) {
-      if (!ped || ped.isDowned || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
+      if (!ped || ped.state === 'fading' || ped.state === 'dead') continue;
+      if (ped.isDowned && ped.state === 'injured') continue;
+      if (ped.state !== 'walking' && ped.state !== 'jacked' && ped.state !== 'injured') continue;
       if (Math.hypot((ped.x || 0) - x, (ped.z || 0) - z) < hitRadius) {
         knockDownPedestrian(ped, veh.yaw || 0, Boolean(p && p.inVehicle === veh), x, z);
       }
@@ -1548,14 +1561,17 @@ window.GTA7 = window.GTA7 || {};
           target.isDowned = false;
           target.state = 'walking';
           target.downSeconds = 0;
+          target.downX = tx;
+          target.downZ = tz;
           target.fadeAlpha = 1;
           target.claimedByAmbulance = false;
-          target.reviveCooldown = 3.0;
+          target.reviveCooldown = 0;
           target.stuckTimer = 0;
 
           const walkSpeed = target.baseSpeed || target.walkSpeed || 0.08;
           const resumeYaw = typeof target.yaw === 'number' ? target.yaw : Math.random() * Math.PI * 2;
           target.yaw = resumeYaw;
+          target.downYaw = resumeYaw;
           target.speed = walkSpeed;
           target.vx = Math.sin(resumeYaw) * walkSpeed;
           target.vz = Math.cos(resumeYaw) * walkSpeed;
