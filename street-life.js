@@ -624,18 +624,28 @@ GTA7.updateBridgeRoadblock = function () {
   const p = S.player;
   const active = (p.wantedLevel || 0) >= 4 && !p.activeModal;
 
+  const removeDedicatedGuards = () => {
+    if (!Array.isArray(S.vehicles)) return;
+    for (let i = S.vehicles.length - 1; i >= 0; i--) {
+      const v = S.vehicles[i];
+      if (!v || !v.isDedicatedRoadblockGuard) continue;
+      if (v.fireMesh && S.scene) {
+        S.scene.remove(v.fireMesh);
+        v.fireMesh = null;
+      }
+      if (v.mesh && v.mesh.parent) {
+        v.mesh.parent.remove(v.mesh);
+      }
+      S.vehicles.splice(i, 1);
+    }
+  };
+
   if (!active) {
     if (S.bridgeRoadblock && S.bridgeRoadblock.group) {
       S.scene.remove(S.bridgeRoadblock.group);
     }
     S.bridgeRoadblock = null;
-    for (const v of S.vehicles || []) {
-      if (v.isBridgeRoadblockCar) {
-        v.isBridgeRoadblockCar = false;
-        v.aiState = 'parked';
-        v.sirenOn = false;
-      }
-    }
+    removeDedicatedGuards();
     return;
   }
 
@@ -647,6 +657,7 @@ GTA7.updateBridgeRoadblock = function () {
       S.scene.remove(S.bridgeRoadblock.group);
     }
     S.bridgeRoadblock = null;
+    removeDedicatedGuards();
   }
 
   if (!S.bridgeRoadblock) {
@@ -667,41 +678,62 @@ GTA7.updateBridgeRoadblock = function () {
       group.add(spike);
     }
 
-    const makeStandaloneRoadblockCar = (x, z, yaw) => {
-      let carMesh;
+    S.scene.add(group);
+    S.vehicles = S.vehicles || [];
+
+    const createGuardCruiser = (label, x, z, yaw) => {
+      let mesh;
       if (GTA7.Models && typeof GTA7.Models.createVehicleMesh === 'function') {
-        carMesh = GTA7.Models.createVehicleMesh('police', 0x0f172a);
+        mesh = GTA7.Models.createVehicleMesh('police', 0x0f172a);
       } else {
-        carMesh = new THREE.Group();
+        mesh = new THREE.Group();
         const body = new THREE.Mesh(
           new THREE.BoxGeometry(3.7, 2.0, 7.8),
           new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.3 })
         );
         body.position.y = 1.1;
-        carMesh.add(body);
+        mesh.add(body);
       }
-      carMesh.position.set(x, 0, z);
-      carMesh.rotation.y = yaw;
-      carMesh.userData = carMesh.userData || {};
-      carMesh.userData.isStandaloneRoadblockCar = true;
-      group.add(carMesh);
-      return carMesh;
+      mesh.position.set(x, 0, z);
+      mesh.rotation.y = yaw;
+      S.scene.add(mesh);
+
+      const v = {
+        id: `bridge_guard_${bridgeZ}_${label}`,
+        type: 'police',
+        name: label,
+        isPolice: true,
+        isBridgeRoadblockCar: true,
+        isDedicatedRoadblockGuard: true,
+        stealable: false,
+        aiState: 'roadblock_guard',
+        officers: [],
+        x,
+        y: 0,
+        z,
+        yaw,
+        angle: yaw,
+        speed: 0,
+        maxSpeed: 0.08,
+        baseMaxSpeed: 0.08,
+        radius: 3.8,
+        hp: 260,
+        maxHp: 260,
+        exploded: false,
+        wreckFaded: false,
+        sirenOn: true,
+        mesh
+      };
+      S.vehicles.push(v);
+      return v;
     };
 
-    const rbCar1 = makeStandaloneRoadblockCar(blockX + 4.0, bridgeZ - 3.6, Math.PI * 0.22);
-    const rbCar2 = makeStandaloneRoadblockCar(blockX - 4.0, bridgeZ + 3.6, -Math.PI * 0.22);
+    const car1 = createGuardCruiser('Bridge Guard #1', blockX + 4.0, bridgeZ - 3.6, Math.PI * 0.22);
+    const car2 = createGuardCruiser('Bridge Guard #2', blockX - 4.0, bridgeZ + 3.6, -Math.PI * 0.22);
 
-    S.scene.add(group);
-
-    S.bridgeRoadblock = {
-      group,
-      bridgeZ,
-      blockX,
-      cars: [rbCar1, rbCar2],
-      standalone: true
-    };
+    S.bridgeRoadblock = { group, bridgeZ, blockX, cars: [car1, car2] };
     GTA7.notifyPoliceRadio(
-      `🚨 DISPATCH: 4 STARS — 2 PATROL CARS & SPIKES BLOCKING BRIDGE (Z=${bridgeZ})!`,
+      `🚨 DISPATCH: 4 STARS — 2 GUARD CRUISERS & SPIKES BLOCKING BRIDGE (Z=${bridgeZ})!`,
       300
     );
   }
