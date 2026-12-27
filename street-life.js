@@ -196,7 +196,7 @@ GTA7.cleanupUnstolenPrisonCruisers = function (keepVeh = null) {
   for (let i = S.vehicles.length - 1; i >= 0; i--) {
     const v = S.vehicles[i];
     if (!v || !v.isPrisonCruiser) continue;
-    if (v === activeKeep || v.stolenByPlayer || v.abandoned) continue;
+    if (v === activeKeep || v.stolenByPlayer || v.abandoned || v.wasDrivenByPlayer) continue;
     if (p && Math.hypot((v.x || 0) - (p.x || 0), (v.z || 0) - (p.z || 0)) < 260) continue;
 
     if (v.collider && Array.isArray(S.colliders)) {
@@ -214,7 +214,10 @@ GTA7.cleanupUnstolenPrisonCruisers = function (keepVeh = null) {
     const st = GTA7.VinnyPrisonMission.state;
     if (Array.isArray(st.policeCruisers)) {
       st.policeCruisers = st.policeCruisers.filter(
-        (c) => c && (c.vehicleRef === activeKeep || (c.vehicleRef && (c.vehicleRef.stolenByPlayer || c.vehicleRef.abandoned)))
+        (c) =>
+          c &&
+          (c.vehicleRef === activeKeep ||
+            (c.vehicleRef && (c.vehicleRef.stolenByPlayer || c.vehicleRef.abandoned || c.vehicleRef.wasDrivenByPlayer)))
       );
     }
   }
@@ -242,7 +245,7 @@ GTA7.resetPoliceAfterDeath = function () {
     }
     if (v.type === 'police') {
       if (v.isPrisonCruiser && v.stolenByPlayer) continue;
-      if (v.abandoned && !v.exploded && !v.wreckFaded) {
+      if ((v.abandoned || v.wasDrivenByPlayer) && !v.exploded && !v.wreckFaded) {
         v.sirenOn = false;
         v.doorsOpen = false;
         v.speed = 0;
@@ -413,7 +416,7 @@ GTA7.detonateVehicle = function (veh) {
   veh.aiState = 'parked';
   veh.speed = 0;
   veh.sirenOn = false;
-  veh.wreckTimer = 420; // ~7 seconds at 60fps before fading away
+  veh.wreckTimer = 420;
   veh.wreckFadeDuration = 180;
   veh.wreckMaterials = [];
 
@@ -847,6 +850,13 @@ GTA7.updateStreetLife = function () {
   const p = S.player;
   S.sirenTick++;
 
+  if (p.inVehicle) {
+    p.lastVehicle = p.inVehicle;
+    if (p.inVehicle.type === 'police') {
+      p.inVehicle.wasDrivenByPlayer = true;
+    }
+  }
+
   GTA7.ensureLampCollidersRegistered();
   GTA7.checkVehiclePedestrianHits();
 
@@ -967,7 +977,7 @@ GTA7.updateStreetLife = function () {
     if (v.exploded) continue;
 
     if (v.type === 'police' && !v.wreckFaded && v.mesh && v !== p.inVehicle) {
-      if (v.abandoned || v.aiState === 'parked') {
+      if (v.abandoned || v.wasDrivenByPlayer || v.isKaleanCruiser || v === p.lastVehicle || v.aiState === 'parked') {
         v.mesh.visible = true;
       }
     }
@@ -1199,7 +1209,7 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
   const readyInCarOfficers = livingOfficers.filter((o) => o.state === 'in_car');
 
   // When all officers on a cruiser are dead/faded or abandoned, keep the car parked and visible
-  if (livingOfficers.length === 0 || copCar.abandoned) {
+  if (livingOfficers.length === 0 || copCar.abandoned || copCar.wasDrivenByPlayer) {
     copCar.abandoned = true;
     copCar.sirenOn = false;
     copCar.speed = 0;
