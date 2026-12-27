@@ -554,7 +554,12 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
     }
   }
   for (const v of S.vehicles) {
-    if (v.exploded) continue;
+    if (v.exploded) {
+  if (v.mesh && !v.wreckFaded && (v.wasDrivenByPlayer || v === p.lastVehicle)) {
+    v.mesh.visible = true;
+  }
+  continue;
+}
     const d = Math.hypot(v.x - x, v.z - z);
     if (d < radius && d > 0.1) {
       GTA7.damageVehicle(v, damage * 0.45);
