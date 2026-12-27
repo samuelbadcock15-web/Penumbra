@@ -28,9 +28,9 @@ window.GTA7 = window.GTA7 || {};
   };
 
   const FINAL_TOWER_POS = {
-    x: 240,
-    z: -180,
-    name: 'STARLIGHT BUNKER'
+    x: 0,
+    z: -200,
+    name: 'STARLIGHT TOWER'
   };
 
   const CONTACTS = [
@@ -38,7 +38,7 @@ window.GTA7 = window.GTA7 || {};
     { id: 'marcus', name: 'Marcus', role: 'Crew', number: '07700 900219', status: 'No answer' },
     { id: 'vinny', name: 'Vinny', role: 'Casino / Loan Shark', number: '07700 900304', status: 'Outside Casino' },
     { id: 'victor', name: 'Victor', role: 'Supermax Wing', number: '07700 900998', status: 'Blocked' },
-    { id: 'dante', name: 'Dante', role: 'Comms / Directions', number: '07700 900777', status: 'Gives Directions' }
+    { id: 'dante', name: 'Dante', role: 'Heli Extract', number: '07700 900777', status: 'Comms / Directions' }
   ];
 
   // Coordinated pursuit slots around the player so cruisers flank instead of clumping
@@ -135,14 +135,6 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function getFinalTowerCoords(S) {
-    if (window.GTA7 && GTA7.NewStarlightBunker && GTA7.NewStarlightBunker.config) {
-      const cfg = GTA7.NewStarlightBunker.config;
-      return {
-        x: cfg.x,
-        z: cfg.z + cfg.d / 2 + 8,
-        name: cfg.name || FINAL_TOWER_POS.name
-      };
-    }
     if (isFinaleActive()) {
       const f = GTA7.StarlightFinale.state;
       return {
@@ -544,7 +536,7 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  // Dante gives directions / waypoint; no cutscene or cruiser removal
+  // Dante only gives directions / waypoint; no cutscene or cruiser removal
   function callDante(S, p) {
     S = S || GTA7.State;
     p = p || (S && S.player);
@@ -1706,7 +1698,7 @@ window.GTA7 = window.GTA7 || {};
       }
     }
     ensureCellHud().style.display = 'block';
-    showBanner('DOUBLE-CROSSED! Click your mobile phone to call Dante for directions to Starlight Bunker [M]!', '#ef4444', true);
+    showBanner('DOUBLE-CROSSED! Click your mobile phone to call Dante for directions to Starlight Tower [M]!', '#ef4444', true);
   }
 
   function clampInsideCell(p) {
@@ -1999,7 +1991,7 @@ window.GTA7 = window.GTA7 || {};
     const banner = document.getElementById('prompt-banner');
     if (banner && !p.activeModal && !p.isFreefalling) {
       if (Mission.phase === 'imprisoned_in_cell' && !isFinaleActive()) {
-        banner.textContent = 'Click your mobile phone to call Dante for directions to Starlight Bunker [M]';
+        banner.textContent = 'Click your mobile phone to call Dante for directions to Starlight Tower [M]';
         banner.classList.remove('hidden');
       } else if (Mission.phase === 'call_vinny') {
         banner.textContent = 'Click your mobile phone to call Vinny';
