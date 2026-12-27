@@ -191,11 +191,13 @@ GTA7.cleanupUnstolenPrisonCruisers = function (keepVeh = null) {
   const S = GTA7.State;
   if (!S || !Array.isArray(S.vehicles)) return;
   const activeKeep = keepVeh || (S.player && S.player.inVehicle) || null;
+  const p = S.player;
 
   for (let i = S.vehicles.length - 1; i >= 0; i--) {
     const v = S.vehicles[i];
     if (!v || !v.isPrisonCruiser) continue;
     if (v === activeKeep || v.stolenByPlayer) continue;
+    if (p && Math.hypot((v.x || 0) - (p.x || 0), (v.z || 0) - (p.z || 0)) < 260) continue;
 
     if (v.collider && Array.isArray(S.colliders)) {
       const cIdx = S.colliders.indexOf(v.collider);
@@ -1109,12 +1111,13 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
   const readyInCarOfficers = livingOfficers.filter((o) => o.state === 'in_car');
 
   // When all officers on a cruiser are dead/faded, keep the car parked and still
-  if (livingOfficers.length === 0 || copCar.abandoned) {
+ if (livingOfficers.length === 0 || copCar.abandoned) {
     copCar.abandoned = true;
     copCar.sirenOn = false;
     copCar.speed = 0;
     copCar.aiState = 'parked';
-    if (copCar.mesh) {
+    if (copCar.mesh && !copCar.exploded) {
+      copCar.mesh.visible = true;
       copCar.mesh.position.set(copCar.x, copCar.y || 0, copCar.z);
       copCar.mesh.rotation.y = copCar.yaw || 0;
     }
