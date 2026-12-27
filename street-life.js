@@ -1391,19 +1391,22 @@ GTA7.updateAmbulanceAI = function (amb) {
   const S = GTA7.State;
   if (!S || !amb || amb.exploded) return;
 
-  if (
-    !amb.targetPed ||
-    amb.targetPed.state !== 'injured' ||
-    (amb.targetPed.deathTimer || 0) <= 0
-  ) {
-    const injuredPool = [
-      ...(S.pedestrians || []).filter((ped) => ped && ped.state === 'injured' && (ped.deathTimer || 0) > 0),
-      ...(S.cops || []).filter((cop) => cop && cop.state === 'injured' && (cop.deathTimer || 0) > 0)
-    ];
+  const isValidInjured = (person) =>
+    Boolean(
+      person &&
+        person.state === 'injured' &&
+        person.state !== 'faded' &&
+        (person.deathTimer || 0) > 0
+    );
+
+  if (!isValidInjured(amb.targetPed)) {
+    const injuredPeds = (S.pedestrians || []).filter(isValidInjured);
+    const injuredCops = (S.cops || []).filter(isValidInjured);
+    const pool = injuredPeds.length > 0 ? injuredPeds : injuredCops;
 
     let nearest = null;
     let bestDist = Infinity;
-    for (const person of injuredPool) {
+    for (const person of pool) {
       const d = Math.hypot((person.x || 0) - amb.x, (person.z || 0) - amb.z);
       if (d < bestDist) {
         bestDist = d;
