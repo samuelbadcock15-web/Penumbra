@@ -400,12 +400,16 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
 
   for (const ped of S.pedestrians) {
     if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(ped.x - x, ped.z - z) < radius) {
-      ped.state = 'injured';
-      ped.speed = 0;
-      ped.vx = 0;
-      ped.vz = 0;
-      ped.deathTimer = 1080;
-      ped.recoverTimer = null;
+      if (typeof GTA7.knockDownPedestrian === 'function') {
+        GTA7.knockDownPedestrian(ped, ped.yaw || 0, false, x, z);
+      } else {
+        ped.state = 'injured';
+        ped.speed = 0;
+        ped.vx = 0;
+        ped.vz = 0;
+        ped.deathTimer = 1080;
+        ped.recoverTimer = null;
+      }
     }
   }
   for (const cop of S.cops) {
@@ -698,7 +702,7 @@ function distPointToSegment2D(px, pz, ax, az, bx, bz) {
   return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
 }
 
-// Player-only vehicle-to-pedestrian run-over check (AI vehicles cannot hurt pedestrians)
+// Player-only vehicle-to-pedestrian run-over check (delegates to game-loop.js knockDownPedestrian)
 GTA7.checkVehiclePedestrianHits = function () {
   const S = GTA7.State;
   const p = S.player;
@@ -718,30 +722,15 @@ GTA7.checkVehiclePedestrianHits = function () {
 
   const hitRadius = v.type === 'tank' || v.type === 'bus' ? 6.5 : 5.6;
   for (const ped of S.pedestrians) {
-    if (!ped || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
+    if (!ped || ped.isDowned || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
     const d = Math.min(
       Math.hypot((ped.x || 0) - (v.x || 0), (ped.z || 0) - (v.z || 0)),
       distPointToSegment2D(ped.x || 0, ped.z || 0, prevX, prevZ, v.x || 0, v.z || 0)
     );
     if (d < hitRadius) {
-      ped.state = 'injured';
-      ped.speed = 0;
-      ped.vx = 0;
-      ped.vz = 0;
-      ped.deathTimer = 1080;
-      ped.recoverTimer = null;
-      if (ped.mesh) {
-        ped.mesh.rotation.set(0, ped.yaw || 0, Math.PI / 2);
-        ped.mesh.position.set(ped.x, 0.55, ped.z);
-        const rig = ped.mesh.userData && ped.mesh.userData.rig;
-        if (rig) {
-          if (rig.leftLeg) rig.leftLeg.rotation.x = 0;
-          if (rig.rightLeg) rig.rightLeg.rotation.x = 0;
-          if (rig.leftArm) rig.leftArm.rotation.x = 0;
-          if (rig.rightArm) rig.rightArm.rotation.x = 0;
-        }
+      if (typeof GTA7.knockDownPedestrian === 'function') {
+        GTA7.knockDownPedestrian(ped, v.yaw || 0, true, v.x, v.z);
       }
-      GTA7.safeReportCrimeAt(ped.x, ped.z);
     }
   }
 };
@@ -782,6 +771,11 @@ GTA7.updateStreetLife = function () {
   for (const ped of S.pedestrians) {
     if (ped.state === 'faded') continue;
 
+    // Injured/fading pedestrians are owned by game-loop.js updatePedestrianLifecycle
+    if (ped.isDowned || ped.state === 'injured' || ped.state === 'fading') {
+      continue;
+    }
+
     if (ped.state === 'jacked') {
       ped.jackedTimer--;
       GTA7.resolvePedWallStuck(ped, 1.4);
@@ -793,27 +787,6 @@ GTA7.updateStreetLife = function () {
         ped.mesh.position.y = 0;
         ped.yaw = Math.random() * Math.PI * 2;
       }
-      continue;
-    }
-
-    if (ped.state === 'injured') {
-      ped.speed = 0;
-      ped.vx = 0;
-      ped.vz = 0;
-      ped.recoverTimer = null;
-      ped.mesh.visible = true;
-      ped.mesh.rotation.set(0, ped.yaw || 0, Math.PI / 2);
-      ped.mesh.position.set(ped.x, 0.55, ped.z);
-
-      const rig = ped.mesh.userData && ped.mesh.userData.rig;
-      if (rig) {
-        if (rig.leftLeg) rig.leftLeg.rotation.x = 0;
-        if (rig.rightLeg) rig.rightLeg.rotation.x = 0;
-        if (rig.leftArm) rig.leftArm.rotation.x = 0;
-        if (rig.rightArm) rig.rightArm.rotation.x = 0;
-      }
-
-      GTA7.applyFadeOut(ped);
       continue;
     }
 
@@ -878,7 +851,6 @@ GTA7.updateStreetLife = function () {
     }
   }
 
-  GTA7.checkVehiclePedestrianHits();
   GTA7.updateBridgeRoadblock();
   GTA7.updatePoliceHelicopter();
   GTA7.updateTacticalCops();
@@ -966,11 +938,10 @@ GTA7.updateStreetLife = function () {
       GTA7.updatePoliceCruiserAI(v);
     } else if (v.type === 'tank') {
       GTA7.updateMilitaryTankAI(v);
-    } else if (v.type === 'ambulance') {
-      GTA7.updateAmbulanceAI(v);
     } else if (v.type === 'sedan') {
       GTA7.updateTrafficAI(v);
     }
+    // Note: ambulances are owned exclusively by updateAmbulances() in game-loop.js
   }
 
   GTA7.updateGrenadesAndSmoke();
@@ -1350,105 +1321,8 @@ GTA7.updateTacticalCops = function () {
   }
 };
 
-GTA7.updateAmbulanceAI = function (amb) {
-  const S = GTA7.State;
-  if (!S || !amb || amb.exploded) return;
-
-  if (!amb.targetPed || amb.targetPed.state !== 'injured' || (amb.targetPed.deathTimer || 0) <= 0) {
-    const injuredPool = [
-      ...(S.pedestrians || []).filter((ped) => ped && ped.state === 'injured' && (ped.deathTimer || 0) > 0),
-      ...(S.cops || []).filter((cop) => cop && cop.state === 'injured' && (cop.deathTimer || 0) > 0)
-    ];
-
-    let nearest = null;
-    let bestDist = Infinity;
-    for (const person of injuredPool) {
-      const d = Math.hypot((person.x || 0) - amb.x, (person.z || 0) - amb.z);
-      if (d < bestDist) {
-        bestDist = d;
-        nearest = person;
-      }
-    }
-    amb.targetPed = nearest;
-    amb.stuckTicks = 0;
-  }
-
-  if (amb.targetPed) {
-    amb.sirenOn = true;
-    const t = amb.targetPed;
-    const dx = t.x - amb.x;
-    const dz = t.z - amb.z;
-    const dist = Math.hypot(dx, dz);
-    const desiredYaw = Math.atan2(dx, dz);
-
-    if (dist > 14.0) {
-      const moveSpeed = 1.45;
-      const prevX = amb.x;
-      const prevZ = amb.z;
-
-      let moved = GTA7.steerEmergencyToward(amb, t.x, t.z, moveSpeed, 2.4);
-
-      if (!moved) {
-        const wideOffsets = [Math.PI * 0.5, -Math.PI * 0.5, Math.PI * 0.75, -Math.PI * 0.75];
-        for (const off of wideOffsets) {
-          const ang = desiredYaw + off;
-          const nx = amb.x + Math.sin(ang) * moveSpeed;
-          const nz = amb.z + Math.cos(ang) * moveSpeed;
-          if (GTA7.canAiVehicleMoveTo(amb, nx, nz, 2.4)) {
-            amb.yaw = ang;
-            amb.speed = moveSpeed;
-            amb.x = nx;
-            amb.z = nz;
-            moved = true;
-            break;
-          }
-        }
-      }
-
-      const actuallyMoved = Math.hypot(amb.x - prevX, amb.z - prevZ);
-      if (!moved || actuallyMoved < 0.08) {
-        amb.stuckTicks = (amb.stuckTicks || 0) + 1;
-      } else {
-        amb.stuckTicks = 0;
-      }
-
-      if (amb.stuckTicks > 15) {
-        amb.yaw = desiredYaw;
-        amb.speed = moveSpeed;
-        amb.x += Math.sin(desiredYaw) * moveSpeed;
-        amb.z += Math.cos(desiredYaw) * moveSpeed;
-      }
-    } else {
-      amb.yaw = desiredYaw;
-      amb.stuckTicks = 0;
-      t.health = 100;
-      t.deathTimer = 1080;
-      t.fadeAlpha = 1;
-      t.recoverTimer = null;
-      t.speed = 0;
-      if (t.mesh) {
-        t.mesh.visible = true;
-        t.mesh.rotation.set(0, t.yaw || 0, 0);
-        t.mesh.position.set(t.x, 0, t.z);
-        if (t.mesh.userData && t.mesh.userData.materials) {
-          for (const m of t.mesh.userData.materials) {
-            m.opacity = 1;
-            m.transparent = false;
-          }
-        }
-      }
-      t.state = t.cruiser ? 'combat' : 'walking';
-      amb.targetPed = null;
-      amb.sirenOn = false;
-    }
-
-    amb.mesh.position.set(amb.x, amb.y || 0, amb.z);
-    amb.mesh.rotation.y = amb.yaw;
-  } else {
-    amb.sirenOn = false;
-    amb.stuckTicks = 0;
-  }
-};
+// Delegated to updateAmbulances() in game-loop.js to avoid competing AI loops
+GTA7.updateAmbulanceAI = function () {};
 
 GTA7.updateBullets = function () {
   const S = GTA7.State;
@@ -1529,13 +1403,17 @@ GTA7.updateBullets = function () {
             ped.health -= b.damage;
             hit = true;
             if (ped.health <= 0) {
-              ped.state = 'injured';
-              ped.speed = 0;
-              ped.vx = 0;
-              ped.vz = 0;
-              ped.deathTimer = 1080;
-              ped.recoverTimer = null;
-              GTA7.safeReportCrimeAt(ped.x, ped.z);
+              if (typeof GTA7.knockDownPedestrian === 'function') {
+                GTA7.knockDownPedestrian(ped, ped.yaw || 0, true, b.x, b.z);
+              } else {
+                ped.state = 'injured';
+                ped.speed = 0;
+                ped.vx = 0;
+                ped.vz = 0;
+                ped.deathTimer = 1080;
+                ped.recoverTimer = null;
+                GTA7.safeReportCrimeAt(ped.x, ped.z);
+              }
             }
             break;
           }
