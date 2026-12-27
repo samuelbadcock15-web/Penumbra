@@ -1867,6 +1867,7 @@ window.GTA7 = window.GTA7 || {};
         }
       }
     }
+  }
 
   function bindHotkeys() {
     if (Mission.keyBound) return;
