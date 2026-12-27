@@ -304,6 +304,7 @@ window.GTA7 = window.GTA7 || {};
     const escaping = isEscapeTriggered(S, p);
     const targetObj = p.inVehicle || p;
 
+    // 1) Push ONLY the AI cruiser away — never yank the player's car
     if (p.inVehicle) {
       Overhaul.fleet.forEach((v) => {
         if (v === p.inVehicle || v.exploded) return;
@@ -312,29 +313,26 @@ window.GTA7 = window.GTA7 || {};
         const dist = Math.hypot(dx, dz);
         const minDist = (v.radius || 3.8) + (p.inVehicle.radius || 3.6);
         if (dist > 0.01 && dist < minDist) {
-          const push = (minDist - dist) * 0.55;
+          const push = (minDist - dist) * 0.7;
           const nx = dx / dist;
           const nz = dz / dist;
           v.x += nx * push;
           v.z += nz * push;
-          p.inVehicle.x -= nx * push * 0.45;
-          p.inVehicle.z -= nz * push * 0.45;
           if (v.mesh) v.mesh.position.set(v.x, v.y, v.z);
         }
       });
     }
 
+    // 2) Keep injured/dead/faded/downed units completely frozen (no turning, no sliding)
     Overhaul.units.forEach((u) => {
-      if (u.state === 'dead' || u.state === 'injured') {
-        if (u.mesh) u.mesh.visible = true;
-        if (u.vy !== 0 || u.y > 0.25) {
-          u.x += u.vx;
-          u.z += u.vz;
-          u.y = Math.max(0.25, u.y + u.vy);
-          u.vy -= 0.03;
-          u.vx *= 0.92;
-          u.vz *= 0.92;
-          if (u.mesh) u.mesh.position.set(u.x, u.y, u.z);
+      if (u.state === 'dead' || u.state === 'injured' || u.state === 'faded' || u.isDowned) {
+        u.vx = 0;
+        u.vy = 0;
+        u.vz = 0;
+        if (u.mesh && u.state !== 'faded') {
+          u.mesh.visible = true;
+          u.mesh.rotation.set(0, u.yaw || 0, Math.PI / 2);
+          u.mesh.position.set(u.x, 0.55, u.z);
         }
         return;
       }
@@ -355,6 +353,7 @@ window.GTA7 = window.GTA7 || {};
           const nz = dz / Math.max(0.01, dist);
           knockDownUnit(u, nx, nz, Math.max(1.4, speed * 2.1), 'RAMMED');
           u.state = 'dead';
+          u.isDowned = true;
           return;
         }
       }
@@ -366,7 +365,10 @@ window.GTA7 = window.GTA7 || {};
         u.vy -= 0.035;
         u.vx *= 0.9;
         u.vz *= 0.9;
-        if (u.y === 0 && Math.abs(u.vx) < 0.04) u.state = 'chasing';
+        if (u.y === 0 && Math.abs(u.vx) < 0.04) {
+          u.state = 'dead';
+          u.isDowned = true;
+        }
         if (u.mesh) u.mesh.position.set(u.x, u.y, u.z);
         return;
       }
