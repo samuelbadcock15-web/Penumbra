@@ -1369,6 +1369,7 @@ GTA7.updateAmbulanceAI = function (amb) {
       }
     }
     amb.targetPed = nearest;
+    amb.stuckTicks = 0;
   }
 
   if (amb.targetPed) {
@@ -1381,6 +1382,9 @@ GTA7.updateAmbulanceAI = function (amb) {
 
     if (dist > 14.0) {
       const moveSpeed = 1.45;
+      const prevX = amb.x;
+      const prevZ = amb.z;
+
       let moved = GTA7.steerEmergencyToward(amb, t.x, t.z, moveSpeed, 2.4);
 
       if (!moved) {
@@ -1400,12 +1404,22 @@ GTA7.updateAmbulanceAI = function (amb) {
         }
       }
 
-      if (!moved && typeof GTA7.stepVehicleWithSlide === 'function') {
+      const actuallyMoved = Math.hypot(amb.x - prevX, amb.z - prevZ);
+      if (!moved || actuallyMoved < 0.08) {
+        amb.stuckTicks = (amb.stuckTicks || 0) + 1;
+      } else {
+        amb.stuckTicks = 0;
+      }
+
+      if (amb.stuckTicks > 15) {
         amb.yaw = desiredYaw;
-        GTA7.stepVehicleWithSlide(amb, Math.sin(desiredYaw) * 0.95, Math.cos(desiredYaw) * 0.95, 2.4);
+        amb.speed = moveSpeed;
+        amb.x += Math.sin(desiredYaw) * moveSpeed;
+        amb.z += Math.cos(desiredYaw) * moveSpeed;
       }
     } else {
       amb.yaw = desiredYaw;
+      amb.stuckTicks = 0;
       t.health = 100;
       t.deathTimer = 1080;
       t.fadeAlpha = 1;
@@ -1431,6 +1445,7 @@ GTA7.updateAmbulanceAI = function (amb) {
     amb.mesh.rotation.y = amb.yaw;
   } else {
     amb.sirenOn = false;
+    amb.stuckTicks = 0;
   }
 };
 
