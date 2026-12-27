@@ -1461,6 +1461,7 @@ window.GTA7 = window.GTA7 || {};
       if (!amb || amb.type !== 'ambulance' || amb.exploded || !amb.mesh) continue;
       if (p && p.inVehicle === amb) continue;
 
+      // Drop target if no longer valid
       if (
         amb.targetPed &&
         (!amb.targetPed.isDowned ||
@@ -1473,6 +1474,7 @@ window.GTA7 = window.GTA7 || {};
         amb.sirenOn = false;
       }
 
+      // Claim nearest downed pedestrian
       if (!amb.targetPed) {
         const candidate = findNearestDownedPed(amb.x || 0, amb.z || 0, S.pedestrians);
         if (candidate) {
@@ -1496,23 +1498,27 @@ window.GTA7 = window.GTA7 || {};
       amb.yaw = yaw;
       amb.sirenOn = true;
 
-      if (dist > 6.5) {
-        const step = Math.min(dist - 4, 24 * dtSeconds);
+      if (dist > 10.5) {
+        // Drive to the pedestrian
+        const step = Math.min(dist - 6.0, 24 * dtSeconds);
         amb.x = (amb.x || 0) + (dx / dist) * step;
         amb.z = (amb.z || 0) + (dz / dist) * step;
         amb.speed = 0.85;
       } else {
+        // Parked close enough — treat & revive after 2 seconds
         amb.speed = 0;
         amb.treatTimer = (amb.treatTimer || 0) + dtSeconds;
+
         if (amb.treatTimer >= 2.0) {
-          // Revive the pedestrian back to standing & walking
           target.isDowned = false;
           target.state = 'walking';
           target.downSeconds = 0;
           target.fadeAlpha = 1;
           target.speed = target.baseSpeed || 0.08;
           target.claimedByAmbulance = false;
+          target.reviveCooldown = 3.0; // prevents instant re-knockdown next to ambulance
 
+          // Restore mesh upright on the ground at full opacity
           if (target.mesh) {
             target.mesh.position.set(tx, 0, tz);
             target.mesh.rotation.set(0, target.yaw || 0, 0);
