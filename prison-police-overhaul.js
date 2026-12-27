@@ -151,6 +151,9 @@ window.GTA7 = window.GTA7 || {};
         maxHp: 160,
         health: 160,
         exploded: false,
+        wreckFaded: false,
+        abandoned: false,
+        wasDrivenByPlayer: false,
         sirenOn: false,
         mesh,
         driver: null
@@ -289,6 +292,11 @@ window.GTA7 = window.GTA7 || {};
     spawnPrisonFleetAndUnits(S);
     bindShooting();
 
+    if (p.inVehicle && p.inVehicle.type === 'police') {
+      p.inVehicle.wasDrivenByPlayer = true;
+      p.lastVehicle = p.inVehicle;
+    }
+
     const now = performance.now();
     const dt = Overhaul.lastFrameMs ? Math.min(0.1, (now - Overhaul.lastFrameMs) / 1000) : 0.016;
     Overhaul.lastFrameMs = now;
@@ -374,7 +382,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       if (escaping && !u.isDog) {
-        const openCar = Overhaul.fleet.find((c) => !c.driver && c !== p.inVehicle && !c.exploded);
+        const openCar = Overhaul.fleet.find((c) => !c.driver && c !== p.inVehicle && !c.wasDrivenByPlayer && !c.exploded);
         if (openCar) {
           openCar.driver = u;
           u.assignedCar = openCar;
@@ -402,6 +410,14 @@ window.GTA7 = window.GTA7 || {};
     const flash = Math.floor(Overhaul.clock * 6) % 2 === 0;
     Overhaul.fleet.forEach((v) => {
       if (v.exploded) return;
+      if (p.inVehicle === v) {
+        v.wasDrivenByPlayer = true;
+        v.driver = null;
+        p.lastVehicle = v;
+      }
+      if (v.mesh && !v.wreckFaded && v !== p.inVehicle && (v.abandoned || v.wasDrivenByPlayer || v === p.lastVehicle)) {
+        v.mesh.visible = true;
+      }
       if (v.mesh && v.mesh.userData.barR && v.mesh.userData.barB) {
         v.mesh.userData.barR.visible = flash;
         v.mesh.userData.barB.visible = !flash;
@@ -412,7 +428,7 @@ window.GTA7 = window.GTA7 || {};
         v.y += (gy - (v.y || 0)) * Math.min(1, dt * 12);
       }
 
-      if (v.driver && v !== p.inVehicle && escaping) {
+      if (v.driver && v !== p.inVehicle && !v.wasDrivenByPlayer && !v.abandoned && escaping) {
         const destX = targetObj.x || STARLIGHT_TOWER.x;
         const destZ = targetObj.z || STARLIGHT_TOWER.z;
         const dx = destX - v.x;
