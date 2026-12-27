@@ -455,12 +455,16 @@ GTA7.canAiVehicleMoveTo = function (veh, nx, nz, radius) {
     return false;
   }
   if (GTA7.collidesWithWorld(nx, nz, radius, true, veh.y || 0, 3.5)) return false;
-  if (typeof GTA7.collidesWithVehicles === 'function' && GTA7.collidesWithVehicles(nx, nz, radius * 0.9, veh)) {
-    return false;
-  }
-  const p = GTA7.State.player;
-  if (p && !p.inVehicle && !p.isFreefalling && Math.hypot(nx - p.x, nz - p.z) < radius + 1.3) {
-    return false;
+
+  const isRespondingEms = veh.type === 'ambulance' && Boolean(veh.targetPed);
+  if (!isRespondingEms) {
+    if (typeof GTA7.collidesWithVehicles === 'function' && GTA7.collidesWithVehicles(nx, nz, radius * 0.9, veh)) {
+      return false;
+    }
+    const p = GTA7.State.player;
+    if (p && !p.inVehicle && !p.isFreefalling && Math.hypot(nx - p.x, nz - p.z) < radius + 1.3) {
+      return false;
+    }
   }
   return true;
 };
