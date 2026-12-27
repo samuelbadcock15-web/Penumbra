@@ -1454,11 +1454,16 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function findNearestDownedPed(fromX, fromZ, peds) {
+  function findNearestDownedPed(fromX, fromZ, peds, vehicles = []) {
     let best = null;
     let bestDistSq = Infinity;
     for (const ped of peds) {
-      if (!ped || !ped.isDowned || ped.state !== 'injured' || ped.claimedByAmbulance) continue;
+      if (!ped || !ped.isDowned || ped.state !== 'injured') continue;
+      const claimedByActiveAmb =
+        ped.claimedByAmbulance &&
+        vehicles.some((v) => v && v.type === 'ambulance' && !v.exploded && v.targetPed === ped);
+      if (claimedByActiveAmb) continue;
+
       const dx = (ped.downX ?? ped.x ?? 0) - fromX;
       const dz = (ped.downZ ?? ped.z ?? 0) - fromZ;
       const dSq = dx * dx + dz * dz;
@@ -1474,6 +1479,18 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State;
     const p = S.player;
     if (!Array.isArray(S.vehicles) || !Array.isArray(S.pedestrians)) return;
+
+    // Release orphaned claims (e.g. if a previous ambulance dropped/despawned without clearing flag)
+    const activeTargets = new Set(
+      S.vehicles
+        .filter((v) => v && v.type === 'ambulance' && !v.exploded && v.targetPed)
+        .map((v) => v.targetPed)
+    );
+    for (const ped of S.pedestrians) {
+      if (ped && ped.claimedByAmbulance && !activeTargets.has(ped)) {
+        ped.claimedByAmbulance = false;
+      }
+    }
 
     for (const amb of S.vehicles) {
       if (!amb || amb.type !== 'ambulance' || amb.exploded || !amb.mesh) continue;
@@ -1494,7 +1511,7 @@ window.GTA7 = window.GTA7 || {};
 
       // Claim nearest downed pedestrian
       if (!amb.targetPed) {
-        const candidate = findNearestDownedPed(amb.x || 0, amb.z || 0, S.pedestrians);
+        const candidate = findNearestDownedPed(amb.x || 0, amb.z || 0, S.pedestrians, S.vehicles);
         if (candidate) {
           amb.targetPed = candidate;
           candidate.claimedByAmbulance = true;
@@ -1529,25 +1546,25 @@ window.GTA7 = window.GTA7 || {};
 
         if (amb.treatTimer >= 2.0) {
           target.isDowned = false;
-target.state = 'walking';
-target.downSeconds = 0;
-target.fadeAlpha = 1;
-target.claimedByAmbulance = false;
-target.reviveCooldown = 3.0;
-target.stuckTimer = 0;
+          target.state = 'walking';
+          target.downSeconds = 0;
+          target.fadeAlpha = 1;
+          target.claimedByAmbulance = false;
+          target.reviveCooldown = 3.0;
+          target.stuckTimer = 0;
 
-const walkSpeed = target.baseSpeed || target.walkSpeed || 0.08;
-const resumeYaw = typeof target.yaw === 'number' ? target.yaw : Math.random() * Math.PI * 2;
-target.yaw = resumeYaw;
-target.speed = walkSpeed;
-target.vx = Math.sin(resumeYaw) * walkSpeed;
-target.vz = Math.cos(resumeYaw) * walkSpeed;
+          const walkSpeed = target.baseSpeed || target.walkSpeed || 0.08;
+          const resumeYaw = typeof target.yaw === 'number' ? target.yaw : Math.random() * Math.PI * 2;
+          target.yaw = resumeYaw;
+          target.speed = walkSpeed;
+          target.vx = Math.sin(resumeYaw) * walkSpeed;
+          target.vz = Math.cos(resumeYaw) * walkSpeed;
 
-if (target.mesh) {
-  target.mesh.position.set(tx, 0, tz);
-  target.mesh.rotation.set(0, resumeYaw, 0);
-  setPedOpacity(target.mesh, 1);
-}
+          if (target.mesh) {
+            target.mesh.position.set(tx, 0, tz);
+            target.mesh.rotation.set(0, resumeYaw, 0);
+            setPedOpacity(target.mesh, 1);
+          }
 
           amb.targetPed = null;
           amb.treatTimer = 0;
