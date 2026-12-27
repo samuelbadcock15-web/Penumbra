@@ -777,7 +777,7 @@ GTA7.updateStreetLife = function () {
     }
 
     if (ped.state === 'injured') {
-      // Keep knocked-down pedestrians flat and let them fade out if ambulance doesn't reach them
+      // Stay flat on the ground and fade out if the ambulance doesn't reach them in time
       ped.recoverTimer = null;
       ped.mesh.visible = true;
       ped.mesh.rotation.set(0, ped.yaw || 0, Math.PI / 2);
@@ -1356,11 +1356,22 @@ GTA7.updateAmbulanceAI = function (amb) {
     } else {
       amb.yaw = Math.atan2(dx, dz);
       const t = amb.targetPed;
-      t.state = 'faded';
-      t.deathTimer = 0;
-      t.fadeAlpha = 0;
+      t.health = 100;
+      t.deathTimer = 1080;
+      t.fadeAlpha = 1;
       t.recoverTimer = null;
-      if (t.mesh) t.mesh.visible = false;
+      if (t.mesh) {
+        t.mesh.visible = true;
+        t.mesh.rotation.set(0, t.yaw || 0, 0);
+        t.mesh.position.set(t.x, 0, t.z);
+        if (t.mesh.userData && t.mesh.userData.materials) {
+          for (const m of t.mesh.userData.materials) {
+            m.opacity = 1;
+            m.transparent = false;
+          }
+        }
+      }
+      t.state = t.cruiser ? 'combat' : 'walking';
       amb.targetPed = null;
       amb.sirenOn = false;
     }
