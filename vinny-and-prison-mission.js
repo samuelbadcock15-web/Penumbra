@@ -41,16 +41,6 @@ window.GTA7 = window.GTA7 || {};
     { id: 'dante', name: 'Dante', role: 'Comms / Directions', number: '07700 900777', status: 'Gives Directions' }
   ];
 
-  // Coordinated pursuit slots around the player so cruisers flank instead of clumping
-  const PURSUIT_SLOTS = [
-    { lateral: 0, forward: 44, role: 'intercept' },
-    { lateral: -34, forward: 18, role: 'left_flank' },
-    { lateral: 34, forward: 18, role: 'right_flank' },
-    { lateral: -22, forward: -34, role: 'rear_left' },
-    { lateral: 22, forward: -34, role: 'rear_right' },
-    { lateral: 0, forward: 78, role: 'roadblock' }
-  ];
-
   const SLOT_USE_RADIUS = 8.5;
   const MODAL_REOPEN_COOLDOWN_MS = 1800;
 
@@ -452,33 +442,45 @@ window.GTA7 = window.GTA7 || {};
       veh.stolenByPlayer = true;
       veh.aiState = 'player_driven';
       veh.doorsOpen = true;
+      const entry = Mission.policeCruisers.find((c) => c && c.vehicleRef === veh);
+      if (entry) {
+        entry.manned = false;
+        entry.stolenByPlayer = true;
+      }
       reparentCruiserToWorld(S, veh);
     }
   }
 
-  // Keep prison cruisers in the world during escape so they remain driveable / active
+  // Keep prison cruisers in the world during escape without hijacking player-driven cars
   function cleanupUnstolenPrisonCruisers(keepVeh) {
     const S = GTA7.State;
     if (!S) return;
+    const activeVeh = keepVeh || (S.player && S.player.inVehicle) || null;
 
     for (const car of Mission.policeCruisers) {
       if (!car) continue;
       const veh = car.vehicleRef;
       const isPlayerCar =
-        car.stolenByPlayer ||
-        (veh && (veh.stolenByPlayer || veh === keepVeh || (veh.mesh && veh.mesh.parent === S.scene)));
+        Boolean(activeVeh && veh === activeVeh) ||
+        Boolean(veh && veh.aiState === 'player_driven') ||
+        Boolean(car.stolenByPlayer) ||
+        Boolean(veh && veh.stolenByPlayer);
 
       reparentCruiserToWorld(S, car);
       if (veh && Array.isArray(S.vehicles) && !S.vehicles.includes(veh)) {
         S.vehicles.push(veh);
       }
-      if (!isPlayerCar) {
-        car.manned = true;
-        car.sirensActive = true;
+
+      if (isPlayerCar) {
+        car.manned = false;
+        car.stolenByPlayer = true;
         if (veh) {
-          veh.aiState = 'pursuit';
-          veh.sirenOn = true;
+          veh.stolenByPlayer = true;
+          veh.aiState = 'player_driven';
         }
+      } else if (Mission.pursuitStarted && veh && veh.aiState === 'parked') {
+        veh.aiState = 'patrol';
+        veh.sirenOn = true;
       }
     }
   }
@@ -516,7 +518,7 @@ window.GTA7 = window.GTA7 || {};
     Mission.courtyardOfficers.forEach((off, i) => {
       if (!off || !off.mesh || off.state === 'down') return;
       const car = Mission.policeCruisers[i % Math.max(1, Mission.policeCruisers.length)];
-      if (car && car.stolenByPlayer) return;
+      if (car && (car.stolenByPlayer || (car.vehicleRef && car.vehicleRef === (p && p.inVehicle)))) return;
       off.targetCar = car || null;
       off.state = car ? 'running_to_car' : 'pursuit';
       off.mesh.visible = true;
@@ -1378,22 +1380,19 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  // Independent world-space pursuit/intercept AI (never mirrors player yaw/strafe)
   function updateCourtyardPursuit(p) {
     if (!Mission.pursuitStarted) return;
     const S = GTA7.State;
-    const entity = p && p.inVehicle ? p.inVehicle : p;
-    const px = entity ? entity.x || 0 : 0;
-    const pz = entity ? entity.z || 0 : 0;
-    const playerYaw = entity ? entity.yaw || 0 : 0;
-    const fwdX = Math.sin(playerYaw);
-    const fwdZ = Math.cos(playerYaw);
-    const rightX = Math.cos(playerYaw);
-    const rightZ = -Math.sin(playerYaw);
+    const playerVeh = p && p.inVehicle ? p.inVehicle : null;
+    const px = playerVeh ? playerVeh.x || 0 : (p && p.x) || 0;
+    const pz = playerVeh ? playerVeh.z || 0 : (p && p.z) || 0;
 
     Mission.courtyardOfficers.forEach((off, i) => {
       if (!off || !off.mesh || !off.mesh.visible || off.state === 'down') return;
       if (off.state === 'running_to_car' && off.targetCar) {
-        if (off.targetCar.stolenByPlayer) {
+        const tVeh = off.targetCar.vehicleRef;
+        if (off.targetCar.stolenByPlayer || (tVeh && (tVeh === playerVeh || tVeh.aiState === 'player_driven'))) {
           off.state = 'pursuit';
           return;
         }
@@ -1427,61 +1426,63 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    const activeCars = Mission.policeCruisers.filter((c) => c && c.mesh && c.manned && !c.stolenByPlayer);
-    const minSpacing = 18;
+    const activeCars = Mission.policeCruisers.filter((c) => {
+      const veh = c && c.vehicleRef;
+      if (!c || !c.mesh || !c.manned || c.stolenByPlayer || !veh || veh.exploded) return false;
+      if (veh === playerVeh || veh.aiState === 'player_driven') {
+        c.manned = false;
+        c.stolenByPlayer = true;
+        return false;
+      }
+      return true;
+    });
 
+    const minSpacing = 18;
     activeCars.forEach((car, slotIdx) => {
       const veh = car.vehicleRef;
-      const worldCarX = veh ? veh.x : PRISON_POS.x + car.x;
-      const worldCarZ = veh ? veh.z : PRISON_POS.z + car.z;
+      const worldCarX = veh.x;
+      const worldCarZ = veh.z;
 
-      const slot = PURSUIT_SLOTS[slotIdx % PURSUIT_SLOTS.length];
-      const slotWave = Math.floor(slotIdx / PURSUIT_SLOTS.length) * 24;
-      const targetX = px + fwdX * (slot.forward + slotWave) + rightX * slot.lateral;
-      const targetZ = pz + fwdZ * (slot.forward + slotWave) + rightZ * slot.lateral;
+      const ringAngle = (slotIdx / Math.max(1, activeCars.length)) * Math.PI * 2 + Mission.animClock * 0.12;
+      const ringRadius = 42 + (slotIdx % 3) * 18;
+      const targetX = px + Math.cos(ringAngle) * ringRadius;
+      const targetZ = pz + Math.sin(ringAngle) * ringRadius;
 
       const dx = targetX - worldCarX;
       const dz = targetZ - worldCarZ;
-      const distToSlot = Math.hypot(dx, dz) || 0.0001;
+      const dist = Math.hypot(dx, dz) || 0.0001;
 
-      // Separation force so cruisers never stack or ghost through each other
       let sepX = 0;
       let sepZ = 0;
       for (const other of activeCars) {
         if (other === car) continue;
         const oVeh = other.vehicleRef;
-        const ox = oVeh ? oVeh.x : PRISON_POS.x + other.x;
-        const oz = oVeh ? oVeh.z : PRISON_POS.z + other.z;
-        const diffX = worldCarX - ox;
-        const diffZ = worldCarZ - oz;
+        const diffX = worldCarX - oVeh.x;
+        const diffZ = worldCarZ - oVeh.z;
         const d = Math.hypot(diffX, diffZ);
         if (d > 0.001 && d < minSpacing) {
           const push = (minSpacing - d) / minSpacing;
-          sepX += (diffX / d) * push * 1.45;
-          sepZ += (diffZ / d) * push * 1.45;
+          sepX += (diffX / d) * push * 1.4;
+          sepZ += (diffZ / d) * push * 1.4;
         }
       }
 
-      if (distToSlot > 8 || Math.hypot(sepX, sepZ) > 0.15) {
-        const dirX = dx / distToSlot + sepX;
-        const dirZ = dz / distToSlot + sepZ;
-        const desiredYaw = Math.atan2(dirX, dirZ);
-        const curYaw = veh ? veh.yaw : car.mesh.rotation.y || 0;
-        let deltaYaw = desiredYaw - curYaw;
-        while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
-        while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
-        const nextYaw = curYaw + Math.max(-0.08, Math.min(0.08, deltaYaw));
+      const desiredYaw = Math.atan2(dx / dist + sepX, dz / dist + sepZ);
+      const curYaw = veh.yaw || 0;
+      let deltaYaw = desiredYaw - curYaw;
+      while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
+      while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
+      const nextYaw = curYaw + Math.max(-0.07, Math.min(0.07, deltaYaw));
 
-        const speed = Math.min(0.95, Math.max(0.22, distToSlot * 0.022));
-        const nextX = worldCarX + Math.sin(nextYaw) * speed;
-        const nextZ = worldCarZ + Math.cos(nextYaw) * speed;
+      const speed = Math.min(0.9, Math.max(0.25, dist * 0.015));
+      const nextX = worldCarX + Math.sin(nextYaw) * speed;
+      const nextZ = worldCarZ + Math.cos(nextYaw) * speed;
 
-        if (veh) {
-          veh.x = nextX;
-          veh.z = nextZ;
-          veh.yaw = nextYaw;
-          veh.speed = speed;
-        }
+      if (typeof GTA7.canAiVehicleMoveTo !== 'function' || GTA7.canAiVehicleMoveTo(veh, nextX, nextZ, 3.6)) {
+        veh.x = nextX;
+        veh.z = nextZ;
+        veh.yaw = nextYaw;
+        veh.speed = speed;
         if (S && car.mesh.parent === S.scene) {
           car.mesh.position.set(nextX, 0, nextZ);
           car.mesh.rotation.y = nextYaw;
