@@ -742,8 +742,15 @@ GTA7.stepVehicleWithSlide = function (veh, dx, dz, radius = 1.6) {
       if (Math.hypot((cop.x || 0) - veh.x, (cop.z || 0) - veh.z) < (cop.radius || 1.5) + radius + 1.2) {
         cop.health = 0;
         cop.state = 'injured';
+        cop.speed = 0;
+        cop.vx = 0;
+        cop.vz = 0;
         cop.deathTimer = 1080;
-        if (cop.mesh) cop.mesh.rotation.z = Math.PI / 2;
+        cop.recoverTimer = null;
+        if (cop.mesh) {
+          cop.mesh.rotation.set(0, cop.yaw || 0, Math.PI / 2);
+          cop.mesh.position.set(cop.x, 0.55, cop.z);
+        }
         if (S.player && !GTA7.isPlayerInCellSanctuary()) {
           S.player.wantedLevel = Math.min(5, (S.player.wantedLevel || 0) + 1);
         }
@@ -1028,7 +1035,15 @@ GTA7.triggerMelee = function (type) {
       ped.health -= damage;
       if (ped.health <= 0) {
         ped.state = 'injured';
+        ped.speed = 0;
+        ped.vx = 0;
+        ped.vz = 0;
         ped.deathTimer = 1080;
+        ped.recoverTimer = null;
+        if (ped.mesh) {
+          ped.mesh.rotation.set(0, ped.yaw || 0, Math.PI / 2);
+          ped.mesh.position.set(ped.x, 0.55, ped.z);
+        }
         GTA7.reportCrimeAt(ped.x, ped.z);
       }
       hitAny = true;
@@ -1043,8 +1058,15 @@ GTA7.triggerMelee = function (type) {
       cop.health -= damage;
       if (cop.health <= 0) {
         cop.state = 'injured';
+        cop.speed = 0;
+        cop.vx = 0;
+        cop.vz = 0;
         cop.deathTimer = 1080;
-        if (cop.mesh) cop.mesh.rotation.z = Math.PI / 2;
+        cop.recoverTimer = null;
+        if (cop.mesh) {
+          cop.mesh.rotation.set(0, cop.yaw || 0, Math.PI / 2);
+          cop.mesh.position.set(cop.x, 0.55, cop.z);
+        }
         if (!GTA7.isPlayerInCellSanctuary()) {
           p.wantedLevel = Math.min(5, p.wantedLevel + 1);
         }
