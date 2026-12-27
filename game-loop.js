@@ -1286,6 +1286,92 @@ window.GTA7 = window.GTA7 || {};
     return false;
   };
 
+  // --- Pedestrian Knockdown, Fade & Ambulance Dispatch ---
+  function preparePedForFade(root) {
+    if (!root || root.userData?.fadePrepared) return;
+    root.traverse((obj) => {
+      if (obj.isMesh && obj.material) {
+        obj.material = Array.isArray(obj.material)
+          ? obj.material.map((m) => m.clone())
+          : obj.material.clone();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          m.transparent = true;
+          if (typeof m.opacity !== 'number') m.opacity = 1;
+        });
+      }
+    });
+    root.userData = root.userData || {};
+    root.userData.fadePrepared = true;
+  }
+
+  function setPedOpacity(root, alpha) {
+    if (!root) return;
+    root.traverse((obj) => {
+      if (obj.isMesh && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          m.transparent = true;
+          m.opacity = alpha;
+        });
+      }
+    });
+  }
+
+  function removePedestrian(ped) {
+    const S = GTA7.State;
+    if (!ped) return;
+    if (ped.mesh && ped.mesh.parent) {
+      ped.mesh.parent.remove(ped.mesh);
+    }
+    if (Array.isArray(S.vehicles)) {
+      for (const v of S.vehicles) {
+        if (v && v.targetPed === ped) {
+          v.targetPed = null;
+          v.treatTimer = 0;
+          if (v.type === 'ambulance') v.sirenOn = false;
+        }
+      }
+    }
+    if (Array.isArray(S.pedestrians)) {
+      const idx = S.pedestrians.indexOf(ped);
+      if (idx !== -1) S.pedestrians.splice(idx, 1);
+    }
+  }
+
+  function knockDownPedestrian(ped, impactYaw = 0, reportAsPlayer = false) {
+    const S = GTA7.State;
+    const p = S.player;
+    if (!ped) return;
+    if (ped.state === 'injured' || ped.state === 'fading' || ped.state === 'dead') return;
+
+    ped.state = 'injured';
+    ped.speed = 0;
+    ped.vx = 0;
+    ped.vz = 0;
+    ped.downTimer = 0;
+    ped.maxDownFrames = 1080; // ~18s before fading out if ambulance is too slow
+    ped.deathTimer = 1080;
+    ped.recoverTimer = null;
+    ped.claimedByAmbulance = false;
+    ped.fadeAlpha = 1;
+
+    if (ped.mesh) {
+      ped.mesh.rotation.set(0, impactYaw || ped.yaw || 0, Math.PI / 2);
+      ped.mesh.position.set(ped.x || 0, 0.55, ped.z || 0);
+    }
+
+    if (reportAsPlayer && p) {
+      if (typeof GTA7.reportCrimeAt === 'function') {
+        GTA7.reportCrimeAt(ped.x, ped.z);
+      } else if (!S.pendingDispatch && (p.wantedLevel || 0) === 0) {
+        S.pendingDispatch = { x: ped.x, z: ped.z, timer: 180 };
+      }
+    }
+  }
+
+  GTA7.knockDownPedestrian = knockDownPedestrian;
+
   function runOverPedestriansWithVehicle(veh, x, z, radius, speed) {
     const S = GTA7.State;
     const p = S.player;
@@ -1296,24 +1382,142 @@ window.GTA7 = window.GTA7 || {};
     for (const ped of S.pedestrians) {
       if (!ped || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
       if (Math.hypot((ped.x || 0) - x, (ped.z || 0) - z) < hitRadius) {
-        ped.state = 'injured';
+        knockDownPedestrian(ped, veh.yaw || 0, Boolean(p && p.inVehicle === veh));
+      }
+    }
+  }
+
+  function updatePedestrianLifecycle(dtSeconds) {
+    const S = GTA7.State;
+    if (!Array.isArray(S.pedestrians) || S.pedestrians.length === 0) return;
+
+    for (let i = S.pedestrians.length - 1; i >= 0; i--) {
+      const ped = S.pedestrians[i];
+      if (!ped) continue;
+
+      if (ped.state === 'injured' || ped.state === 'dead') {
+        // Hard-lock position & zero velocity so knocked-over peds never slide
         ped.speed = 0;
         ped.vx = 0;
         ped.vz = 0;
-        ped.deathTimer = 1080;
-        ped.recoverTimer = null;
         if (ped.mesh) {
-          ped.mesh.rotation.set(0, ped.yaw || 0, Math.PI / 2);
-          ped.mesh.position.set(ped.x, 0.55, ped.z);
+          ped.mesh.position.set(ped.x || 0, 0.55, ped.z || 0);
+          ped.mesh.rotation.z = Math.PI / 2;
         }
-        if (p && p.inVehicle === veh) {
-          if (typeof GTA7.reportCrimeAt === 'function') {
-            GTA7.reportCrimeAt(ped.x, ped.z);
-          } else if (!S.pendingDispatch && (p.wantedLevel || 0) === 0) {
-            S.pendingDispatch = { x: ped.x, z: ped.z, timer: 180 };
-          }
+
+        ped.downTimer = (ped.downTimer || 0) + 1;
+        const maxFrames = ped.maxDownFrames || ped.deathTimer || 1080;
+        if (ped.downTimer >= maxFrames) {
+          ped.state = 'fading';
+          ped.fadeAlpha = typeof ped.fadeAlpha === 'number' ? ped.fadeAlpha : 1;
+          preparePedForFade(ped.mesh);
+        }
+      } else if (ped.state === 'fading') {
+        ped.speed = 0;
+        ped.vx = 0;
+        ped.vz = 0;
+        ped.fadeAlpha = (typeof ped.fadeAlpha === 'number' ? ped.fadeAlpha : 1) - dtSeconds * 0.65;
+        setPedOpacity(ped.mesh, Math.max(0, ped.fadeAlpha));
+        if (ped.mesh) {
+          ped.mesh.position.set(ped.x || 0, 0.55, ped.z || 0);
+          ped.mesh.rotation.z = Math.PI / 2;
+        }
+        if (ped.fadeAlpha <= 0) {
+          removePedestrian(ped);
         }
       }
+    }
+  }
+
+  function findNearestDownedPed(fromX, fromZ, peds) {
+    let best = null;
+    let bestDistSq = Infinity;
+    for (const ped of peds) {
+      if (!ped || ped.state !== 'injured' || ped.claimedByAmbulance) continue;
+      const dx = (ped.x || 0) - fromX;
+      const dz = (ped.z || 0) - fromZ;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = ped;
+      }
+    }
+    return best;
+  }
+
+  function updateAmbulances(dtSeconds) {
+    const S = GTA7.State;
+    const p = S.player;
+    if (!Array.isArray(S.vehicles) || !Array.isArray(S.pedestrians)) return;
+
+    for (const amb of S.vehicles) {
+      if (!amb || amb.type !== 'ambulance' || amb.exploded || !amb.mesh) continue;
+      if (p && p.inVehicle === amb) continue; // Player is driving this ambulance
+
+      // Drop target if already faded/removed/recovered
+      if (amb.targetPed && (amb.targetPed.state !== 'injured' || !S.pedestrians.includes(amb.targetPed))) {
+        amb.targetPed.claimedByAmbulance = false;
+        amb.targetPed = null;
+        amb.treatTimer = 0;
+        amb.sirenOn = false;
+      }
+
+      // Claim nearest downed pedestrian
+      if (!amb.targetPed) {
+        const candidate = findNearestDownedPed(amb.x || 0, amb.z || 0, S.pedestrians);
+        if (candidate) {
+          amb.targetPed = candidate;
+          candidate.claimedByAmbulance = true;
+          amb.treatTimer = 0;
+          amb.sirenOn = true;
+        }
+      }
+
+      if (!amb.targetPed) continue;
+
+      const target = amb.targetPed;
+      const dx = (target.x || 0) - (amb.x || 0);
+      const dz = (target.z || 0) - (amb.z || 0);
+      const dist = Math.hypot(dx, dz);
+      const yaw = Math.atan2(dx, dz);
+      amb.yaw = yaw;
+      amb.sirenOn = true;
+
+      if (dist > 6.5) {
+        const speed = 0.85;
+        const nx = (amb.x || 0) + (dx / dist) * speed;
+        const nz = (amb.z || 0) + (dz / dist) * speed;
+        if (!GTA7.collidesWithWorld(nx, nz, 3.0, true, amb.y || 0, 3.5)) {
+          amb.x = nx;
+          amb.z = nz;
+          amb.speed = speed;
+        } else {
+          // Steer slightly around obstacle
+          const sideYaw = yaw + Math.PI * 0.35;
+          const sx = (amb.x || 0) + Math.sin(sideYaw) * speed * 0.65;
+          const sz = (amb.z || 0) + Math.cos(sideYaw) * speed * 0.65;
+          if (!GTA7.collidesWithWorld(sx, sz, 3.0, true, amb.y || 0, 3.5)) {
+            amb.x = sx;
+            amb.z = sz;
+            amb.yaw = sideYaw;
+          }
+        }
+      } else {
+        amb.speed = 0;
+        amb.treatTimer = (amb.treatTimer || 0) + dtSeconds;
+        if (amb.treatTimer >= 2.2) {
+          target.state = 'fading';
+          target.fadeAlpha = typeof target.fadeAlpha === 'number' ? target.fadeAlpha : 1;
+          preparePedForFade(target.mesh);
+          target.claimedByAmbulance = false;
+          amb.targetPed = null;
+          amb.treatTimer = 0;
+          amb.sirenOn = false;
+        }
+      }
+
+      amb.mesh.position.set(amb.x || 0, amb.y || 0, amb.z || 0);
+      amb.mesh.rotation.y = amb.yaw || 0;
     }
   }
 
@@ -1414,15 +1618,7 @@ window.GTA7 = window.GTA7 || {};
     if (S.pedestrians) {
       for (const ped of S.pedestrians) {
         if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, tank.z - ped.z) < 4.6) {
-          ped.state = 'injured';
-          ped.speed = 0;
-          ped.vx = 0;
-          ped.vz = 0;
-          ped.deathTimer = 1080;
-          ped.recoverTimer = null;
-          if (typeof GTA7.reportCrimeAt === 'function') {
-            GTA7.reportCrimeAt(ped.x, ped.z);
-          }
+          knockDownPedestrian(ped, tank.yaw || 0, Boolean(p && p.inVehicle === tank));
         }
       }
     }
@@ -2779,6 +2975,8 @@ window.GTA7 = window.GTA7 || {};
       if (typeof GTA7.updateStreetLife === 'function') {
         GTA7.updateStreetLife();
       }
+      updatePedestrianLifecycle(dtSeconds);
+      updateAmbulances(dtSeconds);
       if (typeof GTA7.updateFourYearsLater === 'function') {
         GTA7.updateFourYearsLater();
       }
