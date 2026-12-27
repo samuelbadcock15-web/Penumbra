@@ -76,11 +76,13 @@ window.GTA7 = window.GTA7 || {};
     ent._downX = ax;
     ent._downY = ay;
     ent._downZ = az;
+    ent._downYaw = typeof ent.yaw === 'number' ? ent.yaw : (ent.mesh ? ent.mesh.rotation.y : 0);
     ent.x = ax;
     ent.y = ay;
     ent.z = az;
 
     if (ent.mesh) {
+      ent.mesh.rotation.y = ent._downYaw;
       ent.mesh.rotation.z = Math.PI / 2;
       ent.mesh.position.set(ax, ay, az);
     }
@@ -127,6 +129,11 @@ window.GTA7 = window.GTA7 || {};
           ent.mesh.position.x = ent._downX;
           ent.mesh.position.z = ent._downZ;
           if (typeof ent._downY === 'number') ent.mesh.position.y = ent._downY;
+          if (typeof ent._downYaw === 'number') {
+            ent.yaw = ent._downYaw;
+            ent.mesh.rotation.y = ent._downYaw;
+          }
+          ent.mesh.rotation.z = Math.PI / 2;
         }
       }
     }
@@ -2823,7 +2830,8 @@ window.GTA7 = window.GTA7 || {};
       renderPinHud(GTA7.pinBridge.getHudSnapshot());
     }
   }
-function updateAmbulanceDispatch() {
+
+  function updateAmbulanceDispatch() {
     const S = GTA7.State;
     if (!S || !Array.isArray(S.vehicles) || !Array.isArray(S.pedestrians)) return;
 
@@ -2872,6 +2880,7 @@ function updateAmbulanceDispatch() {
         delete target._downX;
         delete target._downY;
         delete target._downZ;
+        delete target._downYaw;
         if (target.mesh) target.mesh.rotation.z = 0;
         amb._dispatchTarget = null;
         continue;
@@ -2887,15 +2896,34 @@ function updateAmbulanceDispatch() {
 
       const nx = amb.x + Math.sin(amb.yaw) * amb.speed;
       const nz = amb.z + Math.cos(amb.yaw) * amb.speed;
-      const hitVeh = GTA7.collidesWithVehicles(nx, nz, 3.6, amb);
+      const blockedWorld = GTA7.collidesWithWorld(nx, nz, 2.2, true, amb.y || 0, 3.5);
+      const hitVeh = GTA7.collidesWithVehicles(nx, nz, 2.6, amb);
 
-      if (!GTA7.collidesWithWorld(nx, nz, 3.2, true, amb.y || 0, 3.5) && !hitVeh) {
+      if (!blockedWorld && !hitVeh) {
         amb.x = nx;
         amb.z = nz;
       } else {
-        // Steer around blockers instead of stalling permanently
-        amb.yaw += 0.35;
-        amb.speed *= 0.5;
+        // Try sliding left/right around the blocker instead of spinning in place
+        const altYawA = amb.yaw + 0.6;
+        const altYawB = amb.yaw - 0.6;
+        const ax = amb.x + Math.sin(altYawA) * amb.speed;
+        const az = amb.z + Math.cos(altYawA) * amb.speed;
+        const bx = amb.x + Math.sin(altYawB) * amb.speed;
+        const bz = amb.z + Math.cos(altYawB) * amb.speed;
+
+        if (!GTA7.collidesWithWorld(ax, az, 2.2, true, amb.y || 0, 3.5)) {
+          amb.yaw = altYawA;
+          amb.x = ax;
+          amb.z = az;
+        } else if (!GTA7.collidesWithWorld(bx, bz, 2.2, true, amb.y || 0, 3.5)) {
+          amb.yaw = altYawB;
+          amb.x = bx;
+          amb.z = bz;
+        } else {
+          // Last-resort nudge forward so it never freezes permanently
+          amb.x = nx;
+          amb.z = nz;
+        }
       }
 
       const floorY = GTA7.getSurfaceHeightAt(amb.x, amb.z, amb.y || 0);
@@ -2906,6 +2934,7 @@ function updateAmbulanceDispatch() {
       }
     }
   }
+
   function animate() {
     requestAnimationFrame(animate);
     try {
@@ -2922,15 +2951,7 @@ function updateAmbulanceDispatch() {
       if (typeof GTA7.updateStreetLife === 'function') {
         GTA7.updateStreetLife();
       }
-      updateBurningVehicles();
-      if (typeof GTA7.updateStreetLife === 'function') {
-        GTA7.updateStreetLife();
-      }
       updateAmbulanceDispatch();
-      lockDownedEntities();
-      if (typeof GTA7.updateFourYearsLater === 'function') {
-        GTA7.updateFourYearsLater();
-      }
       lockDownedEntities();
       if (typeof GTA7.updateFourYearsLater === 'function') {
         GTA7.updateFourYearsLater();
