@@ -401,8 +401,13 @@ GTA7.detonateVehicle = function (veh) {
 
   veh.exploded = true;
   veh.onFire = false;
+  veh.abandoned = true;
+  veh.aiState = 'parked';
   veh.speed = 0;
   veh.sirenOn = false;
+  veh.wreckTimer = 420; // ~7 seconds at 60fps before fading away
+  veh.wreckFadeDuration = 180;
+  veh.wreckMaterials = [];
 
   if (veh.fireMesh) {
     S.scene.remove(veh.fireMesh);
@@ -415,19 +420,76 @@ GTA7.detonateVehicle = function (veh) {
     p.health = Math.max(0, p.health - 90);
   }
 
-  // Darken the car into a wreck instead of making it vanish
   if (veh.mesh) {
     veh.mesh.visible = true;
+    if (veh.mesh.userData) {
+      if (veh.mesh.userData.headlightGroup) veh.mesh.userData.headlightGroup.visible = false;
+      if (veh.mesh.userData.sirenRed) veh.mesh.userData.sirenRed.visible = false;
+      if (veh.mesh.userData.sirenBlue) veh.mesh.userData.sirenBlue.visible = false;
+      if (veh.mesh.userData.barR) veh.mesh.userData.barR.visible = false;
+      if (veh.mesh.userData.barB) veh.mesh.userData.barB.visible = false;
+    }
     veh.mesh.traverse((child) => {
-      if (child.isMesh && child.material && child.material.color) {
-        child.material = child.material.clone();
-        child.material.color.setHex(0x111111);
-      }
+      if (!child.isMesh || !child.material) return;
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      const darkened = mats.map((m) => {
+        const clone = m.clone();
+        if (clone.color) clone.color.setHex(0x111111);
+        if (clone.emissive) clone.emissive.setHex(0x000000);
+        if (typeof clone.metalness === 'number') clone.metalness = 0.1;
+        if (typeof clone.roughness === 'number') clone.roughness = 0.95;
+        clone.transparent = true;
+        clone.opacity = 1;
+        veh.wreckMaterials.push(clone);
+        return clone;
+      });
+      child.material = Array.isArray(child.material) ? darkened : darkened[0];
     });
   }
 
-  // Smaller blast radius/damage so nearby parked cars don't instantly vanish too
   GTA7.triggerExplosion(veh.x, veh.z, 18, 90);
+};
+
+GTA7.updateExplodedWrecks = function () {
+  const S = GTA7.State;
+  const p = S.player;
+  if (!S || !Array.isArray(S.vehicles)) return;
+
+  for (const v of S.vehicles) {
+    if (!v || !v.exploded || v.wreckFaded) continue;
+    if (p && p.inVehicle === v) continue;
+
+    if (typeof v.wreckTimer !== 'number') {
+      v.wreckTimer = 420;
+      v.wreckFadeDuration = 180;
+    }
+
+    v.wreckTimer--;
+    const fadeDur = v.wreckFadeDuration || 180;
+    if (v.wreckTimer < fadeDur) {
+      const alpha = Math.max(0, v.wreckTimer / fadeDur);
+      if (Array.isArray(v.wreckMaterials) && v.wreckMaterials.length > 0) {
+        for (const m of v.wreckMaterials) {
+          m.transparent = true;
+          m.opacity = alpha;
+        }
+      } else if (v.mesh) {
+        v.mesh.traverse((child) => {
+          if (!child.isMesh || !child.material) return;
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          for (const m of mats) {
+            m.transparent = true;
+            m.opacity = alpha;
+          }
+        });
+      }
+    }
+
+    if (v.wreckTimer <= 0) {
+      v.wreckFaded = true;
+      if (v.mesh) v.mesh.visible = false;
+    }
+  }
 };
 
 GTA7.triggerExplosion = function (x, z, radius, damage) {
@@ -891,6 +953,7 @@ GTA7.updateStreetLife = function () {
   GTA7.updatePoliceHelicopter();
   GTA7.updateTacticalCops();
   GTA7.updateStreetLamps();
+  GTA7.updateExplodedWrecks();
 
   for (const v of S.vehicles) {
     if (v.exploded) continue;
