@@ -461,10 +461,11 @@ window.GTA7 = window.GTA7 || {};
       if (!car) continue;
       const veh = car.vehicleRef;
       const isPlayerCar =
-        Boolean(activeVeh && veh === activeVeh) ||
-        Boolean(veh && veh.aiState === 'player_driven') ||
-        Boolean(car.stolenByPlayer) ||
-        Boolean(veh && veh.stolenByPlayer);
+  Boolean(activeVeh && veh === activeVeh) ||
+  Boolean(veh && veh.aiState === 'player_driven') ||
+  Boolean(veh && veh.wasDrivenByPlayer) ||
+  Boolean(car.stolenByPlayer) ||
+  Boolean(veh && veh.stolenByPlayer);
 
       reparentCruiserToWorld(S, car);
       if (veh && Array.isArray(S.vehicles) && !S.vehicles.includes(veh)) {
