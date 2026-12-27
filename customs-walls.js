@@ -497,7 +497,7 @@ window.GTA7 = window.GTA7 || {};
     const p = S.player;
 
     for (const v of S.vehicles) {
-      if (v.type !== 'ambulance' || v.exploded || v === p?.inVehicle) continue;
+      if (v.type !== 'ambulance' || v.exploded || v === p?.inVehicle || v.targetPed) continue;
       for (const gs of GARAGE_SPOTS) {
         const halfW = gs.w / 2 + 4;
         const halfD = gs.d / 2 + 4;
