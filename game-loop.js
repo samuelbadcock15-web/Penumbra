@@ -1403,12 +1403,14 @@ window.GTA7 = window.GTA7 || {};
   function updatePedestrianLifecycle(dtSeconds) {
     const S = GTA7.State;
     if (!Array.isArray(S.pedestrians) || S.pedestrians.length === 0) return;
-if (ped && (ped.reviveCooldown || 0) > 0) {
-  ped.reviveCooldown = Math.max(0, ped.reviveCooldown - dtSeconds);
-}
+
     for (let i = S.pedestrians.length - 1; i >= 0; i--) {
       const ped = S.pedestrians[i];
-      if (!ped || !ped.isDowned) continue;
+      if (!ped) continue;
+      if ((ped.reviveCooldown || 0) > 0) {
+        ped.reviveCooldown = Math.max(0, ped.reviveCooldown - dtSeconds);
+      }
+      if (!ped.isDowned) continue;
 
       ped.speed = 0;
       ped.vx = 0;
