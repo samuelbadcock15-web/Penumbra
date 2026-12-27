@@ -642,6 +642,13 @@ GTA7.updateBridgeRoadblock = function () {
   const bridgeZ = Math.abs(p.z - -600) < Math.abs(p.z - 0) ? -600 : 0;
   const blockX = -400;
 
+  if (S.bridgeRoadblock && S.bridgeRoadblock.bridgeZ !== bridgeZ) {
+    if (S.bridgeRoadblock.group) {
+      S.scene.remove(S.bridgeRoadblock.group);
+    }
+    S.bridgeRoadblock = null;
+  }
+
   if (!S.bridgeRoadblock) {
     const group = new THREE.Group();
 
@@ -660,51 +667,39 @@ GTA7.updateBridgeRoadblock = function () {
       group.add(spike);
     }
 
+    const makeStandaloneRoadblockCar = (x, z, yaw) => {
+      let carMesh;
+      if (GTA7.Models && typeof GTA7.Models.createVehicleMesh === 'function') {
+        carMesh = GTA7.Models.createVehicleMesh('police', 0x0f172a);
+      } else {
+        carMesh = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(3.7, 2.0, 7.8),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.3 })
+        );
+        body.position.y = 1.1;
+        carMesh.add(body);
+      }
+      carMesh.position.set(x, 0, z);
+      carMesh.rotation.y = yaw;
+      carMesh.userData = carMesh.userData || {};
+      carMesh.userData.isStandaloneRoadblockCar = true;
+      group.add(carMesh);
+      return carMesh;
+    };
+
+    const rbCar1 = makeStandaloneRoadblockCar(blockX + 4.0, bridgeZ - 3.6, Math.PI * 0.22);
+    const rbCar2 = makeStandaloneRoadblockCar(blockX - 4.0, bridgeZ + 3.6, -Math.PI * 0.22);
+
     S.scene.add(group);
 
-    const cruisers = (S.vehicles || []).filter(
-      (v) =>
-        v &&
-        v.type === 'police' &&
-        !v.exploded &&
-        v !== p.inVehicle &&
-        v !== p.lastVehicle &&
-        !v.isPrisonCruiser &&
-        !v.isKaleanCruiser &&
-        !v.wasDrivenByPlayer &&
-        !v.abandoned
-    );
-    const car1 = cruisers[0] || null;
-    const car2 = cruisers[1] || null;
-
-    if (car1) {
-      car1.x = blockX + 4.0;
-      car1.z = bridgeZ - 3.6;
-      car1.y = 0;
-      car1.yaw = Math.PI * 0.22;
-      car1.speed = 0;
-      car1.sirenOn = true;
-      car1.isBridgeRoadblockCar = true;
-      if (car1.mesh) {
-        car1.mesh.position.set(car1.x, 0, car1.z);
-        car1.mesh.rotation.y = car1.yaw;
-      }
-    }
-    if (car2) {
-      car2.x = blockX - 4.0;
-      car2.z = bridgeZ + 3.6;
-      car2.y = 0;
-      car2.yaw = -Math.PI * 0.22;
-      car2.speed = 0;
-      car2.sirenOn = true;
-      car2.isBridgeRoadblockCar = true;
-      if (car2.mesh) {
-        car2.mesh.position.set(car2.x, 0, car2.z);
-        car2.mesh.rotation.y = car2.yaw;
-      }
-    }
-
-    S.bridgeRoadblock = { group, bridgeZ, blockX };
+    S.bridgeRoadblock = {
+      group,
+      bridgeZ,
+      blockX,
+      cars: [rbCar1, rbCar2],
+      standalone: true
+    };
     GTA7.notifyPoliceRadio(
       `🚨 DISPATCH: 4 STARS — 2 PATROL CARS & SPIKES BLOCKING BRIDGE (Z=${bridgeZ})!`,
       300
