@@ -1388,7 +1388,7 @@ window.GTA7 = window.GTA7 || {};
     updateProjectiles(p);
   }
 
-  if (typeof GTA7.updateStreetLife === 'function' && !GTA7._starlightBunkerWrapped) {
+if (typeof GTA7.updateStreetLife === 'function' && !GTA7._starlightBunkerWrapped) {
     GTA7._starlightBunkerWrapped = true;
     const origLife = GTA7.updateStreetLife;
     GTA7.updateStreetLife = function () {
