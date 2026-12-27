@@ -1257,9 +1257,15 @@ GTA7.updateTacticalCops = function () {
       continue;
     }
 
-    if (off.state === 'injured' || off.isDowned || (off.health !== undefined && off.health <= 0)) {
-      off.state = 'injured';
-      off.isDowned = true;
+    if (
+      off.state === 'injured' ||
+      off.state === 'faded' ||
+      off.isDowned ||
+      off.stunTimer > 0 ||
+      (off.health !== undefined && off.health <= 0)
+    ) {
+      off.state = off.state === 'faded' ? 'faded' : 'injured';
+      off.isDowned = off.state !== 'faded';
       off.speed = 0;
       off.vx = 0;
       off.vz = 0;
@@ -1268,18 +1274,24 @@ GTA7.updateTacticalCops = function () {
       off.fireCooldown = 999999;
       off.recoverTimer = null;
       if (off.mesh) {
-        off.mesh.visible = true;
-        off.mesh.rotation.set(0, off.yaw || 0, Math.PI / 2);
-        off.mesh.position.set(off.x, 0.55, off.z);
-        const rig = off.mesh.userData && off.mesh.userData.rig;
-        if (rig) {
-          if (rig.leftLeg) rig.leftLeg.rotation.x = 0;
-          if (rig.rightLeg) rig.rightLeg.rotation.x = 0;
-          if (rig.leftArm) rig.leftArm.rotation.x = 0;
-          if (rig.rightArm) rig.rightArm.rotation.x = 0;
+        if (off.state === 'faded') {
+          off.mesh.visible = false;
+        } else {
+          off.mesh.visible = true;
+          off.mesh.rotation.set(0, off.yaw || 0, Math.PI / 2);
+          off.mesh.position.set(off.x, 0.55, off.z);
+          const rig = off.mesh.userData && off.mesh.userData.rig;
+          if (rig) {
+            if (rig.leftLeg) rig.leftLeg.rotation.x = 0;
+            if (rig.rightLeg) rig.rightLeg.rotation.x = 0;
+            if (rig.leftArm) rig.leftArm.rotation.x = 0;
+            if (rig.rightArm) rig.rightArm.rotation.x = 0;
+          }
         }
       }
-      GTA7.applyFadeOut(off);
+      if (off.state !== 'faded') {
+        GTA7.applyFadeOut(off);
+      }
       continue;
     }
 
@@ -1471,6 +1483,7 @@ GTA7.updateAmbulanceAI = function (amb) {
       t.recoverTimer = null;
       t.isDowned = false;
       t.speed = 0;
+      if (t.cruiser) t.fireCooldown = 65;
       if (t.mesh) {
         t.mesh.visible = true;
         t.mesh.rotation.set(0, t.yaw || 0, 0);
