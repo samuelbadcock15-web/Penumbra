@@ -415,7 +415,7 @@ window.GTA7 = window.GTA7 || {};
         v.driver = null;
         p.lastVehicle = v;
       }
-      if (v.mesh && !v.wreckFaded && v !== p.inVehicle && (v.abandoned || v.wasDrivenByPlayer || v === p.lastVehicle)) {
+      if (v.mesh && !v.wreckFaded) {
         v.mesh.visible = true;
       }
       if (v.mesh && v.mesh.userData.barR && v.mesh.userData.barB) {
