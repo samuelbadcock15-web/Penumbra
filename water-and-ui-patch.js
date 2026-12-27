@@ -137,10 +137,7 @@ window.GTA7 = window.GTA7 || {};
     const dt = Math.min(0.05, (now - lastTick) / 1000);
     lastTick = now;
 
-    // Drive AudioEngine smoothly with real elapsed time
-    if (GTA7.Audio && GTA7.Audio.unlocked && typeof GTA7.Audio.tick === 'function') {
-      GTA7.Audio.tick();
-    }
+    // AudioEngine is driven by its own 33ms loop in audio-and-radio.js
 
     const p = S.player;
     const k = S.keys || {};
@@ -193,7 +190,6 @@ window.GTA7 = window.GTA7 || {};
 
         if (v.type === 'boat') {
           if (v === p.inVehicle && !p.activeModal) {
-            // Smooth acceleration, glide, and speed-linked rudder turn
             if (k['w'] || k['arrowup']) v.speed = Math.min(v.maxSpeed, v.speed + 0.028 * (dt * 60));
             else if (k['s'] || k['arrowdown']) v.speed = Math.max(-v.maxSpeed * 0.35, v.speed - 0.024 * (dt * 60));
             else v.speed *= Math.pow(0.986, dt * 60);
