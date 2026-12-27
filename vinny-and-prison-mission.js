@@ -1849,17 +1849,24 @@ window.GTA7 = window.GTA7 || {};
 
     if (S && Array.isArray(S.cops)) {
       for (const cop of S.cops) {
-        if (!cop || !cop.isPrisonGuard || cop.state === 'injured' || cop.state === 'faded') continue;
+        if (!cop || !cop.isPrisonGuard || cop.state === 'injured' || cop.state === 'faded' || cop.isDowned) continue;
         if (Math.hypot((cop.x || 0) - cx, (cop.z || 0) - cz) < hitRadius) {
           cop.health = 0;
           cop.state = 'injured';
+          cop.isDowned = true;
+          cop.stunTimer = 0;
+          cop.walkCycle = 0;
+          cop.vx = 0;
+          cop.vz = 0;
           cop.deathTimer = 1080;
-          if (cop.mesh) cop.mesh.rotation.z = Math.PI / 2;
+          if (cop.mesh) {
+            cop.mesh.rotation.set(0, cop.yaw || 0, Math.PI / 2);
+            cop.mesh.position.set(cop.x, 0.55, cop.z);
+          }
           Mission.cameraShake = 8;
         }
       }
     }
-  }
 
   function bindHotkeys() {
     if (Mission.keyBound) return;
