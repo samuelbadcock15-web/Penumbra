@@ -6,6 +6,12 @@ GTA7.updateBlock3Life = function () {
   if (!S || !B3 || !S.player) return;
 
   const p = S.player;
+  if (p.inVehicle) {
+    p.lastVehicle = p.inVehicle;
+    if (p.inVehicle.type === 'police') {
+      p.inVehicle.wasDrivenByPlayer = true;
+    }
+  }
   const inBlock3 = p.x <= B3.BORDER_X;
 
   // 1. Register Apex Coast Radio station once
@@ -91,13 +97,20 @@ GTA7.updateBlock3Life = function () {
     }
   }
   for (const v of S.vehicles) {
-    if (v.exploded || v === p.inVehicle) continue;
+    if (v.exploded) continue;
+    if (v === p.inVehicle) {
+      v.mesh.visible = true;
+      continue;
+    }
     if (v.x <= B3.BORDER_X) {
       if (v.wreckFaded) {
         v.mesh.visible = false;
         continue;
       }
-      if (v.type === 'police' && (v.abandoned || v.isPrisonCruiser)) {
+      if (
+        v.type === 'police' &&
+        (v.abandoned || v.isPrisonCruiser || v.wasDrivenByPlayer || v.isKaleanCruiser || v === p.lastVehicle)
+      ) {
         v.mesh.visible = true;
         continue;
       }
