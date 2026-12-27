@@ -1212,15 +1212,30 @@ GTA7.updateTacticalCops = function () {
     if (off.state === 'in_car' || off.state === 'faded') continue;
 
     if (off.state === 'injured') {
-      off.speed = 0;
-      off.vx = 0;
-      off.vz = 0;
-      off.recoverTimer = null;
-      off.mesh.rotation.set(0, off.yaw || 0, Math.PI / 2);
-      off.mesh.position.set(off.x, 0.55, off.z);
-      GTA7.applyFadeOut(off);
-      continue;
-    }
+  off.speed = 0;
+  off.vx = 0;
+  off.vz = 0;
+  off.recoverTimer = null;
+  if (off.mesh) {
+    off.mesh.rotation.set(0, off.yaw || 0, Math.PI / 2);
+    off.mesh.position.set(off.x, 0.55, off.z);
+  }
+  GTA7.applyFadeOut(off);
+  continue;
+}
+
+if (off.stunTimer > 0) {
+  off.stunTimer--;
+  off.speed = 0;
+  off.vx = 0;
+  off.vz = 0;
+  if (off.mesh) {
+    off.mesh.visible = true;
+    off.mesh.position.set(off.x, 0.55, off.z);
+    off.mesh.rotation.set(0, off.yaw || 0, Math.PI / 2);
+  }
+  continue;
+}
 
     if (off.stunTimer > 0) {
       off.stunTimer--;
