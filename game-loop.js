@@ -1345,6 +1345,16 @@ window.GTA7 = window.GTA7 || {};
     const p = S.player;
     if (!ped || ped.isDowned || ped.state === 'fading' || ped.state === 'dead' || (ped.reviveCooldown || 0) > 0) return;
 
+    ped.claimedByAmbulance = false;
+    if (Array.isArray(S.vehicles)) {
+      for (const v of S.vehicles) {
+        if (v && v.type === 'ambulance' && v.targetPed === ped) {
+          v.targetPed = null;
+          v.treatTimer = 0;
+        }
+      }
+    }
+
     ped.isDowned = true;
     ped.state = 'injured';
     ped.speed = 0;
@@ -1407,18 +1417,22 @@ window.GTA7 = window.GTA7 || {};
     for (let i = S.pedestrians.length - 1; i >= 0; i--) {
       const ped = S.pedestrians[i];
       if (!ped) continue;
+
       if ((ped.reviveCooldown || 0) > 0) {
         ped.reviveCooldown = Math.max(0, ped.reviveCooldown - dtSeconds);
       }
+
       if (!ped.isDowned) continue;
 
       ped.speed = 0;
       ped.vx = 0;
       ped.vz = 0;
-      ped.x = ped.downX;
-      ped.z = ped.downZ;
+      const dx = ped.downX ?? ped.x ?? 0;
+      const dz = ped.downZ ?? ped.z ?? 0;
+      ped.x = dx;
+      ped.z = dz;
       if (ped.mesh) {
-        ped.mesh.position.set(ped.downX, 0.55, ped.downZ);
+        ped.mesh.position.set(dx, 0.55, dz);
         ped.mesh.rotation.set(0, ped.downYaw || 0, Math.PI / 2);
       }
 
