@@ -1513,19 +1513,25 @@ if (ped && (ped.reviveCooldown || 0) > 0) {
 
         if (amb.treatTimer >= 2.0) {
           target.isDowned = false;
-          target.state = 'walking';
-          target.downSeconds = 0;
-          target.fadeAlpha = 1;
-          target.speed = target.baseSpeed || 0.08;
-          target.claimedByAmbulance = false;
-          target.reviveCooldown = 3.0; // prevents instant re-knockdown next to ambulance
+target.state = 'walking';
+target.downSeconds = 0;
+target.fadeAlpha = 1;
+target.claimedByAmbulance = false;
+target.reviveCooldown = 3.0;
+target.stuckTimer = 0;
 
-          // Restore mesh upright on the ground at full opacity
-          if (target.mesh) {
-            target.mesh.position.set(tx, 0, tz);
-            target.mesh.rotation.set(0, target.yaw || 0, 0);
-            setPedOpacity(target.mesh, 1);
-          }
+const walkSpeed = target.baseSpeed || target.walkSpeed || 0.08;
+const resumeYaw = typeof target.yaw === 'number' ? target.yaw : Math.random() * Math.PI * 2;
+target.yaw = resumeYaw;
+target.speed = walkSpeed;
+target.vx = Math.sin(resumeYaw) * walkSpeed;
+target.vz = Math.cos(resumeYaw) * walkSpeed;
+
+if (target.mesh) {
+  target.mesh.position.set(tx, 0, tz);
+  target.mesh.rotation.set(0, resumeYaw, 0);
+  setPedOpacity(target.mesh, 1);
+}
 
           amb.targetPed = null;
           amb.treatTimer = 0;
