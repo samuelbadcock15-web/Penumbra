@@ -1286,7 +1286,7 @@ window.GTA7 = window.GTA7 || {};
     return false;
   };
 
-  // --- Pedestrian Knockdown, Fade & Ambulance Dispatch ---
+  // --- Pedestrian Knockdown, Fade & Ambulance Dispatch (override-proof) ---
   function preparePedForFade(root) {
     if (!root || root.userData?.fadePrepared) return;
     root.traverse((obj) => {
@@ -1297,6 +1297,7 @@ window.GTA7 = window.GTA7 || {};
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
           m.transparent = true;
+          m.depthWrite = false;
           if (typeof m.opacity !== 'number') m.opacity = 1;
         });
       }
@@ -1339,26 +1340,38 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function knockDownPedestrian(ped, impactYaw = 0, reportAsPlayer = false) {
+  function knockDownPedestrian(ped, impactYaw = 0, reportAsPlayer = false, carX = null, carZ = null) {
     const S = GTA7.State;
     const p = S.player;
-    if (!ped) return;
-    if (ped.state === 'injured' || ped.state === 'fading' || ped.state === 'dead') return;
+    if (!ped || ped.isDowned || ped.state === 'fading' || ped.state === 'dead') return;
 
+    ped.isDowned = true;
     ped.state = 'injured';
     ped.speed = 0;
     ped.vx = 0;
     ped.vz = 0;
-    ped.downTimer = 0;
-    ped.maxDownFrames = 1080; // ~18s before fading out if ambulance is too slow
-    ped.deathTimer = 1080;
-    ped.recoverTimer = null;
-    ped.claimedByAmbulance = false;
+    ped.downSeconds = 0;
+    ped.maxDownSeconds = 15;
     ped.fadeAlpha = 1;
+    ped.claimedByAmbulance = false;
+
+    if (carX !== null && carZ !== null) {
+      const rightX = Math.cos(impactYaw);
+      const rightZ = -Math.sin(impactYaw);
+      const side = (ped.x - carX) * rightX + (ped.z - carZ) * rightZ >= 0 ? 1 : -1;
+      ped.downX = (ped.x || 0) + rightX * side * 3.8;
+      ped.downZ = (ped.z || 0) + rightZ * side * 3.8;
+    } else {
+      ped.downX = ped.x || 0;
+      ped.downZ = ped.z || 0;
+    }
+    ped.x = ped.downX;
+    ped.z = ped.downZ;
+    ped.downYaw = impactYaw || ped.yaw || 0;
 
     if (ped.mesh) {
-      ped.mesh.rotation.set(0, impactYaw || ped.yaw || 0, Math.PI / 2);
-      ped.mesh.position.set(ped.x || 0, 0.55, ped.z || 0);
+      ped.mesh.rotation.set(0, ped.downYaw, Math.PI / 2);
+      ped.mesh.position.set(ped.downX, 0.55, ped.downZ);
     }
 
     if (reportAsPlayer && p) {
@@ -1380,9 +1393,9 @@ window.GTA7 = window.GTA7 || {};
 
     const hitRadius = radius + 2.4;
     for (const ped of S.pedestrians) {
-      if (!ped || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
+      if (!ped || ped.isDowned || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
       if (Math.hypot((ped.x || 0) - x, (ped.z || 0) - z) < hitRadius) {
-        knockDownPedestrian(ped, veh.yaw || 0, Boolean(p && p.inVehicle === veh));
+        knockDownPedestrian(ped, veh.yaw || 0, Boolean(p && p.inVehicle === veh), x, z);
       }
     }
   }
@@ -1393,35 +1406,29 @@ window.GTA7 = window.GTA7 || {};
 
     for (let i = S.pedestrians.length - 1; i >= 0; i--) {
       const ped = S.pedestrians[i];
-      if (!ped) continue;
+      if (!ped || !ped.isDowned) continue;
 
-      if (ped.state === 'injured' || ped.state === 'dead') {
-        // Hard-lock position & zero velocity so knocked-over peds never slide
-        ped.speed = 0;
-        ped.vx = 0;
-        ped.vz = 0;
-        if (ped.mesh) {
-          ped.mesh.position.set(ped.x || 0, 0.55, ped.z || 0);
-          ped.mesh.rotation.z = Math.PI / 2;
-        }
+      ped.speed = 0;
+      ped.vx = 0;
+      ped.vz = 0;
+      ped.x = ped.downX;
+      ped.z = ped.downZ;
+      if (ped.mesh) {
+        ped.mesh.position.set(ped.downX, 0.55, ped.downZ);
+        ped.mesh.rotation.set(0, ped.downYaw || 0, Math.PI / 2);
+      }
 
-        ped.downTimer = (ped.downTimer || 0) + 1;
-        const maxFrames = ped.maxDownFrames || ped.deathTimer || 1080;
-        if (ped.downTimer >= maxFrames) {
+      if (ped.state !== 'fading') {
+        ped.state = 'injured';
+        ped.downSeconds = (ped.downSeconds || 0) + dtSeconds;
+        if (ped.downSeconds >= (ped.maxDownSeconds || 15)) {
           ped.state = 'fading';
-          ped.fadeAlpha = typeof ped.fadeAlpha === 'number' ? ped.fadeAlpha : 1;
+          ped.fadeAlpha = 1;
           preparePedForFade(ped.mesh);
         }
-      } else if (ped.state === 'fading') {
-        ped.speed = 0;
-        ped.vx = 0;
-        ped.vz = 0;
-        ped.fadeAlpha = (typeof ped.fadeAlpha === 'number' ? ped.fadeAlpha : 1) - dtSeconds * 0.65;
+      } else {
+        ped.fadeAlpha = (typeof ped.fadeAlpha === 'number' ? ped.fadeAlpha : 1) - dtSeconds * 0.7;
         setPedOpacity(ped.mesh, Math.max(0, ped.fadeAlpha));
-        if (ped.mesh) {
-          ped.mesh.position.set(ped.x || 0, 0.55, ped.z || 0);
-          ped.mesh.rotation.z = Math.PI / 2;
-        }
         if (ped.fadeAlpha <= 0) {
           removePedestrian(ped);
         }
@@ -1433,9 +1440,9 @@ window.GTA7 = window.GTA7 || {};
     let best = null;
     let bestDistSq = Infinity;
     for (const ped of peds) {
-      if (!ped || ped.state !== 'injured' || ped.claimedByAmbulance) continue;
-      const dx = (ped.x || 0) - fromX;
-      const dz = (ped.z || 0) - fromZ;
+      if (!ped || !ped.isDowned || ped.state !== 'injured' || ped.claimedByAmbulance) continue;
+      const dx = (ped.downX ?? ped.x ?? 0) - fromX;
+      const dz = (ped.downZ ?? ped.z ?? 0) - fromZ;
       const dSq = dx * dx + dz * dz;
       if (dSq < bestDistSq) {
         bestDistSq = dSq;
@@ -1452,17 +1459,20 @@ window.GTA7 = window.GTA7 || {};
 
     for (const amb of S.vehicles) {
       if (!amb || amb.type !== 'ambulance' || amb.exploded || !amb.mesh) continue;
-      if (p && p.inVehicle === amb) continue; // Player is driving this ambulance
+      if (p && p.inVehicle === amb) continue;
 
-      // Drop target if already faded/removed/recovered
-      if (amb.targetPed && (amb.targetPed.state !== 'injured' || !S.pedestrians.includes(amb.targetPed))) {
+      if (
+        amb.targetPed &&
+        (!amb.targetPed.isDowned ||
+          amb.targetPed.state !== 'injured' ||
+          !S.pedestrians.includes(amb.targetPed))
+      ) {
         amb.targetPed.claimedByAmbulance = false;
         amb.targetPed = null;
         amb.treatTimer = 0;
         amb.sirenOn = false;
       }
 
-      // Claim nearest downed pedestrian
       if (!amb.targetPed) {
         const candidate = findNearestDownedPed(amb.x || 0, amb.z || 0, S.pedestrians);
         if (candidate) {
@@ -1476,38 +1486,27 @@ window.GTA7 = window.GTA7 || {};
       if (!amb.targetPed) continue;
 
       const target = amb.targetPed;
-      const dx = (target.x || 0) - (amb.x || 0);
-      const dz = (target.z || 0) - (amb.z || 0);
+      const tx = target.downX ?? target.x ?? 0;
+      const tz = target.downZ ?? target.z ?? 0;
+      const dx = tx - (amb.x || 0);
+      const dz = tz - (amb.z || 0);
       const dist = Math.hypot(dx, dz);
       const yaw = Math.atan2(dx, dz);
+
       amb.yaw = yaw;
       amb.sirenOn = true;
 
       if (dist > 6.5) {
-        const speed = 0.85;
-        const nx = (amb.x || 0) + (dx / dist) * speed;
-        const nz = (amb.z || 0) + (dz / dist) * speed;
-        if (!GTA7.collidesWithWorld(nx, nz, 3.0, true, amb.y || 0, 3.5)) {
-          amb.x = nx;
-          amb.z = nz;
-          amb.speed = speed;
-        } else {
-          // Steer slightly around obstacle
-          const sideYaw = yaw + Math.PI * 0.35;
-          const sx = (amb.x || 0) + Math.sin(sideYaw) * speed * 0.65;
-          const sz = (amb.z || 0) + Math.cos(sideYaw) * speed * 0.65;
-          if (!GTA7.collidesWithWorld(sx, sz, 3.0, true, amb.y || 0, 3.5)) {
-            amb.x = sx;
-            amb.z = sz;
-            amb.yaw = sideYaw;
-          }
-        }
+        const step = Math.min(dist - 4, 24 * dtSeconds);
+        amb.x = (amb.x || 0) + (dx / dist) * step;
+        amb.z = (amb.z || 0) + (dz / dist) * step;
+        amb.speed = 0.85;
       } else {
         amb.speed = 0;
         amb.treatTimer = (amb.treatTimer || 0) + dtSeconds;
-        if (amb.treatTimer >= 2.2) {
+        if (amb.treatTimer >= 2.0) {
           target.state = 'fading';
-          target.fadeAlpha = typeof target.fadeAlpha === 'number' ? target.fadeAlpha : 1;
+          target.fadeAlpha = 1;
           preparePedForFade(target.mesh);
           target.claimedByAmbulance = false;
           amb.targetPed = null;
@@ -1618,7 +1617,7 @@ window.GTA7 = window.GTA7 || {};
     if (S.pedestrians) {
       for (const ped of S.pedestrians) {
         if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, tank.z - ped.z) < 4.6) {
-          knockDownPedestrian(ped, tank.yaw || 0, Boolean(p && p.inVehicle === tank));
+          knockDownPedestrian(ped, tank.yaw || 0, Boolean(p && p.inVehicle === tank), tank.x, tank.z);
         }
       }
     }
