@@ -57,90 +57,6 @@ window.GTA7 = window.GTA7 || {};
     activeModal: false
   };
 
-  function anchorDownedEntity(ent, fallbackY = 0.55) {
-    if (!ent) return;
-    if (typeof ent.vx === 'number') ent.vx = 0;
-    if (typeof ent.vy === 'number') ent.vy = 0;
-    if (typeof ent.vz === 'number') ent.vz = 0;
-    if (typeof ent.speed === 'number') ent.speed = 0;
-
-    const ax = typeof ent.x === 'number' ? ent.x : 0;
-    const az = typeof ent.z === 'number' ? ent.z : 0;
-    const ay =
-      typeof GTA7.getSurfaceHeightAt === 'function'
-        ? GTA7.getSurfaceHeightAt(ax, az, ent.y || 0) + fallbackY
-        : typeof ent.y === 'number'
-          ? ent.y
-          : fallbackY;
-
-    ent._downX = ax;
-    ent._downY = ay;
-    ent._downZ = az;
-    ent._downYaw = typeof ent.yaw === 'number' ? ent.yaw : (ent.mesh ? ent.mesh.rotation.y : 0);
-    ent.x = ax;
-    ent.y = ay;
-    ent.z = az;
-
-    if (ent.mesh) {
-      ent.mesh.rotation.y = ent._downYaw;
-      ent.mesh.rotation.z = Math.PI / 2;
-      ent.mesh.position.set(ax, ay, az);
-    }
-  }
-
-  function lockDownedEntities() {
-    const S = GTA7.State;
-    if (!S) return;
-
-    const lists = [S.pedestrians, S.cops];
-    for (let l = 0; l < lists.length; l++) {
-      const list = lists[l];
-      if (!Array.isArray(list)) continue;
-
-      for (let i = 0; i < list.length; i++) {
-        const ent = list[i];
-        if (!ent) continue;
-
-        const isDown =
-          ent.state === 'injured' ||
-          ent.state === 'dead' ||
-          ent.state === 'down' ||
-          ent.state === 'faded' ||
-          ent.alive === false ||
-          (typeof ent.health === 'number' && ent.health <= 0);
-
-        if (!isDown) continue;
-
-        if (typeof ent.vx === 'number') ent.vx = 0;
-        if (typeof ent.vy === 'number') ent.vy = 0;
-        if (typeof ent.vz === 'number') ent.vz = 0;
-        if (typeof ent.speed === 'number') ent.speed = 0;
-
-        if (typeof ent._downX !== 'number' || typeof ent._downZ !== 'number') {
-          anchorDownedEntity(ent, 0.55);
-          continue;
-        }
-
-        ent.x = ent._downX;
-        ent.z = ent._downZ;
-        if (typeof ent._downY === 'number') ent.y = ent._downY;
-
-        if (ent.mesh) {
-          ent.mesh.position.x = ent._downX;
-          ent.mesh.position.z = ent._downZ;
-          if (typeof ent._downY === 'number') ent.mesh.position.y = ent._downY;
-          if (typeof ent._downYaw === 'number') {
-            ent.yaw = ent._downYaw;
-            ent.mesh.rotation.y = ent._downYaw;
-          }
-          ent.mesh.rotation.z = Math.PI / 2;
-        }
-      }
-    }
-  }
-
-  GTA7.lockDownedEntities = lockDownedEntities;
-
   // --- Kalean Vex + Pin-Protected Slots Bridge ---
   let pinHudEl = null;
   let pinToastTimer = 0;
@@ -1382,7 +1298,10 @@ window.GTA7 = window.GTA7 || {};
       if (Math.hypot((ped.x || 0) - x, (ped.z || 0) - z) < hitRadius) {
         ped.state = 'injured';
         ped.deathTimer = 1080;
-        anchorDownedEntity(ped, 0.55);
+        if (ped.mesh) {
+          ped.mesh.rotation.z = Math.PI / 2;
+          ped.mesh.position.set(ped.x, 0.55, ped.z);
+        }
         if (p && p.inVehicle === veh) {
           if (typeof GTA7.reportCrimeAt === 'function') {
             GTA7.reportCrimeAt(ped.x, ped.z);
@@ -1480,7 +1399,6 @@ window.GTA7 = window.GTA7 || {};
         if (cop.state === 'combat' && Math.hypot(tank.x - cop.x, tank.z - cop.z) < 4.6) {
           cop.state = 'injured';
           cop.deathTimer = 1080;
-          anchorDownedEntity(cop, 0.55);
           if (p.smokeConcealTimer <= 0) p.wantedLevel = Math.min(5, Math.max(2, p.wantedLevel + 1));
         }
       }
@@ -1490,7 +1408,6 @@ window.GTA7 = window.GTA7 || {};
         if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, tank.z - ped.z) < 4.6) {
           ped.state = 'injured';
           ped.deathTimer = 1080;
-          anchorDownedEntity(ped, 0.55);
           if (typeof GTA7.reportCrimeAt === 'function') {
             GTA7.reportCrimeAt(ped.x, ped.z);
           }
@@ -2113,7 +2030,6 @@ window.GTA7 = window.GTA7 || {};
                     if (cop.health <= 0) {
                       cop.state = 'injured';
                       cop.deathTimer = 1080;
-                      anchorDownedEntity(cop, 0.55);
                     } else {
                       cop.stunTimer = 95;
                     }
@@ -2831,110 +2747,6 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function updateAmbulanceDispatch() {
-    const S = GTA7.State;
-    if (!S || !Array.isArray(S.vehicles) || !Array.isArray(S.pedestrians)) return;
-
-    const playerVeh = S.player && S.player.inVehicle;
-    const injuredPeds = S.pedestrians.filter(
-      (ped) => ped && ped.state === 'injured' && typeof ped.x === 'number' && typeof ped.z === 'number'
-    );
-
-    for (const amb of S.vehicles) {
-      if (!amb || amb.type !== 'ambulance' || amb.exploded || amb === playerVeh) continue;
-
-      // Drop stale/healed targets
-      if (amb._dispatchTarget && amb._dispatchTarget.state !== 'injured') {
-        amb._dispatchTarget = null;
-      }
-
-      // Assign nearest injured ped
-      if (!amb._dispatchTarget && injuredPeds.length) {
-        let best = null;
-        let bestDist = Infinity;
-        for (const ped of injuredPeds) {
-          const d = Math.hypot(ped.x - amb.x, ped.z - amb.z);
-          if (d < bestDist) {
-            bestDist = d;
-            best = ped;
-          }
-        }
-        amb._dispatchTarget = best;
-      }
-
-      const target = amb._dispatchTarget;
-      if (!target) {
-        amb.speed = (amb.speed || 0) * 0.9;
-        continue;
-      }
-
-      const dx = target.x - amb.x;
-      const dz = target.z - amb.z;
-      const dist = Math.hypot(dx, dz);
-
-      if (dist <= 7.5) {
-        amb.speed = 0;
-        amb.sirenOn = false;
-        target.state = 'walking';
-        target.health = Math.max(target.health || 50, 75);
-        delete target._downX;
-        delete target._downY;
-        delete target._downZ;
-        delete target._downYaw;
-        if (target.mesh) target.mesh.rotation.z = 0;
-        amb._dispatchTarget = null;
-        continue;
-      }
-
-      const desiredYaw = Math.atan2(dx, dz);
-      const diff = Math.atan2(Math.sin(desiredYaw - (amb.yaw || 0)), Math.cos(desiredYaw - (amb.yaw || 0)));
-      amb.yaw = (amb.yaw || 0) + Math.max(-0.08, Math.min(0.08, diff));
-      amb.sirenOn = true;
-
-      const cruise = Math.min(0.75, amb.maxSpeed || 0.75);
-      amb.speed = Math.min(cruise, (amb.speed || 0) + 0.04);
-
-      const nx = amb.x + Math.sin(amb.yaw) * amb.speed;
-      const nz = amb.z + Math.cos(amb.yaw) * amb.speed;
-      const blockedWorld = GTA7.collidesWithWorld(nx, nz, 2.2, true, amb.y || 0, 3.5);
-      const hitVeh = GTA7.collidesWithVehicles(nx, nz, 2.6, amb);
-
-      if (!blockedWorld && !hitVeh) {
-        amb.x = nx;
-        amb.z = nz;
-      } else {
-        // Try sliding left/right around the blocker instead of spinning in place
-        const altYawA = amb.yaw + 0.6;
-        const altYawB = amb.yaw - 0.6;
-        const ax = amb.x + Math.sin(altYawA) * amb.speed;
-        const az = amb.z + Math.cos(altYawA) * amb.speed;
-        const bx = amb.x + Math.sin(altYawB) * amb.speed;
-        const bz = amb.z + Math.cos(altYawB) * amb.speed;
-
-        if (!GTA7.collidesWithWorld(ax, az, 2.2, true, amb.y || 0, 3.5)) {
-          amb.yaw = altYawA;
-          amb.x = ax;
-          amb.z = az;
-        } else if (!GTA7.collidesWithWorld(bx, bz, 2.2, true, amb.y || 0, 3.5)) {
-          amb.yaw = altYawB;
-          amb.x = bx;
-          amb.z = bz;
-        } else {
-          // Last-resort nudge forward so it never freezes permanently
-          amb.x = nx;
-          amb.z = nz;
-        }
-      }
-
-      const floorY = GTA7.getSurfaceHeightAt(amb.x, amb.z, amb.y || 0);
-      amb.y = Math.max(0, floorY);
-      if (amb.mesh) {
-        amb.mesh.position.set(amb.x, amb.y, amb.z);
-        amb.mesh.rotation.y = amb.yaw;
-      }
-    }
-  }
-
   function animate() {
     requestAnimationFrame(animate);
     try {
@@ -2951,8 +2763,6 @@ window.GTA7 = window.GTA7 || {};
       if (typeof GTA7.updateStreetLife === 'function') {
         GTA7.updateStreetLife();
       }
-      updateAmbulanceDispatch();
-      lockDownedEntities();
       if (typeof GTA7.updateFourYearsLater === 'function') {
         GTA7.updateFourYearsLater();
       }
