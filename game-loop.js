@@ -1505,10 +1505,20 @@ window.GTA7 = window.GTA7 || {};
         amb.speed = 0;
         amb.treatTimer = (amb.treatTimer || 0) + dtSeconds;
         if (amb.treatTimer >= 2.0) {
-          target.state = 'fading';
+          // Revive the pedestrian back to standing & walking
+          target.isDowned = false;
+          target.state = 'walking';
+          target.downSeconds = 0;
           target.fadeAlpha = 1;
-          preparePedForFade(target.mesh);
+          target.speed = target.baseSpeed || 0.08;
           target.claimedByAmbulance = false;
+
+          if (target.mesh) {
+            target.mesh.position.set(tx, 0, tz);
+            target.mesh.rotation.set(0, target.yaw || 0, 0);
+            setPedOpacity(target.mesh, 1);
+          }
+
           amb.targetPed = null;
           amb.treatTimer = 0;
           amb.sirenOn = false;
