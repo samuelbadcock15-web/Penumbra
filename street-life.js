@@ -1092,6 +1092,7 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
     return;
   }
 
+  // Prison cruisers are managed by vinny-and-prison-mission.js unless stolen
   if (copCar.isPrisonCruiser) {
     if (copCar.stolenByPlayer) return;
     if (copCar.mesh) {
