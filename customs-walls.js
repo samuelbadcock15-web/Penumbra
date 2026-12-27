@@ -507,7 +507,6 @@ window.GTA7 = window.GTA7 || {};
           v.speed = 0.85;
           v.x += Math.sin(awayAngle) * 1.4;
           v.z += Math.cos(awayAngle) * 1.4;
-          v.targetPed = null;
           if (v.mesh) {
             v.mesh.position.set(v.x, v.y || 0, v.z);
             v.mesh.rotation.y = v.yaw;
@@ -571,7 +570,6 @@ window.GTA7 = window.GTA7 || {};
       return true;
     }
 
-    // Prevent double-purchasing turbo or nitro tiers already owned for current Garage Level
     if (item.modKey === 'turbo') {
       const curT = v.turboTier || 0;
       if (curT >= MAX_GARAGE_LEVEL) {
@@ -628,7 +626,6 @@ window.GTA7 = window.GTA7 || {};
     } else if (item.modKey === 'turbo') {
       const nextT = (v.turboTier || 0) + 1;
       v.turboTier = nextT;
-      // Also bump engineTier if not yet at nextT when tuned at the wall, or keep separate
       if ((v.engineTier || 0) < nextT) v.engineTier = nextT;
       applySpeedStats(v);
       showToast(`Locked in Twin Turbo T${nextT} on ${v.name} — $${cost.toLocaleString()}`);
