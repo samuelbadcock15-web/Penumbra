@@ -12,10 +12,41 @@ function getCrowdTargetIndex(target) {
   return -1;
 }
 
+function killCopCleanly(cop, wantedBump = 0) {
+  if (!cop) return;
+  cop.health = 0;
+  cop.state = 'dead';
+  cop.isDowned = false;
+  cop.speed = 0;
+  cop.vx = 0;
+  cop.vz = 0;
+  cop.walkCycle = 0;
+  cop.stunTimer = 0;
+  cop.fireCooldown = 999999;
+  cop.recoverTimer = null;
+  if (typeof cop.deathTimer !== 'number' || cop.deathTimer > 180) {
+    cop.deathTimer = 180;
+  }
+  if (cop.mesh) {
+    cop.mesh.visible = true;
+    cop.mesh.rotation.set(0, cop.yaw || 0, Math.PI / 2);
+    cop.mesh.position.set(cop.x, 0.55, cop.z);
+  }
+  const S = GTA7.State;
+  if (wantedBump > 0 && S && S.player && (S.player.smokeConcealTimer || 0) <= 0) {
+    S.player.wantedLevel = Math.min(5, (S.player.wantedLevel || 0) + wantedBump);
+  }
+}
+
 GTA7.applyFadeOut = function (entity) {
+  const isDeadCop = entity && entity.cruiser !== undefined && entity.state === 'dead';
+  const fadeWindow = isDeadCop ? 150 : 240;
+  if (isDeadCop && (typeof entity.deathTimer !== 'number' || entity.deathTimer > 180)) {
+    entity.deathTimer = 180;
+  }
   entity.deathTimer--;
-  if (entity.deathTimer < 240) {
-    entity.fadeAlpha = Math.max(0, entity.deathTimer / 240);
+  if (entity.deathTimer < fadeWindow) {
+    entity.fadeAlpha = Math.max(0, entity.deathTimer / fadeWindow);
     if (entity.mesh && entity.mesh.userData && entity.mesh.userData.materials) {
       for (const m of entity.mesh.userData.materials) {
         m.transparent = true;
@@ -25,6 +56,7 @@ GTA7.applyFadeOut = function (entity) {
   }
   if (entity.deathTimer <= 0) {
     entity.state = 'faded';
+    entity.isDowned = false;
     if (entity.mesh) entity.mesh.visible = false;
   }
 };
@@ -208,6 +240,7 @@ GTA7.resetPoliceAfterDeath = function () {
     }
     if (v.type === 'police') {
       if (v.isPrisonCruiser && v.stolenByPlayer) continue;
+      v.abandoned = false;
       v.sirenOn = false;
       v.doorsOpen = false;
       v.parkedForBuilding = false;
@@ -215,7 +248,7 @@ GTA7.resetPoliceAfterDeath = function () {
         for (const off of v.officers) {
           off.role = 'pursuit';
           off.guardPos = null;
-          if (off.state !== 'faded' && off.state !== 'injured') {
+          if (off.state !== 'faded' && off.state !== 'dead' && off.state !== 'injured') {
             off.state = 'in_car';
             off.stunTimer = 0;
             off.x = v.x;
@@ -414,13 +447,7 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
   }
   for (const cop of S.cops) {
     if (cop.state === 'combat' && Math.hypot(cop.x - x, cop.z - z) < radius) {
-      cop.state = 'injured';
-      cop.speed = 0;
-      cop.vx = 0;
-      cop.vz = 0;
-      cop.deathTimer = 1080;
-      cop.recoverTimer = null;
-      p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+      killCopCleanly(cop, 1);
     }
   }
   if (typeof GTA7.getCheeringCrowdTargets === 'function' && typeof GTA7.damageCheeringCrowdAt === 'function') {
@@ -506,7 +533,6 @@ GTA7.steerEmergencyToward = function (veh, targetX, targetZ, moveSpeed, radius =
   return false;
 };
 
-// 4-Star Bridge Roadblock with 2 Patrol Cars + Visual Spikes (oriented across the X-axis bridge lane)
 GTA7.updateBridgeRoadblock = function () {
   const S = GTA7.State;
   const p = S.player;
@@ -591,7 +617,6 @@ GTA7.updateBridgeRoadblock = function () {
   }
 };
 
-// 4-Star Police Helicopter with Fuel Timer & Refuel Cooldown
 GTA7.updatePoliceHelicopter = function () {
   const S = GTA7.State;
   const p = S.player;
@@ -702,7 +727,6 @@ function distPointToSegment2D(px, pz, ax, az, bx, bz) {
   return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
 }
 
-// Player-only vehicle-to-pedestrian run-over check (delegates to game-loop.js knockDownPedestrian)
 GTA7.checkVehiclePedestrianHits = function () {
   const S = GTA7.State;
   const p = S.player;
@@ -771,7 +795,6 @@ GTA7.updateStreetLife = function () {
   for (const ped of S.pedestrians) {
     if (ped.state === 'faded') continue;
 
-    // Injured/fading pedestrians are owned by game-loop.js updatePedestrianLifecycle
     if (ped.isDowned || ped.state === 'injured' || ped.state === 'fading') {
       continue;
     }
@@ -941,7 +964,7 @@ GTA7.updateStreetLife = function () {
     } else if (v.type === 'sedan') {
       GTA7.updateTrafficAI(v);
     }
-    // Note: ambulances are owned exclusively by updateAmbulances() in game-loop.js
+    // Ambulances remain owned by updateAmbulances() in game-loop.js for pedestrians only
   }
 
   GTA7.updateGrenadesAndSmoke();
@@ -1063,9 +1086,34 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
     return;
   }
 
-  // Prison cruisers are managed by vinny-and-prison-mission.js unless stolen
   if (copCar.isPrisonCruiser) {
     if (copCar.stolenByPlayer) return;
+    if (copCar.mesh) {
+      copCar.mesh.position.set(copCar.x, copCar.y || 0, copCar.z);
+      copCar.mesh.rotation.y = copCar.yaw || 0;
+    }
+    return;
+  }
+
+  const officersList = Array.isArray(copCar.officers) ? copCar.officers : [];
+  const livingOfficers = officersList.filter(
+    (o) =>
+      o &&
+      o.state !== 'faded' &&
+      o.state !== 'dead' &&
+      o.state !== 'injured' &&
+      !o.isDowned &&
+      (o.health === undefined || o.health > 0)
+  );
+  const combatOfficers = livingOfficers.filter((o) => o.state === 'combat');
+  const readyInCarOfficers = livingOfficers.filter((o) => o.state === 'in_car');
+
+  // When all officers on a cruiser are dead/faded, keep the car parked and still
+  if (livingOfficers.length === 0 || copCar.abandoned) {
+    copCar.abandoned = true;
+    copCar.sirenOn = false;
+    copCar.speed = 0;
+    copCar.aiState = 'parked';
     if (copCar.mesh) {
       copCar.mesh.position.set(copCar.x, copCar.y || 0, copCar.z);
       copCar.mesh.rotation.y = copCar.yaw || 0;
@@ -1080,16 +1128,13 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
   const dist = Math.hypot(dx, dz);
 
   const playerInBuilding = GTA7.isPlayerInsideBuilding(p);
-  const officersList = Array.isArray(copCar.officers) ? copCar.officers : [];
-  const activeOfficers = officersList.filter((o) => o.state !== 'faded' && o.state !== 'injured');
-  const combatOfficers = officersList.filter((o) => o.state === 'combat');
   const chaseRange = playerInBuilding ? 180 : 145;
 
   if (
     p.wantedLevel > 0 &&
-    activeOfficers.length > 0 &&
     p.smokeConcealTimer <= 0 &&
-    dist <= chaseRange
+    dist <= chaseRange &&
+    (combatOfficers.length > 0 || readyInCarOfficers.length > 0)
   ) {
     copCar.sirenOn = true;
 
@@ -1105,7 +1150,7 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
       copCar.speed = 0;
       copCar.doorsOpen = true;
 
-      activeOfficers.forEach((off, idx) => {
+      livingOfficers.forEach((off, idx) => {
         off.role = playerInBuilding ? (idx === 0 ? 'guard' : 'breach') : 'pursuit';
         if (off.role === 'guard') {
           off.guardPos = {
@@ -1130,6 +1175,7 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
       if (combatOfficers.length > 0 && !keepDeployedForBuilding && !playerOnFoot && !playerStoppedInCar) {
         let allBoarded = true;
         for (const off of combatOfficers) {
+          if (off.stunTimer > 0 || off.state !== 'combat') continue;
           off.role = 'pursuit';
           off.guardPos = null;
           const dToCar = Math.hypot(copCar.x - off.x, copCar.z - off.z);
@@ -1173,6 +1219,7 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
       copCar.speed = 0;
       let allBoarded = true;
       for (const off of combatOfficers) {
+        if (off.stunTimer > 0 || off.state !== 'combat') continue;
         off.role = 'pursuit';
         off.guardPos = null;
         const dToCar = Math.hypot(copCar.x - off.x, copCar.z - off.z);
@@ -1209,25 +1256,51 @@ GTA7.updateTacticalCops = function () {
   const playerInBuilding = GTA7.isPlayerInsideBuilding(p);
 
   for (const off of S.cops) {
-    if (off.state === 'in_car' || off.state === 'faded') continue;
+    if (!off || off.state === 'in_car') continue;
 
-    if (off.state === 'injured') {
+    if (off.state === 'faded') {
+      off.fireCooldown = 999999;
+      if (off.mesh) off.mesh.visible = false;
+      continue;
+    }
+
+    if (off.state === 'dead' || off.state === 'injured' || (off.health !== undefined && off.health <= 0)) {
+      off.state = 'dead';
+      off.isDowned = false;
       off.speed = 0;
       off.vx = 0;
       off.vz = 0;
+      off.walkCycle = 0;
+      off.stunTimer = 0;
+      off.fireCooldown = 999999;
       off.recoverTimer = null;
-      off.mesh.rotation.set(0, off.yaw || 0, Math.PI / 2);
-      off.mesh.position.set(off.x, 0.55, off.z);
+      if (off.mesh) {
+        off.mesh.visible = true;
+        off.mesh.rotation.set(0, off.yaw || 0, Math.PI / 2);
+        off.mesh.position.set(off.x, 0.55, off.z);
+        const rig = off.mesh.userData && off.mesh.userData.rig;
+        if (rig) {
+          if (rig.leftLeg) rig.leftLeg.rotation.x = 0;
+          if (rig.rightLeg) rig.rightLeg.rotation.x = 0;
+          if (rig.leftArm) rig.leftArm.rotation.x = 0;
+          if (rig.rightArm) rig.rightArm.rotation.x = 0;
+        }
+      }
       GTA7.applyFadeOut(off);
       continue;
     }
 
     if (off.stunTimer > 0) {
       off.stunTimer--;
-      GTA7.resolvePedWallStuck(off, 1.4);
-      off.mesh.visible = true;
-      off.mesh.position.set(off.x, 0.55, off.z);
-      off.mesh.rotation.set(0, off.yaw || 0, Math.PI / 2);
+      off.speed = 0;
+      off.vx = 0;
+      off.vz = 0;
+      off.fireCooldown = 999999;
+      if (off.mesh) {
+        off.mesh.visible = true;
+        off.mesh.position.set(off.x, 0.55, off.z);
+        off.mesh.rotation.set(0, off.yaw || 0, Math.PI / 2);
+      }
       continue;
     }
 
@@ -1321,7 +1394,7 @@ GTA7.updateTacticalCops = function () {
   }
 };
 
-// Delegated to updateAmbulances() in game-loop.js to avoid competing AI loops
+// Delegated to updateAmbulances() in game-loop.js so ambulances stay focused on pedestrians
 GTA7.updateAmbulanceAI = function () {};
 
 GTA7.updateBullets = function () {
@@ -1383,13 +1456,7 @@ GTA7.updateBullets = function () {
             cop.health -= b.damage;
             hit = true;
             if (cop.health <= 0) {
-              cop.state = 'injured';
-              cop.speed = 0;
-              cop.vx = 0;
-              cop.vz = 0;
-              cop.deathTimer = 1080;
-              cop.recoverTimer = null;
-              p.wantedLevel = Math.min(5, p.wantedLevel + 1);
+              killCopCleanly(cop, 1);
             }
             break;
           }
