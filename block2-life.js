@@ -6,6 +6,12 @@ GTA7.updateBlock2Life = function () {
   if (!S || !B2 || !S.player) return;
 
   const p = S.player;
+  if (p.inVehicle) {
+    p.lastVehicle = p.inVehicle;
+    if (p.inVehicle.type === 'police') {
+      p.inVehicle.wasDrivenByPlayer = true;
+    }
+  }
 
   // 1. Sync LSPD vs. NCPD jurisdiction wanted stars across the Golden Bay Bridge
   if (typeof B2.syncJurisdiction === 'function') {
@@ -123,12 +129,19 @@ GTA7.updateBlock2Life = function () {
   }
 
   for (const v of S.vehicles || []) {
-    if (!v || !v.mesh || v.exploded || v === p.inVehicle) continue;
+    if (!v || !v.mesh || v.exploded) continue;
+    if (v === p.inVehicle) {
+      v.mesh.visible = true;
+      continue;
+    }
     if (v.wreckFaded) {
       v.mesh.visible = false;
       continue;
     }
-    if (v.type === 'police' && (v.abandoned || v.isPrisonCruiser)) {
+    if (
+      v.type === 'police' &&
+      (v.abandoned || v.isPrisonCruiser || v.wasDrivenByPlayer || v.isKaleanCruiser || v === p.lastVehicle)
+    ) {
       v.mesh.visible = true;
       continue;
     }
