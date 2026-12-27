@@ -124,6 +124,14 @@ GTA7.updateBlock2Life = function () {
 
   for (const v of S.vehicles || []) {
     if (!v || !v.mesh || v.exploded || v === p.inVehicle) continue;
+    if (v.wreckFaded) {
+      v.mesh.visible = false;
+      continue;
+    }
+    if (v.type === 'police' && (v.abandoned || v.isPrisonCruiser)) {
+      v.mesh.visible = true;
+      continue;
+    }
     const d = Math.hypot(v.x - p.x, v.z - p.z);
     v.mesh.visible = d < cullDist * 1.25;
   }
