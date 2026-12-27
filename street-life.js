@@ -733,6 +733,13 @@ GTA7.checkVehiclePedestrianHits = function () {
       if (ped.mesh) {
         ped.mesh.rotation.set(0, ped.yaw || 0, Math.PI / 2);
         ped.mesh.position.set(ped.x, 0.55, ped.z);
+        const rig = ped.mesh.userData && ped.mesh.userData.rig;
+        if (rig) {
+          if (rig.leftLeg) rig.leftLeg.rotation.x = 0;
+          if (rig.rightLeg) rig.rightLeg.rotation.x = 0;
+          if (rig.leftArm) rig.leftArm.rotation.x = 0;
+          if (rig.rightArm) rig.rightArm.rotation.x = 0;
+        }
       }
       GTA7.safeReportCrimeAt(ped.x, ped.z);
     }
@@ -790,7 +797,6 @@ GTA7.updateStreetLife = function () {
     }
 
     if (ped.state === 'injured') {
-      // Zero velocity & keep knocked-down pedestrians flat until healed or faded out
       ped.speed = 0;
       ped.vx = 0;
       ped.vz = 0;
@@ -798,6 +804,15 @@ GTA7.updateStreetLife = function () {
       ped.mesh.visible = true;
       ped.mesh.rotation.set(0, ped.yaw || 0, Math.PI / 2);
       ped.mesh.position.set(ped.x, 0.55, ped.z);
+
+      const rig = ped.mesh.userData && ped.mesh.userData.rig;
+      if (rig) {
+        if (rig.leftLeg) rig.leftLeg.rotation.x = 0;
+        if (rig.rightLeg) rig.rightLeg.rotation.x = 0;
+        if (rig.leftArm) rig.leftArm.rotation.x = 0;
+        if (rig.rightArm) rig.rightArm.rotation.x = 0;
+      }
+
       GTA7.applyFadeOut(ped);
       continue;
     }
@@ -1077,7 +1092,6 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
     return;
   }
 
-  // Prison cruisers are managed by vinny-and-prison-mission.js unless stolen
   if (copCar.isPrisonCruiser) {
     if (copCar.stolenByPlayer) return;
     if (copCar.mesh) {
@@ -1366,10 +1380,29 @@ GTA7.updateAmbulanceAI = function (amb) {
     const desiredYaw = Math.atan2(dx, dz);
 
     if (dist > 14.0) {
-      const moved = GTA7.steerEmergencyToward(amb, t.x, t.z, 1.45, 2.6);
-      amb.yaw = desiredYaw;
+      const moveSpeed = 1.45;
+      let moved = GTA7.steerEmergencyToward(amb, t.x, t.z, moveSpeed, 2.4);
+
+      if (!moved) {
+        const wideOffsets = [Math.PI * 0.5, -Math.PI * 0.5, Math.PI * 0.75, -Math.PI * 0.75];
+        for (const off of wideOffsets) {
+          const ang = desiredYaw + off;
+          const nx = amb.x + Math.sin(ang) * moveSpeed;
+          const nz = amb.z + Math.cos(ang) * moveSpeed;
+          if (GTA7.canAiVehicleMoveTo(amb, nx, nz, 2.4)) {
+            amb.yaw = ang;
+            amb.speed = moveSpeed;
+            amb.x = nx;
+            amb.z = nz;
+            moved = true;
+            break;
+          }
+        }
+      }
+
       if (!moved && typeof GTA7.stepVehicleWithSlide === 'function') {
-        GTA7.stepVehicleWithSlide(amb, Math.sin(desiredYaw) * 0.95, Math.cos(desiredYaw) * 0.95, 2.6);
+        amb.yaw = desiredYaw;
+        GTA7.stepVehicleWithSlide(amb, Math.sin(desiredYaw) * 0.95, Math.cos(desiredYaw) * 0.95, 2.4);
       }
     } else {
       amb.yaw = desiredYaw;
