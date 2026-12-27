@@ -1343,7 +1343,7 @@ window.GTA7 = window.GTA7 || {};
   function knockDownPedestrian(ped, impactYaw = 0, reportAsPlayer = false, carX = null, carZ = null) {
     const S = GTA7.State;
     const p = S.player;
-    if (!ped || ped.isDowned || ped.state === 'fading' || ped.state === 'dead') return;
+    if (!ped || ped.isDowned || ped.state === 'fading' || ped.state === 'dead' || (ped.reviveCooldown || 0) > 0) return;
 
     ped.isDowned = true;
     ped.state = 'injured';
@@ -1403,7 +1403,9 @@ window.GTA7 = window.GTA7 || {};
   function updatePedestrianLifecycle(dtSeconds) {
     const S = GTA7.State;
     if (!Array.isArray(S.pedestrians) || S.pedestrians.length === 0) return;
-
+if (ped && (ped.reviveCooldown || 0) > 0) {
+  ped.reviveCooldown = Math.max(0, ped.reviveCooldown - dtSeconds);
+}
     for (let i = S.pedestrians.length - 1; i >= 0; i--) {
       const ped = S.pedestrians[i];
       if (!ped || !ped.isDowned) continue;
