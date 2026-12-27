@@ -1286,114 +1286,31 @@ window.GTA7 = window.GTA7 || {};
     return false;
   };
 
-  // --- Pedestrian Knockdown, Fade & Ambulance Dispatch (override-proof) ---
-  function preparePedForFade(root) {
-    if (!root || root.userData?.fadePrepared) return;
-    root.traverse((obj) => {
-      if (obj.isMesh && obj.material) {
-        obj.material = Array.isArray(obj.material)
-          ? obj.material.map((m) => m.clone())
-          : obj.material.clone();
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        mats.forEach((m) => {
-          m.transparent = true;
-          m.depthWrite = false;
-          if (typeof m.opacity !== 'number') m.opacity = 1;
-        });
-      }
-    });
-    root.userData = root.userData || {};
-    root.userData.fadePrepared = true;
-  }
-
-  function setPedOpacity(root, alpha) {
-    if (!root) return;
-    root.traverse((obj) => {
-      if (obj.isMesh && obj.material) {
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        mats.forEach((m) => {
-          m.transparent = true;
-          m.opacity = alpha;
-        });
-      }
-    });
-  }
-
-  function removePedestrian(ped) {
-    const S = GTA7.State;
-    if (!ped) return;
-    if (ped.mesh && ped.mesh.parent) {
-      ped.mesh.parent.remove(ped.mesh);
+  function knockDownCopSideways(cop, veh, p, S) {
+    const rightX = Math.cos(veh.yaw);
+    const rightZ = -Math.sin(veh.yaw);
+    const side = (cop.x - veh.x) * rightX + (cop.z - veh.z) * rightZ >= 0 ? 1 : -1;
+    cop.x += rightX * side * 3.8;
+    cop.z += rightZ * side * 3.8;
+    cop.speed = 0;
+    cop.vx = 0;
+    cop.vz = 0;
+    cop.health = 0;
+    cop.state = 'injured';
+    cop.isDowned = true;
+    cop.stunTimer = 0;
+    cop.walkCycle = 0;
+    cop.deathTimer = 420;
+    cop.recoverTimer = null;
+    if (cop.mesh) {
+      cop.mesh.rotation.set(0, cop.yaw || 0, Math.PI / 2);
+      cop.mesh.position.set(cop.x, 0.55, cop.z);
     }
-    if (Array.isArray(S.vehicles)) {
-      for (const v of S.vehicles) {
-        if (v && v.targetPed === ped) {
-          v.targetPed = null;
-          v.treatTimer = 0;
-          if (v.type === 'ambulance') v.sirenOn = false;
-        }
-      }
-    }
-    if (Array.isArray(S.pedestrians)) {
-      const idx = S.pedestrians.indexOf(ped);
-      if (idx !== -1) S.pedestrians.splice(idx, 1);
+    if (p && (p.smokeConcealTimer || 0) <= 0) {
+      p.wantedLevel = Math.min(5, Math.max(2, (p.wantedLevel || 0) + 1));
+      if (S) S.pendingDispatch = null;
     }
   }
-
-  function knockDownPedestrian(ped, impactYaw = 0, reportAsPlayer = false, carX = null, carZ = null) {
-    const S = GTA7.State;
-    const p = S.player;
-    if (!ped || ped.isDowned || ped.state === 'fading' || ped.state === 'dead' || (ped.reviveCooldown || 0) > 0) return;
-
-    ped.claimedByAmbulance = false;
-    if (Array.isArray(S.vehicles)) {
-      for (const v of S.vehicles) {
-        if (v && v.type === 'ambulance' && v.targetPed === ped) {
-          v.targetPed = null;
-          v.treatTimer = 0;
-        }
-      }
-    }
-
-    ped.isDowned = true;
-    ped.state = 'injured';
-    ped.speed = 0;
-    ped.vx = 0;
-    ped.vz = 0;
-    ped.downSeconds = 0;
-    ped.maxDownSeconds = 15;
-    ped.fadeAlpha = 1;
-    ped.claimedByAmbulance = false;
-
-    if (carX !== null && carZ !== null) {
-      const rightX = Math.cos(impactYaw);
-      const rightZ = -Math.sin(impactYaw);
-      const side = (ped.x - carX) * rightX + (ped.z - carZ) * rightZ >= 0 ? 1 : -1;
-      ped.downX = (ped.x || 0) + rightX * side * 3.8;
-      ped.downZ = (ped.z || 0) + rightZ * side * 3.8;
-    } else {
-      ped.downX = ped.x || 0;
-      ped.downZ = ped.z || 0;
-    }
-    ped.x = ped.downX;
-    ped.z = ped.downZ;
-    ped.downYaw = impactYaw || ped.yaw || 0;
-
-    if (ped.mesh) {
-      ped.mesh.rotation.set(0, ped.downYaw, Math.PI / 2);
-      ped.mesh.position.set(ped.downX, 0.55, ped.downZ);
-    }
-
-    if (reportAsPlayer && p) {
-      if (typeof GTA7.reportCrimeAt === 'function') {
-        GTA7.reportCrimeAt(ped.x, ped.z);
-      } else if (!S.pendingDispatch && (p.wantedLevel || 0) === 0) {
-        S.pendingDispatch = { x: ped.x, z: ped.z, timer: 180 };
-      }
-    }
-  }
-
-  GTA7.knockDownPedestrian = knockDownPedestrian;
 
   function runOverPedestriansWithVehicle(veh, x, z, radius, speed) {
     const S = GTA7.State;
@@ -1405,175 +1322,15 @@ window.GTA7 = window.GTA7 || {};
     for (const ped of S.pedestrians) {
       if (!ped || ped.isDowned || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
       if (Math.hypot((ped.x || 0) - x, (ped.z || 0) - z) < hitRadius) {
-        knockDownPedestrian(ped, veh.yaw || 0, Boolean(p && p.inVehicle === veh), x, z);
-      }
-    }
-  }
-
-  function updatePedestrianLifecycle(dtSeconds) {
-    const S = GTA7.State;
-    if (!Array.isArray(S.pedestrians) || S.pedestrians.length === 0) return;
-
-    for (let i = S.pedestrians.length - 1; i >= 0; i--) {
-      const ped = S.pedestrians[i];
-      if (!ped) continue;
-
-      if ((ped.reviveCooldown || 0) > 0) {
-        ped.reviveCooldown = Math.max(0, ped.reviveCooldown - dtSeconds);
-      }
-
-      if (!ped.isDowned) continue;
-
-      ped.speed = 0;
-      ped.vx = 0;
-      ped.vz = 0;
-      const dx = ped.downX ?? ped.x ?? 0;
-      const dz = ped.downZ ?? ped.z ?? 0;
-      ped.x = dx;
-      ped.z = dz;
-      if (ped.mesh) {
-        ped.mesh.position.set(dx, 0.55, dz);
-        ped.mesh.rotation.set(0, ped.downYaw || 0, Math.PI / 2);
-      }
-
-      if (ped.state !== 'fading') {
-        ped.state = 'injured';
-        ped.downSeconds = (ped.downSeconds || 0) + dtSeconds;
-        if (ped.downSeconds >= (ped.maxDownSeconds || 15)) {
-          ped.state = 'fading';
-          ped.fadeAlpha = 1;
-          preparePedForFade(ped.mesh);
-        }
-      } else {
-        ped.fadeAlpha = (typeof ped.fadeAlpha === 'number' ? ped.fadeAlpha : 1) - dtSeconds * 0.7;
-        setPedOpacity(ped.mesh, Math.max(0, ped.fadeAlpha));
-        if (ped.fadeAlpha <= 0) {
-          removePedestrian(ped);
+        if (typeof GTA7.knockDownPedestrian === 'function') {
+          GTA7.knockDownPedestrian(ped, veh.yaw || 0, Boolean(p && p.inVehicle === veh), x, z);
+        } else {
+          ped.isDowned = true;
+          ped.state = 'injured';
+          ped.speed = 0;
+          ped.deathTimer = 420;
         }
       }
-    }
-  }
-
-  function findNearestDownedPed(fromX, fromZ, peds, vehicles = []) {
-    let best = null;
-    let bestDistSq = Infinity;
-    for (const ped of peds) {
-      if (!ped || !ped.isDowned || ped.state !== 'injured') continue;
-      const claimedByActiveAmb =
-        ped.claimedByAmbulance &&
-        vehicles.some((v) => v && v.type === 'ambulance' && !v.exploded && v.targetPed === ped);
-      if (claimedByActiveAmb) continue;
-
-      const dx = (ped.downX ?? ped.x ?? 0) - fromX;
-      const dz = (ped.downZ ?? ped.z ?? 0) - fromZ;
-      const dSq = dx * dx + dz * dz;
-      if (dSq < bestDistSq) {
-        bestDistSq = dSq;
-        best = ped;
-      }
-    }
-    return best;
-  }
-
-  function updateAmbulances(dtSeconds) {
-    const S = GTA7.State;
-    const p = S.player;
-    if (!Array.isArray(S.vehicles) || !Array.isArray(S.pedestrians)) return;
-
-    // Release orphaned claims (e.g. if a previous ambulance dropped/despawned without clearing flag)
-    const activeTargets = new Set(
-      S.vehicles
-        .filter((v) => v && v.type === 'ambulance' && !v.exploded && v.targetPed)
-        .map((v) => v.targetPed)
-    );
-    for (const ped of S.pedestrians) {
-      if (ped && ped.claimedByAmbulance && !activeTargets.has(ped)) {
-        ped.claimedByAmbulance = false;
-      }
-    }
-
-    for (const amb of S.vehicles) {
-      if (!amb || amb.type !== 'ambulance' || amb.exploded || !amb.mesh) continue;
-      if (p && p.inVehicle === amb) continue;
-
-      // Drop target if no longer valid
-      if (
-        amb.targetPed &&
-        (!amb.targetPed.isDowned ||
-          amb.targetPed.state !== 'injured' ||
-          !S.pedestrians.includes(amb.targetPed))
-      ) {
-        amb.targetPed.claimedByAmbulance = false;
-        amb.targetPed = null;
-        amb.treatTimer = 0;
-        amb.sirenOn = false;
-      }
-
-      // Claim nearest downed pedestrian
-      if (!amb.targetPed) {
-        const candidate = findNearestDownedPed(amb.x || 0, amb.z || 0, S.pedestrians, S.vehicles);
-        if (candidate) {
-          amb.targetPed = candidate;
-          candidate.claimedByAmbulance = true;
-          amb.treatTimer = 0;
-          amb.sirenOn = true;
-        }
-      }
-
-      if (!amb.targetPed) continue;
-
-      const target = amb.targetPed;
-      const tx = target.downX ?? target.x ?? 0;
-      const tz = target.downZ ?? target.z ?? 0;
-      const dx = tx - (amb.x || 0);
-      const dz = tz - (amb.z || 0);
-      const dist = Math.hypot(dx, dz);
-      const yaw = Math.atan2(dx, dz);
-
-      amb.yaw = yaw;
-      amb.sirenOn = true;
-
-      if (dist > 10.5) {
-        // Drive to the pedestrian
-        const step = Math.min(dist - 6.0, 24 * dtSeconds);
-        amb.x = (amb.x || 0) + (dx / dist) * step;
-        amb.z = (amb.z || 0) + (dz / dist) * step;
-        amb.speed = 0.85;
-      } else {
-        // Parked close enough — treat & revive after 2 seconds
-        amb.speed = 0;
-        amb.treatTimer = (amb.treatTimer || 0) + dtSeconds;
-
-        if (amb.treatTimer >= 2.0) {
-          target.isDowned = false;
-          target.state = 'walking';
-          target.downSeconds = 0;
-          target.fadeAlpha = 1;
-          target.claimedByAmbulance = false;
-          target.reviveCooldown = 3.0;
-          target.stuckTimer = 0;
-
-          const walkSpeed = target.baseSpeed || target.walkSpeed || 0.08;
-          const resumeYaw = typeof target.yaw === 'number' ? target.yaw : Math.random() * Math.PI * 2;
-          target.yaw = resumeYaw;
-          target.speed = walkSpeed;
-          target.vx = Math.sin(resumeYaw) * walkSpeed;
-          target.vz = Math.cos(resumeYaw) * walkSpeed;
-
-          if (target.mesh) {
-            target.mesh.position.set(tx, 0, tz);
-            target.mesh.rotation.set(0, resumeYaw, 0);
-            setPedOpacity(target.mesh, 1);
-          }
-
-          amb.targetPed = null;
-          amb.treatTimer = 0;
-          amb.sirenOn = false;
-        }
-      }
-
-      amb.mesh.position.set(amb.x || 0, amb.y || 0, amb.z || 0);
-      amb.mesh.rotation.y = amb.yaw || 0;
     }
   }
 
@@ -1661,20 +1418,16 @@ window.GTA7 = window.GTA7 || {};
     if (S.cops) {
       for (const cop of S.cops) {
         if (cop.state === 'combat' && Math.hypot(tank.x - cop.x, tank.z - cop.z) < 4.6) {
-          cop.state = 'injured';
-          cop.speed = 0;
-          cop.vx = 0;
-          cop.vz = 0;
-          cop.deathTimer = 1080;
-          cop.recoverTimer = null;
-          if (p.smokeConcealTimer <= 0) p.wantedLevel = Math.min(5, Math.max(2, p.wantedLevel + 1));
+          knockDownCopSideways(cop, tank, p, S);
         }
       }
     }
     if (S.pedestrians) {
       for (const ped of S.pedestrians) {
         if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, tank.z - ped.z) < 4.6) {
-          knockDownPedestrian(ped, tank.yaw || 0, Boolean(p && p.inVehicle === tank), tank.x, tank.z);
+          if (typeof GTA7.knockDownPedestrian === 'function') {
+            GTA7.knockDownPedestrian(ped, tank.yaw || 0, Boolean(p && p.inVehicle === tank), tank.x, tank.z);
+          }
         }
       }
     }
@@ -2285,33 +2038,13 @@ window.GTA7 = window.GTA7 || {};
               }
 
               if (!inAir && !isBoat && !isTank && S.cops && Math.abs(v.speed) > 0.12) {
-  for (const cop of S.cops) {
-    if (cop.state !== 'combat' || cop.stunTimer > 0) continue;
-    if (Math.hypot(nx - cop.x, nz - cop.z) < hitRadius + 1.45) {
-      // Knock sideways off the bumper so the cop doesn't ride/magnetize with your car
-      const rightX = Math.cos(v.yaw);
-      const rightZ = -Math.sin(v.yaw);
-      const side = (cop.x - v.x) * rightX + (cop.z - v.z) * rightZ >= 0 ? 1 : -1;
-      cop.x += rightX * side * 3.8;
-      cop.z += rightZ * side * 3.8;
-      cop.speed = 0;
-      cop.vx = 0;
-      cop.vz = 0;
-      cop.health = 0;
-      cop.state = 'injured';
-      cop.stunTimer = 0;
-      cop.deathTimer = 1080;
-      cop.recoverTimer = null;
-      if (cop.mesh) {
-        cop.mesh.rotation.set(0, cop.yaw || 0, Math.PI / 2);
-        cop.mesh.position.set(cop.x, 0.55, cop.z);
-      }
-      if ((p.smokeConcealTimer || 0) <= 0) {
-        p.wantedLevel = Math.min(5, Math.max(2, (p.wantedLevel || 0) + 1));
-      }
-    }
-  }
-}
+                for (const cop of S.cops) {
+                  if (cop.state !== 'combat' || cop.stunTimer > 0) continue;
+                  if (Math.hypot(nx - cop.x, nz - cop.z) < hitRadius + 1.45) {
+                    knockDownCopSideways(cop, v, p, S);
+                  }
+                }
+              }
 
               if (!hitWall && !hitVeh) {
                 v.x = nx;
@@ -3036,8 +2769,6 @@ window.GTA7 = window.GTA7 || {};
       if (typeof GTA7.updateStreetLife === 'function') {
         GTA7.updateStreetLife();
       }
-      updatePedestrianLifecycle(dtSeconds);
-      updateAmbulances(dtSeconds);
       if (typeof GTA7.updateFourYearsLater === 'function') {
         GTA7.updateFourYearsLater();
       }
