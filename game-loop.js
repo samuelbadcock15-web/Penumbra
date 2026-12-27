@@ -2285,28 +2285,33 @@ window.GTA7 = window.GTA7 || {};
               }
 
               if (!inAir && !isBoat && !isTank && S.cops && Math.abs(v.speed) > 0.12) {
-                for (const cop of S.cops) {
-                  if (cop.state !== 'combat' || cop.stunTimer > 0) continue;
-                  if (Math.hypot(nx - cop.x, nz - cop.z) < hitRadius + 1.45) {
-                    cop.health -= Math.abs(v.speed) * 95;
-                    cop.x += Math.sin(v.yaw) * 2.6;
-                    cop.z += Math.cos(v.yaw) * 2.6;
-                    if (cop.health <= 0) {
-                      cop.state = 'injured';
-                      cop.speed = 0;
-                      cop.vx = 0;
-                      cop.vz = 0;
-                      cop.deathTimer = 1080;
-                      cop.recoverTimer = null;
-                    } else {
-                      cop.stunTimer = 95;
-                    }
-                    if ((p.smokeConcealTimer || 0) <= 0) {
-                      p.wantedLevel = Math.min(5, Math.max(2, (p.wantedLevel || 0) + 1));
-                    }
-                  }
-                }
-              }
+  for (const cop of S.cops) {
+    if (cop.state !== 'combat' || cop.stunTimer > 0) continue;
+    if (Math.hypot(nx - cop.x, nz - cop.z) < hitRadius + 1.45) {
+      // Knock sideways off the bumper so the cop doesn't ride/magnetize with your car
+      const rightX = Math.cos(v.yaw);
+      const rightZ = -Math.sin(v.yaw);
+      const side = (cop.x - v.x) * rightX + (cop.z - v.z) * rightZ >= 0 ? 1 : -1;
+      cop.x += rightX * side * 3.8;
+      cop.z += rightZ * side * 3.8;
+      cop.speed = 0;
+      cop.vx = 0;
+      cop.vz = 0;
+      cop.health = 0;
+      cop.state = 'injured';
+      cop.stunTimer = 0;
+      cop.deathTimer = 1080;
+      cop.recoverTimer = null;
+      if (cop.mesh) {
+        cop.mesh.rotation.set(0, cop.yaw || 0, Math.PI / 2);
+        cop.mesh.position.set(cop.x, 0.55, cop.z);
+      }
+      if ((p.smokeConcealTimer || 0) <= 0) {
+        p.wantedLevel = Math.min(5, Math.max(2, (p.wantedLevel || 0) + 1));
+      }
+    }
+  }
+}
 
               if (!hitWall && !hitVeh) {
                 v.x = nx;
