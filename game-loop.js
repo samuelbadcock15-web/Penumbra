@@ -1297,9 +1297,13 @@ window.GTA7 = window.GTA7 || {};
       if (!ped || (ped.state !== 'walking' && ped.state !== 'jacked')) continue;
       if (Math.hypot((ped.x || 0) - x, (ped.z || 0) - z) < hitRadius) {
         ped.state = 'injured';
+        ped.speed = 0;
+        ped.vx = 0;
+        ped.vz = 0;
         ped.deathTimer = 1080;
+        ped.recoverTimer = null;
         if (ped.mesh) {
-          ped.mesh.rotation.z = Math.PI / 2;
+          ped.mesh.rotation.set(0, ped.yaw || 0, Math.PI / 2);
           ped.mesh.position.set(ped.x, 0.55, ped.z);
         }
         if (p && p.inVehicle === veh) {
@@ -1398,7 +1402,11 @@ window.GTA7 = window.GTA7 || {};
       for (const cop of S.cops) {
         if (cop.state === 'combat' && Math.hypot(tank.x - cop.x, tank.z - cop.z) < 4.6) {
           cop.state = 'injured';
+          cop.speed = 0;
+          cop.vx = 0;
+          cop.vz = 0;
           cop.deathTimer = 1080;
+          cop.recoverTimer = null;
           if (p.smokeConcealTimer <= 0) p.wantedLevel = Math.min(5, Math.max(2, p.wantedLevel + 1));
         }
       }
@@ -1407,7 +1415,11 @@ window.GTA7 = window.GTA7 || {};
       for (const ped of S.pedestrians) {
         if ((ped.state === 'walking' || ped.state === 'jacked') && Math.hypot(tank.x - ped.x, tank.z - ped.z) < 4.6) {
           ped.state = 'injured';
+          ped.speed = 0;
+          ped.vx = 0;
+          ped.vz = 0;
           ped.deathTimer = 1080;
+          ped.recoverTimer = null;
           if (typeof GTA7.reportCrimeAt === 'function') {
             GTA7.reportCrimeAt(ped.x, ped.z);
           }
@@ -2029,7 +2041,11 @@ window.GTA7 = window.GTA7 || {};
                     cop.z += Math.cos(v.yaw) * 2.6;
                     if (cop.health <= 0) {
                       cop.state = 'injured';
+                      cop.speed = 0;
+                      cop.vx = 0;
+                      cop.vz = 0;
                       cop.deathTimer = 1080;
+                      cop.recoverTimer = null;
                     } else {
                       cop.stunTimer = 95;
                     }
