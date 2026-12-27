@@ -1260,6 +1260,17 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
     }
 
     copCar.doorsOpen = false;
+    // Do NOT teleport/snap an empty or deployed cruiser back onto a road
+    if (copCar.abandoned || combatOfficers.length > 0 || readyInCarOfficers.length === 0) {
+      copCar.speed = 0;
+      copCar.aiState = 'parked';
+      if (copCar.mesh && !copCar.exploded) {
+        copCar.mesh.visible = true;
+        copCar.mesh.position.set(copCar.x, copCar.y || 0, copCar.z);
+        copCar.mesh.rotation.y = copCar.yaw || 0;
+      }
+      return;
+    }
     GTA7.updateTrafficAI(copCar);
   }
 };
@@ -1655,6 +1666,11 @@ GTA7.snapToRoadLane = function (car) {
       distZ = d;
       nearestZ = az;
     }
+  }
+
+  if (Math.min(distX, distZ) > 22) {
+    car.speed = 0;
+    return;
   }
 
   if (distX <= distZ) {
