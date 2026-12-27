@@ -93,6 +93,14 @@ GTA7.updateBlock3Life = function () {
   for (const v of S.vehicles) {
     if (v.exploded || v === p.inVehicle) continue;
     if (v.x <= B3.BORDER_X) {
+      if (v.wreckFaded) {
+        v.mesh.visible = false;
+        continue;
+      }
+      if (v.type === 'police' && (v.abandoned || v.isPrisonCruiser)) {
+        v.mesh.visible = true;
+        continue;
+      }
       v.mesh.visible = Math.hypot(v.x - p.x, v.z - p.z) < cullDist * 1.3;
     }
   }
