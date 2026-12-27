@@ -1125,11 +1125,12 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
           GTA7.resolvePedWallStuck(off, 1.45);
         }
       });
-    } else {
+      } else {
       const keepDeployedForBuilding = playerInBuilding && combatOfficers.length > 0;
       if (combatOfficers.length > 0 && !keepDeployedForBuilding && !playerOnFoot && !playerStoppedInCar) {
         let allBoarded = true;
         for (const off of combatOfficers) {
+          if (off.stunTimer > 0 || off.state !== 'combat') continue;
           off.role = 'pursuit';
           off.guardPos = null;
           const dToCar = Math.hypot(copCar.x - off.x, copCar.z - off.z);
@@ -1140,7 +1141,6 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
             const bz = off.z + Math.cos(off.yaw) * 0.35;
             if (GTA7.canPedMoveTo(bx, bz, 1.35)) {
               off.x = bx;
-              off.z = bz;
             } else {
               GTA7.resolvePedWallStuck(off, 1.35);
             }
