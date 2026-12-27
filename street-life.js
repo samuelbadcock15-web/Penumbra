@@ -958,6 +958,12 @@ GTA7.updateStreetLife = function () {
   for (const v of S.vehicles) {
     if (v.exploded) continue;
 
+    if (v.type === 'police' && !v.wreckFaded && v.mesh && v !== p.inVehicle) {
+      if (v.aiState === 'parked' || v.abandoned) {
+        v.mesh.visible = true;
+      }
+    }
+
     if (v.isBridgeRoadblockCar && (p.wantedLevel || 0) >= 4) {
       v.speed = 0;
       v.sirenOn = true;
