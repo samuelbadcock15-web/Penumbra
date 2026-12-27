@@ -908,7 +908,7 @@ window.GTA7 = window.GTA7 || {};
 
       if (liftDist <= FINALE_CONFIG.liftCallRadius) {
         if (py < 20) rideLiftTo(FINALE_CONFIG.midFloorY, '🛗 LIFT → ATRIUM (70m)');
-        else if (py < FINALE_CONFIG.roofDeckY - 12) rideLiftTo(FINALE_CONFIG.crownPadY, '🛗 LIFT → CROWN (154m)');
+else if (py < FINALE_CONFIG.roofDeckY - 12) rideLiftTo(FINALE_CONFIG.crownPadY, '🛗 LIFT → CROWN (154m)');
         else rideLiftTo(0, '🛗 LIFT → GROUND (0m)');
         return;
       }
