@@ -864,6 +864,9 @@ GTA7.updateStreetLife = function () {
     if (p.inVehicle.type === 'police') {
       p.inVehicle.wasDrivenByPlayer = true;
     }
+    if (p.inVehicle.isBridgeRoadblockCar) {
+      p.inVehicle.isBridgeRoadblockCar = false;
+    }
   }
 
   GTA7.ensureLampCollidersRegistered();
@@ -996,7 +999,7 @@ GTA7.updateStreetLife = function () {
       }
     }
 
-    if (v.isBridgeRoadblockCar && (p.wantedLevel || 0) >= 4) {
+    if (v.isBridgeRoadblockCar && (p.wantedLevel || 0) >= 4 && v !== p.inVehicle && !v.wasDrivenByPlayer) {
       v.speed = 0;
       v.sirenOn = true;
       if (v.mesh) {
