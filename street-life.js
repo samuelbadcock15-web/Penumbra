@@ -415,8 +415,19 @@ GTA7.detonateVehicle = function (veh) {
     p.health = Math.max(0, p.health - 90);
   }
 
-  veh.mesh.visible = false;
-  GTA7.triggerExplosion(veh.x, veh.z, 26, 180);
+  // Darken the car into a wreck instead of making it vanish
+  if (veh.mesh) {
+    veh.mesh.visible = true;
+    veh.mesh.traverse((child) => {
+      if (child.isMesh && child.material && child.material.color) {
+        child.material = child.material.clone();
+        child.material.color.setHex(0x111111);
+      }
+    });
+  }
+
+  // Smaller blast radius/damage so nearby parked cars don't instantly vanish too
+  GTA7.triggerExplosion(veh.x, veh.z, 18, 90);
 };
 
 GTA7.triggerExplosion = function (x, z, radius, damage) {
@@ -473,7 +484,7 @@ GTA7.triggerExplosion = function (x, z, radius, damage) {
     if (v.exploded) continue;
     const d = Math.hypot(v.x - x, v.z - z);
     if (d < radius && d > 0.1) {
-      GTA7.damageVehicle(v, damage * 0.85);
+      GTA7.damageVehicle(v, damage * 0.45);
     }
   }
   const inTank = p.inVehicle && p.inVehicle.type === 'tank';
@@ -1110,8 +1121,8 @@ GTA7.updatePoliceCruiserAI = function (copCar) {
   const combatOfficers = livingOfficers.filter((o) => o.state === 'combat');
   const readyInCarOfficers = livingOfficers.filter((o) => o.state === 'in_car');
 
-  // When all officers on a cruiser are dead/faded, keep the car parked and still
- if (livingOfficers.length === 0 || copCar.abandoned) {
+  // When all officers on a cruiser are dead/faded, keep the car parked and visible
+  if (livingOfficers.length === 0 || copCar.abandoned) {
     copCar.abandoned = true;
     copCar.sirenOn = false;
     copCar.speed = 0;
