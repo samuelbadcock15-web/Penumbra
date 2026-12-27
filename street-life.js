@@ -668,7 +668,16 @@ GTA7.updateBridgeRoadblock = function () {
     S.scene.add(group);
 
     const cruisers = (S.vehicles || []).filter(
-      (v) => v && v.type === 'police' && !v.exploded && v !== p.inVehicle && !v.isPrisonCruiser
+      (v) =>
+        v &&
+        v.type === 'police' &&
+        !v.exploded &&
+        v !== p.inVehicle &&
+        v !== p.lastVehicle &&
+        !v.isPrisonCruiser &&
+        !v.isKaleanCruiser &&
+        !v.wasDrivenByPlayer &&
+        !v.abandoned
     );
     const car1 = cruisers[0] || null;
     const car2 = cruisers[1] || null;
