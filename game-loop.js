@@ -748,7 +748,7 @@ window.GTA7 = window.GTA7 || {};
       mobileHornBtn.style.setProperty('z-index', '9999', 'important');
     } else {
       mobileHornBtn.classList.add('hidden');
-      mobileHornBtn.style.setProperty('display', 'none', 'important');
+    mobileHornBtn.style.setProperty('display', 'none', 'important');
     }
 
     const allButtons = Array.from(document.querySelectorAll('button, [role="button"]')).filter(
