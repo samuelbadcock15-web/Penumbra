@@ -300,6 +300,39 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
+  function removeExistingCrowd(scene, S) {
+    if (Array.isArray(Story.crowdMeshes)) {
+      for (const c of Story.crowdMeshes) {
+        if (c && c.mesh && c.mesh.parent) c.mesh.parent.remove(c.mesh);
+        if (c && c.mesh && S && Array.isArray(S.aimTargets)) {
+          const aIdx = S.aimTargets.indexOf(c.mesh);
+          if (aIdx !== -1) S.aimTargets.splice(aIdx, 1);
+        }
+        if (c && c.ped && S && Array.isArray(S.pedestrians)) {
+          const pIdx = S.pedestrians.indexOf(c.ped);
+          if (pIdx !== -1) S.pedestrians.splice(pIdx, 1);
+        }
+      }
+    }
+    Story.crowdMeshes = [];
+
+    if (scene && typeof scene.traverse === 'function') {
+      const toRemove = [];
+      scene.traverse((obj) => {
+        if (obj && obj.userData && obj.userData.isFourYearsCrowd) {
+          toRemove.push(obj);
+        }
+      });
+      for (const obj of toRemove) {
+        if (obj.parent) obj.parent.remove(obj);
+        if (S && Array.isArray(S.aimTargets)) {
+          const aIdx = S.aimTargets.indexOf(obj);
+          if (aIdx !== -1) S.aimTargets.splice(aIdx, 1);
+        }
+      }
+    }
+  }
+
   function spawnInitialMBeacon(scene, p) {
     if (!scene || Story.initialMBeacon || !window.THREE) return;
 
@@ -330,8 +363,13 @@ window.GTA7 = window.GTA7 || {};
 
   function spawnCheeringCrowd(scene, p) {
     const S = GTA7.State;
-    if (!scene || Story.crowdSpawned || !window.THREE) return;
+    if (!scene || !window.THREE) return;
+    if (Story.crowdSpawned || (scene.userData && scene.userData.fourYearsCrowdSpawned)) return;
+
     Story.crowdSpawned = true;
+    scene.userData = scene.userData || {};
+    scene.userData.fourYearsCrowdSpawned = true;
+    removeExistingCrowd(scene, S);
 
     const createMesh =
       GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function'
@@ -362,6 +400,8 @@ window.GTA7 = window.GTA7 || {};
         hairHex: 0x18181b
       });
       dedupeExtraArms(m);
+      m.userData = m.userData || {};
+      m.userData.isFourYearsCrowd = true;
 
       const baseX = ax + o.x;
       const baseZ = az + o.z;
@@ -438,13 +478,19 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function updateCrowdCheers() {
-    for (const c of Story.crowdMeshes) {
+    const S = GTA7.State;
+    for (let i = Story.crowdMeshes.length - 1; i >= 0; i--) {
+      const c = Story.crowdMeshes[i];
       if (!c || !c.mesh) continue;
       const ped = c.ped;
+      const stillInWorld =
+        !S || !Array.isArray(S.pedestrians) || !ped || S.pedestrians.includes(ped);
       if (
-        ped &&
-        (ped.isDowned || ped.state === 'injured' || ped.state === 'fading' || ped.state === 'dead')
+        !stillInWorld ||
+        (ped &&
+          (ped.isDowned || ped.state === 'injured' || ped.state === 'fading' || ped.state === 'dead'))
       ) {
+        if (!stillInWorld) Story.crowdMeshes.splice(i, 1);
         continue;
       }
       c.phase += 0.28;
