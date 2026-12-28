@@ -282,6 +282,24 @@ window.GTA7 = window.GTA7 || {};
     return g;
   }
 
+  // Hide any duplicate arm objects if a rig ever attaches more than 2 arms
+  function dedupeExtraArms(mesh) {
+    const rig = mesh && mesh.userData && mesh.userData.rig;
+    if (!rig) return;
+    const kept = new Set([rig.leftArm, rig.rightArm].filter(Boolean));
+    const extra = [];
+    mesh.traverse((obj) => {
+      const name = (obj.name || '').toLowerCase();
+      if ((name.includes('arm') || obj.userData?.isArm) && !kept.has(obj)) {
+        extra.push(obj);
+      }
+    });
+    for (const obj of extra) {
+      obj.visible = false;
+      if (obj.parent) obj.parent.remove(obj);
+    }
+  }
+
   function spawnInitialMBeacon(scene, p) {
     if (!scene || Story.initialMBeacon || !window.THREE) return;
 
@@ -311,6 +329,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function spawnCheeringCrowd(scene, p) {
+    const S = GTA7.State;
     if (!scene || Story.crowdSpawned || !window.THREE) return;
     Story.crowdSpawned = true;
 
@@ -342,16 +361,53 @@ window.GTA7 = window.GTA7 || {};
         skinHex: 0xe0ac69,
         hairHex: 0x18181b
       });
+      dedupeExtraArms(m);
+
       const baseX = ax + o.x;
       const baseZ = az + o.z;
       const baseY =
         typeof GTA7.getSurfaceHeightAt === 'function'
           ? GTA7.getSurfaceHeightAt(baseX, baseZ, ay)
           : ay;
+      const yaw = Math.atan2(ax - baseX, az - baseZ);
+
       m.position.set(baseX, baseY, baseZ);
-      m.rotation.y = Math.atan2(ax - baseX, az - baseZ);
+      m.rotation.y = yaw;
       scene.add(m);
-      Story.crowdMeshes.push({ mesh: m, baseX, baseY, baseZ, phase: idx * 0.9 });
+
+      const pedEntry = {
+        id: `cheer_crowd_${idx}`,
+        name: 'Fan',
+        x: baseX,
+        y: baseY,
+        z: baseZ,
+        yaw,
+        speed: 0,
+        vx: 0,
+        vz: 0,
+        hp: 50,
+        maxHp: 50,
+        isDowned: false,
+        state: 'walking',
+        isCheeringCrowd: true,
+        mesh: m
+      };
+
+      if (S && Array.isArray(S.pedestrians)) {
+        S.pedestrians.push(pedEntry);
+      }
+      if (S && Array.isArray(S.aimTargets)) {
+        S.aimTargets.push(m);
+      }
+
+      Story.crowdMeshes.push({
+        ped: pedEntry,
+        mesh: m,
+        baseX,
+        baseY,
+        baseZ,
+        phase: idx * 0.9
+      });
     });
   }
 
@@ -384,6 +440,13 @@ window.GTA7 = window.GTA7 || {};
   function updateCrowdCheers() {
     for (const c of Story.crowdMeshes) {
       if (!c || !c.mesh) continue;
+      const ped = c.ped;
+      if (
+        ped &&
+        (ped.isDowned || ped.state === 'injured' || ped.state === 'fading' || ped.state === 'dead')
+      ) {
+        continue;
+      }
       c.phase += 0.28;
       c.mesh.position.set(c.baseX, c.baseY + Math.abs(Math.sin(c.phase)) * 0.35, c.baseZ);
       const rig = c.mesh.userData && c.mesh.userData.rig;
