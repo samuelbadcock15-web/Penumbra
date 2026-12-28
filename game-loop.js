@@ -1070,7 +1070,7 @@ const throwableDash = document.createElement('div');
     });
   }
 
-  function drawWebHubDial(ctx, W, H, outerR, innerR, veh, mph, engLv, topMph, hpColor, isPcPanel) {
+  function drawWebHubDial(ctx, W, H, outerR, innerR, veh, mph, engLv, topMph, hpColor, isPcPanel, player = null) {
     if (!ctx) return;
     const cx = W / 2;
     const cy = H / 2;
@@ -1206,6 +1206,36 @@ const throwableDash = document.createElement('div');
       ctx.fillStyle = '#94a3b8';
       ctx.font = '700 9px monospace';
       ctx.fillText('WASD / SPC', cx, cy + 9);
+    }
+
+    if (isPcPanel && player) {
+      const arcStart = Math.PI * 1.12;
+      const arcEnd = Math.PI * 1.88;
+      const arcR = Math.max(12, outerR - 6);
+      const maxHp = Math.max(1, Number(player.maxHealth || 100));
+      const hpRatio = Math.max(0, Math.min(1, Number(player.health || 0) / maxHp));
+      const armorRatio = Math.max(0, Math.min(1, Number(player.armor || 0) / 100));
+
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, arcR, arcStart, arcEnd);
+      ctx.stroke();
+
+      if (hpRatio > 0) {
+        ctx.strokeStyle = hpRatio > 0.6 ? '#4ade80' : hpRatio > 0.3 ? '#facc15' : '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(cx, cy, arcR, arcStart, arcStart + (arcEnd - arcStart) * hpRatio);
+        ctx.stroke();
+      }
+
+      if (armorRatio > 0) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(cx, cy, arcR, arcStart, arcStart + (arcEnd - arcStart) * armorRatio);
+        ctx.stroke();
+      }
     }
 
     ctx.restore();
