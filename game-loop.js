@@ -725,17 +725,21 @@ const throwableDash = document.createElement('div');
     const hudTextKillStyle = document.createElement('style');
     hudTextKillStyle.id = 'gta7-hud-text-kill-style';
     hudTextKillStyle.textContent = `
-  #throwable-info, #weapon-info, #pc-web-toggle-btn {
-    display: none !important;
-    visibility: hidden !important;
-    opacity: 0 !important;
-  }
-  @media (min-width: 901px) and (pointer: fine) {
-    #health-bar, #armor-bar {
-      display: none !important;
-    }
-  }
-`;
+      #throwable-info, #weapon-info, #pc-web-toggle-btn {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+      }
+      @media (min-width: 901px) {
+        #health-bar, #armor-bar,
+        #health-container, #armor-container,
+        #hud-vitals, #vitals-hud, #vitals,
+        .health-bar, .armor-bar, .vitals-panel {
+          display: none !important;
+          visibility: hidden !important;
+        }
+      }
+    `;
     document.head.appendChild(hudTextKillStyle);
   }
 
