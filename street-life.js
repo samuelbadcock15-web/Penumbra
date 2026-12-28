@@ -238,6 +238,7 @@ GTA7.resetPoliceAfterDeath = function () {
   }
 
   for (const v of S.vehicles) {
+    if (v.isDedicatedRoadblockGuard) continue;
     if (v.isBridgeRoadblockCar) {
       v.isBridgeRoadblockCar = false;
       v.aiState = 'parked';
