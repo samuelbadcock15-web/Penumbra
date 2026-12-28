@@ -218,29 +218,6 @@ window.GTA7 = window.GTA7 || {};
   `;
   hud.appendChild(pcWebPanel);
 
-  const pcWebToggleBtn = document.createElement('button');
-  pcWebToggleBtn.id = 'pc-web-toggle-btn';
-  pcWebToggleBtn.type = 'button';
-  pcWebToggleBtn.textContent = '🕸️ WEB ON';
-  pcWebToggleBtn.title = 'Toggle PC Webbing Control Panel';
-  pcWebToggleBtn.style.cssText = [
-    'position:fixed',
-    'right:18px',
-    'bottom:236px',
-    'z-index:35',
-    'padding:4px 9px',
-    'border-radius:999px',
-    'border:1px solid rgba(56,189,248,0.75)',
-    'background:rgba(9,15,34,0.9)',
-    'color:#7dd3fc',
-    'font-family:monospace',
-    'font-size:10px',
-    'font-weight:800',
-    'cursor:pointer',
-    'display:none'
-  ].join(';');
-  hud.appendChild(pcWebToggleBtn);
-
   const pcWebCanvas = document.getElementById('pc-web-panel-canvas');
   const pcWebCtx = pcWebCanvas ? pcWebCanvas.getContext('2d') : null;
   const pcWebSirenBtn = document.getElementById('pc-web-siren-btn');
@@ -595,7 +572,6 @@ const throwableDash = document.createElement('div');
       (el) =>
         el !== mobileRadioBtn &&
         el !== mobileHornBtn &&
-        el !== pcWebToggleBtn &&
         !el.closest('#pc-web-control-panel')
     );
 
@@ -836,11 +812,6 @@ const throwableDash = document.createElement('div');
     }
     return v.sirenOn;
   };
-
-  pcWebToggleBtn.addEventListener('click', () => {
-    pcWebPanelVisible = !pcWebPanelVisible;
-    pcWebToggleBtn.textContent = pcWebPanelVisible ? '🕸️ WEB ON' : '🕸️ WEB OFF';
-  });
 
   if (pcWebSirenBtn) {
     pcWebSirenBtn.type = 'button';
@@ -1269,7 +1240,6 @@ const throwableDash = document.createElement('div');
   function updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor) {
     if (isMobileLayout() || worldMapOpen || (p && p.activeModal)) {
       pcWebPanel.style.display = 'none';
-      pcWebToggleBtn.style.display = 'none';
       return;
     }
 
