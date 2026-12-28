@@ -338,6 +338,7 @@ if (!document.getElementById('gta7-controls-bar-kill-style')) {
   `;
   hud.appendChild(controlsPopover);
 controlsInfoBtn.style.zIndex = '9998';
+  controlsInfoBtn.style.pointerEvents = 'auto';
   controlsInfoBtn.style.touchAction = 'manipulation';
   controlsPopover.style.zIndex = '9999';
 
@@ -346,10 +347,12 @@ controlsInfoBtn.style.zIndex = '9998';
     controlsPopover.style.setProperty('display', isHidden ? 'none' : 'block', 'important');
   }
   syncControlsPopover();
-  controlsInfoBtn.addEventListener('pointerdown', (e) => {
+
+  controlsInfoBtn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
     controlsPopover.classList.toggle('hidden');
+    syncControlsPopover();
   });
 
   document.addEventListener('pointerdown', (e) => {
@@ -359,6 +362,7 @@ controlsInfoBtn.style.zIndex = '9998';
       e.target !== controlsInfoBtn
     ) {
       controlsPopover.classList.add('hidden');
+      syncControlsPopover();
     }
   });
 
