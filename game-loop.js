@@ -562,9 +562,6 @@ window.GTA7 = window.GTA7 || {};
   `;
   hud.appendChild(weaponDashBtn);
 
-  const webWeaponIcon = document.getElementById('web-weapon-icon');
-  const webWeaponCode = document.getElementById('web-weapon-code');
-
   function cyclePlayerWeapon() {
     const S = GTA7.State;
     const p = S && S.player;
@@ -3477,6 +3474,6 @@ window.GTA7 = window.GTA7 || {};
       initPlayer.throwables.grenade = 3;
     }
   }
+
   animate();
-})();
 })();
