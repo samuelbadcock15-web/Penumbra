@@ -818,9 +818,8 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function hideMobileRadioBanner() {
-    if (!isMobileLayout()) return;
-
     const selectors = [
+      '#radio-hud-badge',
       '#radio-banner',
       '#radio-info',
       '#radio-hud',
@@ -830,7 +829,9 @@ window.GTA7 = window.GTA7 || {};
       '.radio-banner',
       '.radio-info',
       '.radio-hud',
-      '.radio-station'
+      '.radio-station',
+      '[id*="radio-banner"]',
+      '[id*="radio-msg"]'
     ];
     document.querySelectorAll(selectors.join(',')).forEach((el) => {
       if (el !== mobileRadioBtn && !mobileRadioBtn.contains(el)) {
@@ -891,14 +892,12 @@ window.GTA7 = window.GTA7 || {};
     const mobileRadioKillStyle = document.createElement('style');
     mobileRadioKillStyle.id = 'gta7-mobile-radio-kill-style';
     mobileRadioKillStyle.textContent = `
-      @media (max-width: 900px), (pointer: coarse) {
-        #radio-banner, #radio-info, #radio-hud, #radio-controls-hint,
-        #radio-station, #station-display, .radio-banner, .radio-info,
-        .radio-hud, .radio-station {
-          display: none !important;
-          visibility: hidden !important;
-          opacity: 0 !important;
-        }
+      #radio-hud-badge, #radio-banner, #radio-info, #radio-hud, #radio-controls-hint,
+      #radio-station, #station-display, .radio-banner, .radio-info,
+      .radio-hud, .radio-station, [id*="radio-banner"], [id*="radio-msg"] {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
       }
     `;
     document.head.appendChild(mobileRadioKillStyle);
@@ -1397,7 +1396,7 @@ window.GTA7 = window.GTA7 || {};
 
       ctx.fillStyle = '#94a3b8';
       ctx.font = '700 9px monospace';
-      ctx.fillText('WASD / SPC', cx, cy + 9);
+      ctx.fillText('WASD', cx, cy + 9);
     }
 
     if (isPcPanel && player) {
