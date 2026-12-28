@@ -198,15 +198,16 @@ window.GTA7 = window.GTA7 || {};
     'position:fixed',
     'right:18px',
     'bottom:46px',
-    'width:184px',
-    'height:184px',
+    'width:196px',
+    'height:196px',
     'z-index:34',
     'pointer-events:none',
     'user-select:none',
     'display:none'
   ].join(';');
   pcWebPanel.innerHTML = `
-    <canvas id="pc-web-panel-canvas" width="184" height="184" style="width:184px;height:184px;display:block;"></canvas>
+    -    <canvas id="pc-web-panel-canvas" width="184" height="184" style="width:184px;height:184px;display:block;"></canvas>
++    <canvas id="pc-web-panel-canvas" width="196" height="196" style="width:196px;height:196px;display:block;"></canvas>
     <div id="pc-web-actions" style="position:absolute;inset:0;pointer-events:none;">
       <button type="button" data-pc-key="w" title="Throttle / Forward (W)" style="position:absolute;top:6px;left:50%;transform:translateX(-50%);width:28px;height:22px;border-radius:7px;border:1px solid rgba(56,189,248,0.7);background:rgba(9,15,34,0.88);color:#e0f2fe;font-family:monospace;font-size:10px;font-weight:900;pointer-events:auto;cursor:pointer;">W</button>
       <button type="button" data-pc-key="s" title="Reverse / Brake (S)" style="position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:28px;height:22px;border-radius:7px;border:1px solid rgba(56,189,248,0.7);background:rgba(9,15,34,0.88);color:#e0f2fe;font-family:monospace;font-size:10px;font-weight:900;pointer-events:auto;cursor:pointer;">S</button>
@@ -1313,16 +1314,16 @@ const throwableDash = document.createElement('div');
       ctx.fillText('WASD / SPC', cx, cy + 9);
     }
 
-    if (isPcPanel && player && (!veh || veh.exploded)) {
+    if (isPcPanel && player) {
       const arcStart = Math.PI * 1.12;
       const arcEnd = Math.PI * 1.88;
-      const arcR = Math.max(12, outerR - 6);
+      const arcR = Math.min(Math.min(W, H) / 2 - 4, outerR + 5);
       const maxHp = Math.max(1, Number(player.maxHealth || 100));
       const hpRatio = Math.max(0, Math.min(1, Number(player.health || 0) / maxHp));
       const armorRatio = Math.max(0, Math.min(1, Number(player.armor || 0) / 100));
 
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 4;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(cx, cy, arcR, arcStart, arcEnd);
