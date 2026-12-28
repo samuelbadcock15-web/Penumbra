@@ -93,8 +93,7 @@ window.GTA7 = window.GTA7 || {};
     floatingPickupGroup: null,
     floatingSaveGroup: null,
     floatingLoadKioskGroup: null,
-    crowdSpawned: false,
-    crowdMeshes: [],
+    crowdCleaned: false,
     casinoBeacon: null,
     beaconRing: null,
     beaconPillar: null,
@@ -1761,76 +1760,19 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  function makeFallbackPersonMesh(jacketHex, accentHex) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(1.25, 2.1, 0.8),
-      new THREE.MeshStandardMaterial({ color: jacketHex })
-    );
-    body.position.y = 1.55;
-    const head = new THREE.Mesh(
-      new THREE.BoxGeometry(0.92, 0.92, 0.92),
-      new THREE.MeshStandardMaterial({ color: 0xe0ac69 })
-    );
-    head.position.y = 3.15;
-    const accent = new THREE.Mesh(
-      new THREE.BoxGeometry(1.3, 0.32, 0.85),
-      new THREE.MeshBasicMaterial({ color: accentHex })
-    );
-    accent.position.y = 2.1;
-    accent.raycast = () => {};
-    g.add(body, head, accent);
-    return g;
-  }
-
-  function spawnCheeringCrowd(scene, p) {
-    if (!scene || Story.crowdSpawned) return;
-    Story.crowdSpawned = true;
-
-    const createMesh =
-      GTA7.Models && typeof GTA7.Models.createHumanMesh === 'function'
-        ? (opts) => GTA7.Models.createHumanMesh(opts)
-        : (opts) => makeFallbackPersonMesh(opts.jacketHex, opts.accentHex);
-
-    const ax = p && typeof p.x === 'number' ? p.x : 0;
-    const ay = p && typeof p.y === 'number' ? p.y : 0;
-    const az = p && typeof p.z === 'number' ? p.z : 0;
-
-    const offsets = [
-      { x: -5, z: 5, jacket: 0x38bdf8, accent: 0xfacc15 },
-      { x: -2.5, z: 6.5, jacket: 0xf43f5e, accent: 0x4ade80 },
-      { x: 2.5, z: 6.5, jacket: 0xa855f7, accent: 0xfacc15 },
-      { x: 5, z: 5, jacket: 0x22c55e, accent: 0x38bdf8 },
-      { x: -6.5, z: 2.5, jacket: 0xf97316, accent: 0xf8fafc },
-      { x: 6.5, z: 2.5, jacket: 0x06b6d4, accent: 0xf43f5e }
-    ];
-
-    Story.crowdMeshes = [];
-    offsets.forEach((o, idx) => {
-      const m = createMesh({
-        isPlayer: false,
-        jacketHex: o.jacket,
-        accentHex: o.accent,
-        pantsHex: 0x1e293b,
-        skinHex: 0xe0ac69,
-        hairHex: 0x18181b
-      });
-      const baseX = ax + o.x;
-      const baseZ = az + o.z;
-      const baseY = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(baseX, baseZ, ay) : ay;
-      m.position.set(baseX, baseY, baseZ);
-      m.rotation.y = Math.atan2(ax - baseX, az - baseZ);
-      scene.add(m);
-      Story.crowdMeshes.push({ mesh: m, baseX, baseY, baseZ, phase: idx * 0.9, alive: true });
+  // four-years-later-mission.js owns the cheering crowd; purge any legacy unlinked copies here
+  function purgeLegacyCrowd(scene) {
+    if (Story.crowdCleaned) return;
+    Story.crowdCleaned = true;
+    if (!scene || typeof scene.traverse !== 'function') return;
+    const stale = [];
+    scene.traverse((obj) => {
+      if (obj && obj.userData && obj.userData.isRoyalMirageLegacyCrowd) {
+        stale.push(obj);
+      }
     });
-  }
-
-  function updateCrowdCheers() {
-    for (let i = 0; i < Story.crowdMeshes.length; i++) {
-      const c = Story.crowdMeshes[i];
-      if (!c || !c.mesh || !c.alive) continue;
-      c.phase += 0.28;
-      c.mesh.position.y = c.baseY + Math.abs(Math.sin(c.phase)) * 0.35;
+    for (const obj of stale) {
+      if (obj.parent) obj.parent.remove(obj);
     }
   }
 
@@ -1987,6 +1929,7 @@ window.GTA7 = window.GTA7 || {};
     const p = S && S.player;
     if (!p || !S.scene) return;
 
+    purgeLegacyCrowd(S.scene);
     hideTopPocketBadges();
     suppressLegacySlotScreen();
     removeInteriorCasinoPickups(S.scene);
@@ -2010,11 +1953,9 @@ window.GTA7 = window.GTA7 || {};
     if (shouldStartFourYearsLater(S, p)) {
       const firstTime = !Story.wokeUpAlone;
       Story.wokeUpAlone = true;
-      spawnCheeringCrowd(S.scene, p);
       syncFourYearsLaterState(S, p, firstTime);
       syncBeaconPosition(S.scene, S);
       animateBeacon();
-      updateCrowdCheers();
       syncStoryHudBridge(S, p);
 
       if (firstTime) {
@@ -2036,7 +1977,15 @@ window.GTA7 = window.GTA7 || {};
     }
   }
 
-  GTA7.updateFourYearsLater = tick;
+  const prevUpdateFourYearsLater =
+    typeof GTA7.updateFourYearsLater === 'function' ? GTA7.updateFourYearsLater : null;
+
+  GTA7.updateFourYearsLater = function () {
+    if (prevUpdateFourYearsLater && prevUpdateFourYearsLater !== tick) {
+      prevUpdateFourYearsLater.apply(this, arguments);
+    }
+    return tick.apply(this, arguments);
+  };
   GTA7.saveCheckpoint = saveCheckpoint;
   GTA7.openLoadKioskModal = openLoadKioskModal;
   GTA7.loadLatestSave = loadLatestSave;
