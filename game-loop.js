@@ -235,6 +235,9 @@ window.GTA7 = window.GTA7 || {};
   const pcWebCanvas = document.getElementById('pc-web-panel-canvas');
   const pcWebCtx = pcWebCanvas ? pcWebCanvas.getContext('2d') : null;
   const pcWebSirenBtn = document.getElementById('pc-web-siren-btn');
+  const pcWebWeaponBtn = document.getElementById('pc-web-weapon-btn');
+  const pcWebFragBtn = document.getElementById('pc-web-frag-btn');
+  const pcWebFlashBtn = document.getElementById('pc-web-flash-btn');
 
   // Mobile-only speedo webbing canvas (shown only when driving on mobile)
   const mobileSpeedoCanvas = document.createElement('canvas');
@@ -562,26 +565,64 @@ window.GTA7 = window.GTA7 || {};
   const webWeaponIcon = document.getElementById('web-weapon-icon');
   const webWeaponCode = document.getElementById('web-weapon-code');
 
+  function cyclePlayerWeapon() {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || p.activeModal || worldMapOpen) return;
+
+    if (typeof GTA7.cycleWeapon === 'function') {
+      GTA7.cycleWeapon();
+    } else if (Array.isArray(p.weapons) && p.weapons.length > 0) {
+      const idx = p.weapons.indexOf(p.currentWeapon || 'fists');
+      p.currentWeapon = p.weapons[(idx + 1) % p.weapons.length];
+    } else {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '5', bubbles: true }));
+    }
+  }
+
   weaponDashBtn.addEventListener(
     'pointerdown',
     (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const S = GTA7.State;
-      const p = S && S.player;
-      if (!p || p.activeModal || worldMapOpen) return;
-
-      if (typeof GTA7.cycleWeapon === 'function') {
-        GTA7.cycleWeapon();
-      } else if (Array.isArray(p.weapons) && p.weapons.length > 0) {
-        const idx = p.weapons.indexOf(p.currentWeapon || 'fists');
-        p.currentWeapon = p.weapons[(idx + 1) % p.weapons.length];
-      } else {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: '5', bubbles: true }));
-      }
+      cyclePlayerWeapon();
     },
     { passive: false }
   );
+
+  if (pcWebWeaponBtn) {
+    pcWebWeaponBtn.addEventListener(
+      'pointerdown',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        cyclePlayerWeapon();
+      },
+      { passive: false }
+    );
+  }
+  if (pcWebFragBtn) {
+    pcWebFragBtn.addEventListener(
+      'pointerdown',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerThrowableFromDash('grenade');
+      },
+      { passive: false }
+    );
+  }
+  if (pcWebFlashBtn) {
+    pcWebFlashBtn.addEventListener(
+      'pointerdown',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerThrowableFromDash('flash');
+      },
+      { passive: false }
+    );
+  }
 
   // Dedicated Mobile Horn button
   const mobileHornBtn = document.createElement('button');
@@ -3345,47 +3386,35 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    const onFootActive = !isMobileLayout() && !p.inVehicle && !p.activeModal && !worldMapOpen;
-    if (onFootActive) {
-      const throwables = p.throwables || {};
-      const fragCount = Math.max(0, Number(throwables.grenade || 0));
-      const flashCount = Math.max(0, Number(throwables.flash || 0));
+    // Keep legacy floating PC stacks hidden; render the 3 mini buttons in the W-D arc instead
+    throwableDash.style.display = 'none';
+    weaponDashBtn.style.display = 'none';
 
-      if (webFragCount) webFragCount.textContent = String(fragCount);
-      if (webFlashCount) webFlashCount.textContent = String(flashCount);
-
-      if (webFragBtn) {
-        webFragBtn.style.opacity = fragCount > 0 ? '1' : '0.45';
-        webFragBtn.style.boxShadow =
-          p.currentThrowable === 'grenade' ? '0 0 10px rgba(248,113,113,0.75)' : 'none';
-      }
-      if (webFlashBtn) {
-        webFlashBtn.style.opacity = flashCount > 0 ? '1' : '0.45';
-        webFlashBtn.style.boxShadow =
-          p.currentThrowable === 'flash' ? '0 0 10px rgba(250,204,21,0.75)' : 'none';
-      }
-
-      throwableDash.style.display = 'flex';
-      throwableDash.style.right = '18px';
-      throwableDash.style.bottom = '272px';
-    } else {
-      throwableDash.style.display = 'none';
-    }
-
+    const showPcMiniTools = !isMobileLayout() && !p.activeModal && !worldMapOpen;
     const meta = getWeaponMeta(p.currentWeapon);
-    if (webWeaponIcon) webWeaponIcon.textContent = meta.icon;
-    if (webWeaponCode) webWeaponCode.textContent = meta.code;
-    weaponDashBtn.style.borderColor = meta.color;
-    weaponDashBtn.style.color = meta.color;
-    weaponDashBtn.style.display = !p.activeModal && !worldMapOpen ? 'flex' : 'none';
-    weaponDashBtn.style.right = '18px';
-    weaponDashBtn.style.bottom = p.inVehicle
-      ? isMobileLayout()
-        ? '156px'
-        : '236px'
-      : isMobileLayout()
-      ? '208px'
-      : '324px';
+    const fragCount = Math.max(0, Number((p.throwables && p.throwables.grenade) || 0));
+    const flashCount = Math.max(0, Number((p.throwables && p.throwables.flash) || 0));
+
+    if (pcWebWeaponBtn) {
+      pcWebWeaponBtn.style.display = showPcMiniTools ? 'flex' : 'none';
+      pcWebWeaponBtn.textContent = meta.icon;
+      pcWebWeaponBtn.style.borderColor = meta.color;
+      pcWebWeaponBtn.title = `Weapon: ${meta.code} (1-5)`;
+    }
+    if (pcWebFragBtn) {
+      pcWebFragBtn.style.display = showPcMiniTools && !p.inVehicle ? 'flex' : 'none';
+      pcWebFragBtn.style.opacity = fragCount > 0 ? '1' : '0.45';
+      pcWebFragBtn.style.boxShadow =
+        p.currentThrowable === 'grenade' ? '0 0 8px rgba(248,113,113,0.75)' : 'none';
+      pcWebFragBtn.title = `Frag (${fragCount}) — G`;
+    }
+    if (pcWebFlashBtn) {
+      pcWebFlashBtn.style.display = showPcMiniTools && !p.inVehicle ? 'flex' : 'none';
+      pcWebFlashBtn.style.opacity = flashCount > 0 ? '1' : '0.45';
+      pcWebFlashBtn.style.boxShadow =
+        p.currentThrowable === 'flash' ? '0 0 8px rgba(250,204,21,0.75)' : 'none';
+      pcWebFlashBtn.title = `Flash (${flashCount}) — G`;
+    }
 
     if (GTA7.pinBridge) {
       renderPinHud(GTA7.pinBridge.getHudSnapshot());
