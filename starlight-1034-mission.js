@@ -363,18 +363,20 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function notify1034(text, speak = true, color = '#f43f5e') {
-    const el = ensureBanner();
-    if (el) {
-      el.style.borderColor = color;
-      el.textContent = text;
-      el.style.display = 'block';
-      Siege.bannerTimer = 360;
+    // Keep the on-screen banner hidden on both PC and mobile
+    if (Siege.bannerEl) {
+      Siege.bannerEl.style.display = 'none';
+      Siege.bannerEl.textContent = '';
     }
+    Siege.bannerTimer = 0;
+
+    // Speak every alert out loud (unless audio is muted)
     const audio = GTA7.Audio;
-    if (speak && (!audio || !audio.muted) && 'speechSynthesis' in window) {
+    const clean = String(text || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
+    if (clean && (!audio || !audio.muted) && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
+        const u = new SpeechSynthesisUtterance(clean);
         u.rate = 1.04;
         u.pitch = 0.92;
         u.volume = 0.85;
