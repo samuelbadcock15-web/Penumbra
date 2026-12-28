@@ -1,11 +1,11 @@
 window.GTA7 = window.GTA7 || {};
 
 (function () {
-  // Matches the area under your cursor on the map (New Leonida grid)
+  // Synced with real Royal Mirage Casino entrance (royal-mirage-arcade-casino.js / vinny-and-prison-mission.js)
   const ROYAL_MIRAGE_CASINO = {
     name: 'THE ROYAL MIRAGE CASINO (BASEMENT PARLORS)',
-    x: -1200,
-    z: 120,
+    x: -1425,
+    z: -312,
     marker: 'M'
   };
 
@@ -18,7 +18,6 @@ window.GTA7 = window.GTA7 || {};
     carRadioCooldown: 0,
     initialMBeacon: null,
     crowdMeshes: [],
-    casinoBeacon: null,
     bannerEl: null,
     bannerTimer: 0
   };
@@ -470,32 +469,6 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
-  function spawnRoyalMirageCasinoBeacon(scene) {
-    if (!scene || Story.casinoBeacon || !window.THREE) return;
-
-    const beaconGroup = new THREE.Group();
-    beaconGroup.position.set(ROYAL_MIRAGE_CASINO.x, 0, ROYAL_MIRAGE_CASINO.z);
-
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(4.5, 6.2, 32),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.25;
-    ring.raycast = () => {};
-
-    const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 1.1, 38, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.32 })
-    );
-    pillar.position.y = 19;
-    pillar.raycast = () => {};
-
-    beaconGroup.add(ring, pillar);
-    scene.add(beaconGroup);
-    Story.casinoBeacon = beaconGroup;
-  }
-
   function updateCrowdCheers(p) {
     const S = GTA7.State;
     const veh = p && p.inVehicle && !p.inVehicle.exploded ? p.inVehicle : null;
@@ -592,7 +565,6 @@ window.GTA7 = window.GTA7 || {};
       Story.prevInVehicle = p.inVehicle || null;
       spawnCheeringCrowd(S.scene, p);
       spawnInitialMBeacon(S.scene, p);
-      spawnRoyalMirageCasinoBeacon(S.scene);
       clearWantedLevel(S, p);
       p.smokeConcealTimer = 0;
       syncFourYearsLaterState(S, p);
@@ -610,9 +582,6 @@ window.GTA7 = window.GTA7 || {};
       }
       if (!Story.initialMBeacon) {
         spawnInitialMBeacon(S.scene, p);
-      }
-      if (!Story.casinoBeacon) {
-        spawnRoyalMirageCasinoBeacon(S.scene);
       }
       updateCrowdCheers(p);
       updateCarEntryRadioTrigger(p);
