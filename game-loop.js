@@ -731,7 +731,9 @@ const throwableDash = document.createElement('div');
         opacity: 0 !important;
       }
       @media (min-width: 901px) {
-        #health-bar, #armor-bar {
+        #health-bar, #armor-bar,
+        #health-bar-wrap, #armor-bar-wrap,
+        .hud-top-right {
           display: none !important;
           visibility: hidden !important;
         }
