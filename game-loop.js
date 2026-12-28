@@ -226,7 +226,6 @@ window.GTA7 = window.GTA7 || {};
       <button type="button" id="pc-web-frag-btn" title="Throw Frag (G)" style="position:absolute;top:27px;right:31px;width:22px;height:22px;border-radius:50%;border:1px solid rgba(248,113,113,0.85);background:rgba(7,12,23,0.92);color:#fca5a5;font-family:monospace;font-size:10px;display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;padding:0;">💣</button>
       <button type="button" id="pc-web-flash-btn" title="Throw Flash (G)" style="position:absolute;top:45px;right:18px;width:22px;height:22px;border-radius:50%;border:1px solid rgba(250,204,21,0.85);background:rgba(7,12,23,0.92);color:#fde047;font-family:monospace;font-size:10px;display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;padding:0;">⚡</button>
 
-      <button type="button" data-pc-key=" " title="N2O / Jump / Brake (Space)" style="position:absolute;bottom:32px;right:18px;padding:2px 6px;border-radius:999px;border:1px solid rgba(110,231,183,0.85);background:rgba(16,185,129,0.88);color:#022c22;font-family:monospace;font-size:9px;font-weight:900;pointer-events:auto;cursor:pointer;">SPC</button>
       <button type="button" id="pc-web-siren-btn" title="Toggle Siren (I)" style="position:absolute;top:32px;left:18px;width:22px;height:22px;border-radius:50%;border:1px solid rgba(248,113,113,0.85);background:rgba(15,23,42,0.9);color:#fca5a5;font-size:10px;display:none;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;">🚨</button>
     </div>
   `;
