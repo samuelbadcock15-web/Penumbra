@@ -328,7 +328,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     showMissionRadio(
-      'Officer Kalean Vex (Badge #412): Hop into your patrol car on the grass to receive dispatch.',
+      'Officer Kalean Vex (Badge #412): Hop into your patrol car.',
       false
     );
   }
@@ -336,7 +336,7 @@ window.GTA7 = window.GTA7 || {};
   function announceMarcusPickupInVehicle() {
     Mission.started = true;
     showMissionRadio(
-      `DISPATCH TO BADGE #412, KALEAN VEX: Pick up Officer Marcus Vance at X ${MARCUS_PICKUP.x}, Z ${MARCUS_PICKUP.z}, ${MARCUS_PICKUP.label}.`,
+      `DISPATCH: Pick up Officer Marcus Vance at X ${MARCUS_PICKUP.x}, Z ${MARCUS_PICKUP.z}, ${MARCUS_PICKUP.label}.`,
       true
     );
   }
