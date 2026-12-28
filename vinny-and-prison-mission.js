@@ -298,14 +298,16 @@ window.GTA7 = window.GTA7 || {};
   function showBanner(text, borderHex = '#06b6d4', speak = true) {
     const el = ensureBanner();
     el.style.borderColor = borderHex;
-    el.textContent = text;
-    el.style.display = 'block';
-    Mission.bannerTimer = 420;
+    el.textContent = '';
+    el.style.display = 'none';
+    Mission.bannerTimer = 0;
+
     const audio = GTA7.Audio;
-    if (speak && (!audio || !audio.muted) && 'speechSynthesis' in window) {
+    const clean = String(text || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
+    if (speak && clean && (!audio || !audio.muted) && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
+        const u = new SpeechSynthesisUtterance(clean);
         u.rate = 1.02;
         u.pitch = 0.88;
         u.volume = 0.85;
