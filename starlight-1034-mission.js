@@ -1292,11 +1292,18 @@ window.GTA7 = window.GTA7 || {};
     if (h.mesh) {
       h.mesh.scale.set(1.08, 1.12, 1.08);
     }
-    notify1034(
-      `🙌 Floor ${h.floor} hostage untied! Running out of Starlight Plaza to safety!`,
-      true,
-      '#4ade80'
-    );
+    const msg = `Floor ${h.floor} hostage untied! Running out of Starlight Plaza to safety!`;
+    const audio = GTA7.Audio;
+    if ((!audio || !audio.muted) && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(msg);
+        u.rate = 1.04;
+        u.pitch = 0.92;
+        u.volume = 0.85;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
   }
 
   function bindTapOrClickInteractions() {
