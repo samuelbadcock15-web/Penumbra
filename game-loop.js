@@ -304,7 +304,85 @@ window.GTA7 = window.GTA7 || {};
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
     }
   }
+const throwableDash = document.createElement('div');
+  throwableDash.id = 'gta7-throwable-web-dash';
+  throwableDash.style.cssText = [
+    'position:fixed',
+    'right:18px',
+    'bottom:272px',
+    'z-index:36',
+    'display:none',
+    'gap:8px',
+    'align-items:center',
+    'pointer-events:none',
+    'user-select:none'
+  ].join(';');
+  throwableDash.innerHTML = `
+    <button type="button" id="web-frag-btn" title="Throw Frag (G)" style="position:relative;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(248,113,113,0.85);background:rgba(7,12,23,0.92);color:#fca5a5;font-family:monospace;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;touch-action:none;">
+      <span style="font-size:15px;line-height:1;">💣</span>
+      <span id="web-frag-count" style="font-size:9px;font-weight:900;color:#fff;margin-top:2px;">0</span>
+    </button>
+    <button type="button" id="web-flash-btn" title="Throw Flash (G)" style="position:relative;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(250,204,21,0.85);background:rgba(7,12,23,0.92);color:#fde047;font-family:monospace;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;touch-action:none;">
+      <span style="font-size:15px;line-height:1;">⚡</span>
+      <span id="web-flash-count" style="font-size:9px;font-weight:900;color:#fff;margin-top:2px;">0</span>
+    </button>
+  `;
+  hud.appendChild(throwableDash);
 
+  const webFragBtn = document.getElementById('web-frag-btn');
+  const webFlashBtn = document.getElementById('web-flash-btn');
+  const webFragCount = document.getElementById('web-frag-count');
+  const webFlashCount = document.getElementById('web-flash-count');
+
+  function triggerThrowableFromDash(type) {
+    const S = GTA7.State;
+    const p = S && S.player;
+    if (!p || p.inVehicle || p.activeModal || worldMapOpen) return;
+
+    p.throwables = p.throwables || {};
+    const currentCount = Number(p.throwables[type] || 0);
+    if (currentCount <= 0) return;
+
+    p.currentThrowable = type;
+    const beforeCount = currentCount;
+
+    if (typeof GTA7.throwThrowable === 'function') {
+      GTA7.throwThrowable(type);
+    } else if (typeof GTA7.useThrowable === 'function') {
+      GTA7.useThrowable(type);
+    } else {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
+    }
+
+    // Only decrement manually if the game's throw handler didn't already consume one
+    if (Number(p.throwables[type] || 0) === beforeCount) {
+      p.throwables[type] = Math.max(0, beforeCount - 1);
+    }
+  }
+
+  if (webFragBtn) {
+    webFragBtn.addEventListener(
+      'pointerdown',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerThrowableFromDash('grenade');
+      },
+      { passive: false }
+    );
+  }
+
+  if (webFlashBtn) {
+    webFlashBtn.addEventListener(
+      'pointerdown',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerThrowableFromDash('flash');
+      },
+      { passive: false }
+    );
+  }
   // Dedicated Mobile Horn button
   const mobileHornBtn = document.createElement('button');
   mobileHornBtn.id = 'gta7-mobile-horn-btn';
@@ -2834,9 +2912,11 @@ window.GTA7 = window.GTA7 || {};
 
     setTextIfExists('weapon-info', `WEAPON: ${(p.currentWeapon || 'fists').toUpperCase()}`);
 
-    const tType = p.currentThrowable || 'grenade';
-    const tCount = (p.throwables && p.throwables[tType]) || 0;
-    setTextIfExists('throwable-info', `THROWABLE [G]: ${tType.toUpperCase()} (${tCount}) • [5] CYCLE`);
+    const throwableInfoEl = document.getElementById('throwable-info');
+    if (throwableInfoEl) {
+      throwableInfoEl.textContent = '';
+      throwableInfoEl.style.display = 'none';
+    }
 
     const tod = Number(S.timeOfDay || 12);
     const hrs = Math.floor(tod).toString().padStart(2, '0');
@@ -3011,6 +3091,33 @@ window.GTA7 = window.GTA7 || {};
       } else {
         banner.classList.add('hidden');
       }
+    }
+
+    const onFootActive = !p.inVehicle && !p.activeModal && !worldMapOpen;
+    if (onFootActive) {
+      const throwables = p.throwables || {};
+      const fragCount = Math.max(0, Number(throwables.grenade || 0));
+      const flashCount = Math.max(0, Number(throwables.flash || 0));
+
+      if (webFragCount) webFragCount.textContent = String(fragCount);
+      if (webFlashCount) webFlashCount.textContent = String(flashCount);
+
+      if (webFragBtn) {
+        webFragBtn.style.opacity = fragCount > 0 ? '1' : '0.45';
+        webFragBtn.style.boxShadow =
+          p.currentThrowable === 'grenade' ? '0 0 10px rgba(248,113,113,0.75)' : 'none';
+      }
+      if (webFlashBtn) {
+        webFlashBtn.style.opacity = flashCount > 0 ? '1' : '0.45';
+        webFlashBtn.style.boxShadow =
+          p.currentThrowable === 'flash' ? '0 0 10px rgba(250,204,21,0.75)' : 'none';
+      }
+
+      throwableDash.style.display = 'flex';
+      throwableDash.style.right = '18px';
+      throwableDash.style.bottom = isMobileLayout() ? '156px' : '272px';
+    } else {
+      throwableDash.style.display = 'none';
     }
 
     if (GTA7.pinBridge) {
