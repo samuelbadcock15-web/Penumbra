@@ -383,6 +383,94 @@ const throwableDash = document.createElement('div');
       { passive: false }
     );
   }
+  const WEAPON_META = {
+    fists: { code: 'F', icon: '✊', color: '#94a3b8' },
+    unarmed: { code: 'F', icon: '✊', color: '#94a3b8' },
+    pistol: { code: 'P', icon: '🔫', color: '#38bdf8' },
+    handgun: { code: 'P', icon: '🔫', color: '#38bdf8' },
+    revolver: { code: 'P', icon: '🔫', color: '#38bdf8' },
+    shotgun: { code: 'SH', icon: '💥', color: '#fb923c' },
+    sawedoff: { code: 'SH', icon: '💥', color: '#fb923c' },
+    smg: { code: 'SMG', icon: '🔫', color: '#a78bfa' },
+    rifle: { code: 'AR', icon: '🎯', color: '#4ade80' },
+    ar: { code: 'AR', icon: '🎯', color: '#4ade80' },
+    sniper: { code: 'SN', icon: '🔭', color: '#f472b6' },
+    rocket: { code: 'R', icon: '🚀', color: '#f87171' },
+    rpg: { code: 'R', icon: '🚀', color: '#f87171' },
+    launcher: { code: 'R', icon: '🚀', color: '#f87171' },
+    minigun: { code: 'MG', icon: '🔥', color: '#facc15' },
+    knife: { code: 'KN', icon: '🗡️', color: '#e2e8f0' },
+    bat: { code: 'KN', icon: '🏏', color: '#e2e8f0' }
+  };
+
+  function getWeaponMeta(weaponName) {
+    const key = String(weaponName || 'fists').trim().toLowerCase();
+    if (WEAPON_META[key]) return WEAPON_META[key];
+    if (key.includes('shot')) return WEAPON_META.shotgun;
+    if (key.includes('rocket') || key.includes('rpg') || key.includes('launch')) return WEAPON_META.rocket;
+    if (key.includes('pistol') || key.includes('gun')) return WEAPON_META.pistol;
+    if (key.includes('smg')) return WEAPON_META.smg;
+    if (key.includes('rifle') || key.includes('carbine')) return WEAPON_META.rifle;
+    if (key.includes('snip')) return WEAPON_META.sniper;
+    const fallbackCode = (key.replace(/[^a-z0-9]/gi, '').slice(0, 2) || 'W').toUpperCase();
+    return { code: fallbackCode, icon: '⚔️', color: '#7dd3fc' };
+  }
+
+  const weaponDashBtn = document.createElement('button');
+  weaponDashBtn.id = 'gta7-weapon-web-dash';
+  weaponDashBtn.type = 'button';
+  weaponDashBtn.title = 'Cycle Weapon (1-5)';
+  weaponDashBtn.style.cssText = [
+    'position:fixed',
+    'right:18px',
+    'bottom:324px',
+    'z-index:36',
+    'min-width:52px',
+    'height:38px',
+    'padding:0 8px',
+    'border-radius:999px',
+    'border:1.5px solid rgba(56,189,248,0.85)',
+    'background:rgba(7,12,23,0.92)',
+    'color:#e2e8f0',
+    'font-family:monospace',
+    'display:none',
+    'align-items:center',
+    'justify-content:center',
+    'gap:4px',
+    'pointer-events:auto',
+    'cursor:pointer',
+    'user-select:none',
+    'touch-action:none'
+  ].join(';');
+  weaponDashBtn.innerHTML = `
+    <span id="web-weapon-icon" style="font-size:13px;line-height:1;">✊</span>
+    <span id="web-weapon-code" style="font-size:11px;font-weight:900;letter-spacing:0.5px;">F</span>
+  `;
+  hud.appendChild(weaponDashBtn);
+
+  const webWeaponIcon = document.getElementById('web-weapon-icon');
+  const webWeaponCode = document.getElementById('web-weapon-code');
+
+  weaponDashBtn.addEventListener(
+    'pointerdown',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const S = GTA7.State;
+      const p = S && S.player;
+      if (!p || p.activeModal || worldMapOpen) return;
+
+      if (typeof GTA7.cycleWeapon === 'function') {
+        GTA7.cycleWeapon();
+      } else if (Array.isArray(p.weapons) && p.weapons.length > 0) {
+        const idx = p.weapons.indexOf(p.currentWeapon || 'fists');
+        p.currentWeapon = p.weapons[(idx + 1) % p.weapons.length];
+      } else {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '5', bubbles: true }));
+      }
+    },
+    { passive: false }
+  );
   // Dedicated Mobile Horn button
   const mobileHornBtn = document.createElement('button');
   mobileHornBtn.id = 'gta7-mobile-horn-btn';
@@ -2910,12 +2998,10 @@ const throwableDash = document.createElement('div');
       armorEl.style.width = `${Math.max(0, Math.min(100, p.armor || 0))}%`;
     }
 
-    setTextIfExists('weapon-info', `WEAPON: ${(p.currentWeapon || 'fists').toUpperCase()}`);
-
-    const throwableInfoEl = document.getElementById('throwable-info');
-    if (throwableInfoEl) {
-      throwableInfoEl.textContent = '';
-      throwableInfoEl.style.display = 'none';
+    const weaponInfoEl = document.getElementById('weapon-info');
+    if (weaponInfoEl) {
+      weaponInfoEl.textContent = '';
+      weaponInfoEl.style.display = 'none';
     }
 
     const tod = Number(S.timeOfDay || 12);
@@ -3119,12 +3205,25 @@ const throwableDash = document.createElement('div');
     } else {
       throwableDash.style.display = 'none';
     }
+const meta = getWeaponMeta(p.currentWeapon);
+    if (webWeaponIcon) webWeaponIcon.textContent = meta.icon;
+    if (webWeaponCode) webWeaponCode.textContent = meta.code;
+    weaponDashBtn.style.borderColor = meta.color;
+    weaponDashBtn.style.color = meta.color;
+    weaponDashBtn.style.display = !p.activeModal && !worldMapOpen ? 'flex' : 'none';
+    weaponDashBtn.style.right = '18px';
+    weaponDashBtn.style.bottom = p.inVehicle
+      ? isMobileLayout()
+        ? '156px'
+        : '236px'
+      : isMobileLayout()
+      ? '208px'
+      : '324px';
 
     if (GTA7.pinBridge) {
       renderPinHud(GTA7.pinBridge.getHudSnapshot());
     }
   }
-
   function animate() {
     requestAnimationFrame(animate);
     try {
