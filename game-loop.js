@@ -3340,7 +3340,7 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    const onFootActive = !p.inVehicle && !p.activeModal && !worldMapOpen;
+    const onFootActive = !isMobileLayout() && !p.inVehicle && !p.activeModal && !worldMapOpen;
     if (onFootActive) {
       const throwables = p.throwables || {};
       const fragCount = Math.max(0, Number(throwables.grenade || 0));
@@ -3362,7 +3362,7 @@ window.GTA7 = window.GTA7 || {};
 
       throwableDash.style.display = 'flex';
       throwableDash.style.right = '18px';
-      throwableDash.style.bottom = isMobileLayout() ? '156px' : '272px';
+      throwableDash.style.bottom = '272px';
     } else {
       throwableDash.style.display = 'none';
     }
