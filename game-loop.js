@@ -598,27 +598,27 @@ window.GTA7 = window.GTA7 || {};
     );
   }
   if (pcWebFragBtn) {
-  pcWebFragBtn.addEventListener(
-    'pointerdown',
-    (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const S = GTA7.State;
-      const p = S && S.player;
-      const inVeh = Boolean(p && p.inVehicle && !p.inVehicle.exploded);
-      if (inVeh) {
-        const audio = GTA7.Audio;
-        if (audio && typeof audio.cycleStation === 'function') audio.cycleStation();
-        else if (audio && typeof audio.nextStation === 'function') audio.nextStation();
-        else if (typeof GTA7.cycleRadio === 'function') GTA7.cycleRadio();
-        else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
-      } else {
-        triggerThrowableFromDash('grenade');
-      }
-    },
-    { passive: false }
-  );
-}
+    pcWebFragBtn.addEventListener(
+      'pointerdown',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const S = GTA7.State;
+        const p = S && S.player;
+        const inVeh = Boolean(p && p.inVehicle && !p.inVehicle.exploded);
+        if (inVeh) {
+          const audio = GTA7.Audio;
+          if (audio && typeof audio.cycleStation === 'function') audio.cycleStation();
+          else if (audio && typeof audio.nextStation === 'function') audio.nextStation();
+          else if (typeof GTA7.cycleRadio === 'function') GTA7.cycleRadio();
+          else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
+        } else {
+          triggerThrowableFromDash('grenade');
+        }
+      },
+      { passive: false }
+    );
+  }
   if (pcWebFlashBtn) {
     pcWebFlashBtn.addEventListener(
       'pointerdown',
@@ -631,7 +631,7 @@ window.GTA7 = window.GTA7 || {};
     );
   }
 
-  // Dedicated Mobile Horn button
+  // Dedicated Mobile Horn button (kept hidden; #mob-btn-map-web handles Horn in vehicles)
   const mobileHornBtn = document.createElement('button');
   mobileHornBtn.id = 'gta7-mobile-horn-btn';
   mobileHornBtn.type = 'button';
@@ -733,29 +733,21 @@ window.GTA7 = window.GTA7 || {};
     const p = GTA7.State && GTA7.State.player;
     const isDrivingMobile =
       isMobileLayout() && Boolean(veh) && !veh.exploded && !worldMapOpen && !(p && p.activeModal);
-    const isEmergency = isEmergencyVehicle(veh);
     const isAirVehicle = Boolean(
       veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
     );
 
-    if (isDrivingMobile) {
-      mobileHornBtn.classList.remove('hidden');
-      mobileHornBtn.style.setProperty('display', 'flex', 'important');
-      mobileHornBtn.style.setProperty('visibility', 'visible', 'important');
-      mobileHornBtn.style.setProperty('opacity', '1', 'important');
-      mobileHornBtn.style.setProperty('right', isEmergency ? '26px' : '68px', 'important');
-      mobileHornBtn.style.setProperty('bottom', '146px', 'important');
-      mobileHornBtn.style.setProperty('z-index', '9999', 'important');
-    } else {
-      mobileHornBtn.classList.add('hidden');
+    // Keep legacy floating horn button hidden (#mob-btn-map-web handles Horn in vehicles)
+    mobileHornBtn.classList.add('hidden');
     mobileHornBtn.style.setProperty('display', 'none', 'important');
-    }
 
+    // Exclude #gta7-mobile-controls so game-loop.js never hides or repositions the dial buttons
     const allButtons = Array.from(document.querySelectorAll('button, [role="button"]')).filter(
       (el) =>
         el !== mobileRadioBtn &&
         el !== mobileHornBtn &&
-        !el.closest('#pc-web-control-panel')
+        !el.closest('#pc-web-control-panel') &&
+        !el.closest('#gta7-mobile-controls')
     );
 
     const findAllBtns = (idPatterns, textPattern, dataKey) =>
@@ -771,40 +763,9 @@ window.GTA7 = window.GTA7 || {};
       findAllBtns(['horn', 'hgrn', 'h-btn'], /horn|hgrn|📯|📢|📣/).forEach((el) => {
         el.style.setProperty('display', 'none', 'important');
       });
-    }
-
-    const sirenBtns = findAllBtns(['siren'], /siren|🚨/);
-    sirenBtns.forEach((sirenBtn) => {
-      const showSiren = isDrivingMobile && isEmergency;
-      if (showSiren) {
-        sirenBtn.dataset.gta7Moved = '1';
-        sirenBtn.style.setProperty('position', 'fixed', 'important');
-        sirenBtn.style.setProperty('top', 'auto', 'important');
-        sirenBtn.style.setProperty('left', 'auto', 'important');
-        sirenBtn.style.setProperty('right', '68px', 'important');
-        sirenBtn.style.setProperty('bottom', '146px', 'important');
-        sirenBtn.style.setProperty('width', '34px', 'important');
-        sirenBtn.style.setProperty('height', '34px', 'important');
-        sirenBtn.style.setProperty('padding', '0', 'important');
-        sirenBtn.style.setProperty('border-radius', '50%', 'important');
-        sirenBtn.style.setProperty('display', 'flex', 'important');
-        sirenBtn.style.setProperty('align-items', 'center', 'important');
-        sirenBtn.style.setProperty('justify-content', 'center', 'important');
-        sirenBtn.style.setProperty(
-          'background',
-          veh.sirenOn ? 'rgba(220,38,38,0.95)' : 'rgba(9,15,34,0.92)',
-          'important'
-        );
-        sirenBtn.style.setProperty('border', '1px solid rgba(248,113,113,0.85)', 'important');
-        sirenBtn.style.setProperty('color', '#fca5a5', 'important');
-        sirenBtn.style.setProperty('z-index', '35', 'important');
-        sirenBtn.style.setProperty('transform', 'none', 'important');
-      } else if (isMobileLayout()) {
-        sirenBtn.style.setProperty('display', 'none', 'important');
-      }
-    });
-
-    if (isMobileLayout()) {
+      findAllBtns(['siren'], /siren|🚨/).forEach((el) => {
+        el.style.setProperty('display', 'none', 'important');
+      });
       findAllBtns(['nade', 'grenade', 'throwable'], /^(nade|grenade|💣)$/i, 'g').forEach((el) => {
         el.style.setProperty('display', isDrivingMobile ? 'none' : '', 'important');
       });
@@ -854,6 +815,7 @@ window.GTA7 = window.GTA7 || {};
         el === mobileHornBtn ||
         el.contains(mobileRadioBtn) ||
         el.closest('#pc-web-control-panel') ||
+        el.closest('#gta7-mobile-controls') ||
         el.closest('#world-map-overlay')
       ) {
         return;
