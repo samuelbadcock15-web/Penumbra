@@ -119,21 +119,23 @@ window.GTA7 = window.GTA7 || {};
       },
       onToast: (msg) => {
         S0.pinBridgeToast = msg;
-        pinToastTimer = 240;
-        const banner = document.getElementById('prompt-banner');
-        if (banner && !S0.player.activeModal) {
-          banner.textContent = msg;
-          banner.classList.remove('hidden');
+        pinToastTimer = 0;
+
+        if (typeof GTA7.speakToast === 'function') {
+          GTA7.speakToast(msg);
+        } else if (GTA7.Audio && typeof GTA7.Audio.speak === 'function') {
+          GTA7.Audio.speak(msg);
+        } else if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(msg);
+          window.speechSynthesis.speak(utter);
         }
-        console.log('[PIN TOAST]', msg);
-      },
-      onLockdown: (ex) => {
-        S0.pinBridgeLockdown = ex;
-        console.warn('[PIN LOCKDOWN]', ex);
-      },
-      onMatAlert: (alert) => {
-        S0.pinBridgeMatAlert = alert;
-        console.warn('[MAT ALERT]', alert);
+
+        const banner = document.getElementById('prompt-banner');
+        if (banner) {
+          banner.textContent = '';
+          banner.classList.add('hidden');
+        }
       }
     });
     renderPinHud(GTA7.pinBridge.getHudSnapshot());
@@ -206,8 +208,7 @@ window.GTA7 = window.GTA7 || {};
     'display:none'
   ].join(';');
   pcWebPanel.innerHTML = `
-    -    <canvas id="pc-web-panel-canvas" width="184" height="184" style="width:184px;height:184px;display:block;"></canvas>
-+    <canvas id="pc-web-panel-canvas" width="196" height="196" style="width:196px;height:196px;display:block;"></canvas>
+    <canvas id="pc-web-panel-canvas" width="196" height="196" style="width:196px;height:196px;display:block;"></canvas>
     <div id="pc-web-actions" style="position:absolute;inset:0;pointer-events:none;">
       <button type="button" data-pc-key="w" title="Throttle / Forward (W)" style="position:absolute;top:6px;left:50%;transform:translateX(-50%);width:28px;height:22px;border-radius:7px;border:1px solid rgba(56,189,248,0.7);background:rgba(9,15,34,0.88);color:#e0f2fe;font-family:monospace;font-size:10px;font-weight:900;pointer-events:auto;cursor:pointer;">W</button>
       <button type="button" data-pc-key="s" title="Reverse / Brake (S)" style="position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:28px;height:22px;border-radius:7px;border:1px solid rgba(56,189,248,0.7);background:rgba(9,15,34,0.88);color:#e0f2fe;font-family:monospace;font-size:10px;font-weight:900;pointer-events:auto;cursor:pointer;">S</button>
@@ -269,19 +270,18 @@ window.GTA7 = window.GTA7 || {};
     'user-select:none'
   ].join(';');
   hud.appendChild(mobileRadioBtn);
-if (!document.getElementById('gta7-controls-bar-kill-style')) {
-    const controlsBarKillStyle = document.createElement('style');
-    controlsBarKillStyle.id = 'gta7-controls-bar-kill-style';
-    controlsBarKillStyle.textContent = `
-      #controls-bar, #controls-hint, #pc-controls-bar, .controls-bar, .controls-hint {
+if (!document.getElementById('gta7-toast-text-kill-style')) {
+    const toastKillStyle = document.createElement('style');
+    toastKillStyle.id = 'gta7-toast-text-kill-style';
+    toastKillStyle.textContent = `
+      #prompt-banner {
         display: none !important;
         visibility: hidden !important;
-      }
-      #gta7-controls-popover.hidden {
-        display: none !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
       }
     `;
-    document.head.appendChild(controlsBarKillStyle);
+    document.head.appendChild(toastKillStyle);
   }
 
   const controlsInfoBtn = document.createElement('button');
