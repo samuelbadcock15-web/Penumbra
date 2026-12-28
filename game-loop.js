@@ -725,12 +725,17 @@ const throwableDash = document.createElement('div');
     const hudTextKillStyle = document.createElement('style');
     hudTextKillStyle.id = 'gta7-hud-text-kill-style';
     hudTextKillStyle.textContent = `
-      #throwable-info, #weapon-info {
-        display: none !important;
-        visibility: hidden !important;
-        opacity: 0 !important;
-      }
-    `;
+  #throwable-info, #weapon-info, #pc-web-toggle-btn {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+  }
+  @media (min-width: 901px) and (pointer: fine) {
+    #health-bar, #armor-bar {
+      display: none !important;
+    }
+  }
+`;
     document.head.appendChild(hudTextKillStyle);
   }
 
@@ -1253,19 +1258,19 @@ const throwableDash = document.createElement('div');
     syncMobileRadioButton();
     positionMobileWebDashButtons(veh);
     drawWebHubDial(
-      mSpeedoCtx,
-      mobileSpeedoCanvas.width,
-      mobileSpeedoCanvas.height,
-      68,
-      30,
-      veh,
-      mph,
-      engLv,
-      topMph,
-      hpColor,
-      false
-    );
-  }
+  pcWebCtx,
+  pcWebCanvas.width,
+  pcWebCanvas.height,
+  78,
+  32,
+  veh,
+  mph,
+  engLv,
+  topMph,
+  hpColor,
+  true,
+  p
+);
 
   function updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor) {
     if (isMobileLayout() || worldMapOpen || (p && p.activeModal)) {
