@@ -268,7 +268,20 @@ window.GTA7 = window.GTA7 || {};
     'user-select:none'
   ].join(';');
   hud.appendChild(mobileRadioBtn);
-
+if (!document.getElementById('gta7-controls-bar-kill-style')) {
+    const controlsBarKillStyle = document.createElement('style');
+    controlsBarKillStyle.id = 'gta7-controls-bar-kill-style';
+    controlsBarKillStyle.textContent = `
+      #controls-bar, #controls-hint, #pc-controls-bar, .controls-bar, .controls-hint {
+        display: none !important;
+        visibility: hidden !important;
+      }
+      #gta7-controls-popover.hidden {
+        display: none !important;
+      }
+    `;
+    document.head.appendChild(controlsBarKillStyle);
+  }
   function triggerVehicleHorn(down) {
     const audio = GTA7.Audio || {};
     if (down) {
