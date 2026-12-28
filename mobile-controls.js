@@ -361,38 +361,59 @@ window.GTA7 = window.GTA7 || {};
         display: flex;
       }
 
-      #mob-siren-web {
+      #mob-btn-nade-se {
         position: absolute;
-        top: 80px;
-        left: 26px;
+        bottom: 18px;
+        right: 18px;
         z-index: 4;
-        width: 24px;
-        height: 24px;
+        width: 28px;
+        height: 28px;
         padding: 0;
         border-radius: 50%;
-        border: 1.5px solid rgba(248, 113, 113, 0.85);
-        background: rgba(15, 23, 42, 0.94);
+        border: 1.5px solid rgba(248, 113, 113, 0.9);
+        background: rgba(9, 15, 34, 0.94);
         color: #fca5a5;
-        font-size: 11px;
+        font-size: 13px;
         line-height: 1;
-        display: none;
+        display: flex;
         align-items: center;
         justify-content: center;
         pointer-events: auto;
         touch-action: manipulation;
-        box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
+        box-shadow: 0 0 10px rgba(248, 113, 113, 0.45);
       }
-      #mob-siren-web.show {
+      #mob-btn-nade-se:active,
+      #mob-btn-nade-se.active {
+        background: rgba(239, 68, 68, 0.95);
+        color: #fff;
+        transform: scale(0.9);
+      }
+
+      #mob-btn-flash-sw {
+        position: absolute;
+        bottom: 18px;
+        left: 18px;
+        z-index: 4;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1.5px solid rgba(250, 204, 21, 0.9);
+        background: rgba(9, 15, 34, 0.94);
+        color: #fde047;
+        font-size: 13px;
+        line-height: 1;
         display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
       }
-      #mob-siren-web.active-siren {
-        background: rgba(220, 38, 38, 0.95);
-        border-color: #ffffff;
-        color: #ffffff;
-        box-shadow: 0 0 12px rgba(239, 68, 68, 0.9);
-      }
-      #mob-siren-web:active,
-      #mob-siren-web.pressed {
+      #mob-btn-flash-sw:active,
+      #mob-btn-flash-sw.active {
+        background: rgba(250, 204, 21, 0.95);
+        color: #090d16;
         transform: scale(0.9);
       }
 
@@ -519,16 +540,6 @@ window.GTA7 = window.GTA7 || {};
         color: #090d16;
       }
 
-      #mob-btn-grenade {
-        left: 152px;
-        bottom: 26px;
-        width: 50px;
-        height: 50px;
-        background: rgba(249, 115, 22, 0.88);
-        border-color: #fdba74;
-        font-size: 10px;
-      }
-
       #mob-btn-alt-up {
         left: 152px;
         bottom: 162px;
@@ -641,7 +652,8 @@ window.GTA7 = window.GTA7 || {};
         <button id="mob-radio-web" aria-label="Radio">📻</button>
         <div id="mob-n2o-level-web" aria-label="N2O Level">N0</div>
         <div id="mob-engine-light-web" aria-label="Engine Level">L0</div>
-        <button id="mob-siren-web" aria-label="Emergency Siren" title="Toggle Siren">🚨</button>
+        <button id="mob-btn-nade-se" title="Frag Grenade (G)">💣</button>
+        <button id="mob-btn-flash-sw" title="Flashbang (G)">⚡</button>
         <div class="mob-web-arrow" id="mob-arrow-left">◄</div>
         <div class="mob-web-arrow" id="mob-arrow-right">►</div>
         <div id="mob-joy-knob"></div>
@@ -654,7 +666,6 @@ window.GTA7 = window.GTA7 || {};
         <button class="mob-btn" id="mob-btn-q">Q</button>
         <button class="mob-btn" id="mob-btn-e">E</button>
         <button class="mob-btn" id="mob-btn-interact">USE /<br/>CAR</button>
-        <button class="mob-btn" id="mob-btn-grenade">NADE</button>
         <button class="mob-btn" id="mob-btn-alt-up">UP</button>
         <button class="mob-btn" id="mob-btn-alt-down">DN</button>
       </div>
@@ -708,7 +719,8 @@ window.GTA7 = window.GTA7 || {};
     const radioWebBtn = document.getElementById('mob-radio-web');
     const n2oLevelEl = document.getElementById('mob-n2o-level-web');
     const engineLightEl = document.getElementById('mob-engine-light-web');
-    const sirenWebBtn = document.getElementById('mob-siren-web');
+    const nadeSeBtn = document.getElementById('mob-btn-nade-se');
+    const flashSwBtn = document.getElementById('mob-btn-flash-sw');
     const speedoLayer = document.getElementById('mob-web-speedo-layer');
 
     function getNitroColor(pct) {
@@ -826,7 +838,6 @@ window.GTA7 = window.GTA7 || {};
           n2oLevelEl.classList.remove('show');
           n2oLevelEl.textContent = 'N0';
         }
-        if (sirenWebBtn) sirenWebBtn.classList.remove('show', 'active-siren');
         updateWebSpeedoOverlay(null, 0, 100, '#22c55e', false, 0);
         return;
       }
@@ -856,12 +867,6 @@ window.GTA7 = window.GTA7 || {};
           n2oLevelEl.classList.remove('show');
           n2oLevelEl.textContent = 'N0';
         }
-      }
-
-      if (sirenWebBtn) {
-        const isEmergency = v.type === 'police' || v.type === 'ambulance';
-        sirenWebBtn.classList.toggle('show', isEmergency);
-        sirenWebBtn.classList.toggle('active-siren', Boolean(isEmergency && v.sirenOn));
       }
 
       const maxHp = v.maxHp || 130;
@@ -1144,6 +1149,28 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
+    function triggerMobileThrowable(type) {
+      const p = S.player;
+      if (!p || p.inVehicle || p.activeModal) return;
+      p.throwables = p.throwables || {};
+      const count = Number(p.throwables[type] || 0);
+      if (count <= 0) return;
+
+      p.currentThrowable = type;
+      if (typeof GTA7.throwThrowable === 'function') {
+        GTA7.throwThrowable(type);
+      } else if (typeof GTA7.useThrowable === 'function') {
+        GTA7.useThrowable(type);
+      } else if (type === 'grenade' && typeof GTA7.throwGrenade === 'function') {
+        GTA7.throwGrenade();
+      } else {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
+      }
+      if (Number(p.throwables[type] || 0) === count) {
+        p.throwables[type] = Math.max(0, count - 1);
+      }
+    }
+
     function isArmed() {
       const w = S.player && S.player.currentWeapon;
       return Boolean(w && w !== 'fists');
@@ -1187,7 +1214,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     joyZone.addEventListener('touchstart', (e) => {
-      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web, #mob-radio-web, #mob-siren-web')) return;
+      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web, #mob-radio-web, #mob-btn-nade-se, #mob-btn-flash-sw')) return;
       e.preventDefault();
       if (joyTouchId === null) {
         const t = e.changedTouches[0];
@@ -1445,15 +1472,8 @@ window.GTA7 = window.GTA7 || {};
       }
     });
 
-    bindTap('mob-siren-web', () => {
-      const p = S.player;
-      if (!p || !p.inVehicle) return;
-      if (typeof GTA7.toggleEmergencySiren === 'function') {
-        GTA7.toggleEmergencySiren(p.inVehicle);
-      } else if (p.inVehicle.type === 'police' || p.inVehicle.type === 'ambulance') {
-        p.inVehicle.sirenOn = !p.inVehicle.sirenOn;
-      }
-    });
+    bindTap('mob-btn-nade-se', () => triggerMobileThrowable('grenade'));
+    bindTap('mob-btn-flash-sw', () => triggerMobileThrowable('flash'));
 
     let qFireInterval = null;
     const qBtn = document.getElementById('mob-btn-q');
@@ -1521,9 +1541,6 @@ window.GTA7 = window.GTA7 || {};
       }
       if (typeof GTA7.handleInteract === 'function') GTA7.handleInteract();
     });
-    bindTap('mob-btn-grenade', () => {
-      if (typeof GTA7.throwGrenade === 'function') GTA7.throwGrenade();
-    });
 
     bindHoldKey('mob-btn-alt-up', 'q');
     bindHoldKey('mob-btn-alt-down', 'e');
@@ -1571,7 +1588,22 @@ window.GTA7 = window.GTA7 || {};
       qBtn.textContent = armed ? 'Q 🔥' : 'Q';
       eBtn.textContent = armed ? 'E 🔥' : 'E';
 
-      if (p.inVehicle && !p.inVehicle.exploded) {
+      const inVeh = Boolean(p.inVehicle && !p.inVehicle.exploded);
+      const fragCount = Math.max(0, Number((p.throwables && p.throwables.grenade) || 0));
+      const flashCount = Math.max(0, Number((p.throwables && p.throwables.flash) || 0));
+
+      if (nadeSeBtn) {
+        nadeSeBtn.style.display = inVeh ? 'none' : 'flex';
+        nadeSeBtn.style.opacity = fragCount > 0 ? '1' : '0.45';
+        nadeSeBtn.title = `Frag (${fragCount}) — G`;
+      }
+      if (flashSwBtn) {
+        flashSwBtn.style.display = inVeh ? 'none' : 'flex';
+        flashSwBtn.style.opacity = flashCount > 0 ? '1' : '0.45';
+        flashSwBtn.title = `Flashbang (${flashCount}) — G`;
+      }
+
+      if (inVeh) {
         const isAir = ['plane', 'jet', 'helicopter'].includes(p.inVehicle.type);
         const isEmergency = p.inVehicle.type === 'police' || p.inVehicle.type === 'ambulance';
         const n2oInfo = getVehicleNitroInfo(p.inVehicle);
@@ -1625,11 +1657,6 @@ window.GTA7 = window.GTA7 || {};
           mapWebBtn.title = 'Map';
           mapWebBtn.style.borderColor = 'rgba(56, 189, 248, 0.85)';
         }
-      }
-
-      if (sirenWebBtn) {
-        sirenWebBtn.classList.remove('show', 'active-siren');
-        sirenWebBtn.style.display = 'none';
       }
     }, 120);
   }
