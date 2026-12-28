@@ -1258,19 +1258,49 @@ const throwableDash = document.createElement('div');
     syncMobileRadioButton();
     positionMobileWebDashButtons(veh);
     drawWebHubDial(
-  pcWebCtx,
-  pcWebCanvas.width,
-  pcWebCanvas.height,
-  78,
-  32,
-  veh,
-  mph,
-  engLv,
-  topMph,
-  hpColor,
-  true,
-  p
-);
+      mSpeedoCtx,
+      mobileSpeedoCanvas.width,
+      mobileSpeedoCanvas.height,
+      68,
+      30,
+      veh,
+      mph,
+      engLv,
+      topMph,
+      hpColor,
+      false
+    );
+  }
+
+  function updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor) {
+    if (isMobileLayout() || worldMapOpen || (p && p.activeModal)) {
+      pcWebPanel.style.display = 'none';
+      return;
+    }
+
+    pcWebPanel.style.display = 'block';
+    if (pcWebSirenBtn) {
+      const showSiren = Boolean(veh && isEmergencyVehicle(veh));
+      pcWebSirenBtn.style.display = showSiren ? 'flex' : 'none';
+      pcWebSirenBtn.style.background =
+        showSiren && veh.sirenOn ? 'rgba(220,38,38,0.95)' : 'rgba(15,23,42,0.9)';
+    }
+
+    drawWebHubDial(
+      pcWebCtx,
+      pcWebCanvas.width,
+      pcWebCanvas.height,
+      78,
+      32,
+      veh,
+      mph,
+      engLv,
+      topMph,
+      hpColor,
+      true,
+      p
+    );
+  }
 
   function updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor) {
     if (isMobileLayout() || worldMapOpen || (p && p.activeModal)) {
