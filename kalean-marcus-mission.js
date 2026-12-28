@@ -395,7 +395,7 @@ window.GTA7 = window.GTA7 || {};
           };
           if (typeof p.money === 'number') p.money += 500;
           showMissionRadio(
-            'Officer Marcus Vance is in the ride! Plus $500. Radio alert: Kane’s crew has hostages and plans to plant a device at Starlight Plaza to reset city-wide self-exclusion records!',
+            '+ $500. Radio alert: Kane’s crew has hostages and plans to plant a device at Starlight Plaza to reset city-wide self-exclusion records!',
             true
           );
         } else if (p.inVehicle && Mission.started) {
