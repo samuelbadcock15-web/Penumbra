@@ -1367,18 +1367,69 @@ window.GTA7 = window.GTA7 || {};
       jumpWebBtnEl.addEventListener('mouseleave', releaseJumpOrChute);
     }
 
+    const recycleBtn = document.getElementById('mob-btn-recycle-wpn');
+    const mapWebBtn = document.getElementById('mob-btn-map-web');
+
     bindTap('mob-btn-recycle-wpn', () => {
       const p = S.player;
       if (!p) return;
+
+      if (p.inVehicle && !p.inVehicle.exploded) {
+        const v = p.inVehicle;
+        if (typeof GTA7.toggleEmergencySiren === 'function') {
+          GTA7.toggleEmergencySiren(v);
+        } else if (v.type === 'police' || v.type === 'ambulance') {
+          v.sirenOn = !v.sirenOn;
+        }
+        return;
+      }
+
       const list = p.weapons && p.weapons.length ? p.weapons : ['fists'];
       const next = (list.indexOf(p.currentWeapon) + 1) % list.length;
       p.currentWeapon = list[next];
     });
 
-    bindTap('mob-btn-map-web', () => {
-      resetAllMovementInputs();
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
-    });
+    if (mapWebBtn) {
+      let hornActive = false;
+
+      const onMapOrHornDown = (e) => {
+        e.preventDefault();
+        mapWebBtn.classList.add('active');
+        const p = S.player;
+
+        if (p && p.inVehicle && !p.inVehicle.exploded) {
+          hornActive = true;
+          const audio = GTA7.Audio || {};
+          if (typeof audio.playHorn === 'function') audio.playHorn();
+          else if (typeof audio.honk === 'function') audio.honk();
+          else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+          return;
+        }
+
+        resetAllMovementInputs();
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true })
+        );
+      };
+
+      const onMapOrHornUp = (e) => {
+        e.preventDefault();
+        mapWebBtn.classList.remove('active');
+        if (hornActive) {
+          hornActive = false;
+          const audio = GTA7.Audio || {};
+          if (typeof audio.stopHorn === 'function') audio.stopHorn();
+          else window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
+        }
+      };
+
+      mapWebBtn.addEventListener('touchstart', onMapOrHornDown, { passive: false });
+      mapWebBtn.addEventListener('touchend', onMapOrHornUp, { passive: false });
+      mapWebBtn.addEventListener('touchcancel', onMapOrHornUp, { passive: false });
+      mapWebBtn.addEventListener('mousedown', onMapOrHornDown);
+      mapWebBtn.addEventListener('mouseup', onMapOrHornUp);
+      mapWebBtn.addEventListener('mouseleave', onMapOrHornUp);
+    }
 
     bindTap('mob-btn-mute-web', () => {
       if (GTA7.Audio && typeof GTA7.Audio.toggleMute === 'function') {
@@ -1520,8 +1571,9 @@ window.GTA7 = window.GTA7 || {};
       qBtn.textContent = armed ? 'Q 🔥' : 'Q';
       eBtn.textContent = armed ? 'E 🔥' : 'E';
 
-      if (p.inVehicle) {
+      if (p.inVehicle && !p.inVehicle.exploded) {
         const isAir = ['plane', 'jet', 'helicopter'].includes(p.inVehicle.type);
+        const isEmergency = p.inVehicle.type === 'police' || p.inVehicle.type === 'ambulance';
         const n2oInfo = getVehicleNitroInfo(p.inVehicle);
         if (!n2oInfo.hasCharge) {
           S.mobileNitroHeld = false;
@@ -1531,6 +1583,23 @@ window.GTA7 = window.GTA7 || {};
         altUpBtn.style.display = isAir ? 'flex' : 'none';
         altDnBtn.style.display = isAir ? 'flex' : 'none';
         hornBtn.style.display = 'inline-block';
+
+        if (recycleBtn) {
+          recycleBtn.textContent = '🚨';
+          recycleBtn.title = isEmergency ? 'Toggle Siren' : 'No Siren';
+          recycleBtn.style.opacity = isEmergency ? '1' : '0.4';
+          recycleBtn.style.borderColor =
+            isEmergency && p.inVehicle.sirenOn ? '#ef4444' : '#38bdf8';
+          recycleBtn.style.background =
+            isEmergency && p.inVehicle.sirenOn
+              ? 'rgba(220, 38, 38, 0.95)'
+              : 'rgba(9, 15, 34, 0.92)';
+        }
+        if (mapWebBtn) {
+          mapWebBtn.textContent = '📯';
+          mapWebBtn.title = 'Horn';
+          mapWebBtn.style.borderColor = '#4ade80';
+        }
       } else if (p.isFreefalling) {
         interactBtn.innerHTML = p.parachuteOpen ? 'DROP<br/>CHUTE' : 'OPEN<br/>CHUTE';
         jumpWebBtn.textContent = p.parachuteOpen ? 'FALL' : 'CHUTE';
@@ -1543,6 +1612,24 @@ window.GTA7 = window.GTA7 || {};
         altUpBtn.style.display = 'none';
         altDnBtn.style.display = 'none';
         hornBtn.style.display = 'none';
+
+        if (recycleBtn) {
+          recycleBtn.textContent = '♻';
+          recycleBtn.title = 'Cycle Weapon';
+          recycleBtn.style.opacity = '1';
+          recycleBtn.style.borderColor = '#38bdf8';
+          recycleBtn.style.background = 'rgba(9, 15, 34, 0.92)';
+        }
+        if (mapWebBtn) {
+          mapWebBtn.textContent = '🗺️';
+          mapWebBtn.title = 'Map';
+          mapWebBtn.style.borderColor = 'rgba(56, 189, 248, 0.85)';
+        }
+      }
+
+      if (sirenWebBtn) {
+        sirenWebBtn.classList.remove('show', 'active-siren');
+        sirenWebBtn.style.display = 'none';
       }
     }, 120);
   }
