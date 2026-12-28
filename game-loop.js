@@ -598,16 +598,27 @@ window.GTA7 = window.GTA7 || {};
     );
   }
   if (pcWebFragBtn) {
-    pcWebFragBtn.addEventListener(
-      'pointerdown',
-      (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+  pcWebFragBtn.addEventListener(
+    'pointerdown',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const S = GTA7.State;
+      const p = S && S.player;
+      const inVeh = Boolean(p && p.inVehicle && !p.inVehicle.exploded);
+      if (inVeh) {
+        const audio = GTA7.Audio;
+        if (audio && typeof audio.cycleStation === 'function') audio.cycleStation();
+        else if (audio && typeof audio.nextStation === 'function') audio.nextStation();
+        else if (typeof GTA7.cycleRadio === 'function') GTA7.cycleRadio();
+        else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
+      } else {
         triggerThrowableFromDash('grenade');
-      },
-      { passive: false }
-    );
-  }
+      }
+    },
+    { passive: false }
+  );
+}
   if (pcWebFlashBtn) {
     pcWebFlashBtn.addEventListener(
       'pointerdown',
@@ -3387,25 +3398,43 @@ window.GTA7 = window.GTA7 || {};
     weaponDashBtn.style.display = 'none';
 
     const showPcMiniTools = !isMobileLayout() && !p.activeModal && !worldMapOpen;
+    const inVeh = Boolean(p.inVehicle && !p.inVehicle.exploded);
     const meta = getWeaponMeta(p.currentWeapon);
     const fragCount = Math.max(0, Number((p.throwables && p.throwables.grenade) || 0));
     const flashCount = Math.max(0, Number((p.throwables && p.throwables.flash) || 0));
 
     if (pcWebWeaponBtn) {
-      pcWebWeaponBtn.style.display = showPcMiniTools && !p.inVehicle ? 'flex' : 'none';
+      pcWebWeaponBtn.style.display = showPcMiniTools && !inVeh ? 'flex' : 'none';
       pcWebWeaponBtn.textContent = meta.icon;
       pcWebWeaponBtn.style.borderColor = meta.color;
       pcWebWeaponBtn.title = `Weapon: ${meta.code} (1-5)`;
     }
     if (pcWebFragBtn) {
-      pcWebFragBtn.style.display = showPcMiniTools && !p.inVehicle ? 'flex' : 'none';
-      pcWebFragBtn.style.opacity = fragCount > 0 ? '1' : '0.45';
-      pcWebFragBtn.style.boxShadow =
-        p.currentThrowable === 'grenade' ? '0 0 8px rgba(248,113,113,0.75)' : 'none';
-      pcWebFragBtn.title = `Frag (${fragCount}) — G`;
+      pcWebFragBtn.style.display = showPcMiniTools ? 'flex' : 'none';
+      if (inVeh) {
+        const radioOff = isRadioOff();
+        pcWebFragBtn.textContent = radioOff ? 'OFF' : '📻';
+        pcWebFragBtn.style.fontSize = radioOff ? '8px' : '10px';
+        pcWebFragBtn.style.opacity = radioOff ? '0.45' : '1';
+        pcWebFragBtn.style.filter = radioOff ? 'grayscale(1)' : 'none';
+        pcWebFragBtn.style.borderColor = radioOff
+          ? 'rgba(148,163,184,0.65)'
+          : 'rgba(56,189,248,0.85)';
+        pcWebFragBtn.style.boxShadow = radioOff ? 'none' : '0 0 8px rgba(56,189,248,0.65)';
+        pcWebFragBtn.title = radioOff ? 'Radio OFF — Click / V to tune' : 'Radio ON — Click / V to cycle';
+      } else {
+        pcWebFragBtn.textContent = '💣';
+        pcWebFragBtn.style.fontSize = '10px';
+        pcWebFragBtn.style.filter = 'none';
+        pcWebFragBtn.style.opacity = fragCount > 0 ? '1' : '0.45';
+        pcWebFragBtn.style.borderColor = 'rgba(248,113,113,0.85)';
+        pcWebFragBtn.style.boxShadow =
+          p.currentThrowable === 'grenade' ? '0 0 8px rgba(248,113,113,0.75)' : 'none';
+        pcWebFragBtn.title = `Frag (${fragCount}) — G`;
+      }
     }
     if (pcWebFlashBtn) {
-      pcWebFlashBtn.style.display = showPcMiniTools && !p.inVehicle ? 'flex' : 'none';
+      pcWebFlashBtn.style.display = showPcMiniTools && !inVeh ? 'flex' : 'none';
       pcWebFlashBtn.style.opacity = flashCount > 0 ? '1' : '0.45';
       pcWebFlashBtn.style.boxShadow =
         p.currentThrowable === 'flash' ? '0 0 8px rgba(250,204,21,0.75)' : 'none';
