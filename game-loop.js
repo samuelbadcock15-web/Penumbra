@@ -731,10 +731,7 @@ const throwableDash = document.createElement('div');
         opacity: 0 !important;
       }
       @media (min-width: 901px) {
-        #health-bar, #armor-bar,
-        #health-container, #armor-container,
-        #hud-vitals, #vitals-hud, #vitals,
-        .health-bar, .armor-bar, .vitals-panel {
+        #health-bar, #armor-bar {
           display: none !important;
           visibility: hidden !important;
         }
@@ -3012,7 +3009,16 @@ const throwableDash = document.createElement('div');
     if (armorEl) {
       armorEl.style.width = `${Math.max(0, Math.min(100, p.armor || 0))}%`;
     }
-
+const vitalsBox =
+      (healthEl && (healthEl.closest('[id*="health"], [id*="vital"], [id*="stat"], [class*="health"], [class*="vital"], [class*="stat"]') || healthEl.parentElement)) ||
+      (armorEl && armorEl.parentElement);
+    if (vitalsBox && vitalsBox !== hud && vitalsBox !== document.body) {
+      if (!isMobileLayout()) {
+        vitalsBox.style.setProperty('display', 'none', 'important');
+      } else {
+        vitalsBox.style.removeProperty('display');
+      }
+    }
     const weaponInfoEl = document.getElementById('weapon-info');
     if (weaponInfoEl) {
       weaponInfoEl.textContent = '';
