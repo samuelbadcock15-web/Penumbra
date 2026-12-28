@@ -282,6 +282,78 @@ if (!document.getElementById('gta7-controls-bar-kill-style')) {
     `;
     document.head.appendChild(controlsBarKillStyle);
   }
+
+  const controlsInfoBtn = document.createElement('button');
+  controlsInfoBtn.id = 'gta7-controls-info-btn';
+  controlsInfoBtn.type = 'button';
+  controlsInfoBtn.title = 'PC Controls';
+  controlsInfoBtn.textContent = 'i';
+  controlsInfoBtn.style.cssText = [
+    'position:fixed',
+    'top:14px',
+    'right:56px',
+    'width:30px',
+    'height:30px',
+    'border-radius:999px',
+    'border:1px solid rgba(56,189,248,0.85)',
+    'background:rgba(9,15,34,0.92)',
+    'color:#e0f2fe',
+    'font-family:monospace',
+    'font-size:13px',
+    'font-weight:900',
+    'z-index:45',
+    'cursor:pointer',
+    'display:flex',
+    'align-items:center',
+    'justify-content:center'
+  ].join(';');
+  hud.appendChild(controlsInfoBtn);
+
+  const controlsPopover = document.createElement('div');
+  controlsPopover.id = 'gta7-controls-popover';
+  controlsPopover.className = 'hidden';
+  controlsPopover.style.cssText = [
+    'position:fixed',
+    'top:52px',
+    'right:18px',
+    'width:320px',
+    'max-width:92vw',
+    'padding:10px 12px',
+    'border-radius:10px',
+    'border:1px solid rgba(56,189,248,0.75)',
+    'background:rgba(7,12,23,0.95)',
+    'color:#e2e8f0',
+    'font-family:monospace',
+    'font-size:11px',
+    'line-height:1.45',
+    'z-index:46',
+    'pointer-events:auto'
+  ].join(';');
+  controlsPopover.innerHTML = `
+    <div style="font-weight:900;color:#7dd3fc;margin-bottom:4px;">PC CONTROLS</div>
+    <div>WASD: Move / Drive • R: Interact / Enter / Chute</div>
+    <div>P: Phone • Q/E: Punch/Kick or Air Alt • Click/F: Shoot</div>
+    <div>G: Throw Grenade ([5] Type) • 1-5: Weapons</div>
+    <div>V/H/M: Radio / Horn / Mute • TAB: Map</div>
+  `;
+  hud.appendChild(controlsPopover);
+
+  controlsInfoBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    controlsPopover.classList.toggle('hidden');
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (
+      !controlsPopover.classList.contains('hidden') &&
+      !controlsPopover.contains(e.target) &&
+      e.target !== controlsInfoBtn
+    ) {
+      controlsPopover.classList.add('hidden');
+    }
+  });
+
   function triggerVehicleHorn(down) {
     const audio = GTA7.Audio || {};
     if (down) {
