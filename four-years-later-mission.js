@@ -496,8 +496,11 @@ window.GTA7 = window.GTA7 || {};
     Story.casinoBeacon = beaconGroup;
   }
 
-  function updateCrowdCheers() {
+  function updateCrowdCheers(p) {
     const S = GTA7.State;
+    const veh = p && p.inVehicle && !p.inVehicle.exploded ? p.inVehicle : null;
+    const vehSpeed = veh ? Math.abs(veh.speed || 0) : 0;
+
     for (let i = Story.crowdMeshes.length - 1; i >= 0; i--) {
       const c = Story.crowdMeshes[i];
       if (!c || !c.mesh) continue;
@@ -512,6 +515,18 @@ window.GTA7 = window.GTA7 || {};
         if (!stillInWorld) Story.crowdMeshes.splice(i, 1);
         continue;
       }
+
+      if (
+        veh &&
+        vehSpeed >= 0.08 &&
+        Math.abs((veh.y || 0) - (c.baseY || 0)) < 4 &&
+        Math.hypot((veh.x || 0) - c.baseX, (veh.z || 0) - c.baseZ) < 6.5 &&
+        typeof GTA7.knockDownPedestrian === 'function'
+      ) {
+        GTA7.knockDownPedestrian(ped, veh.yaw || 0, true, veh.x, veh.z);
+        continue;
+      }
+
       ped.x = c.baseX;
       ped.y = c.baseY;
       ped.z = c.baseZ;
@@ -599,7 +614,7 @@ window.GTA7 = window.GTA7 || {};
       if (!Story.casinoBeacon) {
         spawnRoyalMirageCasinoBeacon(S.scene);
       }
-      updateCrowdCheers();
+      updateCrowdCheers(p);
       updateCarEntryRadioTrigger(p);
       updateInitialMShift(S, p);
     }
