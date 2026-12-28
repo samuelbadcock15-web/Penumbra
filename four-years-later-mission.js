@@ -282,15 +282,17 @@ window.GTA7 = window.GTA7 || {};
     return g;
   }
 
-  // Hide any duplicate arm objects if a rig ever attaches more than 2 arms
+  // Hide any duplicate arm objects while preserving sub-rigs (e.g. backPocketGearRig)
   function dedupeExtraArms(mesh) {
     const rig = mesh && mesh.userData && mesh.userData.rig;
     if (!rig) return;
     const kept = new Set([rig.leftArm, rig.rightArm].filter(Boolean));
     const extra = [];
     mesh.traverse((obj) => {
+      if (kept.has(obj)) return;
       const name = (obj.name || '').toLowerCase();
-      if ((name.includes('arm') || obj.userData?.isArm) && !kept.has(obj)) {
+      if (name.includes('pocket') || name.includes('gear') || name.includes('rig')) return;
+      if (name.includes('arm') || obj.userData?.isArm) {
         extra.push(obj);
       }
     });
@@ -301,6 +303,10 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function removeExistingCrowd(scene, S) {
+    const keepMeshes = new Set(
+      (Story.crowdMeshes || []).map((c) => c && c.mesh).filter(Boolean)
+    );
+
     if (Array.isArray(Story.crowdMeshes)) {
       for (const c of Story.crowdMeshes) {
         if (c && c.mesh && c.mesh.parent) c.mesh.parent.remove(c.mesh);
@@ -315,6 +321,19 @@ window.GTA7 = window.GTA7 || {};
       }
     }
     Story.crowdMeshes = [];
+
+    if (S && Array.isArray(S.pedestrians)) {
+      for (let i = S.pedestrians.length - 1; i >= 0; i--) {
+        const ped = S.pedestrians[i];
+        if (!ped) continue;
+        const looksLikeCrowd =
+          ped.isCheeringCrowd || /cheer|crowd|fan/i.test(`${ped.id || ''} ${ped.name || ''}`);
+        if (looksLikeCrowd && !keepMeshes.has(ped.mesh)) {
+          if (ped.mesh && ped.mesh.parent) ped.mesh.parent.remove(ped.mesh);
+          S.pedestrians.splice(i, 1);
+        }
+      }
+    }
 
     if (scene && typeof scene.traverse === 'function') {
       const toRemove = [];
@@ -493,6 +512,9 @@ window.GTA7 = window.GTA7 || {};
         if (!stillInWorld) Story.crowdMeshes.splice(i, 1);
         continue;
       }
+      ped.x = c.baseX;
+      ped.y = c.baseY;
+      ped.z = c.baseZ;
       c.phase += 0.28;
       c.mesh.position.set(c.baseX, c.baseY + Math.abs(Math.sin(c.phase)) * 0.35, c.baseZ);
       const rig = c.mesh.userData && c.mesh.userData.rig;
