@@ -1084,7 +1084,6 @@ window.GTA7 = window.GTA7 || {};
     baton.name = `fallenGuardBaton_${Mission.droppedBatons.length}`;
     S.scene.add(baton);
     Mission.droppedBatons.push({ mesh: baton, x: worldX, z: worldZ, collected: false });
-    showBanner('Guard down! Walk over the glowing BATON (or click interact) to pick it up.', '#facc15', true);
   }
 
   function collectGuardBaton(p, idx) {
@@ -1098,7 +1097,6 @@ window.GTA7 = window.GTA7 || {};
       p.meleeWeapon = 'guard_baton';
       p.weapon = 'GUARD_BATON';
     }
-    showBanner('PICKED UP GUARD BATON! Heavy hits vs shield guards.', '#4ade80', true);
   }
 
   function clearPrisonForceField() {
