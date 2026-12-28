@@ -337,7 +337,15 @@ if (!document.getElementById('gta7-controls-bar-kill-style')) {
     <div>V/H/M: Radio / Horn / Mute • TAB: Map</div>
   `;
   hud.appendChild(controlsPopover);
+controlsInfoBtn.style.zIndex = '9998';
+  controlsInfoBtn.style.touchAction = 'manipulation';
+  controlsPopover.style.zIndex = '9999';
 
+  function syncControlsPopover() {
+    const isHidden = controlsPopover.classList.contains('hidden');
+    controlsPopover.style.setProperty('display', isHidden ? 'none' : 'block', 'important');
+  }
+  syncControlsPopover();
   controlsInfoBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
