@@ -3469,5 +3469,14 @@ window.GTA7 = window.GTA7 || {};
     console.error('GTA7 initWorld error:', err);
   }
 
+  const initPlayer = GTA7.State && GTA7.State.player;
+  if (initPlayer && !GTA7.State._seededThrowables) {
+    GTA7.State._seededThrowables = true;
+    initPlayer.throwables = initPlayer.throwables || {};
+    if (typeof initPlayer.throwables.grenade !== 'number') {
+      initPlayer.throwables.grenade = 3;
+    }
+  }
   animate();
+})();
 })();
