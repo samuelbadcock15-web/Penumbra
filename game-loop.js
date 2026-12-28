@@ -2889,7 +2889,6 @@ window.GTA7 = window.GTA7 || {};
       lastSeenEngineTier = engLv;
       lastSeenN2oTier = currentN2oLv;
 
-      // Dash dial already displays ENG/MPH/TOP/N2O; keep aircraft ALT only if flying
       const vehInfoEl = document.getElementById('vehicle-info');
       if (vehInfoEl) {
         if (isAir) {
@@ -2949,17 +2948,12 @@ window.GTA7 = window.GTA7 || {};
         engineBadge.style.display = 'none';
         updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor);
       }
-    } else {
+      } else {
       const vehInfoEl = document.getElementById('vehicle-info');
-      if (vehInfoEl) vehInfoEl.style.display = '';
-      setTextIfExists(
-        'vehicle-info',
-        p.isFreefalling
-          ? `${p.parachuteOpen ? 'PARACHUTE GLIDING' : 'FREEFALL [R: CHUTE]'} • ALT ${altFeet} FT`
-          : p.isSwimming
-          ? 'SWIMMING'
-          : 'ON FOOT'
-      );
+      if (vehInfoEl) {
+        vehInfoEl.textContent = '';
+        vehInfoEl.style.display = 'none';
+      }
 
       lastSeenEngineTier = null;
       lastSeenN2oTier = null;
