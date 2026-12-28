@@ -24,7 +24,7 @@ window.GTA7 = window.GTA7 || {};
     freeRoamUnlocked: false,
     extractX: FINALE_CONFIG.towerX,
     extractZ: FINALE_CONFIG.towerZ,
-    phase: 'idle', // idle | heli_escort | lift_approach | lift_riding | victor_boss | rescue_maya | roof_siege | extract_hold | epilogue | free_roam
+    phase: 'idle', // idle | lift_approach | lift_riding | victor_boss | rescue_maya | roof_siege | extract_hold | epilogue | free_roam
     liftY: 0,
     liftTargetY: 0,
     liftState: 'ground', // ground | moving | mid | roof
@@ -37,9 +37,6 @@ window.GTA7 = window.GTA7 || {};
     holdRemaining: FINALE_CONFIG.holdSeconds,
     danteCalled: false,
     danteArrived: false,
-    heliX: 630,
-    heliY: 44,
-    heliZ: -310,
     bannerTimer: 0,
     lastBannerText: ''
   };
@@ -55,7 +52,6 @@ window.GTA7 = window.GTA7 || {};
     padRing: null,
     beam: null,
     chopper: null,
-    escortChopper: null,
     rotors: [],
     pylons: [],
     drones: [],
@@ -334,11 +330,6 @@ window.GTA7 = window.GTA7 || {};
 
   function ensureTowerCitadel(scene) {
     if (!scene || !window.THREE) return;
-    if (!Rig.escortChopper) {
-      Rig.escortChopper = buildChopper(0x38bdf8, 1.05);
-      Rig.escortChopper.visible = false;
-      scene.add(Rig.escortChopper);
-    }
     if (Rig.towerGroup) return;
 
     const cx = state.extractX;
@@ -489,7 +480,7 @@ window.GTA7 = window.GTA7 || {};
     Rig.padRing = padRing;
     Rig.beam = beam;
     Rig.chopper = chopper;
-    Rig.rotors = [chopper.userData.rotor, Rig.escortChopper.userData.rotor].filter(Boolean);
+    Rig.rotors = [chopper.userData.rotor].filter(Boolean);
   }
 
   function closePhoneModalIfOpen() {
@@ -529,7 +520,7 @@ window.GTA7 = window.GTA7 || {};
 
     state.active = true;
     state.danteCalled = true;
-    state.danteArrived = true;
+    state.danteArrived = false;
     state.liftY = 0;
     state.liftTargetY = FINALE_CONFIG.midFloorY;
     state.liftState = 'ground';
@@ -540,19 +531,10 @@ window.GTA7 = window.GTA7 || {};
     state.pylonsRemaining = 4;
     state.guardsRemaining = 6;
     state.holdRemaining = FINALE_CONFIG.holdSeconds;
-    state.phase = 'heli_escort';
-
-    const anchor = (p && p.inVehicle) || p || { x: 630, z: -310 };
-    state.heliX = (anchor.x || 630) + 18;
-    state.heliZ = (anchor.z || -310) - 18;
-    state.heliY = (anchor.y || 0) + 32;
+    state.phase = 'lift_approach';
 
     if (S && S.scene) {
       ensureTowerCitadel(S.scene);
-      if (Rig.escortChopper) {
-        Rig.escortChopper.visible = true;
-        Rig.escortChopper.position.set(state.heliX, state.heliY, state.heliZ);
-      }
       if (Rig.victorMesh) Rig.victorMesh.visible = true;
       if (Rig.mayaMesh) Rig.mayaMesh.visible = false;
       Rig.pylons.forEach((x) => {
@@ -570,7 +552,7 @@ window.GTA7 = window.GTA7 || {};
     }
 
     clearWantedForFinale(S, p);
-    showBanner('🚁 Dante’s chopper is inbound — escorting your car to Starlight Plaza [M]!', '#38bdf8', 520);
+    showBanner('Head straight to Starlight Plaza [M] and take the Express Lift!', '#38bdf8', 520);
 
     if (typeof GTA7.updateFourYearsLater === 'function') {
       GTA7.updateFourYearsLater();
@@ -712,7 +694,6 @@ window.GTA7 = window.GTA7 || {};
     state.phase = state.completed ? 'free_roam' : 'idle';
     if (Rig.hudEl) Rig.hudEl.style.display = 'none';
     if (Rig.chopper) Rig.chopper.visible = false;
-    if (Rig.escortChopper) Rig.escortChopper.visible = false;
     if (Rig.bannerEl) Rig.bannerEl.style.display = 'none';
     if (Rig.modalEl) Rig.modalEl.style.display = 'none';
     const p = GTA7.State && GTA7.State.player;
@@ -732,19 +713,6 @@ window.GTA7 = window.GTA7 || {};
 
     if (S.scene) {
       ensureTowerCitadel(S.scene);
-
-      if (Rig.escortChopper && state.danteArrived) {
-        const anchor = p.inVehicle || p;
-        const desiredX = (anchor.x || 0) + Math.cos(Rig.clock * 0.7) * 16;
-        const desiredZ = (anchor.z || 0) + Math.sin(Rig.clock * 0.7) * 16;
-        const desiredY = (anchor.y || 0) + 26 + Math.sin(Rig.clock * 2.2) * 1.4;
-        state.heliX += (desiredX - state.heliX) * Math.min(1, dt * 2.4);
-        state.heliZ += (desiredZ - state.heliZ) * Math.min(1, dt * 2.4);
-        state.heliY += (desiredY - state.heliY) * Math.min(1, dt * 2.4);
-        Rig.escortChopper.visible = true;
-        Rig.escortChopper.position.set(state.heliX, state.heliY, state.heliZ);
-        Rig.escortChopper.rotation.y = Math.atan2((anchor.x || 0) - state.heliX, (anchor.z || 0) - state.heliZ);
-      }
 
       if (state.liftState === 'moving') {
         const diff = state.liftTargetY - state.liftY;
@@ -908,7 +876,7 @@ window.GTA7 = window.GTA7 || {};
 
       if (liftDist <= FINALE_CONFIG.liftCallRadius) {
         if (py < 20) rideLiftTo(FINALE_CONFIG.midFloorY, '🛗 LIFT → ATRIUM (70m)');
-else if (py < FINALE_CONFIG.roofDeckY - 12) rideLiftTo(FINALE_CONFIG.crownPadY, '🛗 LIFT → CROWN (154m)');
+        else if (py < FINALE_CONFIG.roofDeckY - 12) rideLiftTo(FINALE_CONFIG.crownPadY, '🛗 LIFT → CROWN (154m)');
         else rideLiftTo(0, '🛗 LIFT → GROUND (0m)');
         return;
       }
