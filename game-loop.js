@@ -274,41 +274,37 @@ if (!document.getElementById('gta7-toast-text-kill-style')) {
     const toastKillStyle = document.createElement('style');
     toastKillStyle.id = 'gta7-toast-text-kill-style';
     toastKillStyle.textContent = `
+      #controls-bar, #controls-hint, #pc-controls-bar, .controls-bar, .controls-hint,
       #prompt-banner {
         display: none !important;
         visibility: hidden !important;
         opacity: 0 !important;
         pointer-events: none !important;
       }
+      #gta7-controls-popover.hidden {
+        display: none !important;
+      }
     `;
     document.head.appendChild(toastKillStyle);
   }
 
-  const controlsInfoBtn = document.createElement('button');
-  controlsInfoBtn.id = 'gta7-controls-info-btn';
-  controlsInfoBtn.type = 'button';
-  controlsInfoBtn.title = 'PC Controls';
-  controlsInfoBtn.textContent = 'i';
-  controlsInfoBtn.style.cssText = [
-    'position:fixed',
-    'top:14px',
-    'right:56px',
-    'width:30px',
-    'height:30px',
-    'border-radius:999px',
-    'border:1px solid rgba(56,189,248,0.85)',
-    'background:rgba(9,15,34,0.92)',
-    'color:#e0f2fe',
-    'font-family:monospace',
-    'font-size:13px',
-    'font-weight:900',
-    'z-index:45',
-    'cursor:pointer',
-    'display:flex',
-    'align-items:center',
-    'justify-content:center'
-  ].join(';');
-  hud.appendChild(controlsInfoBtn);
+  function dockControlsInfoBtn() {
+    const bookIcon = document.querySelector(
+      '#book-btn, #story-btn, #journal-btn, [data-action*="book"], [data-action*="story"], [title*="Book" i], [title*="Story" i], [aria-label*="book" i]'
+    );
+    if (bookIcon && bookIcon.parentElement) {
+      controlsInfoBtn.style.position = 'relative';
+      controlsInfoBtn.style.top = '0';
+      controlsInfoBtn.style.right = '0';
+      controlsInfoBtn.style.marginLeft = '6px';
+      controlsInfoBtn.style.flex = '0 0 auto';
+      bookIcon.insertAdjacentElement('afterend', controlsInfoBtn);
+    } else if (!controlsInfoBtn.parentElement) {
+      hud.appendChild(controlsInfoBtn);
+    }
+  }
+  dockControlsInfoBtn();
+  window.addEventListener('DOMContentLoaded', dockControlsInfoBtn);
 
   const controlsPopover = document.createElement('div');
   controlsPopover.id = 'gta7-controls-popover';
