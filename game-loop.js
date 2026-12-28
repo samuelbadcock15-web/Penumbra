@@ -136,6 +136,14 @@ window.GTA7 = window.GTA7 || {};
           banner.textContent = '';
           banner.classList.add('hidden');
         }
+      },
+      onLockdown: (ex) => {
+        S0.pinBridgeLockdown = ex;
+        console.warn('[PIN LOCKDOWN]', ex);
+      },
+      onMatAlert: (alert) => {
+        S0.pinBridgeMatAlert = alert;
+        console.warn('[MAT ALERT]', alert);
       }
     });
     renderPinHud(GTA7.pinBridge.getHudSnapshot());
@@ -193,7 +201,6 @@ window.GTA7 = window.GTA7 || {};
   hud.appendChild(engineBadge);
 
   // PC Webbing Control Panel + Speedo Hub (bottom-right on desktop, toggleable)
-  let pcWebPanelVisible = true;
   const pcWebPanel = document.createElement('div');
   pcWebPanel.id = 'pc-web-control-panel';
   pcWebPanel.style.cssText = [
@@ -270,7 +277,8 @@ window.GTA7 = window.GTA7 || {};
     'user-select:none'
   ].join(';');
   hud.appendChild(mobileRadioBtn);
-if (!document.getElementById('gta7-toast-text-kill-style')) {
+
+  if (!document.getElementById('gta7-toast-text-kill-style')) {
     const toastKillStyle = document.createElement('style');
     toastKillStyle.id = 'gta7-toast-text-kill-style';
     toastKillStyle.textContent = `
@@ -288,23 +296,33 @@ if (!document.getElementById('gta7-toast-text-kill-style')) {
     document.head.appendChild(toastKillStyle);
   }
 
-  function dockControlsInfoBtn() {
-    const bookIcon = document.querySelector(
-      '#book-btn, #story-btn, #journal-btn, [data-action*="book"], [data-action*="story"], [title*="Book" i], [title*="Story" i], [aria-label*="book" i]'
-    );
-    if (bookIcon && bookIcon.parentElement) {
-      controlsInfoBtn.style.position = 'relative';
-      controlsInfoBtn.style.top = '0';
-      controlsInfoBtn.style.right = '0';
-      controlsInfoBtn.style.marginLeft = '6px';
-      controlsInfoBtn.style.flex = '0 0 auto';
-      bookIcon.insertAdjacentElement('afterend', controlsInfoBtn);
-    } else if (!controlsInfoBtn.parentElement) {
-      hud.appendChild(controlsInfoBtn);
-    }
-  }
-  dockControlsInfoBtn();
-  window.addEventListener('DOMContentLoaded', dockControlsInfoBtn);
+  const controlsInfoBtn = document.createElement('button');
+  controlsInfoBtn.id = 'gta7-controls-info-btn';
+  controlsInfoBtn.type = 'button';
+  controlsInfoBtn.title = 'PC Controls';
+  controlsInfoBtn.textContent = 'i';
+  controlsInfoBtn.style.cssText = [
+    'position:fixed',
+    'top:14px',
+    'right:56px',
+    'width:30px',
+    'height:30px',
+    'border-radius:999px',
+    'border:1px solid rgba(56,189,248,0.85)',
+    'background:rgba(9,15,34,0.92)',
+    'color:#e0f2fe',
+    'font-family:monospace',
+    'font-size:13px',
+    'font-weight:900',
+    'z-index:9998',
+    'cursor:pointer',
+    'display:flex',
+    'align-items:center',
+    'justify-content:center',
+    'pointer-events:auto',
+    'touch-action:manipulation'
+  ].join(';');
+  hud.appendChild(controlsInfoBtn);
 
   const controlsPopover = document.createElement('div');
   controlsPopover.id = 'gta7-controls-popover';
@@ -323,7 +341,7 @@ if (!document.getElementById('gta7-toast-text-kill-style')) {
     'font-family:monospace',
     'font-size:11px',
     'line-height:1.45',
-    'z-index:46',
+    'z-index:9999',
     'pointer-events:auto'
   ].join(';');
   controlsPopover.innerHTML = `
@@ -334,10 +352,26 @@ if (!document.getElementById('gta7-toast-text-kill-style')) {
     <div>V/H/M: Radio / Horn / Mute • TAB: Map</div>
   `;
   hud.appendChild(controlsPopover);
-controlsInfoBtn.style.zIndex = '9998';
-  controlsInfoBtn.style.pointerEvents = 'auto';
-  controlsInfoBtn.style.touchAction = 'manipulation';
-  controlsPopover.style.zIndex = '9999';
+
+  function dockControlsInfoBtn() {
+    if (!controlsInfoBtn) return;
+    const bookIcon = document.querySelector(
+      '#book-btn, #story-btn, #journal-btn, [data-action*="book"], [data-action*="story"], [title*="Book" i], [title*="Story" i], [aria-label*="book" i]'
+    );
+    if (bookIcon && bookIcon.parentElement) {
+      controlsInfoBtn.style.position = 'relative';
+      controlsInfoBtn.style.top = '0';
+      controlsInfoBtn.style.right = '0';
+      controlsInfoBtn.style.marginLeft = '6px';
+      controlsInfoBtn.style.flex = '0 0 auto';
+      bookIcon.insertAdjacentElement('afterend', controlsInfoBtn);
+      controlsInfoBtn.dataset.gta7Docked = '1';
+    } else if (!controlsInfoBtn.parentElement) {
+      hud.appendChild(controlsInfoBtn);
+    }
+  }
+  dockControlsInfoBtn();
+  window.addEventListener('DOMContentLoaded', dockControlsInfoBtn);
 
   function syncControlsPopover() {
     const isHidden = controlsPopover.classList.contains('hidden');
@@ -375,7 +409,8 @@ controlsInfoBtn.style.zIndex = '9998';
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
     }
   }
-const throwableDash = document.createElement('div');
+
+  const throwableDash = document.createElement('div');
   throwableDash.id = 'gta7-throwable-web-dash';
   throwableDash.style.cssText = [
     'position:fixed',
@@ -425,7 +460,6 @@ const throwableDash = document.createElement('div');
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
     }
 
-    // Only decrement manually if the game's throw handler didn't already consume one
     if (Number(p.throwables[type] || 0) === beforeCount) {
       p.throwables[type] = Math.max(0, beforeCount - 1);
     }
@@ -454,6 +488,7 @@ const throwableDash = document.createElement('div');
       { passive: false }
     );
   }
+
   const WEAPON_META = {
     fists: { code: 'F', icon: '✊', color: '#94a3b8' },
     unarmed: { code: 'F', icon: '✊', color: '#94a3b8' },
@@ -542,6 +577,7 @@ const throwableDash = document.createElement('div');
     },
     { passive: false }
   );
+
   // Dedicated Mobile Horn button
   const mobileHornBtn = document.createElement('button');
   mobileHornBtn.id = 'gta7-mobile-horn-btn';
@@ -798,7 +834,7 @@ const throwableDash = document.createElement('div');
     });
   }
 
- if (!document.getElementById('gta7-mobile-radio-kill-style')) {
+  if (!document.getElementById('gta7-mobile-radio-kill-style')) {
     const mobileRadioKillStyle = document.createElement('style');
     mobileRadioKillStyle.id = 'gta7-mobile-radio-kill-style';
     mobileRadioKillStyle.textContent = `
@@ -899,6 +935,7 @@ const throwableDash = document.createElement('div');
       worldMapOverlay.classList.add('hidden');
     }
   });
+
   function isEmergencyVehicle(v) {
     return Boolean(v && (v.type === 'police' || v.type === 'ambulance'));
   }
@@ -1414,6 +1451,7 @@ const throwableDash = document.createElement('div');
 
     return false;
   };
+
   GTA7.canFloatOnWater = function (vehType) {
     return vehType === 'boat' || vehType === 'jet';
   };
@@ -3085,6 +3123,10 @@ const throwableDash = document.createElement('div');
     const p = S.player;
     if (!p) return;
 
+    if (!controlsInfoBtn.dataset.gta7Docked) {
+      dockControlsInfoBtn();
+    }
+
     hideOversizedExternalNitroBars();
     hideMobileRadioBanner();
     engineBadge.classList.add('hidden');
@@ -3105,7 +3147,8 @@ const throwableDash = document.createElement('div');
     if (armorEl) {
       armorEl.style.width = `${Math.max(0, Math.min(100, p.armor || 0))}%`;
     }
-const vitalsBox =
+
+    const vitalsBox =
       (healthEl && (healthEl.closest('[id*="health"], [id*="vital"], [id*="stat"], [class*="health"], [class*="vital"], [class*="stat"]') || healthEl.parentElement)) ||
       (armorEl && armorEl.parentElement);
     if (vitalsBox && vitalsBox !== hud && vitalsBox !== document.body) {
@@ -3115,6 +3158,7 @@ const vitalsBox =
         vitalsBox.style.removeProperty('display');
       }
     }
+
     const weaponInfoEl = document.getElementById('weapon-info');
     if (weaponInfoEl) {
       weaponInfoEl.textContent = '';
@@ -3231,7 +3275,7 @@ const vitalsBox =
         engineBadge.style.display = 'none';
         updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor);
       }
-      } else {
+    } else {
       const vehInfoEl = document.getElementById('vehicle-info');
       if (vehInfoEl) {
         vehInfoEl.textContent = '';
@@ -3322,7 +3366,8 @@ const vitalsBox =
     } else {
       throwableDash.style.display = 'none';
     }
-const meta = getWeaponMeta(p.currentWeapon);
+
+    const meta = getWeaponMeta(p.currentWeapon);
     if (webWeaponIcon) webWeaponIcon.textContent = meta.icon;
     if (webWeaponCode) webWeaponCode.textContent = meta.code;
     weaponDashBtn.style.borderColor = meta.color;
@@ -3341,6 +3386,7 @@ const meta = getWeaponMeta(p.currentWeapon);
       renderPinHud(GTA7.pinBridge.getHudSnapshot());
     }
   }
+
   function animate() {
     requestAnimationFrame(animate);
     try {
