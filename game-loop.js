@@ -3393,7 +3393,7 @@ window.GTA7 = window.GTA7 || {};
     const flashCount = Math.max(0, Number((p.throwables && p.throwables.flash) || 0));
 
     if (pcWebWeaponBtn) {
-      pcWebWeaponBtn.style.display = showPcMiniTools ? 'flex' : 'none';
+      pcWebWeaponBtn.style.display = showPcMiniTools && !p.inVehicle ? 'flex' : 'none';
       pcWebWeaponBtn.textContent = meta.icon;
       pcWebWeaponBtn.style.borderColor = meta.color;
       pcWebWeaponBtn.title = `Weapon: ${meta.code} (1-5)`;
