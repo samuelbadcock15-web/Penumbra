@@ -1216,7 +1216,7 @@ const throwableDash = document.createElement('div');
       ctx.fillText('WASD / SPC', cx, cy + 9);
     }
 
-    if (isPcPanel && player) {
+    if (isPcPanel && player && (!veh || veh.exploded)) {
       const arcStart = Math.PI * 1.12;
       const arcEnd = Math.PI * 1.88;
       const arcR = Math.max(12, outerR - 6);
