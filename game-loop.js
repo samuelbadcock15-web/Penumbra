@@ -728,7 +728,7 @@ const throwableDash = document.createElement('div');
     });
   }
 
-  if (!document.getElementById('gta7-mobile-radio-kill-style')) {
+ if (!document.getElementById('gta7-mobile-radio-kill-style')) {
     const mobileRadioKillStyle = document.createElement('style');
     mobileRadioKillStyle.id = 'gta7-mobile-radio-kill-style';
     mobileRadioKillStyle.textContent = `
@@ -743,6 +743,19 @@ const throwableDash = document.createElement('div');
       }
     `;
     document.head.appendChild(mobileRadioKillStyle);
+  }
+
+  if (!document.getElementById('gta7-hud-text-kill-style')) {
+    const hudTextKillStyle = document.createElement('style');
+    hudTextKillStyle.id = 'gta7-hud-text-kill-style';
+    hudTextKillStyle.textContent = `
+      #throwable-info, #weapon-info {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+      }
+    `;
+    document.head.appendChild(hudTextKillStyle);
   }
 
   mobileRadioBtn.addEventListener(
@@ -808,7 +821,6 @@ const throwableDash = document.createElement('div');
       worldMapOverlay.classList.add('hidden');
     }
   });
-
   function isEmergencyVehicle(v) {
     return Boolean(v && (v.type === 'police' || v.type === 'ambulance'));
   }
