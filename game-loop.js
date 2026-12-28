@@ -1273,12 +1273,6 @@ const throwableDash = document.createElement('div');
       return;
     }
 
-    pcWebToggleBtn.style.display = 'block';
-    if (!pcWebPanelVisible) {
-      pcWebPanel.style.display = 'none';
-      return;
-    }
-
     pcWebPanel.style.display = 'block';
     if (pcWebSirenBtn) {
       const showSiren = Boolean(veh && isEmergencyVehicle(veh));
