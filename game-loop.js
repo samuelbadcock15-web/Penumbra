@@ -1493,7 +1493,6 @@ window.GTA7 = window.GTA7 || {};
     const p = S.player;
     if (!Array.isArray(S.vehicles) || !Array.isArray(S.pedestrians)) return;
 
-    // Release orphaned claims (e.g. if a previous ambulance dropped/despawned without clearing flag)
     const activeTargets = new Set(
       S.vehicles
         .filter((v) => v && v.type === 'ambulance' && !v.exploded && v.targetPed)
@@ -1509,7 +1508,6 @@ window.GTA7 = window.GTA7 || {};
       if (!amb || amb.type !== 'ambulance' || amb.exploded || !amb.mesh) continue;
       if (p && p.inVehicle === amb) continue;
 
-      // Drop target if no longer valid
       if (
         amb.targetPed &&
         (!amb.targetPed.isDowned ||
@@ -1522,7 +1520,6 @@ window.GTA7 = window.GTA7 || {};
         amb.sirenOn = false;
       }
 
-      // Claim nearest downed pedestrian
       if (!amb.targetPed) {
         const candidate = findNearestDownedPed(amb.x || 0, amb.z || 0, S.pedestrians, S.vehicles);
         if (candidate) {
@@ -1547,13 +1544,11 @@ window.GTA7 = window.GTA7 || {};
       amb.sirenOn = true;
 
       if (dist > 10.5) {
-        // Drive to the pedestrian
         const step = Math.min(dist - 6.0, 24 * dtSeconds);
         amb.x = (amb.x || 0) + (dx / dist) * step;
         amb.z = (amb.z || 0) + (dz / dist) * step;
         amb.speed = 0.85;
       } else {
-        // Parked close enough — treat & revive after 2 seconds
         amb.speed = 0;
         amb.treatTimer = (amb.treatTimer || 0) + dtSeconds;
 
@@ -2878,26 +2873,7 @@ window.GTA7 = window.GTA7 || {};
       const veh = p.inVehicle;
       const mph = Math.round(Math.abs(veh.speed || 0) * 65);
       const isAir = veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter';
-      const alt = isAir ? ` • ALT ${Math.round((veh.y || 0) * 10)} FT [Q/E]` : '';
-      const waterTag = veh.stalledInWater ? ' • STALLED IN WATER' : '';
       const currentN2oLv = veh.n2oLevel || veh.n2oTier || 0;
-      const n2oLv = currentN2oLv || 1;
-      const nitroPct =
-        veh.hasNitro && (veh.maxNitro || 0) > 0
-          ? Math.round((Math.max(0, veh.nitro || 0) / veh.maxNitro) * 100)
-          : 0;
-
-      let nitroTag = '';
-      if (veh.hasNitro) {
-        if ((veh.nitroEmptyGraceTimer || 0) > 0) {
-          const flashOn = Math.floor(performance.now() / 120) % 2 === 0;
-          nitroTag = flashOn
-            ? ` • ⚠️ N2O EMPTY`
-            : ` • N2O T${n2oLv} 0%`;
-        } else {
-          nitroTag = ` • N2O T${n2oLv} ${nitroPct}%`;
-        }
-      }
 
       const { level: engLv, topMph } = syncAndGetVehicleSpeedStats(veh);
       const hpColor = getHealthColorHex(veh);
@@ -2913,10 +2889,17 @@ window.GTA7 = window.GTA7 || {};
       lastSeenEngineTier = engLv;
       lastSeenN2oTier = currentN2oLv;
 
-      setTextIfExists(
-        'vehicle-info',
-        `${(veh.name || veh.type || 'VEHICLE').toUpperCase()} • ${mph} MPH • ENG L${engLv} (${topMph} TOP)${alt}${nitroTag}${waterTag}`
-      );
+      // Dash dial already displays ENG/MPH/TOP/N2O; keep aircraft ALT only if flying
+      const vehInfoEl = document.getElementById('vehicle-info');
+      if (vehInfoEl) {
+        if (isAir) {
+          vehInfoEl.textContent = `ALT ${Math.round((veh.y || 0) * 10)} FT [Q/E]`;
+          vehInfoEl.style.display = '';
+        } else {
+          vehInfoEl.textContent = '';
+          vehInfoEl.style.display = 'none';
+        }
+      }
 
       const mobileDashEl =
         document.getElementById('mobile-engine-warning') ||
@@ -2967,6 +2950,8 @@ window.GTA7 = window.GTA7 || {};
         updatePcWebPanel(p, veh, mph, engLv, topMph, hpColor);
       }
     } else {
+      const vehInfoEl = document.getElementById('vehicle-info');
+      if (vehInfoEl) vehInfoEl.style.display = '';
       setTextIfExists(
         'vehicle-info',
         p.isFreefalling
