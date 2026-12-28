@@ -2,7 +2,6 @@ window.GTA7 = window.GTA7 || {};
 
 (function () {
   const CFG = {
-    prisonExitHeli: { x: 140, y: 0, z: 220, radius: 18 },
     rearBarBendAngle: 1.15,
     ramSpeedThreshold: 0.04,
     parachuteMinAlt: 24,
@@ -12,8 +11,6 @@ window.GTA7 = window.GTA7 || {};
   const PatchState = {
     doubleCrossed: false,
     barsBent: false,
-    danteHeliSpawned: false,
-    danteHeliGroup: null,
     barMeshes: [],
     chuteActive: false,
     chuteMesh: null,
@@ -26,7 +23,7 @@ window.GTA7 = window.GTA7 || {};
 
     scene.traverse((obj) => {
       const n = (obj.name || '').toLowerCase();
-      if (n.includes('cell') && n.includes('bar') || n.includes('rear') && n.includes('gate')) {
+      if ((n.includes('cell') && n.includes('bar')) || (n.includes('rear') && n.includes('gate'))) {
         targets.push(obj);
       }
     });
@@ -47,39 +44,6 @@ window.GTA7 = window.GTA7 || {};
     }
 
     PatchState.barsBent = true;
-  }
-
-  function ensureDanteOutsideHeli(scene) {
-    if (PatchState.danteHeliSpawned || !scene || !window.THREE) return;
-    const g = new THREE.Group();
-    g.name = 'dantePrisonPerimeterHeli';
-    g.position.set(CFG.prisonExitHeli.x, CFG.prisonExitHeli.y, CFG.prisonExitHeli.z);
-
-    const pad = new THREE.Mesh(
-      new THREE.RingGeometry(8, 10.5, 28),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
-    );
-    pad.rotation.x = -Math.PI / 2;
-    pad.position.y = 0.25;
-
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(4.2, 2.5, 9.6),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.3 })
-    );
-    body.position.y = 2.4;
-
-    const rotor = new THREE.Mesh(
-      new THREE.BoxGeometry(15, 0.22, 0.6),
-      new THREE.MeshBasicMaterial({ color: 0xf8fafc })
-    );
-    rotor.position.y = 4.1;
-
-    g.add(pad, body, rotor);
-    g.userData.rotor = rotor;
-    scene.add(g);
-
-    PatchState.danteHeliGroup = g;
-    PatchState.danteHeliSpawned = true;
   }
 
   function ensureParachuteMesh(scene) {
@@ -184,11 +148,7 @@ window.GTA7 = window.GTA7 || {};
     if (!S || !p) return;
 
     if (S.scene) {
-      ensureDanteOutsideHeli(S.scene);
       ensureParachuteMesh(S.scene);
-      if (PatchState.danteHeliGroup && PatchState.danteHeliGroup.userData.rotor) {
-        PatchState.danteHeliGroup.userData.rotor.rotation.y += 0.55;
-      }
     }
 
     // Detect double-cross transition without disabling combat/ramming
