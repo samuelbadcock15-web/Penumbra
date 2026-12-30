@@ -38,10 +38,10 @@ window.GTA7 = window.GTA7 || {};
     npcShoutCooldown: 0,
     copShoutCooldown: 0,
 
-    // One-way story radio tracking (prevents repeating mudder-bet / silver-chip loop)
+    // One-way story radio tracking (prevents skipping ahead or repeating)
     playedStages: {
+      start_plaza: false,
       four_years: false,
-      vinny_mission: false,
       prison_escape: false,
       post_credits: false
     },
@@ -67,8 +67,8 @@ window.GTA7 = window.GTA7 || {};
     recapPos: 0,
 
     customSegments: {
-      vinnyPickupUpdate:
-        'Storyline Chronicles: Kalean Vex is heading out to deal with Vinny The Clock Moretti and settle the debt at the Royal Mirage.',
+      startPlazaIntro:
+        'Breaking news on one-oh-six point seven: Victor Kane and his crew have seized Starlight Plaza in a raid to wipe the national self-exclusion gambling records clean. All units responding to a ten-thirty-four at the plaza.',
       prisonEscapeUpdate:
         'Live update on one-oh-six point seven: Kalean Vex has been double-crossed by Vinny. Victor has escaped custody, taken Maya captive as collateral, and seized control of Starlight Plaza.',
       prisonEscapeBreaking:
@@ -76,7 +76,7 @@ window.GTA7 = window.GTA7 || {};
       policeDispatchPlaza:
         'All police radios, be advised: suspect Kalean Vex is en route to Starlight Plaza. All units converge on the plaza immediately.',
       postCreditsHero:
-        'Special bulletin from Vice-Leonida Live News: Kalean Vex is hailed a hero once again. Maya has been saved, and both Victor and Vinny are right where they belong—locked away on the offshore Supermax Island Prison.'
+        'Special bulletin from Vice-Leonida Live News: All is well in Vice-Neo. Kalean Vex saved the day once again, Maya is safe, and both Victor and Vinny are locked away on the offshore Supermax Island Prison.'
     },
 
     tunes: {
@@ -179,10 +179,9 @@ window.GTA7 = window.GTA7 || {};
     ],
 
     fourYearsLines: [
-      "Previously on Kalean Vex: Badge four-twelve and Marcus Vance were two hours from clocking out in the neon rain—rolling a silver poker chip, dodging a fifty-dollar mudder bet—until Starlight Plaza lit up with a ten-thirty-four.",
-      "On the marble concourse, Kalean vaulted the hood, cut through Viktor Kane's shooters, tackled him beside the titanium charge, took an SMG to the temple, and launched the briefcase down the shaft with two seconds to spare.",
-      "The blast blew the glass out, dropped a steel girder across Kalean's leg, and left Kane cuffed in the smoke locking eyes with him—promising they'd be in touch.",
-      "Four years later: Vice-Neo calls him a hero. His knee calls him an idiot. And Vinny 'The Clock' Moretti is calling about eighty-five grand, a lost silver chip, and Maya—with forty-eight hours on the meter."
+      "Previously on Kalean Vex: Badge four-twelve and Marcus Vance stopped Victor Kane at Starlight Plaza after he tried to wipe the self-exclusion records.",
+      "The blast blew the glass out, dropped a steel girder across Kalean's leg, and left Kane cuffed in the smoke.",
+      "Four years later: Vice-Neo hails him a hero, but he is deep in debt to Vinny 'The Clock' Moretti—eighty-five grand, a lost silver chip, and forty-eight hours on the meter."
     ],
 
     djLines: {
@@ -217,14 +216,14 @@ window.GTA7 = window.GTA7 || {};
       ]
     },
 
-    // Determine exact current story stage (never falls back to four_years once progressed)
+    // Strict one-way story stage progression (never jumps ahead to Vinny at start of game)
     getCurrentStoryStage() {
       const S = GTA7.State || {};
       const f = GTA7.StarlightFinale && GTA7.StarlightFinale.state;
-      const v = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
+      const b = GTA7.NewStarlightBunker && GTA7.NewStarlightBunker.state;
       const p = S.player || {};
 
-      if (S.creditsFinished || S.endCreditsDone || S.postCredits || (f && f.completed)) {
+      if (S.gameComplete || S.creditsFinished || S.endCreditsDone || S.postCredits || (b && b.gameComplete) || (f && f.completed)) {
         return 'post_credits';
       }
       if (
@@ -233,9 +232,6 @@ window.GTA7 = window.GTA7 || {};
         (f && f.active)
       ) {
         return 'prison_escape';
-      }
-      if (v && v.phase && v.phase !== 'inactive') {
-        return 'vinny_mission';
       }
       if (
         S.timeskipYears === 4 ||
@@ -854,8 +850,8 @@ window.GTA7 = window.GTA7 || {};
       if (stage === 'prison_escape') {
         return this.customSegments.prisonEscapeBreaking;
       }
-      if (stage === 'vinny_mission') {
-        return this.customSegments.vinnyPickupUpdate;
+      if (stage === 'start') {
+        return this.customSegments.startPlazaIntro;
       }
 
       const district = this.formatDistrictForSpeech(
@@ -906,12 +902,11 @@ window.GTA7 = window.GTA7 || {};
           key: `prison-escape-breaking-${district}`,
           text: this.customSegments.prisonEscapeBreaking
         });
-      } else if (stage === 'vinny_mission') {
-        candidates.push({
-          key: `vinny-update-${district}`,
-          text: this.customSegments.vinnyPickupUpdate
-        });
       } else if (stage === 'start') {
+        candidates.push({
+          key: `start-plaza-${district}`,
+          text: this.customSegments.startPlazaIntro
+        });
         const weight = (p.money || 0) < 1000 ? 2 : 1;
         for (let i = 0; i < weight; i++) {
           candidates.push({
@@ -1282,20 +1277,20 @@ window.GTA7 = window.GTA7 || {};
         this.prevInVehicle = p.inVehicle;
       }
 
-      // Trigger each story radio beat ONCE when entering a car at that stage
+      // Trigger each story radio beat ONCE in strict story order on car entry
       if (enteredVehicleThisTick && !p.activeModal) {
         const stage = this.getCurrentStoryStage();
-        if (stage === 'four_years' && !this.playedStages.four_years) {
+        if (stage === 'start' && !this.playedStages.start_plaza) {
+          this.playedStages.start_plaza = true;
+          const newsIdx = this.stations.findIndex((s) => s.id === 'news');
+          if (newsIdx !== -1) this.stationIdx = newsIdx;
+          this.updateRadioHud();
+          this.speakRadioSegment('startPlazaIntro', false, true);
+        } else if (stage === 'four_years' && !this.playedStages.four_years) {
           const storyIdx = this.stations.findIndex((s) => s.id === 'story');
           if (storyIdx !== -1) this.stationIdx = storyIdx;
           this.updateRadioHud();
           this.speakRadioSegment('fourYears', false, true);
-        } else if (stage === 'vinny_mission' && !this.playedStages.vinny_mission) {
-          this.playedStages.vinny_mission = true;
-          const storyIdx = this.stations.findIndex((s) => s.id === 'story');
-          if (storyIdx !== -1) this.stationIdx = storyIdx;
-          this.updateRadioHud();
-          this.speakRadioSegment('vinnyPickupUpdate', false, true);
         } else if (stage === 'post_credits' && !this.playedStages.post_credits) {
           this.playedStages.post_credits = true;
           const newsIdx = this.stations.findIndex((s) => s.id === 'news');
