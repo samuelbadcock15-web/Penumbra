@@ -49,17 +49,16 @@ window.GTA7 = window.GTA7 || {};
 
   const PIPBOY_ICON_SVG = `
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <rect x="4" y="4" width="16" height="16" rx="4" />
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M2 12h2M20 12h2" />
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <circle cx="9" cy="12" r="2.5" />
+      <path d="M14 10h4M14 14h3" />
     </svg>
   `;
 
   const PENUMBRA_ICON_SVG = `
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
-      <circle cx="12" cy="12" r="3" />
-      <path d="M10 18h4" />
+      <rect x="7" y="2.5" width="10" height="19" rx="2" />
+      <path d="M10 6h4M11 18.5h2" />
     </svg>
   `;
 
@@ -601,12 +600,18 @@ window.GTA7 = window.GTA7 || {};
     for (const el of candidates) {
       if (el.id === 'mobile-pipboy-icon-btn' || el.id === 'mobile-penumbra-icon-btn') continue;
       const hint = `${el.id} ${el.className} ${el.title} ${el.getAttribute('aria-label') || ''} ${el.textContent || ''}`.toLowerCase();
-      if (hint.includes('recycle') || hint.includes('reset') || el.textContent.includes('♻')) {
+      if (hint.includes('recycle') || hint.includes('reset') || (el.textContent || '').includes('♻')) {
         const rect = el.getBoundingClientRect();
         if (rect.width > 12 && rect.height > 12 && rect.width < 140) return el;
       }
     }
     return null;
+  }
+
+  function isMobileViewport() {
+    const mobileUi = document.querySelector('#mobile-controls, .mobile-controls, [data-mobile-controls]');
+    const uiVisible = mobileUi && getComputedStyle(mobileUi).display !== 'none';
+    return Boolean(uiVisible || window.matchMedia('(max-width: 900px), (pointer: coarse)').matches);
   }
 
   function positionMobileWheelIcons() {
@@ -616,50 +621,49 @@ window.GTA7 = window.GTA7 || {};
 
     if (recycleBtn) {
       const r = recycleBtn.getBoundingClientRect();
-      const centerY = r.top + r.height / 2;
-      const gap = 10;
-      const size = Math.max(36, Math.min(44, Math.round(r.height)));
+      const cy = r.top + r.height / 2;
+      const size = 38;
+      const gap = 8;
 
-      mPip.style.width = `${size}px`;
-      mPip.style.height = `${size}px`;
       mPip.style.left = `${Math.round(r.left - size - gap)}px`;
-      mPip.style.top = `${Math.round(centerY - size / 2)}px`;
+      mPip.style.top = `${Math.round(cy - size / 2)}px`;
       mPip.style.right = 'auto';
       mPip.style.bottom = 'auto';
+      mPip.style.width = `${size}px`;
+      mPip.style.height = `${size}px`;
 
-      mPen.style.width = `${size}px`;
-      mPen.style.height = `${size}px`;
       mPen.style.left = `${Math.round(r.right + gap)}px`;
-      mPen.style.top = `${Math.round(centerY - size / 2)}px`;
+      mPen.style.top = `${Math.round(cy - size / 2)}px`;
       mPen.style.right = 'auto';
       mPen.style.bottom = 'auto';
+      mPen.style.width = `${size}px`;
+      mPen.style.height = `${size}px`;
       return;
     }
 
-    // Fallback flanking the webbed dash recycle slot on mobile
-    mPip.style.width = '40px';
-    mPip.style.height = '40px';
-    mPip.style.right = '144px';
-    mPip.style.bottom = '94px';
+    mPip.style.right = '138px';
+    mPip.style.bottom = '86px';
     mPip.style.left = 'auto';
     mPip.style.top = 'auto';
+    mPip.style.width = '38px';
+    mPip.style.height = '38px';
 
-    mPen.style.width = '40px';
-    mPen.style.height = '40px';
-    mPen.style.right = '52px';
-    mPen.style.bottom = '94px';
+    mPen.style.right = '22px';
+    mPen.style.bottom = '86px';
     mPen.style.left = 'auto';
     mPen.style.top = 'auto';
+    mPen.style.width = '38px';
+    mPen.style.height = '38px';
   }
 
   function ensureDashIconClusters() {
-    const hud = document.getElementById('hud') || document.body;
+    const root = document.body;
 
-    // PC left W-A arc icons (on foot: Pip-Boy + Penumbra; in car: Siren only)
+    // PC upper-left (W-A arc) icons on bottom-right dash (on foot: Pip-Boy + Penumbra; in car: Siren only)
     if (!State.pcClusterEl) {
       const wrap = document.createElement('div');
       wrap.id = 'gta7-pc-dash-icons';
-      wrap.style.cssText = 'position:fixed;right:156px;bottom:84px;display:flex;flex-direction:column;gap:7px;z-index:265;pointer-events:auto;';
+      wrap.style.cssText = 'position:fixed;right:118px;bottom:146px;display:flex;flex-direction:row;gap:7px;z-index:950;pointer-events:auto;';
 
       const pipBtn = document.createElement('button');
       pipBtn.id = 'pc-pipboy-icon-btn';
@@ -692,22 +696,22 @@ window.GTA7 = window.GTA7 || {};
       sirenBtn.onclick = () => triggerSirenToggle(GTA7.State);
 
       wrap.append(pipBtn, penBtn, sirenBtn);
-      hud.appendChild(wrap);
+      root.appendChild(wrap);
       State.pcClusterEl = { wrap, pipBtn, penBtn, sirenBtn };
     }
 
-    // Mobile wheel icons: left and right of recycle button
+    // Mobile wheel icons: flanking the recycle button
     if (!State.mobileClusterEl) {
       const mWrap = document.createElement('div');
       mWrap.id = 'gta7-mobile-dash-icons';
-      mWrap.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:265;';
+      mWrap.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:950;';
 
       const mPip = document.createElement('button');
       mPip.id = 'mobile-pipboy-icon-btn';
       mPip.type = 'button';
       mPip.setAttribute('aria-label', 'Pip-Boy');
       mPip.innerHTML = PIPBOY_ICON_SVG;
-      mPip.style.cssText = 'position:fixed;width:40px;height:40px;border-radius:999px;background:rgba(4,24,14,0.92);border:1.5px solid #4ade80;color:#4ade80;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;';
+      mPip.style.cssText = 'position:fixed;width:38px;height:38px;border-radius:999px;background:rgba(4,24,14,0.92);border:1.5px solid #4ade80;color:#4ade80;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;';
       mPip.onclick = () => {
         State.pipBoyOpen = !State.pipBoyOpen;
         renderPipBoy();
@@ -718,11 +722,11 @@ window.GTA7 = window.GTA7 || {};
       mPen.type = 'button';
       mPen.setAttribute('aria-label', 'Penumbra OS');
       mPen.innerHTML = PENUMBRA_ICON_SVG;
-      mPen.style.cssText = 'position:fixed;width:40px;height:40px;border-radius:999px;background:rgba(8,20,38,0.92);border:1.5px solid #38bdf8;color:#38bdf8;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;';
+      mPen.style.cssText = 'position:fixed;width:38px;height:38px;border-radius:999px;background:rgba(8,20,38,0.92);border:1.5px solid #38bdf8;color:#38bdf8;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;';
       mPen.onclick = openPenumbraDash;
 
       mWrap.append(mPip, mPen);
-      hud.appendChild(mWrap);
+      root.appendChild(mWrap);
       State.mobileClusterEl = { mWrap, mPip, mPen };
     }
   }
@@ -730,17 +734,17 @@ window.GTA7 = window.GTA7 || {};
   function syncDashIconVisibility(S) {
     ensureDashIconClusters();
     const inCar = isPlayerInVehicle(S);
-    const isMobile = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+    const mobile = isMobileViewport();
 
     if (State.pcClusterEl) {
-      State.pcClusterEl.wrap.style.display = isMobile ? 'none' : 'flex';
+      State.pcClusterEl.wrap.style.display = mobile ? 'none' : 'flex';
       State.pcClusterEl.pipBtn.style.display = inCar ? 'none' : 'flex';
       State.pcClusterEl.penBtn.style.display = inCar ? 'none' : 'flex';
       State.pcClusterEl.sirenBtn.style.display = inCar ? 'flex' : 'none';
     }
 
     if (State.mobileClusterEl) {
-      State.mobileClusterEl.mWrap.style.display = isMobile ? 'block' : 'none';
+      State.mobileClusterEl.mWrap.style.display = mobile ? 'block' : 'none';
       State.mobileClusterEl.mPip.style.display = inCar ? 'none' : 'flex';
       State.mobileClusterEl.mPen.style.display = 'flex';
       positionMobileWheelIcons();
@@ -751,7 +755,7 @@ window.GTA7 = window.GTA7 || {};
     if (State.pipBoyEl) return State.pipBoyEl;
     const el = document.createElement('aside');
     el.id = 'gta7-pipboy-dash';
-    el.style.cssText = 'position:fixed;left:18px;top:145px;width:min(440px,46vw);max-height:calc(100vh - 270px);overflow:auto;background:rgba(4,24,14,0.92);border:2px solid #4ade80;box-shadow:0 0 28px rgba(74,222,128,0.28);color:#86efac;font-family:monospace;border-radius:12px;padding:12px;z-index:265;pointer-events:auto;display:none;';
+    el.style.cssText = 'position:fixed;left:18px;top:145px;width:min(440px,46vw);max-height:calc(100vh - 270px);overflow:auto;background:rgba(4,24,14,0.92);border:2px solid #4ade80;box-shadow:0 0 28px rgba(74,222,128,0.28);color:#86efac;font-family:monospace;border-radius:12px;padding:12px;z-index:960;pointer-events:auto;display:none;';
     document.body.appendChild(el);
     State.pipBoyEl = el;
     return el;
