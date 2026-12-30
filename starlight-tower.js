@@ -316,7 +316,7 @@ window.GTA7 = window.GTA7 || {};
 
   function syncMissionMarkerToBunker() {
     const S = getS();
-    if (!S || Bunker.gameComplete) return;
+    if (!S || Bunker.gameComplete || S.gameComplete) return;
     const p = S.player;
     const gateX = BUNKER_CONFIG.x;
     const gateZ = BUNKER_CONFIG.z + BUNKER_CONFIG.d / 2 + 8;
@@ -905,7 +905,7 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function resolveBunkerCollisions(p) {
-    if (!p || !Bunker.solids.length) return;
+    if (!p || !Bunker.solids.length || Bunker.gameComplete) return;
     const ent = p.inVehicle || p;
     const pad = p.inVehicle ? 3.2 : 1.15;
     const lx = (ent.x || 0) - BUNKER_CONFIG.x;
@@ -1014,7 +1014,7 @@ window.GTA7 = window.GTA7 || {};
   function fireAtBunkerEnemies() {
     const S = getS();
     const p = S && S.player;
-    if (!p || p.activeModal || Bunker.gameComplete) return;
+    if (!p || p.activeModal || Bunker.gameComplete || S.gameComplete) return;
 
     const ent = p.inVehicle || p;
     const px = ent.x || 0;
@@ -1356,39 +1356,45 @@ window.GTA7 = window.GTA7 || {};
     const overRoofDeck = Math.abs(lx) <= w / 2 && lz >= -d / 2 && lz <= roofCenterZ + roofD / 2;
     const overBunkerApron = Math.abs(lx) <= w / 2 + 20 && Math.abs(lz) <= d / 2 + 20;
 
-    if (overRoofDeck && (ent.y || 0) >= roofY - 6) {
-      ent.y = roofY;
-      Bunker.onRoof = true;
-      p.skydiving = false;
-      p.freefall = false;
-      p.ragdoll = false;
-      if (p.mesh) p.mesh.rotation.x = 0;
-      if (ent.mesh) {
-        ent.mesh.position.y = roofY;
-        ent.mesh.rotation.x = 0;
+    if (!Bunker.gameComplete && !S.gameComplete) {
+      if (overRoofDeck && (ent.y || 0) >= roofY - 6) {
+        ent.y = roofY;
+        Bunker.onRoof = true;
+        p.skydiving = false;
+        p.freefall = false;
+        p.ragdoll = false;
+        if (p.mesh) p.mesh.rotation.x = 0;
+        if (ent.mesh) {
+          ent.mesh.position.y = roofY;
+          ent.mesh.rotation.x = 0;
+        }
+        if (p.inVehicle) p.y = roofY;
+      } else if (overBunkerApron && (ent.y || 0) < 4) {
+        ent.y = 0;
+        Bunker.onRoof = false;
+        p.skydiving = false;
+        p.freefall = false;
+        p.ragdoll = false;
+        if (p.mesh) p.mesh.rotation.x = 0;
+        if (ent.mesh) ent.mesh.position.y = 0;
+        if (p.inVehicle) p.y = 0;
+      } else if (!overRoofDeck) {
+        Bunker.onRoof = false;
       }
-      if (p.inVehicle) p.y = roofY;
-    } else if (overBunkerApron && (ent.y || 0) < 4) {
-      ent.y = 0;
-      Bunker.onRoof = false;
-      p.skydiving = false;
-      p.freefall = false;
-      p.ragdoll = false;
-      if (p.mesh) p.mesh.rotation.x = 0;
-      if (ent.mesh) ent.mesh.position.y = 0;
-      if (p.inVehicle) p.y = 0;
-    } else if (!overRoofDeck) {
-      Bunker.onRoof = false;
+    } else {
+      Bunker.onRoof = overRoofDeck && (ent.y || 0) >= roofY - 4;
     }
 
     updateSafeRoomDoor(p, lx, lz);
-    resolveBunkerCollisions(p);
-    updateEnemies(p);
-    checkVehicleRamEnemies(p);
-    updateProjectiles(p);
+    if (!Bunker.gameComplete && !S.gameComplete) {
+      resolveBunkerCollisions(p);
+      updateEnemies(p);
+      checkVehicleRamEnemies(p);
+      updateProjectiles(p);
+    }
   }
 
-if (typeof GTA7.updateStreetLife === 'function' && !GTA7._starlightBunkerWrapped) {
+  if (typeof GTA7.updateStreetLife === 'function' && !GTA7._starlightBunkerWrapped) {
     GTA7._starlightBunkerWrapped = true;
     const origLife = GTA7.updateStreetLife;
     GTA7.updateStreetLife = function () {
