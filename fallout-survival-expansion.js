@@ -13,6 +13,8 @@ window.GTA7 = window.GTA7 || {};
       colorHex: 0x38bdf8,
       css: '#38bdf8',
       outlayLabel: 'OUTLAY I: SALVAGE GRID',
+      nextBlock: 2,
+      nextLabel: 'B2 CASINO BRIDGE',
       restockIntervalMs: 16000,
       maxStockCap: 4,
       baseSlots: 4,
@@ -24,6 +26,8 @@ window.GTA7 = window.GTA7 || {};
       colorHex: 0xef4444,
       css: '#f87171',
       outlayLabel: 'OUTLAY II: HEAVY FOUNDRY',
+      nextBlock: 3,
+      nextLabel: 'B3 SEA & JET-SKIS',
       restockIntervalMs: 13000,
       maxStockCap: 6,
       baseSlots: 5,
@@ -35,6 +39,8 @@ window.GTA7 = window.GTA7 || {};
       colorHex: 0xa855f7,
       css: '#c084fc',
       outlayLabel: 'OUTLAY III: VAULT NEXUS',
+      nextBlock: 1,
+      nextLabel: 'B1 HOME GRID',
       restockIntervalMs: 10000,
       maxStockCap: 8,
       baseSlots: 6,
@@ -244,8 +250,12 @@ window.GTA7 = window.GTA7 || {};
     return st.total > 0 && st.linkedCount >= st.total;
   }
 
+  function getCompletedNetworksCount() {
+    return [1, 2, 3].filter((b) => isBlockNetworkFull(b)).length;
+  }
+
   function isMaxOutputReached() {
-    return [1, 2, 3].every((b) => isBlockNetworkFull(b));
+    return getCompletedNetworksCount() === 3;
   }
 
   function isBlueprintUnlocked(bp) {
@@ -484,68 +494,104 @@ window.GTA7 = window.GTA7 || {};
     if (anyRestocked) redrawAllKiosks();
   }
 
-  function getWorldBounds() {
+  function getZoneBounds(blockId) {
+    const rooms = CFG.storageRooms.filter((r) => r.block === blockId);
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const r of CFG.storageRooms) {
+    for (const r of rooms) {
       if (r.x < minX) minX = r.x;
       if (r.x > maxX) maxX = r.x;
       if (r.z < minZ) minZ = r.z;
       if (r.z > maxZ) maxZ = r.z;
     }
-    return { minX: minX - 180, maxX: maxX + 180, minZ: minZ - 180, maxZ: maxZ + 180 };
+    const pad = blockId === 3 ? 340 : 260;
+    return {
+      minX: minX - pad,
+      maxX: maxX + pad,
+      minZ: minZ - pad,
+      maxZ: maxZ + pad
+    };
   }
 
-  function projectWorldToMap(x, z, box, bounds) {
+  function projectZoneToMap(x, z, box, bounds) {
     const spanX = Math.max(1, bounds.maxX - bounds.minX);
     const spanZ = Math.max(1, bounds.maxZ - bounds.minZ);
-    const pad = 26;
+    const pad = 34;
     return {
       mx: box.x + pad + ((x - bounds.minX) / spanX) * (box.w - pad * 2),
       my: box.y + pad + ((z - bounds.minZ) / spanZ) * (box.h - pad * 2)
     };
   }
 
+  function getNextZoneTarget(blockId) {
+    const meta = BLOCK_META[blockId] || BLOCK_META[1];
+    const nextRooms = CFG.storageRooms.filter((r) => r.block === meta.nextBlock);
+    if (!nextRooms.length) return null;
+    const avgX = nextRooms.reduce((s, r) => s + r.x, 0) / nextRooms.length;
+    const avgZ = nextRooms.reduce((s, r) => s + r.z, 0) / nextRooms.length;
+    return { block: meta.nextBlock, label: meta.nextLabel, x: avgX, z: avgZ };
+  }
+
   function drawKioskNetworkMap(ctx, kiosk, bodyTop, w, h, now) {
-    const mapBox = { x: 38, y: bodyTop + 12, w: w - 76, h: h - bodyTop - 96 };
-    const bounds = getWorldBounds();
-    const phase = (now * 0.0022) % 1;
+    const mapBox = { x: 38, y: bodyTop + 12, w: w - 76, h: h - bodyTop - 98 };
+    const blockId = kiosk.block || 1;
+    const meta = BLOCK_META[blockId] || BLOCK_META[1];
+    const zoneRooms = CFG.storageRooms.filter((r) => r.block === blockId);
+    const zoneIds = new Set(zoneRooms.map((r) => r.id));
+    const bounds = getZoneBounds(blockId);
+    const phase = (now * 0.0024) % 1;
     const pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
 
     ctx.fillStyle = '#030b16';
     ctx.fillRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
-    ctx.strokeStyle = '#1e3a5f';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = meta.css;
+    ctx.lineWidth = 2.5;
     ctx.strokeRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
 
-    const b1Line = projectWorldToMap(-580, 0, mapBox, bounds).mx;
-    const b2Line = projectWorldToMap(450, 0, mapBox, bounds).mx;
-    ctx.save();
-    ctx.setLineDash([7, 7]);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(b1Line, mapBox.y + 8);
-    ctx.lineTo(b1Line, mapBox.y + mapBox.h - 8);
-    ctx.moveTo(b2Line, mapBox.y + 8);
-    ctx.lineTo(b2Line, mapBox.y + mapBox.h - 8);
-    ctx.stroke();
-    ctx.restore();
-
-    const posById = new Map();
-    for (const room of CFG.storageRooms) {
-      posById.set(room.id, { room, pt: projectWorldToMap(room.x, room.z, mapBox, bounds) });
+    // Fine sector grid + coordinate ticks
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1.5;
+    for (let g = 1; g < 6; g++) {
+      const gx = mapBox.x + (mapBox.w / 6) * g;
+      ctx.beginPath();
+      ctx.moveTo(gx, mapBox.y);
+      ctx.lineTo(gx, mapBox.y + mapBox.h);
+      ctx.stroke();
+    }
+    for (let g = 1; g < 4; g++) {
+      const gy = mapBox.y + (mapBox.h / 4) * g;
+      ctx.beginPath();
+      ctx.moveTo(mapBox.x, gy);
+      ctx.lineTo(mapBox.x + mapBox.w, gy);
+      ctx.stroke();
     }
 
+    // Zone-specific terrain hints so the player can read the local sector
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.font = 'bold 16px monospace';
+    if (blockId === 1) {
+      ctx.fillText('SECTOR: DOWNTOWN GRID / ARCHIVES', mapBox.x + 14, mapBox.y + 26);
+    } else if (blockId === 2) {
+      ctx.fillText('SECTOR: BRIDGE SPAN / CASINO RIDGE', mapBox.x + 14, mapBox.y + 26);
+    } else {
+      ctx.fillText('SECTOR: DEEP SEA / QUADS & JET-SKIS', mapBox.x + 14, mapBox.y + 26);
+    }
+
+    const posById = new Map();
+    for (const room of zoneRooms) {
+      posById.set(room.id, { room, pt: projectZoneToMap(room.x, room.z, mapBox, bounds) });
+    }
+
+    // Only draw links inside THIS zone's network
     for (const key of State.linkPairs) {
       const [aId, bId] = key.split('::');
+      if (!zoneIds.has(aId) || !zoneIds.has(bId)) continue;
       const a = posById.get(aId);
       const b = posById.get(bId);
       if (!a || !b) continue;
-      const meta = BLOCK_META[a.room.block] || BLOCK_META[1];
 
       ctx.save();
       ctx.strokeStyle = meta.css;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.moveTo(a.pt.mx, a.pt.my);
       ctx.lineTo(b.pt.mx, b.pt.my);
@@ -555,12 +601,13 @@ window.GTA7 = window.GTA7 || {};
       const py = a.pt.my + (b.pt.my - a.pt.my) * phase;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+      ctx.arc(px, py, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    if (State.pendingLink) {
+    // Pending link line if both nodes belong to this zone
+    if (State.pendingLink && zoneIds.has(State.pendingLink.fromId) && zoneIds.has(State.pendingLink.toId)) {
       const a = posById.get(State.pendingLink.fromId);
       const b = posById.get(State.pendingLink.toId);
       if (a && b) {
@@ -577,21 +624,60 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    const supplyByBlock = {
-      1: getSupplyLineNodeIds(1),
-      2: getSupplyLineNodeIds(2),
-      3: getSupplyLineNodeIds(3)
-    };
+    // Player live marker inside this zone
+    const pPos = getPlayerXZ(GTA7.State);
+    if (pPos) {
+      const pPt = projectZoneToMap(pPos.x, pPos.z, mapBox, bounds);
+      const clampedX = Math.max(mapBox.x + 12, Math.min(mapBox.x + mapBox.w - 12, pPt.mx));
+      const clampedY = Math.max(mapBox.y + 12, Math.min(mapBox.y + mapBox.h - 12, pPt.my));
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(clampedX, clampedY - 9);
+      ctx.lineTo(clampedX + 7, clampedY + 7);
+      ctx.lineTo(clampedX - 7, clampedY + 7);
+      ctx.closePath();
+      ctx.fill();
+    }
 
-    for (const room of CFG.storageRooms) {
+    // Directional vector toward the next zone so players know how to reach it
+    const nextZone = getNextZoneTarget(blockId);
+    if (nextZone) {
+      const dx = nextZone.x - kiosk.x;
+      const dz = nextZone.z - kiosk.z;
+      const angle = Math.atan2(dz, dx);
+      const dist = Math.round(Math.hypot(dx, dz));
+      const compassX = mapBox.x + mapBox.w - 135;
+      const compassY = mapBox.y + 34;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fillRect(compassX - 115, compassY - 22, 235, 42);
+      ctx.strokeStyle = BLOCK_META[nextZone.block].css;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(compassX - 115, compassY - 22, 235, 42);
+
+      const ax = compassX - 90 + Math.cos(angle) * 11;
+      const ay = compassY - 1 + Math.sin(angle) * 11;
+      ctx.strokeStyle = BLOCK_META[nextZone.block].css;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(compassX - 90, compassY - 1);
+      ctx.lineTo(ax, ay);
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`NEXT: ${nextZone.label} (${dist}m)`, compassX - 70, compassY + 4);
+    }
+
+    const supplyIds = getSupplyLineNodeIds(blockId);
+    for (const room of zoneRooms) {
       const entry = posById.get(room.id);
       if (!entry) continue;
       const { mx, my } = entry.pt;
-      const meta = BLOCK_META[room.block] || BLOCK_META[1];
       const liveKiosk = State.kiosks.find((k) => k.roomId === room.id);
       const slotsLeft = liveKiosk ? liveKiosk.stock.length : 0;
       const isDone = slotsLeft === 0;
-      const onSupplyLine = supplyByBlock[room.block].has(room.id);
+      const onSupplyLine = supplyIds.has(room.id);
       const isOrigin = State.linkOriginRoomId === room.id;
       const isCurrent = room.id === kiosk.roomId;
 
@@ -600,7 +686,7 @@ window.GTA7 = window.GTA7 || {};
         ctx.globalAlpha = 0.35 + pulse * 0.4;
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(mx, my, 18 + pulse * 6, 0, Math.PI * 2);
+        ctx.arc(mx, my, 20 + pulse * 6, 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
@@ -609,25 +695,69 @@ window.GTA7 = window.GTA7 || {};
       ctx.strokeStyle = isOrigin ? '#facc15' : meta.css;
       ctx.lineWidth = isCurrent ? 5 : 3.5;
       ctx.beginPath();
-      ctx.arc(mx, my, 14, 0, Math.PI * 2);
+      ctx.arc(mx, my, 15, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = isDone ? '#4ade80' : '#e2e8f0';
-      ctx.font = 'bold 14px monospace';
-      ctx.fillText(`B${room.block}(${slotsLeft}/${meta.maxStockCap})`, mx + 18, my + 5);
+      ctx.fillStyle = isDone ? '#4ade80' : '#f8fafc';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(`${room.name.split(' ')[0]} (${slotsLeft}/${meta.maxStockCap})`, mx + 20, my + 5);
     }
 
-    const ly = mapBox.y + mapBox.h + 44;
-    ctx.font = 'bold 18px monospace';
-    ctx.fillStyle = BLOCK_META[3].css;
-    ctx.fillText('● B3 SEA', 38, ly);
-    ctx.fillStyle = BLOCK_META[1].css;
-    ctx.fillText('● B1 HOME', 175, ly);
-    ctx.fillStyle = BLOCK_META[2].css;
-    ctx.fillText('● B2 CASINO', 325, ly);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(isMaxOutputReached() ? 'MAX OUTPUT REACHED' : `LINKS: ${State.linkPairs.length}`, w - 310, ly);
+    // Bottom legend: THIS zone's status + how many total networks are fully connected
+    const completedNets = getCompletedNetworksCount();
+    const ly = mapBox.y + mapBox.h + 46;
+    ctx.font = 'bold 19px monospace';
+    ctx.fillStyle = meta.css;
+    ctx.fillText(`ZONE ${blockId} ONLY • ${isBlockNetworkFull(blockId) ? 'FULL' : 'ACTIVE'}`, 38, ly);
+    ctx.fillStyle = completedNets === 3 ? '#4ade80' : '#facc15';
+    ctx.fillText(
+      completedNets === 3 ? 'MAX OUTPUT REACHED (3/3 GRIDS)' : `FULL GRIDS: ${completedNets}/3`,
+      w - 375,
+      ly
+    );
+  }
+
+  function syncMapMarkers() {
+    const S = GTA7.State;
+    if (!S) return;
+    S.mapPins = S.mapPins || [];
+    for (const room of CFG.storageRooms) {
+      const meta = BLOCK_META[room.block] || BLOCK_META[1];
+      if (!S.mapPins.some((pin) => pin.id === room.id)) {
+        S.mapPins.push({
+          id: room.id,
+          label: `[B${room.block}] ${room.name}`,
+          x: room.x,
+          z: room.z,
+          icon: room.icon || 'scroll',
+          category: 'storage',
+          color: meta.css,
+          block: room.block
+        });
+      }
+    }
+
+    const pPos = getPlayerXZ(S);
+    for (const id of ['radar-canvas', 'world-map-canvas', 'map-canvas']) {
+      const c = document.getElementById(id);
+      if (!c || !c.getContext) continue;
+      const ctx = c.getContext('2d');
+      const cx = c.width / 2;
+      const cy = c.height / 2;
+      const scale = Math.min(c.width, c.height) / 3600;
+      for (const room of CFG.storageRooms) {
+        const meta = BLOCK_META[room.block] || BLOCK_META[1];
+        const dx = (room.x - (pPos ? pPos.x : 0)) * scale;
+        const dz = (room.z - (pPos ? pPos.z : 0)) * scale;
+        const rx = Math.max(6, Math.min(c.width - 6, cx + dx));
+        const ry = Math.max(6, Math.min(c.height - 6, cy + dz));
+        ctx.fillStyle = meta.css;
+        ctx.beginPath();
+        ctx.arc(rx, ry, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   function redrawKioskScreen(kiosk) {
@@ -659,7 +789,7 @@ window.GTA7 = window.GTA7 || {};
     ctx.font = 'bold 21px monospace';
     const maxTag = isMaxOutputReached() ? 'MAX OUTPUT REACHED' : blockFull ? 'NETWORK LOCKED' : stats.rateLabel;
     ctx.fillText(
-      `GRID: ${stats.linkedCount}/${stats.total} (${maxTag})  |  CAP: ${kiosk.stock.length}/${meta.maxStockCap}`,
+      `GRID: ${stats.linkedCount}/${stats.total} (${maxTag})  |  GRIDS DONE: ${getCompletedNetworksCount()}/3`,
       38,
       104
     );
@@ -1009,6 +1139,7 @@ window.GTA7 = window.GTA7 || {};
       scene.add(kiosk.group);
       State.kiosks.push(kiosk);
     });
+    syncMapMarkers();
   }
 
   function findPcDashBounds() {
@@ -1209,6 +1340,7 @@ window.GTA7 = window.GTA7 || {};
     const inPlot = isAtPipBoyPlot(S);
     const plotDist = Math.round(getDistanceToPipBoyPlot(S));
     const totalScrap = getTotalScrapCount();
+    const completedNets = getCompletedNetworksCount();
     const blockLines = [1, 2, 3].map((b) => {
       const st = getBlockLinkStats(b);
       const m = BLOCK_META[b];
@@ -1232,7 +1364,7 @@ window.GTA7 = window.GTA7 || {};
         }).join('')
       : `<div style="padding:8px;border:1px dashed #4ade80;border-radius:8px;font-size:11px;"><b>BASE BUILDER LOCKED</b><br>Stand inside the Pip-Boy kiosk plot (${CFG.pipBoySquare.x}, ${CFG.pipBoySquare.z}). ${Number.isFinite(plotDist) ? `Distance: ${plotDist}m` : ''}</div>`;
 
-    el.innerHTML = `<div style="position:sticky;top:-12px;background:rgba(4,24,14,0.98);padding:4px 0 8px;border-bottom:1px solid #4ade80;margin-bottom:8px;z-index:2;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong style="font-size:11px;">PIP-BOY • ${isMaxOutputReached() ? 'MAX OUTPUT' : `SCRAP ${totalScrap}`}</strong><div style="display:flex;gap:5px;"><button data-pb-tab="SCRAP" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'SCRAP' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'SCRAP' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;">BANK</button><button data-pb-tab="BUILD" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'BUILD' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'BUILD' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;">BUILD</button><button data-pb-close="1" style="padding:3px 7px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;font-size:10px;">✕</button></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">${blockLines}</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${partsHtml}</div></div>${State.pipBoyTab === 'BUILD' ? buildHtml : `<div style="margin-bottom:6px;"><button id="pb-scrap-all" style="padding:5px 9px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;font-size:10px;">SCRAP ALL BANKED</button></div>${bankHtml}`}`;
+    el.innerHTML = `<div style="position:sticky;top:-12px;background:rgba(4,24,14,0.98);padding:4px 0 8px;border-bottom:1px solid #4ade80;margin-bottom:8px;z-index:2;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong style="font-size:11px;">PIP-BOY • GRIDS ${completedNets}/3 • ${isMaxOutputReached() ? 'MAX OUTPUT' : `SCRAP ${totalScrap}`}</strong><div style="display:flex;gap:5px;"><button data-pb-tab="SCRAP" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'SCRAP' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'SCRAP' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;">BANK</button><button data-pb-tab="BUILD" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'BUILD' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'BUILD' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;">BUILD</button><button data-pb-close="1" style="padding:3px 7px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;font-size:10px;">✕</button></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">${blockLines}</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${partsHtml}</div></div>${State.pipBoyTab === 'BUILD' ? buildHtml : `<div style="margin-bottom:6px;"><button id="pb-scrap-all" style="padding:5px 9px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;font-size:10px;">SCRAP ALL BANKED</button></div>${bankHtml}`}`;
 
     el.querySelectorAll('[data-pb-tab]').forEach((b) => { b.onclick = () => { State.pipBoyTab = b.getAttribute('data-pb-tab'); renderPipBoy(); }; });
     el.querySelectorAll('[data-bank-drop]').forEach((b) => { b.onclick = () => dropBankItemAt(parseInt(b.getAttribute('data-bank-drop'), 10)); });
@@ -1449,6 +1581,7 @@ window.GTA7 = window.GTA7 || {};
     bindUiAndControls();
     syncDashIconVisibility(S);
     if (S.scene) buildLocationKiosks(S.scene);
+    syncMapMarkers();
 
     if (State.pendingLink && now >= State.pendingLink.finishAtMs) completePendingLink();
     else if (State.pendingLink && State.activeTab === 'LINK') redrawAllKiosks();
@@ -1488,7 +1621,9 @@ window.GTA7 = window.GTA7 || {};
     getSupplyLineNodeIds,
     getBlockLinkStats,
     isBlockNetworkFull,
+    getCompletedNetworksCount,
     isMaxOutputReached,
+    syncMapMarkers,
     redrawAllKiosks,
     startKioskLink,
     cancelKioskLink,
