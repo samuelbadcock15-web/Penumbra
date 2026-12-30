@@ -1414,4 +1414,85 @@ window.GTA7 = window.GTA7 || {};
     resumeFreeRoam: closeCreditsAndResumeFreeRoam,
     update
   };
+
+  // Roof-deck support for player & helicopters + suppress false chute lock on deck
+  (function installRoofDeckPhysicsFix() {
+    const S = getS();
+    if (!S || window.GTA7._roofDeckPhysicsFix) return;
+    window.GTA7._roofDeckPhysicsFix = true;
+
+    function getDeckBounds() {
+      const roofD = 104;
+      const roofCenterZ = -BUNKER_CONFIG.d / 2 + roofD / 2;
+      return {
+        minX: BUNKER_CONFIG.x - BUNKER_CONFIG.w / 2 - 4,
+        maxX: BUNKER_CONFIG.x + BUNKER_CONFIG.w / 2 + 4,
+        minZ: BUNKER_CONFIG.z - BUNKER_CONFIG.d / 2 - 4,
+        maxZ: BUNKER_CONFIG.z + roofCenterZ + roofD / 2 + 4,
+        deckY: BUNKER_CONFIG.roofY || 14
+      };
+    }
+
+    function isOnBunkerRoofXZ(x, z, b) {
+      return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
+    }
+
+    const prevSurface = GTA7.getSurfaceHeightAt;
+    GTA7.getSurfaceHeightAt = function (x, z, currentY) {
+      const base = typeof prevSurface === 'function' ? prevSurface.apply(this, arguments) : 0;
+      const b = getDeckBounds();
+      if (isOnBunkerRoofXZ(x, z, b) && (currentY || 0) >= b.deckY - 6) {
+        return Math.max(base, b.deckY);
+      }
+      return base;
+    };
+
+    const origUpdate = GTA7.NewStarlightBunker.update;
+    GTA7.NewStarlightBunker.update = function () {
+      const res = origUpdate.apply(this, arguments);
+      const p = S.player;
+      if (!p) return res;
+
+      const b = getDeckBounds();
+      const ent = p.inVehicle || p;
+      const onDeck = isOnBunkerRoofXZ(ent.x || 0, ent.z || 0, b);
+
+      if (onDeck && (ent.y || 0) >= b.deckY - 6 && (ent.y || 0) <= b.deckY + 18) {
+        if ((ent.vy || 0) < 0 && ent.y <= b.deckY + 0.35) {
+          ent.y = b.deckY;
+          ent.vy = 0;
+          ent.onGround = true;
+        }
+        if (p.inVehicle) {
+          p.y = ent.y;
+          p.inVehicle.vy = 0;
+          if (p.inVehicle.mesh) p.inVehicle.mesh.position.y = ent.y;
+        }
+
+        p.isFreefalling = false;
+        p.skydiving = false;
+        p.freefall = false;
+        p.vy = Math.max(p.vy || 0, 0);
+
+        const banner = document.getElementById('chute-warning') || document.getElementById('prompt-banner');
+        if (banner && /pull chute|alt\s*140/i.test(banner.textContent || '')) {
+          banner.classList.add('hidden');
+          banner.style.display = 'none';
+        }
+      }
+
+      if (Array.isArray(S.vehicles)) {
+        for (const v of S.vehicles) {
+          if (!v || !['helicopter', 'heli', 'chopper'].includes(v.type)) continue;
+          if (isOnBunkerRoofXZ(v.x || 0, v.z || 0, b) && (v.y || 0) < b.deckY && (v.y || 0) > -2) {
+            v.y = b.deckY;
+            v.vy = 0;
+            if (v.mesh) v.mesh.position.y = b.deckY;
+          }
+        }
+      }
+
+      return res;
+    };
+  })();
 })();
