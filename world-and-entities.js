@@ -1,5 +1,13 @@
 window.GTA7 = window.GTA7 || {};
 
+GTA7.WEAPON_SPECS = {
+  pistol:  { cooldown: 16, damage: 45,  spread: 0.02,  pellets: 1, speed: 5.5, maxRange: 120, explosive: false },
+  shotgun: { cooldown: 38, damage: 35,  spread: 0.14,  pellets: 5, speed: 4.8, maxRange: 55,  explosive: false },
+  rifle:   { cooldown: 8,  damage: 34,  spread: 0.03,  pellets: 1, speed: 6.2, maxRange: 180, explosive: false },
+  sniper:  { cooldown: 45, damage: 120, spread: 0.004, pellets: 1, speed: 8.8, maxRange: 380, explosive: false },
+  rpg:     { cooldown: 65, damage: 220, spread: 0.015, pellets: 1, speed: 4.0, maxRange: 260, explosive: true }
+};
+
 GTA7.initWorld = function (scene) {
   const S = GTA7.State;
   S.scene = scene;
@@ -1129,6 +1137,24 @@ GTA7.getAimDirectionFromClick = function (originX, originY, originZ, aimNDC) {
   return { x: dx / len, y: dy / len, z: dz / len };
 };
 
+GTA7.getAimDistanceFromClick = function (originX, originY, originZ, aimNDC) {
+  const S = GTA7.State;
+  const cam = S.camera;
+  const target = aimNDC || (S.mouse && S.mouse.hasMoved ? { ndcX: S.mouse.ndcX, ndcY: S.mouse.ndcY } : null);
+  if (!target || !cam || !window.THREE || !S.aimTargets || !S.aimTargets.length) return null;
+
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(new THREE.Vector2(target.ndcX, target.ndcY), cam);
+  const hits = raycaster.intersectObjects(S.aimTargets, true);
+  for (let i = 0; i < hits.length; i++) {
+    if (hits[i].distance > 2.5) {
+      const pt = hits[i].point;
+      return Math.hypot(pt.x - originX, pt.y - originY, pt.z - originZ);
+    }
+  }
+  return null;
+};
+
 GTA7.fireTankCannon = function (tank) {
   if (!tank || tank.exploded || GTA7.isPlayerInCellSanctuary()) return;
   if ((tank.fireCooldown || 0) > 0) return;
@@ -1145,39 +1171,46 @@ GTA7.fireTankCannon = function (tank) {
     z: Math.cos(tank.yaw)
   };
 
-  GTA7.spawnBullet(muzzleX, muzzleY, muzzleZ, straightDir, 5.2, 220, 'player', true);
+  GTA7.spawnBullet(muzzleX, muzzleY, muzzleZ, straightDir, 5.2, 220, 'player', true, 75);
   GTA7.reportCrimeAt(tank.x, tank.z);
 };
 
 GTA7.firePlayerWeapon = function (aimNDC = null) {
   const S = GTA7.State;
   const p = S.player;
-  if (p.activeModal || p.isFreefalling) return;
+  if (p.activeModal || p.isFreefalling) return { fired: false, outOfRange: false };
 
   if (p.inVehicle) {
     if (p.inVehicle.type === 'tank') {
       GTA7.fireTankCannon(p.inVehicle);
+      return { fired: true, outOfRange: false };
     }
-    return;
+    return { fired: false, outOfRange: false };
   }
 
-  if (p.currentWeapon === 'fists' || p.fireCooldown > 0) return;
+  if (p.currentWeapon === 'fists' || p.fireCooldown > 0) return { fired: false, outOfRange: false };
 
-  const specs = {
-    pistol: { cooldown: 16, damage: 45, spread: 0.02, pellets: 1, speed: 5.5, explosive: false },
-    shotgun: { cooldown: 38, damage: 35, spread: 0.14, pellets: 5, speed: 4.8, explosive: false },
-    rifle: { cooldown: 8, damage: 34, spread: 0.03, pellets: 1, speed: 6.2, explosive: false },
-    sniper: { cooldown: 45, damage: 120, spread: 0.004, pellets: 1, speed: 8.8, explosive: false },
-    rpg: { cooldown: 65, damage: 220, spread: 0.015, pellets: 1, speed: 4.0, explosive: true }
-  };
-  const cfg = specs[p.currentWeapon];
-  if (!cfg) return;
+  const cfg = GTA7.WEAPON_SPECS[p.currentWeapon];
+  if (!cfg) return { fired: false, outOfRange: false };
 
   const startX = p.x + Math.sin(p.yaw) * 1.4;
   const startY = p.y + 3.1;
   const startZ = p.z + Math.cos(p.yaw) * 1.4;
 
+  const aimDist = GTA7.getAimDistanceFromClick(startX, startY, startZ, aimNDC);
+  if (aimDist !== null && aimDist > cfg.maxRange) {
+    p.fireCooldown = 10;
+    const promptEl = document.getElementById('prompt-banner');
+    if (promptEl) {
+      promptEl.textContent = `OUT OF RANGE (${Math.round(aimDist)}m / ${cfg.maxRange}m max)`;
+      promptEl.classList.remove('hidden');
+      setTimeout(() => promptEl.classList.add('hidden'), 650);
+    }
+    return { fired: false, outOfRange: true, distance: aimDist, maxRange: cfg.maxRange };
+  }
+
   const baseDir = GTA7.getAimDirectionFromClick(startX, startY, startZ, aimNDC);
+  const bulletLife = Math.ceil(cfg.maxRange / cfg.speed);
 
   p.fireCooldown = cfg.cooldown;
   GTA7.reportCrimeAt(p.x, p.z);
@@ -1200,9 +1233,12 @@ GTA7.firePlayerWeapon = function (aimNDC = null) {
       cfg.speed,
       cfg.damage,
       'player',
-      cfg.explosive
+      cfg.explosive,
+      bulletLife
     );
   }
+
+  return { fired: true, outOfRange: false, distance: aimDist, maxRange: cfg.maxRange };
 };
 
 GTA7.throwGrenade = function () {
@@ -1235,7 +1271,7 @@ GTA7.throwGrenade = function () {
   });
 };
 
-GTA7.spawnBullet = function (x, y, z, dirOrYaw, speed, damage, owner, explosive = false) {
+GTA7.spawnBullet = function (x, y, z, dirOrYaw, speed, damage, owner, explosive = false, life = 75) {
   const S = GTA7.State;
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(explosive ? 0.5 : 0.26, 8, 8),
@@ -1260,7 +1296,7 @@ GTA7.spawnBullet = function (x, y, z, dirOrYaw, speed, damage, owner, explosive 
     damage,
     owner,
     explosive,
-    life: 75,
+    life,
     mesh
   });
 };
