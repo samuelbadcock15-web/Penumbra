@@ -6,13 +6,49 @@ window.GTA7 = window.GTA7 || {};
 
   const STORAGE_KEY = 'gta7_fallout_survival_bank_v1';
 
+  const BLOCK_META = {
+    1: {
+      id: 1,
+      name: 'BLOCK 1 // GRID',
+      colorHex: 0x38bdf8,
+      css: '#38bdf8',
+      outlayLabel: 'OUTLAY I: SALVAGE GRID',
+      restockIntervalMs: 16000
+    },
+    2: {
+      id: 2,
+      name: 'BLOCK 2 // CRIMSON',
+      colorHex: 0xef4444,
+      css: '#f87171',
+      outlayLabel: 'OUTLAY II: HEAVY FOUNDRY',
+      restockIntervalMs: 13000
+    },
+    3: {
+      id: 3,
+      name: 'BLOCK 3 // VIOLET',
+      colorHex: 0xa855f7,
+      css: '#c084fc',
+      outlayLabel: 'OUTLAY III: VAULT NEXUS',
+      restockIntervalMs: 10000
+    }
+  };
+
   const CFG = {
     carryWeightMax: 100,
     storageRooms: [
-      { id: 'storage_west', name: 'ARCHIVE STORAGE WEST', x: -155, z: -134, icon: 'scroll' },
-      { id: 'storage_east', name: 'ARCHIVE STORAGE EAST', x: -245, z: -134, icon: 'scroll' },
-      { id: 'salvage_depot_1', name: 'SALVAGE ANNEX NORTH', x: 145, z: -66, icon: 'scroll' },
-      { id: 'salvage_depot_2', name: 'SALVAGE ANNEX SOUTH', x: -145, z: 135, icon: 'scroll' }
+      // Block 1 (Blue / Cyan)
+      { id: 'storage_west', name: 'ARCHIVE STORAGE WEST', block: 1, x: -155, z: -134, icon: 'scroll' },
+      { id: 'storage_east', name: 'ARCHIVE STORAGE EAST', block: 1, x: -245, z: -134, icon: 'scroll' },
+      { id: 'salvage_depot_1', name: 'SALVAGE ANNEX NORTH', block: 1, x: 145, z: -66, icon: 'scroll' },
+      { id: 'salvage_depot_2', name: 'SALVAGE ANNEX SOUTH', block: 1, x: -145, z: 135, icon: 'scroll' },
+      // Block 2 (Red)
+      { id: 'crimson_hub_n', name: 'CRIMSON RELAY NORTH', block: 2, x: 240, z: -220, icon: 'scroll' },
+      { id: 'crimson_hub_e', name: 'CRIMSON RELAY EAST', block: 2, x: 340, z: 40, icon: 'scroll' },
+      { id: 'crimson_hub_s', name: 'CRIMSON RELAY SOUTH', block: 2, x: 120, z: 260, icon: 'scroll' },
+      // Block 3 (Purple)
+      { id: 'violet_spire_w', name: 'VIOLET NODE WEST', block: 3, x: -340, z: 40, icon: 'scroll' },
+      { id: 'violet_spire_n', name: 'VIOLET NODE NORTH', block: 3, x: -40, z: -310, icon: 'scroll' },
+      { id: 'violet_spire_s', name: 'VIOLET NODE SOUTH', block: 3, x: -260, z: 290, icon: 'scroll' }
     ],
     pipBoySquare: { x: -80, z: 95, radius: 10 },
     buildPlotRadius: 24,
@@ -75,6 +111,7 @@ window.GTA7 = window.GTA7 || {};
     carryWeightMax: CFG.carryWeightMax,
     inventory: [],
     savedBank: [],
+    collectedLootIds: [],
     components: { ...DEFAULT_COMPONENTS },
     kiosks: [],
     screenMeshes: [],
@@ -82,6 +119,8 @@ window.GTA7 = window.GTA7 || {};
     linkOriginRoomId: null,
     linkPairs: [],
     pendingLink: null,
+    blockLastRestockMs: { 1: 0, 2: 0, 3: 0 },
+    maxOutputAnnounced: false,
     pipBoyPickedUp: false,
     pipBoyBeacon: null,
     pipBoyWristMesh: null,
@@ -106,6 +145,10 @@ window.GTA7 = window.GTA7 || {};
     return [a, b].sort().join('::');
   }
 
+  function getRoomMeta(roomId) {
+    return CFG.storageRooms.find((r) => r.id === roomId) || null;
+  }
+
   function areRoomsLinked(a, b) {
     if (!a || !b || a === b) return false;
     return State.linkPairs.includes(pairKey(a, b));
@@ -121,14 +164,50 @@ window.GTA7 = window.GTA7 || {};
     return [...set];
   }
 
+  function getBlockLinkStats(blockId) {
+    const rooms = CFG.storageRooms.filter((r) => r.block === blockId);
+    const total = rooms.length;
+    const linkedCount = rooms.filter((r) => getLinkedRoomsFor(r.id).length > 0).length;
+    const ratio = total ? linkedCount / total : 0;
+
+    let tier = 'OFFLINE';
+    let rateLabel = 'NO RESTOCK';
+    let restockBatch = 0;
+
+    if (linkedCount >= 1 && ratio < 0.5) {
+      tier = 'LOW GROWTH';
+      rateLabel = 'LOW GROWTH';
+      restockBatch = 1;
+    } else if (ratio >= 0.5 && ratio < 1) {
+      tier = 'MEDIUM RATE';
+      rateLabel = 'MEDIUM ITEMS RATE';
+      restockBatch = 2;
+    } else if (total > 0 && linkedCount === total) {
+      tier = 'HIGH CAPACITY';
+      rateLabel = 'HIGH CAPACITY';
+      restockBatch = 3;
+    }
+
+    return { blockId, total, linkedCount, ratio, tier, rateLabel, restockBatch };
+  }
+
+  function isMaxOutputReached() {
+    return [1, 2, 3].every((b) => {
+      const st = getBlockLinkStats(b);
+      return st.total > 0 && st.linkedCount === st.total;
+    });
+  }
+
   function saveBankToStorage() {
     try {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
           savedBank: State.savedBank,
+          collectedLootIds: State.collectedLootIds,
           components: State.components,
           linkPairs: State.linkPairs,
+          maxOutputAnnounced: State.maxOutputAnnounced,
           pipBoyPickedUp: State.pipBoyPickedUp,
           cataclysmTriggered: State.cataclysmTriggered,
           fogCleared: State.fogCleared
@@ -143,10 +222,12 @@ window.GTA7 = window.GTA7 || {};
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed.savedBank)) State.savedBank = parsed.savedBank;
+      if (Array.isArray(parsed.collectedLootIds)) State.collectedLootIds = parsed.collectedLootIds;
       if (parsed.components && typeof parsed.components === 'object') {
         State.components = { ...DEFAULT_COMPONENTS, ...parsed.components };
       }
       if (Array.isArray(parsed.linkPairs)) State.linkPairs = parsed.linkPairs;
+      if (typeof parsed.maxOutputAnnounced === 'boolean') State.maxOutputAnnounced = parsed.maxOutputAnnounced;
       if (typeof parsed.pipBoyPickedUp === 'boolean') State.pipBoyPickedUp = parsed.pipBoyPickedUp;
       if (typeof parsed.cataclysmTriggered === 'boolean') State.cataclysmTriggered = parsed.cataclysmTriggered;
       if (typeof parsed.fogCleared === 'boolean') State.fogCleared = parsed.fogCleared;
@@ -221,7 +302,7 @@ window.GTA7 = window.GTA7 || {};
     el.textContent = text;
     el.classList.remove('hidden');
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => el.classList.add('hidden'), 2200);
+    toast._t = setTimeout(() => el.classList.add('hidden'), 2400);
   }
 
   function makeItemInstance(item) {
@@ -237,10 +318,11 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function startKioskLink(roomId) {
+    const room = getRoomMeta(roomId);
     State.linkOriginRoomId = roomId;
     State.pendingLink = null;
     State.activeTab = 'LINK';
-    toast('START LINK: Drive to another kiosk and click FINISH LINK');
+    toast(`START LINK (BLOCK ${room ? room.block : 1}): Link only to kiosks in this same block`);
     redrawAllKiosks();
   }
 
@@ -254,12 +336,18 @@ window.GTA7 = window.GTA7 || {};
   function finishKioskLink(targetRoomId) {
     const originId = State.linkOriginRoomId;
     if (!originId || originId === targetRoomId || State.pendingLink) return;
+    const originRoom = getRoomMeta(originId);
+    const targetRoom = getRoomMeta(targetRoomId);
+    if (!originRoom || !targetRoom || originRoom.block !== targetRoom.block) {
+      toast(`BLOCK MISMATCH: Block ${originRoom?.block || '?'} kiosks can only link to Block ${originRoom?.block || '?'}`);
+      return;
+    }
     State.pendingLink = {
       fromId: originId,
       toId: targetRoomId,
       finishAtMs: performance.now() + CFG.linkProcessMs
     };
-    toast('PROCESSING KIOSK LINK...');
+    toast('PROCESSING SAME-BLOCK KIOSK LINK...');
     redrawAllKiosks();
   }
 
@@ -270,10 +358,54 @@ window.GTA7 = window.GTA7 || {};
     if (!State.linkPairs.includes(key)) State.linkPairs.push(key);
     State.linkOriginRoomId = null;
     State.pendingLink = null;
+
+    if (isMaxOutputReached() && !State.maxOutputAnnounced) {
+      State.maxOutputAnnounced = true;
+      toast('MAX OUTPUT REACHED — ALL 3 BLOCK NETWORKS ONLINE');
+    } else {
+      toast('KIOSKS LINKED — BLOCK NETWORK UPDATED');
+    }
     saveBankToStorage();
-    toast('KIOSKS LINKED — SHARED NETWORK ONLINE');
     redrawAllKiosks();
     renderPipBoy();
+  }
+
+  function buildInitialStockForRoom(room, rIdx) {
+    const collectedSet = new Set(State.collectedLootIds);
+    const stock = [];
+    for (let i = 0; i < 6; i++) {
+      const slotId = `${room.id}::slot_${i}`;
+      if (collectedSet.has(slotId)) continue;
+      const base = JUNK_CATALOG[(rIdx * 2 + i + room.block) % JUNK_CATALOG.length];
+      stock.push({ ...base, slotId });
+    }
+    return stock;
+  }
+
+  function processLinkedBlockRestocks(now) {
+    let anyRestocked = false;
+    for (const blockId of [1, 2, 3]) {
+      const meta = BLOCK_META[blockId];
+      const stats = getBlockLinkStats(blockId);
+      if (stats.restockBatch <= 0) continue;
+
+      const last = State.blockLastRestockMs[blockId] || 0;
+      if (now - last < meta.restockIntervalMs) continue;
+      State.blockLastRestockMs[blockId] = now;
+
+      const blockKiosks = State.kiosks.filter((k) => k.block === blockId);
+      if (!blockKiosks.length) continue;
+
+      for (let b = 0; b < stats.restockBatch; b++) {
+        const target = blockKiosks[(b + Math.floor(now / meta.restockIntervalMs)) % blockKiosks.length];
+        if (target.stock.length >= 6) continue;
+        const catalogItem = JUNK_CATALOG[(blockId * 3 + target.stock.length + b) % JUNK_CATALOG.length];
+        const slotId = `${target.roomId}::net_${Date.now()}_${b}_${Math.random().toString(36).slice(2, 5)}`;
+        target.stock.push({ ...catalogItem, slotId });
+        anyRestocked = true;
+      }
+    }
+    if (anyRestocked) redrawAllKiosks();
   }
 
   function redrawKioskScreen(kiosk) {
@@ -282,10 +414,12 @@ window.GTA7 = window.GTA7 || {};
     const w = kiosk.canvas.width;
     const h = kiosk.canvas.height;
     const now = performance.now();
+    const meta = BLOCK_META[kiosk.block] || BLOCK_META[1];
+    const stats = getBlockLinkStats(kiosk.block);
 
     ctx.fillStyle = '#05101f';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#38bdf8';
+    ctx.strokeStyle = meta.css;
     ctx.lineWidth = 10;
     ctx.strokeRect(14, 14, w - 28, h - 28);
 
@@ -295,18 +429,18 @@ window.GTA7 = window.GTA7 || {};
         (State.pendingLink.fromId === kiosk.roomId || State.pendingLink.toId === kiosk.roomId)
     );
 
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 32px monospace';
-    ctx.fillText(`PC // ${kiosk.name}`, 38, 66);
+    ctx.fillStyle = meta.css;
+    ctx.font = 'bold 30px monospace';
+    ctx.fillText(`${meta.name} // ${kiosk.name}`, 38, 66);
 
     ctx.fillStyle = isProcessing ? '#facc15' : linkedPeers.length ? '#4ade80' : '#94a3b8';
-    ctx.font = 'bold 22px monospace';
-    const statusLabel = isProcessing
-      ? 'STATUS: PROCESSING...'
-      : linkedPeers.length
-      ? `STATUS: LINKED (${linkedPeers.length})`
-      : 'STATUS: STANDALONE';
-    ctx.fillText(`${statusLabel}  |  BANK: ${State.savedBank.length}  |  CARRY: ${getCarryWeight()}/${State.carryWeightMax} WT`, 38, 104);
+    ctx.font = 'bold 21px monospace';
+    const maxTag = isMaxOutputReached() ? 'MAX OUTPUT REACHED' : stats.rateLabel;
+    ctx.fillText(
+      `LINKS: ${stats.linkedCount}/${stats.total} (${maxTag})  |  BANK: ${State.savedBank.length}`,
+      38,
+      104
+    );
 
     kiosk.hitRegions = { tabs: [], collectAll: null, rows: [], linkPrimary: null, linkSecondary: null, scrapAll: null };
     const tabGap = 14;
@@ -317,12 +451,12 @@ window.GTA7 = window.GTA7 || {};
     KIOSK_TABS.forEach((tab, i) => {
       const tx = 38 + i * (tabW + tabGap);
       const active = State.activeTab === tab;
-      ctx.fillStyle = active ? '#0284c7' : '#0f172a';
+      ctx.fillStyle = active ? meta.css : '#0f172a';
       ctx.fillRect(tx, tabY, tabW, tabH);
-      ctx.strokeStyle = active ? '#7dd3fc' : '#334155';
+      ctx.strokeStyle = active ? '#ffffff' : '#334155';
       ctx.lineWidth = 3;
       ctx.strokeRect(tx, tabY, tabW, tabH);
-      ctx.fillStyle = active ? '#ffffff' : '#94a3b8';
+      ctx.fillStyle = active ? '#05101f' : '#94a3b8';
       ctx.font = 'bold 24px monospace';
       ctx.fillText(tab, tx + tabW * 0.25, tabY + 37);
       kiosk.hitRegions.tabs.push({ tab, x: tx, y: tabY, bw: tabW, bh: tabH });
@@ -339,14 +473,14 @@ window.GTA7 = window.GTA7 || {};
       ctx.font = 'bold 26px monospace';
       ctx.fillText('COLLECT ALL', allBtn.x + 34, allBtn.y + 41);
 
-      ctx.fillStyle = '#7dd3fc';
+      ctx.fillStyle = meta.css;
       ctx.font = 'bold 24px monospace';
-      ctx.fillText('AVAILABLE SALVAGE', 38, bodyTop + 40);
+      ctx.fillText('AVAILABLE SALVAGE (NO AUTO-RESTOCK)', 38, bodyTop + 40);
 
       if (!kiosk.stock.length) {
         ctx.fillStyle = '#4ade80';
-        ctx.font = 'bold 34px monospace';
-        ctx.fillText('ALL STOCK BANKED', 38, bodyTop + 130);
+        ctx.font = 'bold 30px monospace';
+        ctx.fillText('DEPLETED — LINK BLOCK FOR RESTOCK', 38, bodyTop + 130);
       } else {
         const startY = bodyTop + 82;
         const rowH = 82;
@@ -358,15 +492,9 @@ window.GTA7 = window.GTA7 || {};
           ctx.font = 'bold 28px monospace';
           ctx.fillText(`${item.name} (${item.weight} WT)`, 54, ry + 45);
 
-          const bx = w - 245;
-          const by = ry + 10;
-          const bw = 190;
-          const bh = 52;
+          const bx = w - 245, by = ry + 10, bw = 190, bh = 52;
           ctx.fillStyle = '#0284c7';
           ctx.fillRect(bx, by, bw, bh);
-          ctx.strokeStyle = '#7dd3fc';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(bx, by, bw, bh);
           ctx.fillStyle = '#ffffff';
           ctx.font = 'bold 24px monospace';
           ctx.fillText('COLLECT', bx + 36, by + 35);
@@ -374,20 +502,16 @@ window.GTA7 = window.GTA7 || {};
         });
       }
     } else if (State.activeTab === 'LINK') {
-      const originRoom = CFG.storageRooms.find((r) => r.id === State.linkOriginRoomId);
+      const originRoom = getRoomMeta(State.linkOriginRoomId);
       ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 28px monospace';
-      ctx.fillText('KIOSK NETWORK LINKER', 38, bodyTop + 36);
+      ctx.font = 'bold 26px monospace';
+      ctx.fillText(`${meta.outlayLabel} — SAME-BLOCK ONLY`, 38, bodyTop + 36);
 
       if (State.pendingLink) {
         const rem = Math.max(0, (State.pendingLink.finishAtMs - now) / CFG.linkProcessMs);
         ctx.fillStyle = '#facc15';
         ctx.font = 'bold 34px monospace';
         ctx.fillText('PROCESSING LINK...', 38, bodyTop + 115);
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(38, bodyTop + 145, w - 76, 46);
-        ctx.fillStyle = '#facc15';
         ctx.fillRect(42, bodyTop + 149, (w - 84) * (1 - rem), 38);
       } else if (!State.linkOriginRoomId) {
         const btn = { x: 38, y: bodyTop + 72, bw: 330, bh: 74 };
@@ -399,8 +523,8 @@ window.GTA7 = window.GTA7 || {};
         ctx.fillText('START LINK', btn.x + 68, btn.y + 48);
       } else if (State.linkOriginRoomId === kiosk.roomId) {
         ctx.fillStyle = '#facc15';
-        ctx.font = 'bold 28px monospace';
-        ctx.fillText('LINK STARTED AT THIS KIOSK — DRIVE TO ANOTHER', 38, bodyTop + 98);
+        ctx.font = 'bold 26px monospace';
+        ctx.fillText(`STARTED HERE — GO TO ANOTHER BLOCK ${kiosk.block} KIOSK`, 38, bodyTop + 98);
         const cancelBtn = { x: 38, y: bodyTop + 132, bw: 310, bh: 68 };
         kiosk.hitRegions.linkSecondary = { action: 'cancel', ...cancelBtn };
         ctx.fillStyle = '#7f1d1d';
@@ -408,29 +532,23 @@ window.GTA7 = window.GTA7 || {};
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 26px monospace';
         ctx.fillText('CANCEL LINK', cancelBtn.x + 56, cancelBtn.y + 44);
+      } else if (originRoom && originRoom.block !== kiosk.block) {
+        ctx.fillStyle = '#f87171';
+        ctx.font = 'bold 28px monospace';
+        ctx.fillText(`LOCKED: ORIGIN IS BLOCK ${originRoom.block} (THIS IS BLOCK ${kiosk.block})`, 38, bodyTop + 115);
       } else {
-        const already = areRoomsLinked(State.linkOriginRoomId, kiosk.roomId);
         const btn = { x: 38, y: bodyTop + 72, bw: 380, bh: 74 };
         kiosk.hitRegions.linkPrimary = { action: 'finish', ...btn };
-        ctx.fillStyle = already ? '#0284c7' : '#22c55e';
+        ctx.fillStyle = '#22c55e';
         ctx.fillRect(btn.x, btn.y, btn.bw, btn.bh);
-        ctx.fillStyle = already ? '#ffffff' : '#052e16';
+        ctx.fillStyle = '#052e16';
         ctx.font = 'bold 28px monospace';
-        ctx.fillText(already ? 'RE-VERIFY LINK' : 'FINISH LINK', btn.x + 82, btn.y + 48);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '24px monospace';
-        ctx.fillText(`Origin: ${originRoom ? originRoom.name : State.linkOriginRoomId}`, 38, bodyTop + 195);
+        ctx.fillText('FINISH LINK', btn.x + 82, btn.y + 48);
       }
 
       ctx.fillStyle = '#4ade80';
       ctx.font = 'bold 24px monospace';
-      ctx.fillText('CONNECTED NODES:', 38, bodyTop + 340);
-      const names = linkedPeers.length
-        ? linkedPeers.map((id) => (CFG.storageRooms.find((r) => r.id === id) || { name: id }).name).join(', ')
-        : 'None yet';
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '22px monospace';
-      ctx.fillText(names, 38, bodyTop + 380);
+      ctx.fillText(`BLOCK ${kiosk.block} TIER: ${stats.rateLabel}`, 38, bodyTop + 340);
     } else if (State.activeTab === 'BANK') {
       ctx.fillStyle = '#4ade80';
       ctx.font = 'bold 26px monospace';
@@ -476,12 +594,20 @@ window.GTA7 = window.GTA7 || {};
     for (const k of State.kiosks) redrawKioskScreen(k);
   }
 
+  function markSlotCollected(slotId) {
+    if (!slotId) return;
+    if (!State.collectedLootIds.includes(slotId)) {
+      State.collectedLootIds.push(slotId);
+    }
+  }
+
   function collectKioskItem(roomId, index) {
     const kiosk = State.kiosks.find((k) => k.roomId === roomId);
     if (!kiosk || !kiosk.stock[index]) return;
     const [picked] = kiosk.stock.splice(index, 1);
+    markSlotCollected(picked.slotId);
     depositItemToBank(picked);
-    toast(`BANKED +${picked.name}`);
+    toast(`BANKED +${picked.name} (PERMANENTLY CLAIMED)`);
     redrawAllKiosks();
     renderPipBoy();
   }
@@ -492,10 +618,11 @@ window.GTA7 = window.GTA7 || {};
     let count = 0;
     while (kiosk.stock.length) {
       const picked = kiosk.stock.shift();
+      markSlotCollected(picked.slotId);
       depositItemToBank(picked);
       count++;
     }
-    toast(`COLLECTED ALL (${count}) INTO ITEM BANK`);
+    toast(`COLLECTED ALL (${count}) — NO AUTO-RESTOCK`);
     redrawAllKiosks();
     renderPipBoy();
   }
@@ -504,8 +631,6 @@ window.GTA7 = window.GTA7 || {};
     const item = State.savedBank[bankIdx];
     if (!item) return;
     State.savedBank.splice(bankIdx, 1);
-    const invMatch = State.inventory.findIndex((i) => i.uid === item.uid);
-    if (invMatch !== -1) State.inventory.splice(invMatch, 1);
     saveBankToStorage();
     toast(`DROPPED ${item.name.toUpperCase()}`);
     redrawAllKiosks();
@@ -516,9 +641,6 @@ window.GTA7 = window.GTA7 || {};
     const item = State.savedBank[bankIdx];
     if (!item) return;
     State.savedBank.splice(bankIdx, 1);
-    const invMatch = State.inventory.findIndex((i) => i.uid === item.uid);
-    if (invMatch !== -1) State.inventory.splice(invMatch, 1);
-
     const parts = item.parts || {};
     for (const [k, v] of Object.entries(parts)) {
       if (k === 'nails_steel') State.components.steel = (State.components.steel || 0) + v;
@@ -546,12 +668,13 @@ window.GTA7 = window.GTA7 || {};
   }
 
   function createLargeKiosk(room, stock) {
+    const meta = BLOCK_META[room.block] || BLOCK_META[1];
     const g = new THREE.Group();
     g.name = `lootKiosk_${room.id}`;
 
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(6.5, 8.4, 36),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: meta.colorHex, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.25;
@@ -582,7 +705,7 @@ window.GTA7 = window.GTA7 || {};
 
     const beacon = new THREE.Mesh(
       new THREE.OctahedronGeometry(1.3, 0),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      new THREE.MeshBasicMaterial({ color: meta.colorHex })
     );
     beacon.position.y = 9.9;
     beacon.raycast = () => {};
@@ -592,8 +715,16 @@ window.GTA7 = window.GTA7 || {};
     g.position.set(room.x, 0, room.z);
 
     const kiosk = {
-      roomId: room.id, name: room.name, x: room.x, z: room.z,
-      group: g, screenMesh, canvas, texture, stock,
+      roomId: room.id,
+      block: room.block,
+      name: room.name,
+      x: room.x,
+      z: room.z,
+      group: g,
+      screenMesh,
+      canvas,
+      texture,
+      stock,
       hitRegions: { tabs: [], collectAll: null, rows: [], linkPrimary: null, linkSecondary: null, scrapAll: null }
     };
     screenMesh.userData.kiosk = kiosk;
@@ -614,11 +745,20 @@ window.GTA7 = window.GTA7 || {};
     const S = GTA7.State || {};
     S.mapPins = S.mapPins || [];
     CFG.storageRooms.forEach((room, rIdx) => {
+      const meta = BLOCK_META[room.block] || BLOCK_META[1];
       if (!S.mapPins.some((pin) => pin.id === room.id)) {
-        S.mapPins.push({ id: room.id, label: room.name, x: room.x, z: room.z, icon: room.icon || 'scroll', category: 'storage' });
+        S.mapPins.push({
+          id: room.id,
+          label: `[B${room.block}] ${room.name}`,
+          x: room.x,
+          z: room.z,
+          icon: room.icon || 'scroll',
+          category: 'storage',
+          color: meta.css,
+          block: room.block
+        });
       }
-      const stock = [];
-      for (let i = 0; i < 6; i++) stock.push(JUNK_CATALOG[(rIdx * 2 + i) % JUNK_CATALOG.length]);
+      const stock = buildInitialStockForRoom(room, rIdx);
       const kiosk = createLargeKiosk(room, stock);
       scene.add(kiosk.group);
       State.kiosks.push(kiosk);
@@ -663,10 +803,7 @@ window.GTA7 = window.GTA7 || {};
       const acy = ar.top + ar.height / 2;
       const scy = sEl ? sEl.getBoundingClientRect().top + sEl.getBoundingClientRect().height / 2 : acy + (acy - wcy);
       const dcx = dEl ? dEl.getBoundingClientRect().left + dEl.getBoundingClientRect().width / 2 : wcx + (wcx - acx);
-      const cx = (acx + dcx) / 2;
-      const cy = (wcy + scy) / 2;
-      const radius = ((wcx - acx) + (scy - wcy)) / 4 || 76;
-      return { cx, cy, radius };
+      return { cx: (acx + dcx) / 2, cy: (wcy + scy) / 2, radius: ((wcx - acx) + (scy - wcy)) / 4 || 76 };
     }
 
     const r = findPcDashBounds();
@@ -679,12 +816,10 @@ window.GTA7 = window.GTA7 || {};
 
   function placeAtPolar(el, cx, cy, radius, deg, size) {
     const rad = (deg * Math.PI) / 180;
-    const x = cx + Math.cos(rad) * radius;
-    const y = cy + Math.sin(rad) * radius;
     el.style.width = `${size}px`;
     el.style.height = `${size}px`;
-    el.style.left = `${Math.round(x - size / 2)}px`;
-    el.style.top = `${Math.round(y - size / 2)}px`;
+    el.style.left = `${Math.round(cx + Math.cos(rad) * radius - size / 2)}px`;
+    el.style.top = `${Math.round(cy + Math.sin(rad) * radius - size / 2)}px`;
     el.style.right = 'auto';
     el.style.bottom = 'auto';
   }
@@ -694,14 +829,11 @@ window.GTA7 = window.GTA7 || {};
     const { pipBtn, penBtn, sirenBtn } = State.pcClusterEl;
     const { cx, cy, radius } = findPcRingGeometry();
     const size = 28;
-
     if (sirenBtn) sirenBtn.style.display = 'none';
-
     if (inCar) {
       placeAtPolar(penBtn, cx, cy, radius, -180, size);
       return;
     }
-
     placeAtPolar(pipBtn, cx, cy, radius, -90, size);
     placeAtPolar(penBtn, cx, cy, radius, -180, size);
   }
@@ -725,40 +857,15 @@ window.GTA7 = window.GTA7 || {};
     const recycleBtn = findMobileRecycleButton();
     const size = 28;
     const gap = 6;
-
     if (recycleBtn) {
       const r = recycleBtn.getBoundingClientRect();
       const cy = r.top + r.height / 2;
-
-      mPip.style.width = `${size}px`;
-      mPip.style.height = `${size}px`;
-      mPip.style.left = `${Math.round(r.left - size - gap)}px`;
-      mPip.style.top = `${Math.round(cy - size / 2)}px`;
-      mPip.style.right = 'auto';
-      mPip.style.bottom = 'auto';
-
-      mPen.style.width = `${size}px`;
-      mPen.style.height = `${size}px`;
-      mPen.style.left = `${Math.round(r.right + gap)}px`;
-      mPen.style.top = `${Math.round(cy - size / 2)}px`;
-      mPen.style.right = 'auto';
-      mPen.style.bottom = 'auto';
+      mPip.style.cssText += `;width:${size}px;height:${size}px;left:${Math.round(r.left - size - gap)}px;top:${Math.round(cy - size / 2)}px;right:auto;bottom:auto;`;
+      mPen.style.cssText += `;width:${size}px;height:${size}px;left:${Math.round(r.right + gap)}px;top:${Math.round(cy - size / 2)}px;right:auto;bottom:auto;`;
       return;
     }
-
-    mPip.style.width = `${size}px`;
-    mPip.style.height = `${size}px`;
-    mPip.style.right = '126px';
-    mPip.style.bottom = '82px';
-    mPip.style.left = 'auto';
-    mPip.style.top = 'auto';
-
-    mPen.style.width = `${size}px`;
-    mPen.style.height = `${size}px`;
-    mPen.style.right = '34px';
-    mPen.style.bottom = '82px';
-    mPen.style.left = 'auto';
-    mPen.style.top = 'auto';
+    mPip.style.cssText += `;width:${size}px;height:${size}px;right:126px;bottom:82px;left:auto;top:auto;`;
+    mPen.style.cssText += `;width:${size}px;height:${size}px;right:34px;bottom:82px;left:auto;top:auto;`;
   }
 
   function isMobileViewport() {
@@ -769,43 +876,28 @@ window.GTA7 = window.GTA7 || {};
 
   function ensureDashIconClusters() {
     const root = document.body;
-
     if (!State.pcClusterEl) {
       const wrap = document.createElement('div');
       wrap.id = 'gta7-pc-dash-icons';
       wrap.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:950;';
-
-      const baseStyle =
-        'position:fixed;width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;visibility:visible;opacity:1;';
-
+      const baseStyle = 'position:fixed;width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;visibility:visible;opacity:1;';
       const pipBtn = document.createElement('button');
       pipBtn.id = 'pc-pipboy-icon-btn';
       pipBtn.type = 'button';
-      pipBtn.title = 'Pip-Boy [B]';
-      pipBtn.setAttribute('aria-label', 'Pip-Boy');
       pipBtn.innerHTML = PIPBOY_ICON_SVG;
       pipBtn.style.cssText = `${baseStyle}background:rgba(4,24,14,0.92);border:1.5px solid #4ade80;color:#4ade80;`;
-      pipBtn.onclick = () => {
-        State.pipBoyOpen = !State.pipBoyOpen;
-        renderPipBoy();
-      };
-
+      pipBtn.onclick = () => { State.pipBoyOpen = !State.pipBoyOpen; renderPipBoy(); };
       const penBtn = document.createElement('button');
       penBtn.id = 'pc-penumbra-icon-btn';
       penBtn.type = 'button';
-      penBtn.title = 'Penumbra OS [P]';
-      penBtn.setAttribute('aria-label', 'Penumbra OS');
       penBtn.innerHTML = PENUMBRA_ICON_SVG;
       penBtn.style.cssText = `${baseStyle}background:rgba(8,20,38,0.92);border:1.5px solid #38bdf8;color:#38bdf8;`;
       penBtn.onclick = openPenumbraDash;
-
       const sirenBtn = document.createElement('button');
       sirenBtn.id = 'pc-siren-icon-btn';
       sirenBtn.type = 'button';
-      sirenBtn.setAttribute('aria-hidden', 'true');
       sirenBtn.innerHTML = SIREN_ICON_SVG;
       sirenBtn.style.cssText = `${baseStyle}display:none;`;
-
       wrap.append(pipBtn, penBtn, sirenBtn);
       root.appendChild(wrap);
       State.pcClusterEl = { wrap, pipBtn, penBtn, sirenBtn };
@@ -815,26 +907,18 @@ window.GTA7 = window.GTA7 || {};
       const mWrap = document.createElement('div');
       mWrap.id = 'gta7-mobile-dash-icons';
       mWrap.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:950;';
-
       const mPip = document.createElement('button');
       mPip.id = 'mobile-pipboy-icon-btn';
       mPip.type = 'button';
-      mPip.setAttribute('aria-label', 'Pip-Boy');
       mPip.innerHTML = PIPBOY_ICON_SVG;
       mPip.style.cssText = 'position:fixed;width:28px;height:28px;border-radius:999px;background:rgba(4,24,14,0.92);border:1.5px solid #4ade80;color:#4ade80;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;';
-      mPip.onclick = () => {
-        State.pipBoyOpen = !State.pipBoyOpen;
-        renderPipBoy();
-      };
-
+      mPip.onclick = () => { State.pipBoyOpen = !State.pipBoyOpen; renderPipBoy(); };
       const mPen = document.createElement('button');
       mPen.id = 'mobile-penumbra-icon-btn';
       mPen.type = 'button';
-      mPen.setAttribute('aria-label', 'Penumbra OS');
       mPen.innerHTML = PENUMBRA_ICON_SVG;
       mPen.style.cssText = 'position:fixed;width:28px;height:28px;border-radius:999px;background:rgba(8,20,38,0.92);border:1.5px solid #38bdf8;color:#38bdf8;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;';
       mPen.onclick = openPenumbraDash;
-
       mWrap.append(mPip, mPen);
       root.appendChild(mWrap);
       State.mobileClusterEl = { mWrap, mPip, mPen };
@@ -845,24 +929,16 @@ window.GTA7 = window.GTA7 || {};
     ensureDashIconClusters();
     const inCar = isPlayerInVehicle(S);
     const mobile = isMobileViewport();
-
     if (State.pcClusterEl) {
       State.pcClusterEl.wrap.style.display = mobile ? 'none' : 'block';
       State.pcClusterEl.pipBtn.style.display = inCar ? 'none' : 'flex';
-      State.pcClusterEl.pipBtn.style.visibility = inCar ? 'hidden' : 'visible';
-      State.pcClusterEl.pipBtn.style.opacity = inCar ? '0' : '1';
       State.pcClusterEl.penBtn.style.display = 'flex';
-      State.pcClusterEl.penBtn.style.visibility = 'visible';
-      State.pcClusterEl.penBtn.style.opacity = '1';
       State.pcClusterEl.sirenBtn.style.display = 'none';
       positionPcArcIcons(inCar);
     }
-
     if (State.mobileClusterEl) {
       State.mobileClusterEl.mWrap.style.display = mobile ? 'block' : 'none';
       State.mobileClusterEl.mPip.style.display = inCar ? 'none' : 'flex';
-      State.mobileClusterEl.mPip.style.visibility = inCar ? 'hidden' : 'visible';
-      State.mobileClusterEl.mPip.style.opacity = inCar ? '0' : '1';
       State.mobileClusterEl.mPen.style.display = 'flex';
       positionMobileWheelIcons();
     }
@@ -872,26 +948,7 @@ window.GTA7 = window.GTA7 || {};
     if (State.pipBoyEl) return State.pipBoyEl;
     const el = document.createElement('aside');
     el.id = 'gta7-pipboy-dash';
-    el.style.cssText = [
-      'position:fixed',
-      'left:14px',
-      'top:138px',
-      'width:min(440px,92vw)',
-      'max-height:calc(100vh - 170px)',
-      'overflow-y:auto',
-      '-webkit-overflow-scrolling:touch',
-      'overscroll-behavior:contain',
-      'background:rgba(4,24,14,0.94)',
-      'border:2px solid #4ade80',
-      'box-shadow:0 0 28px rgba(74,222,128,0.28)',
-      'color:#86efac',
-      'font-family:monospace',
-      'border-radius:12px',
-      'padding:12px',
-      'z-index:960',
-      'pointer-events:auto',
-      'display:none'
-    ].join(';');
+    el.style.cssText = 'position:fixed;left:14px;top:138px;width:min(440px,92vw);max-height:calc(100vh - 170px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:rgba(4,24,14,0.94);border:2px solid #4ade80;box-shadow:0 0 28px rgba(74,222,128,0.28);color:#86efac;font-family:monospace;border-radius:12px;padding:12px;z-index:960;pointer-events:auto;display:none;';
     document.body.appendChild(el);
     State.pipBoyEl = el;
     return el;
@@ -899,118 +956,59 @@ window.GTA7 = window.GTA7 || {};
 
   function renderPipBoy() {
     const el = ensurePipBoyUi();
-    if (!State.pipBoyOpen) {
-      el.style.display = 'none';
-      return;
-    }
+    if (!State.pipBoyOpen) { el.style.display = 'none'; return; }
     el.style.display = 'block';
 
     const S = GTA7.State;
     const inPlot = isAtPipBoyPlot(S);
     const plotDist = Math.round(getDistanceToPipBoyPlot(S));
     const totalScrap = getTotalScrapCount();
+    const blockLines = [1, 2, 3].map((b) => {
+      const st = getBlockLinkStats(b);
+      const m = BLOCK_META[b];
+      return `<span style="color:${m.css};font-size:10px;">B${b}:${st.linkedCount}/${st.total}(${st.tier})</span>`;
+    }).join(' • ');
 
     const partsHtml = Object.entries(State.components)
-      .map(
-        ([k, v]) =>
-          `<span style="padding:2px 6px;border:1px solid #22c55e;border-radius:6px;font-size:10px;">${k.toUpperCase()}: <b>${v}</b></span>`
-      )
+      .map(([k, v]) => `<span style="padding:2px 6px;border:1px solid #22c55e;border-radius:6px;font-size:10px;">${k.toUpperCase()}: <b>${v}</b></span>`)
       .join(' ');
 
     const bankHtml = State.savedBank.length
-      ? State.savedBank
-          .map(
-            (it, idx) =>
-              `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;">
-                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.name} (${it.weight} WT)</span>
-                <div style="display:flex;gap:5px;flex-shrink:0;">
-                  <button data-bank-drop="${idx}" style="background:#3f1d1d;color:#fecaca;border:1px solid #f87171;border-radius:6px;padding:3px 7px;cursor:pointer;font-weight:800;">DROP</button>
-                  <button data-scrap-idx="${idx}" style="background:#14532d;color:#dcfce7;border:1px solid #4ade80;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800;">SCRAP</button>
-                </div>
-              </div>`
-          )
-          .join('')
-      : '<div style="font-size:11px;opacity:0.75;">No banked items. Collect from a 3D Kiosk.</div>';
+      ? State.savedBank.map((it, idx) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.name} (${it.weight} WT)</span><div style="display:flex;gap:5px;flex-shrink:0;"><button data-bank-drop="${idx}" style="background:#3f1d1d;color:#fecaca;border:1px solid #f87171;border-radius:6px;padding:3px 7px;cursor:pointer;font-weight:800;">DROP</button><button data-scrap-idx="${idx}" style="background:#14532d;color:#dcfce7;border:1px solid #4ade80;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800;">SCRAP</button></div></div>`).join('')
+      : '<div style="font-size:11px;opacity:0.75;">No banked items.</div>';
 
     const buildHtml = inPlot
-      ? Object.entries(BUILD_BLUEPRINTS)
-          .map(([key, bp]) => {
-            const ok = canAfford(bp.cost);
-            return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;">
-              <div><b>${bp.label}</b></div>
-              <button data-build-key="${key}" ${ok ? '' : 'disabled'} style="background:${ok ? '#22c55e' : '#1e293b'};color:${ok ? '#052e16' : '#64748b'};border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:900;">PLACE</button>
-            </div>`;
-          })
-          .join('')
-      : `<div style="padding:8px;border:1px dashed #4ade80;border-radius:8px;font-size:11px;line-height:1.45;">
-          <b>BASE BUILDER LOCKED</b><br>
-          Stand inside the Pip-Boy kiosk plot (${CFG.pipBoySquare.x}, ${CFG.pipBoySquare.z}) to activate building.
-          ${Number.isFinite(plotDist) ? `<br><span style="opacity:0.8;">Distance: ${plotDist}m</span>` : ''}
-        </div>`;
+      ? Object.entries(BUILD_BLUEPRINTS).map(([key, bp]) => {
+          const ok = canAfford(bp.cost);
+          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;"><div><b>${bp.label}</b></div><button data-build-key="${key}" ${ok ? '' : 'disabled'} style="background:${ok ? '#22c55e' : '#1e293b'};color:${ok ? '#052e16' : '#64748b'};border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:900;">PLACE</button></div>`;
+        }).join('')
+      : `<div style="padding:8px;border:1px dashed #4ade80;border-radius:8px;font-size:11px;"><b>BASE BUILDER LOCKED</b><br>Stand inside the Pip-Boy kiosk plot (${CFG.pipBoySquare.x}, ${CFG.pipBoySquare.z}). ${Number.isFinite(plotDist) ? `Distance: ${plotDist}m` : ''}</div>`;
 
-    el.innerHTML = `
-      <div style="position:sticky;top:-12px;background:rgba(4,24,14,0.98);padding:4px 0 8px;border-bottom:1px solid #4ade80;margin-bottom:8px;z-index:2;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-          <strong style="font-size:11px;">PIP-BOY • SCRAP ${totalScrap} • BANK ${State.savedBank.length}</strong>
-          <div style="display:flex;gap:5px;">
-            <button data-pb-tab="SCRAP" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'SCRAP' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'SCRAP' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;font-weight:800;">BANK</button>
-            <button data-pb-tab="BUILD" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'BUILD' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'BUILD' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;font-weight:800;">BUILD</button>
-            <button data-pb-close="1" style="padding:3px 7px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;font-size:10px;">✕</button>
-          </div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${partsHtml}</div>
-      </div>
-      ${
-        State.pipBoyTab === 'BUILD'
-          ? buildHtml
-          : `<div style="margin-bottom:6px;"><button id="pb-scrap-all" style="padding:5px 9px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;font-size:10px;">SCRAP ALL BANKED</button></div>${bankHtml}`
-      }
-    `;
+    el.innerHTML = `<div style="position:sticky;top:-12px;background:rgba(4,24,14,0.98);padding:4px 0 8px;border-bottom:1px solid #4ade80;margin-bottom:8px;z-index:2;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong style="font-size:11px;">PIP-BOY • ${isMaxOutputReached() ? 'MAX OUTPUT' : `SCRAP ${totalScrap}`}</strong><div style="display:flex;gap:5px;"><button data-pb-tab="SCRAP" style="padding:3px 7px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;font-size:10px;">BANK</button><button data-pb-tab="BUILD" style="padding:3px 7px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;font-size:10px;">BUILD</button><button data-pb-close="1" style="padding:3px 7px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;font-size:10px;">✕</button></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">${blockLines}</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${partsHtml}</div></div>${State.pipBoyTab === 'BUILD' ? buildHtml : `<div style="margin-bottom:6px;"><button id="pb-scrap-all" style="padding:5px 9px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;font-size:10px;">SCRAP ALL BANKED</button></div>${bankHtml}`}`;
 
-    el.querySelectorAll('[data-pb-tab]').forEach((b) => {
-      b.onclick = () => {
-        State.pipBoyTab = b.getAttribute('data-pb-tab');
-        renderPipBoy();
-      };
-    });
-    el.querySelectorAll('[data-bank-drop]').forEach((b) => {
-      b.onclick = () => dropBankItemAt(parseInt(b.getAttribute('data-bank-drop'), 10));
-    });
-    el.querySelectorAll('[data-scrap-idx]').forEach((b) => {
-      b.onclick = () => scrapBankItemAt(parseInt(b.getAttribute('data-scrap-idx'), 10));
-    });
+    el.querySelectorAll('[data-pb-tab]').forEach((b) => { b.onclick = () => { State.pipBoyTab = b.getAttribute('data-pb-tab'); renderPipBoy(); }; });
+    el.querySelectorAll('[data-bank-drop]').forEach((b) => { b.onclick = () => dropBankItemAt(parseInt(b.getAttribute('data-bank-drop'), 10)); });
+    el.querySelectorAll('[data-scrap-idx]').forEach((b) => { b.onclick = () => scrapBankItemAt(parseInt(b.getAttribute('data-scrap-idx'), 10)); });
     const scrapAllBtn = el.querySelector('#pb-scrap-all');
     if (scrapAllBtn) scrapAllBtn.onclick = scrapAllBankItems;
     el.querySelectorAll('[data-build-key]').forEach((b) => {
       b.onclick = () => {
-        if (!isAtPipBoyPlot(GTA7.State)) {
-          toast('Stand inside the Pip-Boy kiosk plot to place structures');
-          return;
-        }
+        if (!isAtPipBoyPlot(GTA7.State)) { toast('Stand inside the Pip-Boy kiosk plot to place structures'); return; }
         State.buildMode = b.getAttribute('data-build-key');
         toast(`Tap/Click inside the plot to place ${BUILD_BLUEPRINTS[State.buildMode].label}`);
       };
     });
     const closeBtn = el.querySelector('[data-pb-close]');
-    if (closeBtn) {
-      closeBtn.onclick = () => {
-        State.pipBoyOpen = false;
-        renderPipBoy();
-      };
-    }
+    if (closeBtn) closeBtn.onclick = () => { State.pipBoyOpen = false; renderPipBoy(); };
   }
 
   function placeStructureAt(scene, type, x, z) {
-    if (!isAtPipBoyPlot(GTA7.State)) {
-      toast('Stand inside the Pip-Boy kiosk plot to build');
-      return;
-    }
+    if (!isAtPipBoyPlot(GTA7.State)) { toast('Stand inside the Pip-Boy kiosk plot to build'); return; }
     const bp = BUILD_BLUEPRINTS[type];
     if (!bp || !scene || !window.THREE || !spendCost(bp.cost)) return;
     const mat = type === 'turret'
       ? new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.25 })
-      : type === 'shelter'
-      ? new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.8 })
+      : type === 'shelter' ? new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.8 })
       : new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(bp.w, bp.h, bp.d), mat);
     mesh.position.set(x, bp.h / 2, z);
@@ -1019,46 +1017,6 @@ window.GTA7 = window.GTA7 || {};
     State.buildMode = null;
     toast(`Built ${bp.label}`);
     renderPipBoy();
-  }
-
-  function attachWristPipBoy(player) {
-    if (State.pipBoyWristMesh || !player || !player.mesh || !window.THREE) return;
-    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 0.72), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-    const screen = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.3, 0.46), new THREE.MeshBasicMaterial({ color: 0x4ade80 }));
-    screen.position.set(0.34, 0.04, 0);
-    cuff.add(screen);
-    cuff.position.set(0.75, 1.85, 0.35);
-    player.mesh.add(cuff);
-    State.pipBoyWristMesh = cuff;
-  }
-
-  function ensurePipBoyBeacon(scene) {
-    if (State.pipBoyBeacon || State.pipBoyPickedUp || !scene || !window.THREE) return;
-    const { x, z } = CFG.pipBoySquare;
-    const g = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.RingGeometry(4.5, 6.2, 32), new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.4;
-    const unit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.4, 2.2), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-    unit.position.y = 1.6;
-    g.add(ring, unit);
-    g.position.set(x, 0, z);
-    scene.add(g);
-    State.pipBoyBeacon = g;
-  }
-
-  function triggerSupermaxCataclysm(S) {
-    if (State.cataclysmTriggered) return;
-    State.cataclysmTriggered = true;
-    State.fogCleared = false;
-    State.fogProgress = 0;
-    saveBankToStorage();
-    const prison = (S && S.prisonConfig) || { x: 630, z: -457 };
-    if (typeof GTA7.triggerExplosion === 'function') GTA7.triggerExplosion(prison.x, 4, prison.z, 180);
-    if (S && S.scene) {
-      const prisonObj = S.scene.getObjectByName('tartarusSupermaxCompound');
-      if (prisonObj) prisonObj.visible = false;
-    }
   }
 
   function inBox(cx, cy, box) {
@@ -1162,44 +1120,11 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
-  function updateZombieNightCycle(S, p) {
-    const tod = S && typeof S.timeOfDay === 'number' ? S.timeOfDay : 12;
-    const shouldBeZombieNight = State.cataclysmTriggered && (tod >= 20 || tod < 6);
-    if (shouldBeZombieNight !== State.zombieNightActive) {
-      State.zombieNightActive = shouldBeZombieNight;
-      for (const ped of (S && S.pedestrians) || []) {
-        if (!ped || !ped.mesh) continue;
-        ped.isZombie = shouldBeZombieNight;
-        ped.zombieHp = shouldBeZombieNight ? 90 : 0;
-        ped.mesh.traverse((child) => {
-          if (child.isMesh && child.material && child.material.color) {
-            if (!child.userData._origHex) child.userData._origHex = child.material.color.getHex();
-            child.material.color.setHex(shouldBeZombieNight ? 0x4d7c0f : child.userData._origHex);
-          }
-        });
-      }
-    }
-    if (!State.zombieNightActive || !S || !Array.isArray(S.pedestrians)) return;
-    for (const ped of S.pedestrians) {
-      if (!ped || !ped.isZombie || (ped.zombieHp || 0) <= 0) continue;
-      const dx = (p.x || 0) - ped.x, dz = (p.z || 0) - ped.z, d = Math.hypot(dx, dz) || 1;
-      if (d > 3.5) {
-        ped.x += (dx / d) * 0.24;
-        ped.z += (dz / d) * 0.24;
-        if (ped.mesh) { ped.mesh.position.x = ped.x; ped.mesh.position.z = ped.z; }
-      }
-    }
-  }
-
   function clearFogFromMaps(S) {
     if (S && S.scene) S.scene.fog = null;
     for (const id of ['radar-canvas', 'world-map-canvas', 'map-canvas']) {
       const c = document.getElementById(id);
       if (c && c.getContext) c.getContext('2d').clearRect(0, 0, c.width, c.height);
-    }
-    for (const id of ['world-map-fog', 'minimap-fog-overlay']) {
-      const el = document.getElementById(id);
-      if (el) el.remove();
     }
   }
 
@@ -1217,13 +1142,6 @@ window.GTA7 = window.GTA7 || {};
       }
     } else {
       clearFogFromMaps(S);
-      return;
-    }
-    if (S && S.scene && window.THREE) {
-      if (!S.scene.fog) S.scene.fog = new THREE.FogExp2(0x1e293b, 0.002);
-      if (S.scene.fog.density !== undefined) {
-        S.scene.fog.density = Math.min(CFG.fogMaxDensity, 0.002 + State.fogProgress * CFG.fogMaxDensity);
-      }
     }
   }
 
@@ -1241,40 +1159,44 @@ window.GTA7 = window.GTA7 || {};
     if (State.pendingLink && now >= State.pendingLink.finishAtMs) completePendingLink();
     else if (State.pendingLink && State.activeTab === 'LINK') redrawAllKiosks();
 
+    processLinkedBlockRestocks(now);
+
     const t = now * 0.004;
     for (const k of State.kiosks) {
-      const isLinked = getLinkedRoomsFor(k.roomId).length > 0;
+      const meta = BLOCK_META[k.block] || BLOCK_META[1];
       if (k.group && k.group.userData && k.group.userData.beacon) {
         k.group.userData.beacon.rotation.y += 0.04;
         k.group.userData.beacon.position.y = 9.9 + Math.sin(t) * 0.45;
-        k.group.userData.beacon.material.color.setHex(State.linkOriginRoomId === k.roomId ? 0x38bdf8 : isLinked ? 0x4ade80 : 0xfacc15);
+        k.group.userData.beacon.material.color.setHex(State.linkOriginRoomId === k.roomId ? 0xffffff : meta.colorHex);
       }
       if (k.group && S.camera) {
         k.group.rotation.y = Math.atan2(S.camera.position.x - k.x, S.camera.position.z - k.z);
       }
     }
 
-    const creditsDone = Boolean(S.gameComplete || (GTA7.StarlightFinale && GTA7.StarlightFinale.state && GTA7.StarlightFinale.state.completed));
-    if (creditsDone && !State.pipBoyPickedUp) {
-      if (S.scene) ensurePipBoyBeacon(S.scene);
-      if (Math.hypot((p.x || 0) - CFG.pipBoySquare.x, (p.z || 0) - CFG.pipBoySquare.z) <= CFG.pipBoySquare.radius) {
-        State.pipBoyPickedUp = true;
-        if (State.pipBoyBeacon && S.scene) S.scene.remove(State.pipBoyBeacon);
-        attachWristPipBoy(p);
-        triggerSupermaxCataclysm(S);
-        State.pipBoyOpen = true;
-        renderPipBoy();
-      }
-    }
-
     drawFogOnMaps();
-    updateZombieNightCycle(S, p);
   }
 
   GTA7.FalloutSurvival = {
-    config: CFG, state: State, catalog: JUNK_CATALOG, blueprints: BUILD_BLUEPRINTS,
-    redrawAllKiosks, startKioskLink, cancelKioskLink, finishKioskLink, areRoomsLinked,
-    collectKioskItem, collectAllFromKiosk, dropBankItemAt, scrapBankItemAt, scrapAllBankItems, saveBankToStorage, tick
+    config: CFG,
+    blocks: BLOCK_META,
+    state: State,
+    catalog: JUNK_CATALOG,
+    blueprints: BUILD_BLUEPRINTS,
+    getBlockLinkStats,
+    isMaxOutputReached,
+    redrawAllKiosks,
+    startKioskLink,
+    cancelKioskLink,
+    finishKioskLink,
+    areRoomsLinked,
+    collectKioskItem,
+    collectAllFromKiosk,
+    dropBankItemAt,
+    scrapBankItemAt,
+    scrapAllBankItems,
+    saveBankToStorage,
+    tick
   };
 
   function wrapStreetLife() {
