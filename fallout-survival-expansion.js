@@ -999,12 +999,12 @@ window.GTA7 = window.GTA7 || {};
     };
   }
 
-  function placeAtPolar(el, cx, cy, radius, deg, size) {
+  function placeAtPolar(el, cx, cy, radius, deg, size, offsetX = 0, offsetY = 0) {
     const rad = (deg * Math.PI) / 180;
     el.style.width = `${size}px`;
     el.style.height = `${size}px`;
-    el.style.left = `${Math.round(cx + Math.cos(rad) * radius - size / 2)}px`;
-    el.style.top = `${Math.round(cy + Math.sin(rad) * radius - size / 2)}px`;
+    el.style.left = `${Math.round(cx + Math.cos(rad) * radius + offsetX - size / 2)}px`;
+    el.style.top = `${Math.round(cy + Math.sin(rad) * radius + offsetY - size / 2)}px`;
     el.style.right = 'auto';
     el.style.bottom = 'auto';
   }
@@ -1016,11 +1016,11 @@ window.GTA7 = window.GTA7 || {};
     const size = 28;
     if (sirenBtn) sirenBtn.style.display = 'none';
     if (inCar) {
-      placeAtPolar(penBtn, cx, cy, radius, -180, size);
+      placeAtPolar(penBtn, cx, cy, radius, -180, size, 12, 0);
       return;
     }
-    placeAtPolar(pipBtn, cx, cy, radius, -90, size);
-    placeAtPolar(penBtn, cx, cy, radius, -180, size);
+    placeAtPolar(pipBtn, cx, cy, radius, -90, size, 0, 12);
+    placeAtPolar(penBtn, cx, cy, radius, -180, size, 12, 0);
   }
 
   function findMobileRecycleButton() {
