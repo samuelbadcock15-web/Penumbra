@@ -24,7 +24,8 @@ window.GTA7 = window.GTA7 || {};
         display: none !important;
       }
 
-      #mob-aim-reticle {
+      #mob-aim-reticle,
+      #pc-aim-reticle {
         position: fixed;
         width: 28px;
         height: 28px;
@@ -38,7 +39,8 @@ window.GTA7 = window.GTA7 || {};
         display: none;
       }
 
-      #mob-aim-reticle::after {
+      #mob-aim-reticle::after,
+      #pc-aim-reticle::after {
         content: '';
         position: absolute;
         left: 50%;
@@ -51,12 +53,14 @@ window.GTA7 = window.GTA7 || {};
         background: #facc15;
       }
 
-      #mob-aim-reticle.out-of-range {
+      #mob-aim-reticle.out-of-range,
+      #pc-aim-reticle.out-of-range {
         border-color: rgba(239, 68, 68, 0.95);
         box-shadow: 0 0 14px rgba(239, 68, 68, 0.9);
       }
 
-      #mob-aim-reticle.out-of-range::after {
+      #mob-aim-reticle.out-of-range::after,
+      #pc-aim-reticle.out-of-range::after {
         background: #ef4444;
       }
 
@@ -69,6 +73,9 @@ window.GTA7 = window.GTA7 || {};
         }
         #gta7-mobile-controls {
           display: block;
+        }
+        #pc-aim-reticle {
+          display: none !important;
         }
         #health-bar-wrap,
         #armor-bar-wrap,
@@ -710,6 +717,10 @@ window.GTA7 = window.GTA7 || {};
     `;
     document.body.appendChild(root);
 
+    const pcReticleEl = document.createElement('div');
+    pcReticleEl.id = 'pc-aim-reticle';
+    document.body.appendChild(pcReticleEl);
+
     const mapCloseBtn = document.createElement('button');
     mapCloseBtn.id = 'mob-btn-map-close';
     mapCloseBtn.textContent = '✕';
@@ -735,8 +746,84 @@ window.GTA7 = window.GTA7 || {};
       }, 650);
     }
 
+    function getCanvasEl() {
+      return (
+        document.getElementById('gameCanvas') ||
+        document.querySelector('#canvas-container canvas') ||
+        document.querySelector('canvas')
+      );
+    }
+
+    function evaluateAimRange(clientX, clientY) {
+      const p = S.player;
+      const specs = GTA7.WEAPON_SPECS;
+      if (!p || !specs || !specs[p.currentWeapon] || p.currentWeapon === 'fists') {
+        return { outOfRange: false, aimNDC: null };
+      }
+      const cfg = specs[p.currentWeapon];
+      const canvas = getCanvasEl();
+      if (!canvas) return { outOfRange: false, aimNDC: null };
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return { outOfRange: false, aimNDC: null };
+
+      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+      const aimNDC = { ndcX, ndcY };
+
+      const startX = (p.x || 0) + Math.sin(p.yaw || 0) * 1.4;
+      const startY = (p.y || 0) + 3.1;
+      const startZ = (p.z || 0) + Math.cos(p.yaw || 0) * 1.4;
+
+      const dist = typeof GTA7.getAimDistanceFromClick === 'function'
+        ? GTA7.getAimDistanceFromClick(startX, startY, startZ, aimNDC)
+        : null;
+
+      return {
+        outOfRange: dist !== null && dist > cfg.maxRange,
+        aimNDC
+      };
+    }
+
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+
+    // PC hover reticle + out-of-range click guard
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || isMobileViewport()) {
+        pcReticleEl.style.display = 'none';
+        return;
+      }
+      const p = S.player;
+      if (!p || p.activeModal || p.inVehicle || p.isFreefalling || p.currentWeapon === 'fists') {
+        pcReticleEl.style.display = 'none';
+        return;
+      }
+      const { outOfRange } = evaluateAimRange(e.clientX, e.clientY);
+      pcReticleEl.style.left = `${e.clientX}px`;
+      pcReticleEl.style.top = `${e.clientY}px`;
+      pcReticleEl.classList.toggle('out-of-range', outOfRange);
+      pcReticleEl.style.display = 'block';
+    }, { passive: true });
+
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || isMobileViewport()) return;
+      const canvas = getCanvasEl();
+      if (!canvas || !canvas.contains(e.target)) return;
+      const p = S.player;
+      if (!p || p.activeModal || p.inVehicle || p.isFreefalling || p.currentWeapon === 'fists') return;
+
+      const { outOfRange } = evaluateAimRange(e.clientX, e.clientY);
+      pcReticleEl.style.left = `${e.clientX}px`;
+      pcReticleEl.style.top = `${e.clientY}px`;
+      pcReticleEl.classList.toggle('out-of-range', outOfRange);
+      pcReticleEl.style.display = 'block';
+
+      if (outOfRange) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      }
+    }, true);
 
     const hpArcFill = document.getElementById('mob-hp-arc-fill');
     const shieldArcFill = document.getElementById('mob-shield-arc-fill');
@@ -1201,32 +1288,23 @@ window.GTA7 = window.GTA7 || {};
       const p = S.player;
       if (!p || p.activeModal || p.inVehicle || p.isFreefalling) return;
 
-      const canvas =
-        document.getElementById('gameCanvas') ||
-        document.querySelector('#canvas-container canvas') ||
-        document.querySelector('canvas');
-
-      let aimNDC = null;
-      if (canvas) {
-        const rect = canvas.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-          const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
-          aimNDC = { ndcX, ndcY };
-
-          if (!S.mouse || typeof S.mouse !== 'object') S.mouse = {};
-          S.mouse.ndcX = ndcX;
-          S.mouse.ndcY = ndcY;
-          S.mouse.hasMoved = true;
-        }
+      const { outOfRange, aimNDC } = evaluateAimRange(clientX, clientY);
+      if (aimNDC) {
+        if (!S.mouse || typeof S.mouse !== 'object') S.mouse = {};
+        S.mouse.ndcX = aimNDC.ndcX;
+        S.mouse.ndcY = aimNDC.ndcY;
+        S.mouse.hasMoved = true;
       }
 
-      let outOfRange = false;
+      showAimReticle(clientX, clientY, outOfRange);
+      if (outOfRange) return;
+
       if (typeof GTA7.firePlayerWeapon === 'function') {
         const res = GTA7.firePlayerWeapon(aimNDC);
-        outOfRange = Boolean(res && res.outOfRange);
+        if (res && res.outOfRange) {
+          showAimReticle(clientX, clientY, true);
+        }
       }
-      showAimReticle(clientX, clientY, outOfRange);
     }
 
     function triggerMobileThrowable(type) {
@@ -1568,10 +1646,7 @@ window.GTA7 = window.GTA7 || {};
       const emitAimedShot = () => {
         const p = S.player;
         if (!p || p.activeModal || p.inVehicle) return;
-        const canvas =
-          document.getElementById('gameCanvas') ||
-          document.querySelector('#canvas-container canvas') ||
-          document.querySelector('canvas');
+        const canvas = getCanvasEl();
         const rect = canvas ? canvas.getBoundingClientRect() : {
           left: 0,
           top: 0,
@@ -1697,6 +1772,7 @@ window.GTA7 = window.GTA7 || {};
       }
 
       root.classList.toggle('hidden', modalOpen);
+      if (modalOpen) pcReticleEl.style.display = 'none';
 
       if (isMobileViewport() && modalOpen) {
         positionCloseBtnAtMinimapTopRight();
