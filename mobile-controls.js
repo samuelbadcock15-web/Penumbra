@@ -1186,7 +1186,7 @@ window.GTA7 = window.GTA7 || {};
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
     mapCloseBtn.addEventListener('click', closeMapOverlay);
 
-    function aimAndFireAtScreenPoint(clientX, clientY, turnPlayerYaw = true) {
+    function aimAndFireAtScreenPoint(clientX, clientY) {
       const p = S.player;
       if (!p || p.activeModal || p.inVehicle || p.isFreefalling) return;
 
@@ -1207,30 +1207,11 @@ window.GTA7 = window.GTA7 || {};
           S.mouse.ndcX = ndcX;
           S.mouse.ndcY = ndcY;
           S.mouse.hasMoved = true;
-
-          if (turnPlayerYaw && typeof GTA7.getAimDirectionFromClick === 'function') {
-            const dir = GTA7.getAimDirectionFromClick(p.x, (p.y || 0) + 3.1, p.z, aimNDC);
-            if (dir && (Math.abs(dir.x) > 0.01 || Math.abs(dir.z) > 0.01)) {
-              p.yaw = Math.atan2(dir.x, dir.z);
-            }
-          }
         }
       }
 
       showAimReticle(clientX, clientY);
 
-      if (typeof GTA7.firePlayerWeapon === 'function') {
-        GTA7.firePlayerWeapon(aimNDC);
-      }
-    }
-
-    function fireWeaponOnce() {
-      const p = S.player;
-      if (!p || p.activeModal || p.inVehicle) return;
-      const aimNDC =
-        S.mouse && S.mouse.hasMoved
-          ? { ndcX: S.mouse.ndcX, ndcY: S.mouse.ndcY }
-          : null;
       if (typeof GTA7.firePlayerWeapon === 'function') {
         GTA7.firePlayerWeapon(aimNDC);
       }
@@ -1373,7 +1354,7 @@ window.GTA7 = window.GTA7 || {};
             const wasTap = !movedDuringTouch;
             lookTouchId = null;
             if (wasTap && !(S.player && S.player.activeModal) && !(S.player && S.player.inVehicle)) {
-              aimAndFireAtScreenPoint(t.clientX, t.clientY, true);
+              aimAndFireAtScreenPoint(t.clientX, t.clientY);
             }
             break;
           }
@@ -1595,7 +1576,7 @@ window.GTA7 = window.GTA7 || {};
           ? Math.max(rect.top + 12, Math.min(rect.bottom - 12, centerY + aimOffsetY))
           : centerY;
 
-        aimAndFireAtScreenPoint(targetX, targetY, dragged);
+        aimAndFireAtScreenPoint(targetX, targetY);
       };
 
       const start = (e) => {
@@ -1628,9 +1609,6 @@ window.GTA7 = window.GTA7 || {};
           dragged = true;
           aimOffsetX = dx * 5.5;
           aimOffsetY = dy * 5.5;
-          if (S.mouse && typeof S.mouse === 'object') {
-            S.mouse.lookOffset = (S.mouse.lookOffset || 0) - dx * 0.004;
-          }
         }
       };
 
