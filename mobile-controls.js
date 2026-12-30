@@ -24,6 +24,33 @@ window.GTA7 = window.GTA7 || {};
         display: none !important;
       }
 
+      #mob-aim-reticle {
+        position: fixed;
+        width: 28px;
+        height: 28px;
+        margin-left: -14px;
+        margin-top: -14px;
+        border: 2px solid rgba(56, 189, 248, 0.9);
+        border-radius: 50%;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+        pointer-events: none;
+        z-index: 34;
+        display: none;
+      }
+
+      #mob-aim-reticle::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 4px;
+        height: 4px;
+        margin-left: -2px;
+        margin-top: -2px;
+        border-radius: 50%;
+        background: #facc15;
+      }
+
       @media (pointer: coarse) and (max-width: 900px) {
         html, body, #hud, #canvas-container {
           user-select: none !important;
@@ -620,6 +647,8 @@ window.GTA7 = window.GTA7 || {};
     const root = document.createElement('div');
     root.id = 'gta7-mobile-controls';
     root.innerHTML = `
+      <div id="mob-aim-reticle"></div>
+
       <div id="mob-utility-bar">
         <button class="mob-pill" id="mob-btn-horn">📣 HORN</button>
       </div>
@@ -680,6 +709,20 @@ window.GTA7 = window.GTA7 || {};
 
     const S = GTA7.State;
     if (!S) return;
+
+    const reticleEl = document.getElementById('mob-aim-reticle');
+    let reticleTimeout = null;
+
+    function showAimReticle(clientX, clientY) {
+      if (!reticleEl) return;
+      reticleEl.style.left = `${clientX}px`;
+      reticleEl.style.top = `${clientY}px`;
+      reticleEl.style.display = 'block';
+      clearTimeout(reticleTimeout);
+      reticleTimeout = setTimeout(() => {
+        reticleEl.style.display = 'none';
+      }, 650);
+    }
 
     const isMobileViewport = () =>
       window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
@@ -1143,9 +1186,53 @@ window.GTA7 = window.GTA7 || {};
     mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
     mapCloseBtn.addEventListener('click', closeMapOverlay);
 
-    function fireWeaponOnce() {
+    function aimAndFireAtScreenPoint(clientX, clientY, turnPlayerYaw = true) {
+      const p = S.player;
+      if (!p || p.activeModal || p.inVehicle || p.isFreefalling) return;
+
+      const canvas =
+        document.getElementById('gameCanvas') ||
+        document.querySelector('#canvas-container canvas') ||
+        document.querySelector('canvas');
+
+      let aimNDC = null;
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+          const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+          aimNDC = { ndcX, ndcY };
+
+          if (!S.mouse || typeof S.mouse !== 'object') S.mouse = {};
+          S.mouse.ndcX = ndcX;
+          S.mouse.ndcY = ndcY;
+          S.mouse.hasMoved = true;
+
+          if (turnPlayerYaw && typeof GTA7.getAimDirectionFromClick === 'function') {
+            const dir = GTA7.getAimDirectionFromClick(p.x, (p.y || 0) + 3.1, p.z, aimNDC);
+            if (dir && (Math.abs(dir.x) > 0.01 || Math.abs(dir.z) > 0.01)) {
+              p.yaw = Math.atan2(dir.x, dir.z);
+            }
+          }
+        }
+      }
+
+      showAimReticle(clientX, clientY);
+
       if (typeof GTA7.firePlayerWeapon === 'function') {
-        GTA7.firePlayerWeapon(null);
+        GTA7.firePlayerWeapon(aimNDC);
+      }
+    }
+
+    function fireWeaponOnce() {
+      const p = S.player;
+      if (!p || p.activeModal || p.inVehicle) return;
+      const aimNDC =
+        S.mouse && S.mouse.hasMoved
+          ? { ndcX: S.mouse.ndcX, ndcY: S.mouse.ndcY }
+          : null;
+      if (typeof GTA7.firePlayerWeapon === 'function') {
+        GTA7.firePlayerWeapon(aimNDC);
       }
     }
 
@@ -1269,8 +1356,9 @@ window.GTA7 = window.GTA7 || {};
             }
             lastLookX = t.clientX;
             lastLookY = t.clientY;
-            S.mouse.lookOffset -= dx * 0.008;
-            S.mouse.pitch = Math.max(0.12, Math.min(1.1, S.mouse.pitch + dy * 0.005));
+            if (!S.mouse || typeof S.mouse !== 'object') S.mouse = {};
+            S.mouse.lookOffset = (S.mouse.lookOffset || 0) - dx * 0.008;
+            S.mouse.pitch = Math.max(0.12, Math.min(1.1, (S.mouse.pitch || 0.4) + dy * 0.005));
             break;
           }
         }
@@ -1285,7 +1373,7 @@ window.GTA7 = window.GTA7 || {};
             const wasTap = !movedDuringTouch;
             lookTouchId = null;
             if (wasTap && !(S.player && S.player.activeModal) && !(S.player && S.player.inVehicle)) {
-              fireWeaponOnce();
+              aimAndFireAtScreenPoint(t.clientX, t.clientY, true);
             }
             break;
           }
@@ -1475,61 +1563,104 @@ window.GTA7 = window.GTA7 || {};
     bindTap('mob-btn-nade-se', () => triggerMobileThrowable('grenade'));
     bindTap('mob-btn-flash-sw', () => triggerMobileThrowable('flash'));
 
-    let qFireInterval = null;
-    const qBtn = document.getElementById('mob-btn-q');
-    const startQ = (e) => {
-      e.preventDefault();
-      qBtn.classList.add('active');
-      if (isArmed()) {
-        fireWeaponOnce();
-        if (!qFireInterval) {
-          qFireInterval = setInterval(fireWeaponOnce, 120);
-        }
-      } else if (typeof GTA7.triggerMelee === 'function') {
-        GTA7.triggerMelee('punch');
-      }
-    };
-    const stopQ = () => {
-      qBtn.classList.remove('active');
-      if (qFireInterval) {
-        clearInterval(qFireInterval);
-        qFireInterval = null;
-      }
-    };
-    qBtn.addEventListener('touchstart', startQ, { passive: false });
-    qBtn.addEventListener('touchend', stopQ);
-    qBtn.addEventListener('touchcancel', stopQ);
-    qBtn.addEventListener('mousedown', startQ);
-    qBtn.addEventListener('mouseup', stopQ);
-    qBtn.addEventListener('mouseleave', stopQ);
+    function bind360FireButton(btn, meleeType) {
+      if (!btn) return;
+      let timer = null;
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let dragged = false;
+      let aimOffsetX = 0;
+      let aimOffsetY = 0;
 
-    let eFireInterval = null;
-    const eBtn = document.getElementById('mob-btn-e');
-    const startE = (e) => {
-      e.preventDefault();
-      eBtn.classList.add('active');
-      if (isArmed()) {
-        fireWeaponOnce();
-        if (!eFireInterval) {
-          eFireInterval = setInterval(fireWeaponOnce, 120);
+      const emitAimedShot = () => {
+        const p = S.player;
+        if (!p || p.activeModal || p.inVehicle) return;
+        const canvas =
+          document.getElementById('gameCanvas') ||
+          document.querySelector('#canvas-container canvas') ||
+          document.querySelector('canvas');
+        const rect = canvas ? canvas.getBoundingClientRect() : {
+          left: 0,
+          top: 0,
+          width: window.innerWidth,
+          height: window.innerHeight
+        };
+
+        const centerX = rect.left + rect.width * 0.5;
+        const centerY = rect.top + rect.height * 0.5;
+        const targetX = dragged
+          ? Math.max(rect.left + 12, Math.min(rect.right - 12, centerX + aimOffsetX))
+          : centerX;
+        const targetY = dragged
+          ? Math.max(rect.top + 12, Math.min(rect.bottom - 12, centerY + aimOffsetY))
+          : centerY;
+
+        aimAndFireAtScreenPoint(targetX, targetY, dragged);
+      };
+
+      const start = (e) => {
+        e.preventDefault();
+        btn.classList.add('active');
+        const pt = e.changedTouches ? e.changedTouches[0] : e;
+        dragStartX = pt.clientX;
+        dragStartY = pt.clientY;
+        dragged = false;
+        aimOffsetX = 0;
+        aimOffsetY = 0;
+
+        if (isArmed()) {
+          emitAimedShot();
+          if (!timer) {
+            timer = setInterval(emitAimedShot, 120);
+          }
+        } else if (typeof GTA7.triggerMelee === 'function') {
+          GTA7.triggerMelee(meleeType);
         }
-      } else if (typeof GTA7.triggerMelee === 'function') {
-        GTA7.triggerMelee('kick');
-      }
-    };
-    const stopE = () => {
-      eBtn.classList.remove('active');
-      if (eFireInterval) {
-        clearInterval(eFireInterval);
-        eFireInterval = null;
-      }
-    };
-    eBtn.addEventListener('touchstart', startE, { passive: false });
-    eBtn.addEventListener('touchend', stopE);
-    eBtn.addEventListener('touchcancel', stopE);
-    eBtn.addEventListener('mousedown', startE);
-    eBtn.addEventListener('mouseup', stopE);
-    eBtn.addEventListener('mouseleave', stopE);
+      };
+
+      const move = (e) => {
+        if (!timer || !isArmed()) return;
+        e.preventDefault();
+        const pt = e.changedTouches ? e.changedTouches[0] : e;
+        const dx = pt.clientX - dragStartX;
+        const dy = pt.clientY - dragStartY;
+        if (Math.hypot(dx, dy) > 8) {
+          dragged = true;
+          aimOffsetX = dx * 5.5;
+          aimOffsetY = dy * 5.5;
+          if (S.mouse && typeof S.mouse === 'object') {
+            S.mouse.lookOffset = (S.mouse.lookOffset || 0) - dx * 0.004;
+          }
+        }
+      };
+
+      const stop = () => {
+        btn.classList.remove('active');
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+        dragged = false;
+        aimOffsetX = 0;
+        aimOffsetY = 0;
+      };
+
+      btn.addEventListener('touchstart', start, { passive: false });
+      btn.addEventListener('touchmove', move, { passive: false });
+      btn.addEventListener('touchend', stop);
+      btn.addEventListener('touchcancel', stop);
+      btn.addEventListener('mousedown', start);
+      window.addEventListener('mousemove', (e) => {
+        if (timer) move(e);
+      });
+      window.addEventListener('mouseup', stop);
+      btn.addEventListener('mouseleave', stop);
+    }
+
+    const qBtn = document.getElementById('mob-btn-q');
+    const eBtn = document.getElementById('mob-btn-e');
+    bind360FireButton(qBtn, 'punch');
+    bind360FireButton(eBtn, 'kick');
 
     bindTap('mob-btn-interact', () => {
       const p = S.player;
