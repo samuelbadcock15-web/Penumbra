@@ -38,7 +38,15 @@ window.GTA7 = window.GTA7 || {};
     npcShoutCooldown: 0,
     copShoutCooldown: 0,
 
-    // Radio state (music on every channel; DJ decks never repeat until exhausted)
+    // One-way story radio tracking (prevents repeating mudder-bet / silver-chip loop)
+    playedStages: {
+      four_years: false,
+      vinny_mission: false,
+      prison_escape: false,
+      post_credits: false
+    },
+
+    // Radio state
     stations: [
       { id: 'synth', name: '98.4 VICE-NEO SYNTH FM', bpm: 122, style: 'synth' },
       { id: 'pirate', name: '108.4 BASSLINE PIRATE UK', bpm: 136, style: 'pirate' },
@@ -59,6 +67,8 @@ window.GTA7 = window.GTA7 || {};
     recapPos: 0,
 
     customSegments: {
+      vinnyPickupUpdate:
+        'Storyline Chronicles: Kalean Vex is heading out to deal with Vinny The Clock Moretti and settle the debt at the Royal Mirage.',
       prisonEscapeUpdate:
         'Live update on one-oh-six point seven: Kalean Vex has been double-crossed by Vinny. Victor has escaped custody, taken Maya captive as collateral, and seized control of Starlight Plaza.',
       prisonEscapeBreaking:
@@ -205,6 +215,41 @@ window.GTA7 = window.GTA7 || {};
         "Live News desk here: our field units are monitoring activity across every district as events unfold.",
         "Tess Ward reporting on one-oh-six point seven: stay tuned for live bulletins tied to what's happening right now."
       ]
+    },
+
+    // Determine exact current story stage (never falls back to four_years once progressed)
+    getCurrentStoryStage() {
+      const S = GTA7.State || {};
+      const f = GTA7.StarlightFinale && GTA7.StarlightFinale.state;
+      const v = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
+      const p = S.player || {};
+
+      if (S.creditsFinished || S.endCreditsDone || S.postCredits || (f && f.completed)) {
+        return 'post_credits';
+      }
+      if (
+        (S.prisonGate && S.prisonGate.broken) ||
+        (GTA7.PrisonPoliceOverhaul && GTA7.PrisonPoliceOverhaul.state && GTA7.PrisonPoliceOverhaul.state.pursuitActive) ||
+        (f && f.active)
+      ) {
+        return 'prison_escape';
+      }
+      if (v && v.phase && v.phase !== 'inactive') {
+        return 'vinny_mission';
+      }
+      if (
+        S.timeskipYears === 4 ||
+        S.fourYearsLaterStory ||
+        S.currentMission === 'four_years_later_royal_mirage' ||
+        p.debtToVinny
+      ) {
+        return 'four_years';
+      }
+      return 'start';
+    },
+
+    isFourYearsLaterActive() {
+      return this.getCurrentStoryStage() === 'four_years';
     },
 
     sanitizeSpeechText(text) {
@@ -798,32 +843,19 @@ window.GTA7 = window.GTA7 || {};
       return pool[idx];
     },
 
-    pickRecapLine() {
-      const pool = this.fourYearsLines;
-      if (!pool || pool.length === 0) return '';
-      if (!this.recapOrder.length || this.recapPos >= this.recapOrder.length) {
-        this.recapOrder = Array.from({ length: pool.length }, (_, i) => i);
-        this.recapPos = 0;
-      }
-      return pool[this.recapOrder[this.recapPos++]];
-    },
-
-    isFourYearsLaterActive() {
-      const S = GTA7.State || {};
-      const p = S.player || {};
-      return Boolean(
-        S.timeskipYears === 4 ||
-          S.fourYearsLaterStory ||
-          S.currentMission === 'four_years_later_royal_mirage' ||
-          p.debtToVinny
-      );
-    },
-
     getStoryLine() {
       const S = GTA7.State || {};
       const p = S.player || {};
-      if (this.isFourYearsLaterActive()) {
-        return this.pickRecapLine();
+      const stage = this.getCurrentStoryStage();
+
+      if (stage === 'post_credits') {
+        return this.customSegments.postCreditsHero;
+      }
+      if (stage === 'prison_escape') {
+        return this.customSegments.prisonEscapeBreaking;
+      }
+      if (stage === 'vinny_mission') {
+        return this.customSegments.vinnyPickupUpdate;
       }
 
       const district = this.formatDistrictForSpeech(
@@ -860,11 +892,26 @@ window.GTA7 = window.GTA7 || {};
       const v = p.inVehicle;
       const fireCar = Array.isArray(S.vehicles) ? S.vehicles.find((veh) => veh && veh.onFire && !veh.exploded) : null;
       const recentBoom = Date.now() - this.lastExplosionAt < 25000;
+      const stage = this.getCurrentStoryStage();
 
       const candidates = [];
 
-      // Pre-skip casino self-exclusion ad runs on 106.7 before the 4-year jump (more likely if broke)
-      if (!this.isFourYearsLaterActive()) {
+      if (stage === 'post_credits') {
+        candidates.push({
+          key: `post-credits-hero-${district}`,
+          text: this.customSegments.postCreditsHero
+        });
+      } else if (stage === 'prison_escape') {
+        candidates.push({
+          key: `prison-escape-breaking-${district}`,
+          text: this.customSegments.prisonEscapeBreaking
+        });
+      } else if (stage === 'vinny_mission') {
+        candidates.push({
+          key: `vinny-update-${district}`,
+          text: this.customSegments.vinnyPickupUpdate
+        });
+      } else if (stage === 'start') {
         const weight = (p.money || 0) < 1000 ? 2 : 1;
         for (let i = 0; i < weight; i++) {
           candidates.push({
@@ -872,11 +919,6 @@ window.GTA7 = window.GTA7 || {};
             text: this.pickNonRepeatingDjLine('selfExclusion')
           });
         }
-      } else {
-        candidates.push({
-          key: `four-years-recap-${district}`,
-          text: this.pickRecapLine()
-        });
       }
 
       if (recentBoom || fireCar) {
@@ -912,11 +954,6 @@ window.GTA7 = window.GTA7 || {};
       candidates.push({
         key: `dist-${district}`,
         text: `News from one-oh-six point seven: Activity in ${district} remains steady as local traffic and patrols roll through the sector.`
-      });
-
-      candidates.push({
-        key: `cash-${Math.floor((p.money || 0) / 10000)}`,
-        text: `Market & Street Wire: High-stakes action around the county has cash moving fast—currently tracking $${Number(p.money || 0).toLocaleString()} on hand.`
       });
 
       const fresh = candidates.filter((c) => !this.recentNewsKeys.includes(c.key));
@@ -967,27 +1004,25 @@ window.GTA7 = window.GTA7 || {};
       speakAt(0);
     },
 
-    speakRadioSegment(style, isIntro = false, forceFourYears = false) {
+    speakRadioSegment(style, isIntro = false, forceOnce = false) {
       if (this.muted || !('speechSynthesis' in window)) return;
-      if (window.speechSynthesis.speaking && !forceFourYears) return;
-      if (forceFourYears && window.speechSynthesis.speaking) {
+      const isCustomSegment = Boolean(this.customSegments && this.customSegments[style]);
+
+      if (window.speechSynthesis.speaking && !forceOnce && !isCustomSegment) return;
+      if ((forceOnce || isCustomSegment) && window.speechSynthesis.speaking) {
         this._speechQueueId = (this._speechQueueId || 0) + 1;
         window.speechSynthesis.cancel();
       }
 
       const now = Date.now();
-      const isCustomSegment = Boolean(this.customSegments && this.customSegments[style]);
-      if (!isIntro && !forceFourYears && !isCustomSegment && now - this.lastSpokeAt < this.djCooldownMs) return;
+      if (!isIntro && !forceOnce && !isCustomSegment && now - this.lastSpokeAt < this.djCooldownMs) return;
 
-      if (forceFourYears || style === 'fourYears') {
-        const recapPool = this.fourYearsLines || [];
-        if (recapPool.length === 0) return;
-        const startIdx = (this.recapPos || 0) % recapPool.length;
-        const ordered = recapPool.slice(startIdx).concat(recapPool.slice(0, startIdx));
-        this.recapPos = 0;
-        this.recapOrder = [];
+      // Only play the 4-year recap ONCE
+      if (style === 'fourYears') {
+        if (this.playedStages.four_years) return;
+        this.playedStages.four_years = true;
         this.lastSpokeAt = now;
-        this.speakQueuedLines(ordered, 1.02, 0.94, 0.85);
+        this.speakQueuedLines(this.fourYearsLines, 1.02, 0.94, 0.85);
         return;
       }
 
@@ -1247,14 +1282,27 @@ window.GTA7 = window.GTA7 || {};
         this.prevInVehicle = p.inVehicle;
       }
 
-      if (enteredVehicleThisTick && !p.activeModal && this.isFourYearsLaterActive()) {
-        const storyIdx = this.stations.findIndex((s) => s.id === 'story');
-        if (storyIdx !== -1) {
-          this.stationIdx = storyIdx;
+      // Trigger each story radio beat ONCE when entering a car at that stage
+      if (enteredVehicleThisTick && !p.activeModal) {
+        const stage = this.getCurrentStoryStage();
+        if (stage === 'four_years' && !this.playedStages.four_years) {
+          const storyIdx = this.stations.findIndex((s) => s.id === 'story');
+          if (storyIdx !== -1) this.stationIdx = storyIdx;
+          this.updateRadioHud();
+          this.speakRadioSegment('fourYears', false, true);
+        } else if (stage === 'vinny_mission' && !this.playedStages.vinny_mission) {
+          this.playedStages.vinny_mission = true;
+          const storyIdx = this.stations.findIndex((s) => s.id === 'story');
+          if (storyIdx !== -1) this.stationIdx = storyIdx;
+          this.updateRadioHud();
+          this.speakRadioSegment('vinnyPickupUpdate', false, true);
+        } else if (stage === 'post_credits' && !this.playedStages.post_credits) {
+          this.playedStages.post_credits = true;
+          const newsIdx = this.stations.findIndex((s) => s.id === 'news');
+          if (newsIdx !== -1) this.stationIdx = newsIdx;
+          this.updateRadioHud();
+          this.speakRadioSegment('postCreditsHero', false, true);
         }
-        this._playedFourYearsEntryRecap = true;
-        this.updateRadioHud();
-        this.speakRadioSegment('fourYears', false, true);
       }
 
       if (p.parachuteOpen && !this.prevParachute) {
