@@ -27,7 +27,7 @@ window.GTA7 = window.GTA7 || {};
       css: '#f87171',
       outlayLabel: 'OUTLAY II: HEAVY FOUNDRY',
       nextBlock: 3,
-      nextLabel: 'B3 SEA & JET-SKIS',
+      nextLabel: 'B3 APEX COAST & QUADS',
       restockIntervalMs: 13000,
       maxStockCap: 6,
       baseSlots: 5,
@@ -35,7 +35,7 @@ window.GTA7 = window.GTA7 || {};
     },
     3: {
       id: 3,
-      name: 'BLOCK 3 // SEA & JET-SKIS',
+      name: 'BLOCK 3 // APEX COAST & QUADS',
       colorHex: 0xa855f7,
       css: '#c084fc',
       outlayLabel: 'OUTLAY III: VAULT NEXUS',
@@ -60,10 +60,10 @@ window.GTA7 = window.GTA7 || {};
       { id: 'crimson_hub_n', name: 'CASINO RIDGE RELAY', block: 2, x: 880, z: -260, icon: 'scroll' },
       { id: 'crimson_hub_e', name: 'ROYAL MIRAGE KIOSK', block: 2, x: 1060, z: 40, icon: 'scroll' },
       { id: 'crimson_hub_s', name: 'BRIDGEHEAD VAULT', block: 2, x: 760, z: 240, icon: 'scroll' },
-      // Block 3 (Purple — Far Sea, Quad Bikes & Jet-Skis)
-      { id: 'violet_spire_w', name: 'JET-SKI PIER WEST', block: 3, x: -1680, z: 180, icon: 'scroll' },
-      { id: 'violet_spire_n', name: 'OFFSHORE BUOY NORTH', block: 3, x: -1460, z: -1080, icon: 'scroll' },
-      { id: 'violet_spire_s', name: 'QUAD ATOLL SOUTH', block: 3, x: -1540, z: 1120, icon: 'scroll' }
+      // Block 3 (Purple — Apex Coast, Sea, Dunes & Quadbikes)
+      { id: 'violet_spire_w', name: 'SUNSET MARINA PIER', block: 3, x: -5740, z: -380, icon: 'scroll' },
+      { id: 'violet_spire_n', name: 'GOLDEN DUNES NORTH', block: 3, x: -5580, z: -1180, icon: 'scroll' },
+      { id: 'violet_spire_s', name: 'DUNE ATOLL SOUTH', block: 3, x: -5440, z: 1320, icon: 'scroll' }
     ],
     pipBoySquare: { x: -80, z: 95, radius: 10 },
     buildPlotRadius: 24,
@@ -556,7 +556,7 @@ window.GTA7 = window.GTA7 || {};
     const zoneIds = new Set(zoneRooms.map((r) => r.id));
     const S = GTA7.State;
     const pPos = getPlayerXZ(S) || { x: kiosk.x, z: kiosk.z };
-    const viewRadius = blockId === 3 ? 950 : 480;
+    const viewRadius = blockId === 3 ? 1600 : 480;
     const cx = mapBox.x + mapBox.w / 2;
     const cy = mapBox.y + mapBox.h / 2;
     const maxR = Math.min(mapBox.w, mapBox.h) * 0.45;
@@ -572,7 +572,6 @@ window.GTA7 = window.GTA7 || {};
     ctx.fillStyle = '#030b16';
     ctx.fillRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
 
-    // Scrolling road / sector grid centered on player
     const gridStep = 120 * scale;
     const offX = ((-pPos.x * scale) % gridStep + gridStep) % gridStep;
     const offY = ((-pPos.z * scale) % gridStep + gridStep) % gridStep;
@@ -585,7 +584,6 @@ window.GTA7 = window.GTA7 || {};
       ctx.beginPath(); ctx.moveTo(mapBox.x, gy); ctx.lineTo(mapBox.x + mapBox.w, gy); ctx.stroke();
     }
 
-    // Major avenue crosshairs every 360m
     const majorStep = 360 * scale;
     const mOffX = ((-pPos.x * scale) % majorStep + majorStep) % majorStep;
     const mOffY = ((-pPos.z * scale) % majorStep + majorStep) % majorStep;
@@ -603,7 +601,6 @@ window.GTA7 = window.GTA7 || {};
       y: cy + (wz - pPos.z) * scale
     });
 
-    // Placed base structures & turret range rings
     for (const st of State.placedStructures) {
       if (st.hp <= 0) continue;
       const pt = toScreen(st.x, st.z);
@@ -621,7 +618,6 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // Zone supply lines & pulses
     for (const key of State.linkPairs) {
       const [aId, bId] = key.split('::');
       if (!zoneIds.has(aId) || !zoneIds.has(bId)) continue;
@@ -641,7 +637,6 @@ window.GTA7 = window.GTA7 || {};
       ctx.fill();
     }
 
-    // Pedestrians & night zombies
     let zombieCount = 0;
     const peds = Array.isArray(S?.pedestrians) ? S.pedestrians : [];
     for (const ped of peds) {
@@ -660,7 +655,6 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // Live traffic & vehicles driving past
     const vehicles = collectLiveVehicles(S);
     for (const v of vehicles) {
       const pt = toScreen(v.x, v.z);
@@ -676,7 +670,6 @@ window.GTA7 = window.GTA7 || {};
       ctx.restore();
     }
 
-    // Zone kiosks (clamped to radar edge when outside viewRadius)
     const supplyIds = getSupplyLineNodeIds(blockId);
     for (const room of zoneRooms) {
       const pt = toScreen(room.x, room.z);
@@ -705,7 +698,6 @@ window.GTA7 = window.GTA7 || {};
       ctx.fillText(`${room.name.split(' ')[0]} (${slotsLeft}/${meta.maxStockCap})`, clamped.x + 18, clamped.y + 5);
     }
 
-    // Centered live player reticle
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.stroke();
