@@ -156,10 +156,13 @@ window.GTA7 = window.GTA7 || {};
 
   function isPlayerInVehicle(S) {
     const p = S && S.player;
-    return Boolean(
+    const raw = Boolean(
       (S && (S.vehicle || S.currentVehicle || S.inVehicle || S.driving)) ||
       (p && (p.inVehicle || p.vehicle || p.driving))
     );
+    if (!raw) return false;
+    if (p && p.onFoot === true) return false;
+    return true;
   }
 
   function openPenumbraDash() {
@@ -614,18 +617,19 @@ window.GTA7 = window.GTA7 || {};
     const cx = r ? r.left + r.width / 2 : window.innerWidth - 102;
     const cy = r ? r.top + r.height / 2 : window.innerHeight - 102;
     const baseRadius = r ? Math.max(r.width, r.height) * 0.5 : 64;
-    const arcRadius = baseRadius + 22;
+    const arcRadius = baseRadius + 28;
     const size = 28;
 
     if (sirenBtn) sirenBtn.style.display = 'none';
 
     if (inCar) {
-      placeAtPolar(penBtn, cx, cy, arcRadius, -142, size);
+      placeAtPolar(penBtn, cx, cy, arcRadius, -124, size);
       return;
     }
 
-    placeAtPolar(pipBtn, cx, cy, arcRadius, -162, size);
-    placeAtPolar(penBtn, cx, cy, arcRadius, -124, size);
+    // Curve up toward W: Pip-Boy higher on the rim, Penumbra slightly further around
+    placeAtPolar(pipBtn, cx, cy, arcRadius, -102, size);
+    placeAtPolar(penBtn, cx, cy, arcRadius, -134, size);
   }
 
   function findMobileRecycleButton() {
@@ -698,7 +702,7 @@ window.GTA7 = window.GTA7 || {};
       wrap.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:950;';
 
       const baseStyle =
-        'position:fixed;width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;';
+        'position:fixed;width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;padding:0;visibility:visible;opacity:1;';
 
       const pipBtn = document.createElement('button');
       pipBtn.id = 'pc-pipboy-icon-btn';
@@ -771,7 +775,11 @@ window.GTA7 = window.GTA7 || {};
     if (State.pcClusterEl) {
       State.pcClusterEl.wrap.style.display = mobile ? 'none' : 'block';
       State.pcClusterEl.pipBtn.style.display = inCar ? 'none' : 'flex';
+      State.pcClusterEl.pipBtn.style.visibility = inCar ? 'hidden' : 'visible';
+      State.pcClusterEl.pipBtn.style.opacity = inCar ? '0' : '1';
       State.pcClusterEl.penBtn.style.display = 'flex';
+      State.pcClusterEl.penBtn.style.visibility = 'visible';
+      State.pcClusterEl.penBtn.style.opacity = '1';
       State.pcClusterEl.sirenBtn.style.display = 'none';
       positionPcArcIcons(inCar);
     }
