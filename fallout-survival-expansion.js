@@ -31,7 +31,7 @@ window.GTA7 = window.GTA7 || {};
     },
     3: {
       id: 3,
-      name: 'BLOCK 3 // OCEAN & DUNES',
+      name: 'BLOCK 3 // SEA & JET-SKIS',
       colorHex: 0xa855f7,
       css: '#c084fc',
       outlayLabel: 'OUTLAY III: VAULT NEXUS',
@@ -54,10 +54,10 @@ window.GTA7 = window.GTA7 || {};
       { id: 'crimson_hub_n', name: 'CASINO RIDGE RELAY', block: 2, x: 880, z: -260, icon: 'scroll' },
       { id: 'crimson_hub_e', name: 'ROYAL MIRAGE KIOSK', block: 2, x: 1060, z: 40, icon: 'scroll' },
       { id: 'crimson_hub_s', name: 'BRIDGEHEAD VAULT', block: 2, x: 760, z: 240, icon: 'scroll' },
-      // Block 3 (Purple — Ocean & Sand Dunes)
-      { id: 'violet_spire_w', name: 'DUNE OUTPOST WEST', block: 3, x: -940, z: 120, icon: 'scroll' },
-      { id: 'violet_spire_n', name: 'COASTAL BREAKWATER', block: 3, x: -720, z: -520, icon: 'scroll' },
-      { id: 'violet_spire_s', name: 'TIDAL BASIN NODE', block: 3, x: -820, z: 540, icon: 'scroll' }
+      // Block 3 (Purple — Far Sea, Quad Bikes & Jet-Skis)
+      { id: 'violet_spire_w', name: 'JET-SKI PIER WEST', block: 3, x: -1680, z: 180, icon: 'scroll' },
+      { id: 'violet_spire_n', name: 'OFFSHORE BUOY NORTH', block: 3, x: -1460, z: -1080, icon: 'scroll' },
+      { id: 'violet_spire_s', name: 'QUAD ATOLL SOUTH', block: 3, x: -1540, z: 1120, icon: 'scroll' }
     ],
     pipBoySquare: { x: -80, z: 95, radius: 10 },
     buildPlotRadius: 24,
@@ -174,7 +174,6 @@ window.GTA7 = window.GTA7 || {};
     return [...set];
   }
 
-  // Fallout 4 supply-line clustering: returns sets of kiosk IDs that are transitively wired together
   function getBlockConnectedComponents(blockId) {
     const rooms = CFG.storageRooms.filter((r) => r.block === blockId);
     const allowedIds = new Set(rooms.map((r) => r.id));
@@ -240,17 +239,18 @@ window.GTA7 = window.GTA7 || {};
     return { blockId, total, linkedCount, ratio, tier, rateLabel, restockBatch, supplyIds };
   }
 
+  function isBlockNetworkFull(blockId) {
+    const st = getBlockLinkStats(blockId);
+    return st.total > 0 && st.linkedCount >= st.total;
+  }
+
   function isMaxOutputReached() {
-    return [1, 2, 3].every((b) => {
-      const st = getBlockLinkStats(b);
-      return st.total > 0 && st.linkedCount === st.total;
-    });
+    return [1, 2, 3].every((b) => isBlockNetworkFull(b));
   }
 
   function isBlueprintUnlocked(bp) {
     if (!bp || !bp.unlockBlock) return true;
-    const st = getBlockLinkStats(bp.unlockBlock);
-    return st.linkedCount >= 2;
+    return getBlockLinkStats(bp.unlockBlock).linkedCount >= 2;
   }
 
   function saveBankToStorage() {
@@ -370,10 +370,15 @@ window.GTA7 = window.GTA7 || {};
 
   function startKioskLink(roomId) {
     const room = getRoomMeta(roomId);
+    if (!room) return;
+    if (isBlockNetworkFull(room.block)) {
+      toast(`BLOCK ${room.block} NETWORK COMPLETE — LINKING LOCKED`);
+      return;
+    }
     State.linkOriginRoomId = roomId;
     State.pendingLink = null;
     State.activeTab = 'LINK';
-    toast(`START LINK (BLOCK ${room ? room.block : 1}): Link only to kiosks in this same block`);
+    toast(`START LINK (BLOCK ${room.block}): Link only to kiosks in this same block`);
     redrawAllKiosks();
   }
 
@@ -390,7 +395,13 @@ window.GTA7 = window.GTA7 || {};
     const originRoom = getRoomMeta(originId);
     const targetRoom = getRoomMeta(targetRoomId);
     if (!originRoom || !targetRoom || originRoom.block !== targetRoom.block) {
-      toast(`BLOCK MISMATCH: Block ${originRoom?.block || '?'} kiosks can only link to Block ${originRoom?.block || '?'}`);
+      toast(`BLOCK MISMATCH: Use CANCEL LINK or return to Block ${originRoom?.block || '?'}`);
+      return;
+    }
+    if (isBlockNetworkFull(targetRoom.block)) {
+      toast(`BLOCK ${targetRoom.block} NETWORK COMPLETE — LINKING LOCKED`);
+      State.linkOriginRoomId = null;
+      redrawAllKiosks();
       return;
     }
     State.pendingLink = {
@@ -434,7 +445,6 @@ window.GTA7 = window.GTA7 || {};
     return stock;
   }
 
-  // Scavenger trickle: only connected supply-line clusters (size >= 2) generate restocks & bonus scrap
   function processLinkedBlockRestocks(now) {
     let anyRestocked = false;
     const overcharge = isMaxOutputReached();
@@ -502,7 +512,7 @@ window.GTA7 = window.GTA7 || {};
     ctx.lineWidth = 2;
     ctx.strokeRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
 
-    const b1Line = projectWorldToMap(-480, 0, mapBox, bounds).mx;
+    const b1Line = projectWorldToMap(-580, 0, mapBox, bounds).mx;
     const b2Line = projectWorldToMap(450, 0, mapBox, bounds).mx;
     ctx.save();
     ctx.setLineDash([7, 7]);
@@ -606,9 +616,9 @@ window.GTA7 = window.GTA7 || {};
     const ly = mapBox.y + mapBox.h + 44;
     ctx.font = 'bold 18px monospace';
     ctx.fillStyle = BLOCK_META[3].css;
-    ctx.fillText('● B3 DUNES', 38, ly);
+    ctx.fillText('● B3 SEA', 38, ly);
     ctx.fillStyle = BLOCK_META[1].css;
-    ctx.fillText('● B1 HOME', 180, ly);
+    ctx.fillText('● B1 HOME', 175, ly);
     ctx.fillStyle = BLOCK_META[2].css;
     ctx.fillText('● B2 CASINO', 325, ly);
     ctx.fillStyle = '#f8fafc';
@@ -623,6 +633,7 @@ window.GTA7 = window.GTA7 || {};
     const now = performance.now();
     const meta = BLOCK_META[kiosk.block] || BLOCK_META[1];
     const stats = getBlockLinkStats(kiosk.block);
+    const blockFull = isBlockNetworkFull(kiosk.block);
 
     ctx.fillStyle = '#05101f';
     ctx.fillRect(0, 0, w, h);
@@ -639,9 +650,9 @@ window.GTA7 = window.GTA7 || {};
     ctx.font = 'bold 28px monospace';
     ctx.fillText(`${meta.name} // ${kiosk.name}`, 38, 66);
 
-    ctx.fillStyle = isProcessing ? '#facc15' : stats.linkedCount >= 2 ? '#4ade80' : '#94a3b8';
+    ctx.fillStyle = isProcessing ? '#facc15' : blockFull ? '#4ade80' : '#94a3b8';
     ctx.font = 'bold 21px monospace';
-    const maxTag = isMaxOutputReached() ? 'MAX OUTPUT REACHED' : stats.rateLabel;
+    const maxTag = isMaxOutputReached() ? 'MAX OUTPUT REACHED' : blockFull ? 'NETWORK LOCKED' : stats.rateLabel;
     ctx.fillText(
       `GRID: ${stats.linkedCount}/${stats.total} (${maxTag})  |  CAP: ${kiosk.stock.length}/${meta.maxStockCap}`,
       38,
@@ -721,6 +732,16 @@ window.GTA7 = window.GTA7 || {};
         ctx.font = 'bold 34px monospace';
         ctx.fillText('PROCESSING LINK...', 38, bodyTop + 115);
         ctx.fillRect(42, bodyTop + 149, (w - 84) * (1 - rem), 38);
+      } else if (blockFull) {
+        const btn = { x: 38, y: bodyTop + 72, bw: 440, bh: 74 };
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(btn.x, btn.y, btn.bw, btn.bh);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(btn.x, btn.y, btn.bw, btn.bh);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 28px monospace';
+        ctx.fillText('LINK LOCKED (NETWORK FULL)', btn.x + 28, btn.y + 48);
       } else if (!State.linkOriginRoomId) {
         const btn = { x: 38, y: bodyTop + 72, bw: 330, bh: 74 };
         kiosk.hitRegions.linkPrimary = { action: 'start', ...btn };
@@ -742,8 +763,18 @@ window.GTA7 = window.GTA7 || {};
         ctx.fillText('CANCEL LINK', cancelBtn.x + 56, cancelBtn.y + 44);
       } else if (originRoom && originRoom.block !== kiosk.block) {
         ctx.fillStyle = '#f87171';
-        ctx.font = 'bold 28px monospace';
-        ctx.fillText(`LOCKED: ORIGIN IS BLOCK ${originRoom.block} (THIS IS BLOCK ${kiosk.block})`, 38, bodyTop + 115);
+        ctx.font = 'bold 26px monospace';
+        ctx.fillText(`WRONG WORLD: ORIGIN IS BLOCK ${originRoom.block}`, 38, bodyTop + 95);
+        const cancelBtn = { x: 38, y: bodyTop + 132, bw: 320, bh: 70 };
+        kiosk.hitRegions.linkSecondary = { action: 'cancel', ...cancelBtn };
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(cancelBtn.x, cancelBtn.y, cancelBtn.bw, cancelBtn.bh);
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(cancelBtn.x, cancelBtn.y, cancelBtn.bw, cancelBtn.bh);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px monospace';
+        ctx.fillText('CANCEL LINK', cancelBtn.x + 56, cancelBtn.y + 45);
       } else {
         const btn = { x: 38, y: bodyTop + 72, bw: 380, bh: 74 };
         kiosk.hitRegions.linkPrimary = { action: 'finish', ...btn };
@@ -752,6 +783,13 @@ window.GTA7 = window.GTA7 || {};
         ctx.fillStyle = '#052e16';
         ctx.font = 'bold 28px monospace';
         ctx.fillText('FINISH LINK', btn.x + 82, btn.y + 48);
+        const cancelBtn = { x: 440, y: bodyTop + 72, bw: 260, bh: 74 };
+        kiosk.hitRegions.linkSecondary = { action: 'cancel', ...cancelBtn };
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(cancelBtn.x, cancelBtn.y, cancelBtn.bw, cancelBtn.bh);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px monospace';
+        ctx.fillText('CANCEL', cancelBtn.x + 80, cancelBtn.y + 48);
       }
 
       ctx.fillStyle = '#4ade80';
@@ -1426,6 +1464,7 @@ window.GTA7 = window.GTA7 || {};
     getBlockConnectedComponents,
     getSupplyLineNodeIds,
     getBlockLinkStats,
+    isBlockNetworkFull,
     isMaxOutputReached,
     redrawAllKiosks,
     startKioskLink,
