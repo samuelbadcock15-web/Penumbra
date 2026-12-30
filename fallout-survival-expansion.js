@@ -15,6 +15,7 @@ window.GTA7 = window.GTA7 || {};
       { id: 'salvage_depot_2', name: 'SALVAGE ANNEX SOUTH', x: -145, z: 135, icon: 'scroll' }
     ],
     pipBoySquare: { x: -80, z: 95, radius: 10 },
+    buildPlotRadius: 24,
     kioskInteractRadius: 34,
     linkProcessMs: 1400,
     fogSpreadSpeed: 0.004,
@@ -161,6 +162,16 @@ window.GTA7 = window.GTA7 || {};
     return { x: p.x || 0, z: p.z || 0 };
   }
 
+  function getDistanceToPipBoyPlot(S) {
+    const pos = getPlayerXZ(S);
+    if (!pos) return Infinity;
+    return Math.hypot(pos.x - CFG.pipBoySquare.x, pos.z - CFG.pipBoySquare.z);
+  }
+
+  function isAtPipBoyPlot(S) {
+    return getDistanceToPipBoyPlot(S) <= CFG.buildPlotRadius;
+  }
+
   function isPlayerInVehicle(S) {
     const p = S && S.player;
     if (!S && !p) return false;
@@ -198,6 +209,10 @@ window.GTA7 = window.GTA7 || {};
 
   function getCarryWeight() {
     return State.inventory.reduce((sum, item) => sum + (item.weight || 0), 0);
+  }
+
+  function getTotalScrapCount() {
+    return Object.values(State.components).reduce((sum, n) => sum + (Number(n) || 0), 0);
   }
 
   function toast(text) {
@@ -466,9 +481,6 @@ window.GTA7 = window.GTA7 || {};
     if (!kiosk || !kiosk.stock[index]) return;
     const [picked] = kiosk.stock.splice(index, 1);
     depositItemToBank(picked);
-    if (getCarryWeight() + (picked.weight || 0) <= State.carryWeightMax) {
-      State.inventory.push(makeItemInstance(picked));
-    }
     toast(`BANKED +${picked.name}`);
     redrawAllKiosks();
     renderPipBoy();
@@ -481,9 +493,6 @@ window.GTA7 = window.GTA7 || {};
     while (kiosk.stock.length) {
       const picked = kiosk.stock.shift();
       depositItemToBank(picked);
-      if (getCarryWeight() + (picked.weight || 0) <= State.carryWeightMax) {
-        State.inventory.push(makeItemInstance(picked));
-      }
       count++;
     }
     toast(`COLLECTED ALL (${count}) INTO ITEM BANK`);
@@ -491,10 +500,15 @@ window.GTA7 = window.GTA7 || {};
     renderPipBoy();
   }
 
-  function moveBankItemToCarry(bankIdx) {
+  function dropBankItemAt(bankIdx) {
     const item = State.savedBank[bankIdx];
-    if (!item || getCarryWeight() + (item.weight || 0) > State.carryWeightMax) return;
-    State.inventory.push({ ...item });
+    if (!item) return;
+    State.savedBank.splice(bankIdx, 1);
+    const invMatch = State.inventory.findIndex((i) => i.uid === item.uid);
+    if (invMatch !== -1) State.inventory.splice(invMatch, 1);
+    saveBankToStorage();
+    toast(`DROPPED ${item.name.toUpperCase()}`);
+    redrawAllKiosks();
     renderPipBoy();
   }
 
@@ -502,12 +516,16 @@ window.GTA7 = window.GTA7 || {};
     const item = State.savedBank[bankIdx];
     if (!item) return;
     State.savedBank.splice(bankIdx, 1);
+    const invMatch = State.inventory.findIndex((i) => i.uid === item.uid);
+    if (invMatch !== -1) State.inventory.splice(invMatch, 1);
+
     const parts = item.parts || {};
     for (const [k, v] of Object.entries(parts)) {
       if (k === 'nails_steel') State.components.steel = (State.components.steel || 0) + v;
       else State.components[k] = (State.components[k] || 0) + v;
     }
     saveBankToStorage();
+    toast(`SCRAPPED ${item.name.toUpperCase()}`);
     redrawAllKiosks();
     renderPipBoy();
   }
@@ -854,7 +872,26 @@ window.GTA7 = window.GTA7 || {};
     if (State.pipBoyEl) return State.pipBoyEl;
     const el = document.createElement('aside');
     el.id = 'gta7-pipboy-dash';
-    el.style.cssText = 'position:fixed;left:18px;top:145px;width:min(440px,46vw);max-height:calc(100vh - 270px);overflow:auto;background:rgba(4,24,14,0.92);border:2px solid #4ade80;box-shadow:0 0 28px rgba(74,222,128,0.28);color:#86efac;font-family:monospace;border-radius:12px;padding:12px;z-index:960;pointer-events:auto;display:none;';
+    el.style.cssText = [
+      'position:fixed',
+      'left:14px',
+      'top:138px',
+      'width:min(440px,92vw)',
+      'max-height:calc(100vh - 170px)',
+      'overflow-y:auto',
+      '-webkit-overflow-scrolling:touch',
+      'overscroll-behavior:contain',
+      'background:rgba(4,24,14,0.94)',
+      'border:2px solid #4ade80',
+      'box-shadow:0 0 28px rgba(74,222,128,0.28)',
+      'color:#86efac',
+      'font-family:monospace',
+      'border-radius:12px',
+      'padding:12px',
+      'z-index:960',
+      'pointer-events:auto',
+      'display:none'
+    ].join(';');
     document.body.appendChild(el);
     State.pipBoyEl = el;
     return el;
@@ -867,31 +904,107 @@ window.GTA7 = window.GTA7 || {};
       return;
     }
     el.style.display = 'block';
-    const weight = getCarryWeight();
+
+    const S = GTA7.State;
+    const inPlot = isAtPipBoyPlot(S);
+    const plotDist = Math.round(getDistanceToPipBoyPlot(S));
+    const totalScrap = getTotalScrapCount();
+
     const partsHtml = Object.entries(State.components)
-      .map(([k, v]) => `<span style="padding:2px 6px;border:1px solid #22c55e;border-radius:6px;font-size:10px;">${k.toUpperCase()}: <b>${v}</b></span>`)
+      .map(
+        ([k, v]) =>
+          `<span style="padding:2px 6px;border:1px solid #22c55e;border-radius:6px;font-size:10px;">${k.toUpperCase()}: <b>${v}</b></span>`
+      )
       .join(' ');
+
     const bankHtml = State.savedBank.length
-      ? State.savedBank.map((it, idx) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;"><span>${it.name} (${it.weight} WT)</span><div style="display:flex;gap:5px;"><button data-bank-carry="${idx}" style="background:#0f172a;color:#7dd3fc;border:1px solid #38bdf8;border-radius:6px;padding:2px 7px;cursor:pointer;font-weight:800;">CARRY</button><button data-scrap-idx="${idx}" style="background:#14532d;color:#dcfce7;border:1px solid #4ade80;border-radius:6px;padding:2px 8px;cursor:pointer;font-weight:800;">SCRAP</button></div></div>`).join('')
-      : '<div style="font-size:11px;opacity:0.75;">Saved Item Bank is empty.</div>';
-    const buildHtml = Object.entries(BUILD_BLUEPRINTS).map(([key, bp]) => {
-      const ok = canAfford(bp.cost);
-      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;"><div><b>${bp.label}</b></div><button data-build-key="${key}" ${ok ? '' : 'disabled'} style="background:${ok ? '#22c55e' : '#1e293b'};color:${ok ? '#052e16' : '#64748b'};border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:900;">PLACE</button></div>`;
-    }).join('');
+      ? State.savedBank
+          .map(
+            (it, idx) =>
+              `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.name} (${it.weight} WT)</span>
+                <div style="display:flex;gap:5px;flex-shrink:0;">
+                  <button data-bank-drop="${idx}" style="background:#3f1d1d;color:#fecaca;border:1px solid #f87171;border-radius:6px;padding:3px 7px;cursor:pointer;font-weight:800;">DROP</button>
+                  <button data-scrap-idx="${idx}" style="background:#14532d;color:#dcfce7;border:1px solid #4ade80;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800;">SCRAP</button>
+                </div>
+              </div>`
+          )
+          .join('')
+      : '<div style="font-size:11px;opacity:0.75;">No banked items. Collect from a 3D Kiosk.</div>';
 
-    el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #4ade80;padding-bottom:6px;margin-bottom:8px;"><strong style="font-size:11px;">PIP-BOY • LINKS ${State.linkPairs.length} • BANK ${State.savedBank.length} • WT ${weight}/${State.carryWeightMax}</strong><div style="display:flex;gap:5px;"><button data-pb-tab="SCRAP" style="padding:3px 7px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;font-size:10px;">BANK</button><button data-pb-tab="BUILD" style="padding:3px 7px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;font-size:10px;">BUILD</button><button data-pb-close="1" style="padding:3px 7px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;font-size:10px;">✕</button></div></div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">${partsHtml}</div>${State.pipBoyTab === 'BUILD' ? buildHtml : `<div style="margin-bottom:6px;"><button id="pb-scrap-all" style="padding:4px 8px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;font-size:10px;">SCRAP ALL BANKED</button></div>${bankHtml}`}`;
+    const buildHtml = inPlot
+      ? Object.entries(BUILD_BLUEPRINTS)
+          .map(([key, bp]) => {
+            const ok = canAfford(bp.cost);
+            return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;">
+              <div><b>${bp.label}</b></div>
+              <button data-build-key="${key}" ${ok ? '' : 'disabled'} style="background:${ok ? '#22c55e' : '#1e293b'};color:${ok ? '#052e16' : '#64748b'};border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:900;">PLACE</button>
+            </div>`;
+          })
+          .join('')
+      : `<div style="padding:8px;border:1px dashed #4ade80;border-radius:8px;font-size:11px;line-height:1.45;">
+          <b>BASE BUILDER LOCKED</b><br>
+          Stand inside the Pip-Boy kiosk plot (${CFG.pipBoySquare.x}, ${CFG.pipBoySquare.z}) to activate building.
+          ${Number.isFinite(plotDist) ? `<br><span style="opacity:0.8;">Distance: ${plotDist}m</span>` : ''}
+        </div>`;
 
-    el.querySelectorAll('[data-pb-tab]').forEach((b) => { b.onclick = () => { State.pipBoyTab = b.getAttribute('data-pb-tab'); renderPipBoy(); }; });
-    el.querySelectorAll('[data-bank-carry]').forEach((b) => { b.onclick = () => moveBankItemToCarry(parseInt(b.getAttribute('data-bank-carry'), 10)); });
-    el.querySelectorAll('[data-scrap-idx]').forEach((b) => { b.onclick = () => scrapBankItemAt(parseInt(b.getAttribute('data-scrap-idx'), 10)); });
+    el.innerHTML = `
+      <div style="position:sticky;top:-12px;background:rgba(4,24,14,0.98);padding:4px 0 8px;border-bottom:1px solid #4ade80;margin-bottom:8px;z-index:2;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong style="font-size:11px;">PIP-BOY • SCRAP ${totalScrap} • BANK ${State.savedBank.length}</strong>
+          <div style="display:flex;gap:5px;">
+            <button data-pb-tab="SCRAP" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'SCRAP' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'SCRAP' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;font-weight:800;">BANK</button>
+            <button data-pb-tab="BUILD" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'BUILD' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'BUILD' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;font-weight:800;">BUILD</button>
+            <button data-pb-close="1" style="padding:3px 7px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;font-size:10px;">✕</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${partsHtml}</div>
+      </div>
+      ${
+        State.pipBoyTab === 'BUILD'
+          ? buildHtml
+          : `<div style="margin-bottom:6px;"><button id="pb-scrap-all" style="padding:5px 9px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;font-size:10px;">SCRAP ALL BANKED</button></div>${bankHtml}`
+      }
+    `;
+
+    el.querySelectorAll('[data-pb-tab]').forEach((b) => {
+      b.onclick = () => {
+        State.pipBoyTab = b.getAttribute('data-pb-tab');
+        renderPipBoy();
+      };
+    });
+    el.querySelectorAll('[data-bank-drop]').forEach((b) => {
+      b.onclick = () => dropBankItemAt(parseInt(b.getAttribute('data-bank-drop'), 10));
+    });
+    el.querySelectorAll('[data-scrap-idx]').forEach((b) => {
+      b.onclick = () => scrapBankItemAt(parseInt(b.getAttribute('data-scrap-idx'), 10));
+    });
     const scrapAllBtn = el.querySelector('#pb-scrap-all');
     if (scrapAllBtn) scrapAllBtn.onclick = scrapAllBankItems;
-    el.querySelectorAll('[data-build-key]').forEach((b) => { b.onclick = () => { State.buildMode = b.getAttribute('data-build-key'); toast(`Click/Tap ground to place ${BUILD_BLUEPRINTS[State.buildMode].label}`); }; });
+    el.querySelectorAll('[data-build-key]').forEach((b) => {
+      b.onclick = () => {
+        if (!isAtPipBoyPlot(GTA7.State)) {
+          toast('Stand inside the Pip-Boy kiosk plot to place structures');
+          return;
+        }
+        State.buildMode = b.getAttribute('data-build-key');
+        toast(`Tap/Click inside the plot to place ${BUILD_BLUEPRINTS[State.buildMode].label}`);
+      };
+    });
     const closeBtn = el.querySelector('[data-pb-close]');
-    if (closeBtn) closeBtn.onclick = () => { State.pipBoyOpen = false; renderPipBoy(); };
+    if (closeBtn) {
+      closeBtn.onclick = () => {
+        State.pipBoyOpen = false;
+        renderPipBoy();
+      };
+    }
   }
 
   function placeStructureAt(scene, type, x, z) {
+    if (!isAtPipBoyPlot(GTA7.State)) {
+      toast('Stand inside the Pip-Boy kiosk plot to build');
+      return;
+    }
     const bp = BUILD_BLUEPRINTS[type];
     if (!bp || !scene || !window.THREE || !spendCost(bp.cost)) return;
     const mat = type === 'turret'
@@ -904,6 +1017,8 @@ window.GTA7 = window.GTA7 || {};
     scene.add(mesh);
     State.placedStructures.push({ type, x, z, hp: bp.hp, maxHp: bp.hp, cooldown: 0, mesh });
     State.buildMode = null;
+    toast(`Built ${bp.label}`);
+    renderPipBoy();
   }
 
   function attachWristPipBoy(player) {
@@ -1159,7 +1274,7 @@ window.GTA7 = window.GTA7 || {};
   GTA7.FalloutSurvival = {
     config: CFG, state: State, catalog: JUNK_CATALOG, blueprints: BUILD_BLUEPRINTS,
     redrawAllKiosks, startKioskLink, cancelKioskLink, finishKioskLink, areRoomsLinked,
-    collectKioskItem, collectAllFromKiosk, scrapBankItemAt, scrapAllBankItems, saveBankToStorage, tick
+    collectKioskItem, collectAllFromKiosk, dropBankItemAt, scrapBankItemAt, scrapAllBankItems, saveBankToStorage, tick
   };
 
   function wrapStreetLife() {
