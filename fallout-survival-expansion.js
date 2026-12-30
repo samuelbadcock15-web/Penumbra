@@ -87,8 +87,8 @@ window.GTA7 = window.GTA7 || {};
     screenMeshes: [],
     activeTab: 'LOOT',
     linkOriginRoomId: null,
-    linkPairs: [], // Array of "roomA::roomB" sorted keys
-    pendingLink: null, // { fromId, toId, finishAtMs }
+    linkPairs: [],
+    pendingLink: null,
     pipBoyPickedUp: false,
     pipBoyBeacon: null,
     pipBoyWristMesh: null,
@@ -190,7 +190,7 @@ window.GTA7 = window.GTA7 || {};
     State.linkOriginRoomId = roomId;
     State.pendingLink = null;
     State.activeTab = 'LINK';
-    toast(`START LINK: Drive to another kiosk and click FINISH LINK`);
+    toast('START LINK: Drive to another kiosk and click FINISH LINK');
     redrawAllKiosks();
   }
 
@@ -243,7 +243,6 @@ window.GTA7 = window.GTA7 || {};
     ctx.lineWidth = 10;
     ctx.strokeRect(14, 14, w - 28, h - 28);
 
-    // PC Header
     const linkedPeers = getLinkedRoomsFor(kiosk.roomId);
     const isProcessing = Boolean(
       State.pendingLink &&
@@ -267,7 +266,6 @@ window.GTA7 = window.GTA7 || {};
       104
     );
 
-    // Pip-Boy / PC Tabs
     kiosk.hitRegions = { tabs: [], collectAll: null, rows: [], linkPrimary: null, linkSecondary: null, scrapAll: null };
     const tabGap = 14;
     const tabW = (w - 76 - tabGap * (KIOSK_TABS.length - 1)) / KIOSK_TABS.length;
@@ -913,16 +911,26 @@ window.GTA7 = window.GTA7 || {};
     return box && cx >= box.x && cx <= box.x + box.bw && cy >= box.y && cy <= box.y + box.bh;
   }
 
-  function handle3DKioskClick(e, S, p) {
+  function getRenderCanvas() {
+    return document.querySelector('#canvas-container canvas') || document.querySelector('canvas');
+  }
+
+  function handle3DKioskClick(e, S) {
     if (!S || !S.camera || !State.screenMeshes.length || !window.THREE) return false;
-    const canvas = document.querySelector('canvas');
+    const canvas = getRenderCanvas();
     if (!canvas) return false;
 
     const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+
     const ndc = new THREE.Vector2(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
       -((e.clientY - rect.top) / rect.height) * 2 + 1
     );
+
+    S.camera.updateMatrixWorld();
+    for (const m of State.screenMeshes) m.updateWorldMatrix(true, false);
+
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, S.camera);
     const hits = ray.intersectObjects(State.screenMeshes, false);
@@ -930,16 +938,18 @@ window.GTA7 = window.GTA7 || {};
 
     const hit = hits[0];
     const kiosk = hit.object && hit.object.userData && hit.object.userData.kiosk;
-    if (!kiosk || !hit.uv) return false;
+    if (!kiosk) return false;
 
-    if (Math.hypot((p.x || 0) - kiosk.x, (p.z || 0) - kiosk.z) > CFG.kioskInteractRadius + 24) {
-      toast('Drive/walk closer to the 3D Kiosk to use its PC');
-      return true;
+    let uv = hit.uv;
+    if (!uv && hit.point && hit.object.worldToLocal) {
+      const localPt = hit.object.worldToLocal(hit.point.clone());
+      uv = { x: localPt.x / 8.8 + 0.5, y: localPt.y / 6.6 + 0.5 };
     }
+    if (!uv) return false;
 
-    const cx = hit.uv.x * kiosk.canvas.width;
-    const cy = (1 - hit.uv.y) * kiosk.canvas.height;
-    const hr = kiosk.hitRegions;
+    const cx = uv.x * kiosk.canvas.width;
+    const cy = (1 - uv.y) * kiosk.canvas.height;
+    const hr = kiosk.hitRegions || {};
 
     for (const tabBox of hr.tabs || []) {
       if (inBox(cx, cy, tabBox)) {
@@ -984,34 +994,43 @@ window.GTA7 = window.GTA7 || {};
     if (State.uiBound) return;
     State.uiBound = true;
 
-    window.addEventListener('pointerdown', (e) => {
-      const S = GTA7.State;
-      const p = S && S.player;
-      if (!S || !p) return;
-      if (e.target && e.target.closest && (e.target.closest('#gta7-pipboy-dash') || e.target.closest('#bank-hud-btn'))) {
-        return;
-      }
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        const S = GTA7.State;
+        const p = S && S.player;
+        if (!S || !p) return;
+        if (e.target && e.target.closest && (e.target.closest('#gta7-pipboy-dash') || e.target.closest('#bank-hud-btn'))) {
+          return;
+        }
 
-      if (handle3DKioskClick(e, S, p)) return;
+        if (handle3DKioskClick(e, S)) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          return;
+        }
 
-      if (State.buildMode && S.scene && S.camera && window.THREE) {
-        const canvas = document.querySelector('canvas');
-        if (canvas) {
-          const rect = canvas.getBoundingClientRect();
-          const ndc = new THREE.Vector2(
-            ((e.clientX - rect.left) / rect.width) * 2 - 1,
-            -((e.clientY - rect.top) / rect.height) * 2 + 1
-          );
-          const ray = new THREE.Raycaster();
-          ray.setFromCamera(ndc, S.camera);
-          const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-          const pt = new THREE.Vector3();
-          if (ray.ray.intersectPlane(plane, pt)) {
-            placeStructureAt(S.scene, State.buildMode, pt.x, pt.z);
+        if (State.buildMode && S.scene && S.camera && window.THREE) {
+          const canvas = getRenderCanvas();
+          if (canvas) {
+            const rect = canvas.getBoundingClientRect();
+            const ndc = new THREE.Vector2(
+              ((e.clientX - rect.left) / rect.width) * 2 - 1,
+              -((e.clientY - rect.top) / rect.height) * 2 + 1
+            );
+            const ray = new THREE.Raycaster();
+            ray.setFromCamera(ndc, S.camera);
+            const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+            const pt = new THREE.Vector3();
+            if (ray.ray.intersectPlane(plane, pt)) {
+              placeStructureAt(S.scene, State.buildMode, pt.x, pt.z);
+            }
           }
         }
-      }
-    });
+      },
+      { capture: true }
+    );
 
     window.addEventListener('keydown', (e) => {
       const tag = document.activeElement && document.activeElement.tagName;
