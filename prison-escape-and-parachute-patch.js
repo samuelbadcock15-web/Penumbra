@@ -17,6 +17,150 @@ window.GTA7 = window.GTA7 || {};
     enteredFromRoof: false
   };
 
+  const EscapeRadio = {
+    prevInVehicle: null,
+    played: false,
+    timers: []
+  };
+
+  function clearEscapeRadioTimers() {
+    while (EscapeRadio.timers.length) {
+      clearTimeout(EscapeRadio.timers.pop());
+    }
+  }
+
+  function speakOrShow(segmentKey, fallbackText, borderColor = '#ef4444') {
+    let el = document.getElementById('escape-radio-banner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'escape-radio-banner';
+      el.style.cssText = [
+        'position:fixed',
+        'top:164px',
+        'left:50%',
+        'transform:translateX(-50%)',
+        'background:rgba(9,15,34,0.95)',
+        'border:2px solid #ef4444',
+        'color:#f8fafc',
+        'padding:9px 16px',
+        'border-radius:10px',
+        'font-family:monospace',
+        'font-size:12px',
+        'font-weight:800',
+        'z-index:46',
+        'pointer-events:none',
+        'max-width:92vw',
+        'text-align:center',
+        'box-shadow:0 8px 24px rgba(0,0,0,0.75)'
+      ].join(';');
+      (document.getElementById('hud') || document.body).appendChild(el);
+    }
+    el.style.borderColor = borderColor;
+    el.textContent = fallbackText;
+    el.style.display = 'block';
+
+    const audio = GTA7.Audio;
+    if (audio && !audio.muted) {
+      if (typeof audio.ensureRunning === 'function') audio.ensureRunning();
+      if (Array.isArray(audio.stations) && typeof audio.stationIdx === 'number') {
+        const st = audio.stations[audio.stationIdx];
+        if (!st || st.id === 'off') {
+          audio.stationIdx = 3;
+          if (typeof audio.updateRadioHud === 'function') audio.updateRadioHud();
+        }
+      }
+      if (typeof audio.speakRadioSegment === 'function' && segmentKey) {
+        audio.speakRadioSegment(segmentKey, false, true);
+        return;
+      }
+    }
+
+    if ((!audio || !audio.muted) && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(fallbackText);
+        u.rate = 1.04;
+        u.pitch = 0.92;
+        u.volume = 0.9;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+  }
+
+  function hasBustedOutOfJail(S) {
+    const gateBroken = Boolean(S && S.prisonGate && S.prisonGate.broken);
+    const overhaulPursuit = Boolean(
+      GTA7.PrisonPoliceOverhaul &&
+      GTA7.PrisonPoliceOverhaul.state &&
+      GTA7.PrisonPoliceOverhaul.state.pursuitActive
+    );
+    const finaleActive = Boolean(
+      GTA7.StarlightFinale &&
+      GTA7.StarlightFinale.state &&
+      GTA7.StarlightFinale.state.active
+    );
+    return gateBroken || overhaulPursuit || finaleActive;
+  }
+
+  function triggerPrisonEscapeRadioSequence(S) {
+    if (EscapeRadio.played) return;
+    EscapeRadio.played = true;
+    clearEscapeRadioTimers();
+
+    if (S) {
+      S.policeRadioMessage = 'ALL UNITS: Kalean Vex en route to Starlight Plaza — intercept immediately!';
+    }
+    if (GTA7.PrisonPoliceOverhaul && GTA7.PrisonPoliceOverhaul.state) {
+      GTA7.PrisonPoliceOverhaul.state.pursuitActive = true;
+    }
+
+    speakOrShow(
+      'prisonEscapeUpdate',
+      '📻 RADIO UPDATE: Kalean Vex was double-crossed by Vinny! Victor has escaped, taken Maya captive as collateral, and seized control of Starlight Plaza!',
+      '#facc15'
+    );
+
+    EscapeRadio.timers.push(
+      setTimeout(() => {
+        speakOrShow(
+          'prisonEscapeBreaking',
+          '🚨 BREAKING NEWS: Kalean Vex made a daring escape from Tartarus Supermax, stealing a used project car, and is on his way to Starlight Plaza!',
+          '#ef4444'
+        );
+      }, 9500)
+    );
+
+    EscapeRadio.timers.push(
+      setTimeout(() => {
+        speakOrShow(
+          'policeDispatchPlaza',
+          '👮 POLICE RADIO (ALL UNITS): Suspect Kalean Vex spotted heading to Starlight Plaza [M]. All units respond immediately!',
+          '#38bdf8'
+        );
+        EscapeRadio.timers.push(
+          setTimeout(() => {
+            const el = document.getElementById('escape-radio-banner');
+            if (el) el.style.display = 'none';
+          }, 8000)
+        );
+      }, 18500)
+    );
+  }
+
+  function updateEscapeCarRadio(S, p) {
+    if (!S || !p || p.activeModal) return;
+    const currentVeh = p.inVehicle || null;
+    if (
+      currentVeh &&
+      currentVeh !== EscapeRadio.prevInVehicle &&
+      !EscapeRadio.played &&
+      hasBustedOutOfJail(S)
+    ) {
+      triggerPrisonEscapeRadioSequence(S);
+    }
+    EscapeRadio.prevInVehicle = currentVeh;
+  }
+
   function bendRearCellBars(scene) {
     if (PatchState.barsBent || !scene) return;
     const targets = [];
@@ -164,6 +308,7 @@ window.GTA7 = window.GTA7 || {};
 
     processVehicleRamming(S, p);
     updateParachuteAndRoofEntry(S, p, GTA7.StarlightFinale);
+    updateEscapeCarRadio(S, p);
   }
 
   // Wrap interact: remove lift boarding, keep roof hatch drop-in
