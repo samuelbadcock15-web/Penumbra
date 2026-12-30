@@ -3167,14 +3167,13 @@ window.GTA7 = window.GTA7 || {};
       const blockColor = blockId === 2 ? '#f87171' : blockId === 3 ? '#c084fc' : '#38bdf8';
       const isLinked = Boolean(room.id && linkedIdsWm.has(room.id));
 
-      wmCtx.save();
-      wmCtx.fillStyle = isLinked ? 'rgba(7, 12, 23, 0.95)' : '#070c17';
-      wmCtx.strokeStyle = blockColor;
-      wmCtx.lineWidth = isLinked ? 2.6 : 2.2;
-      wmCtx.beginPath();
-      wmCtx.arc(mx, my, isLinked ? 7.5 : 6.5, 0, Math.PI * 2);
-      wmCtx.fill();
-      wmCtx.stroke();
+     wmCtx.save();
+wmCtx.strokeStyle = 'rgba(7, 12, 23, 0.9)';
+wmCtx.lineWidth = 5;
+wmCtx.beginPath();
+wmCtx.arc(mx, my, isLinked ? 8.5 : 7.5, 0, Math.PI * 2);
+wmCtx.stroke();
+wmCtx.restore();
 
       if (isLinked) {
         wmCtx.strokeStyle = blockColor;
