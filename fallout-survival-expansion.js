@@ -404,6 +404,11 @@ window.GTA7 = window.GTA7 || {};
       redrawAllKiosks();
       return;
     }
+    if (areRoomsLinked(originId, targetRoomId)) {
+      toast('ALREADY LINKED — SELECT ANOTHER KIOSK OR CANCEL');
+      redrawAllKiosks();
+      return;
+    }
     State.pendingLink = {
       fromId: originId,
       toId: targetRoomId,
@@ -775,6 +780,24 @@ window.GTA7 = window.GTA7 || {};
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 26px monospace';
         ctx.fillText('CANCEL LINK', cancelBtn.x + 56, cancelBtn.y + 45);
+      } else if (areRoomsLinked(State.linkOriginRoomId, kiosk.roomId)) {
+        const btn = { x: 38, y: bodyTop + 72, bw: 380, bh: 74 };
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(btn.x, btn.y, btn.bw, btn.bh);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(btn.x, btn.y, btn.bw, btn.bh);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = 'bold 28px monospace';
+        ctx.fillText('ALREADY LINKED', btn.x + 76, btn.y + 48);
+
+        const cancelBtn = { x: 440, y: bodyTop + 72, bw: 260, bh: 74 };
+        kiosk.hitRegions.linkSecondary = { action: 'cancel', ...cancelBtn };
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(cancelBtn.x, cancelBtn.y, cancelBtn.bw, cancelBtn.bh);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px monospace';
+        ctx.fillText('CANCEL', cancelBtn.x + 80, cancelBtn.y + 48);
       } else {
         const btn = { x: 38, y: bodyTop + 72, bw: 380, bh: 74 };
         kiosk.hitRegions.linkPrimary = { action: 'finish', ...btn };
