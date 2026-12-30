@@ -154,15 +154,36 @@ window.GTA7 = window.GTA7 || {};
 
   loadBankFromStorage();
 
+  function getPlayerXZ(S) {
+    const p = S && S.player;
+    if (!p) return null;
+    if (p.mesh && p.mesh.position) return { x: p.mesh.position.x, z: p.mesh.position.z };
+    return { x: p.x || 0, z: p.z || 0 };
+  }
+
   function isPlayerInVehicle(S) {
     const p = S && S.player;
-    const raw = Boolean(
-      (S && (S.vehicle || S.currentVehicle || S.inVehicle || S.driving)) ||
-      (p && (p.inVehicle || p.vehicle || p.driving))
-    );
-    if (!raw) return false;
-    if (p && p.onFoot === true) return false;
-    return true;
+    if (!S && !p) return false;
+    if (S && (S.controlMode === 'foot' || S.mode === 'foot')) return false;
+    if (p && (p.onFoot === true || p.inVehicle === false)) return false;
+
+    if (typeof S?.inVehicle === 'boolean') return S.inVehicle;
+    if (typeof p?.inVehicle === 'boolean') return p.inVehicle;
+    if (typeof S?.driving === 'boolean') return S.driving;
+    if (typeof p?.driving === 'boolean') return p.driving;
+
+    const veh = S?.currentVehicle || S?.vehicle || p?.vehicle || null;
+    if (!veh) return false;
+    if (veh.occupied === false || veh.hasDriver === false) return false;
+
+    const pos = getPlayerXZ(S);
+    if (pos && typeof veh.x === 'number' && typeof veh.z === 'number') {
+      const dist = Math.hypot(pos.x - veh.x, pos.z - veh.z);
+      if (dist > 4.5) return false;
+    }
+
+    if (veh.driver && p && veh.driver !== p && veh.driver !== p.mesh) return false;
+    return Boolean(veh.isSeated === true || veh.hasPlayer === true || S?.cameraMode === 'vehicle');
   }
 
   function openPenumbraDash() {
@@ -627,7 +648,6 @@ window.GTA7 = window.GTA7 || {};
       return;
     }
 
-    // Curve up toward W: Pip-Boy higher on the rim, Penumbra slightly further around
     placeAtPolar(pipBtn, cx, cy, arcRadius, -102, size);
     placeAtPolar(penBtn, cx, cy, arcRadius, -134, size);
   }
@@ -787,6 +807,8 @@ window.GTA7 = window.GTA7 || {};
     if (State.mobileClusterEl) {
       State.mobileClusterEl.mWrap.style.display = mobile ? 'block' : 'none';
       State.mobileClusterEl.mPip.style.display = inCar ? 'none' : 'flex';
+      State.mobileClusterEl.mPip.style.visibility = inCar ? 'hidden' : 'visible';
+      State.mobileClusterEl.mPip.style.opacity = inCar ? '0' : '1';
       State.mobileClusterEl.mPen.style.display = 'flex';
       positionMobileWheelIcons();
     }
