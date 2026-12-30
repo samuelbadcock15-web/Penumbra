@@ -51,6 +51,15 @@ window.GTA7 = window.GTA7 || {};
         background: #facc15;
       }
 
+      #mob-aim-reticle.out-of-range {
+        border-color: rgba(239, 68, 68, 0.95);
+        box-shadow: 0 0 14px rgba(239, 68, 68, 0.9);
+      }
+
+      #mob-aim-reticle.out-of-range::after {
+        background: #ef4444;
+      }
+
       @media (pointer: coarse) and (max-width: 900px) {
         html, body, #hud, #canvas-container {
           user-select: none !important;
@@ -713,14 +722,16 @@ window.GTA7 = window.GTA7 || {};
     const reticleEl = document.getElementById('mob-aim-reticle');
     let reticleTimeout = null;
 
-    function showAimReticle(clientX, clientY) {
+    function showAimReticle(clientX, clientY, outOfRange = false) {
       if (!reticleEl) return;
       reticleEl.style.left = `${clientX}px`;
       reticleEl.style.top = `${clientY}px`;
+      reticleEl.classList.toggle('out-of-range', Boolean(outOfRange));
       reticleEl.style.display = 'block';
       clearTimeout(reticleTimeout);
       reticleTimeout = setTimeout(() => {
         reticleEl.style.display = 'none';
+        reticleEl.classList.remove('out-of-range');
       }, 650);
     }
 
@@ -1210,11 +1221,12 @@ window.GTA7 = window.GTA7 || {};
         }
       }
 
-      showAimReticle(clientX, clientY);
-
+      let outOfRange = false;
       if (typeof GTA7.firePlayerWeapon === 'function') {
-        GTA7.firePlayerWeapon(aimNDC);
+        const res = GTA7.firePlayerWeapon(aimNDC);
+        outOfRange = Boolean(res && res.outOfRange);
       }
+      showAimReticle(clientX, clientY, outOfRange);
     }
 
     function triggerMobileThrowable(type) {
