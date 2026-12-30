@@ -308,6 +308,51 @@ window.GTA7 = window.GTA7 || {};
     return { x: p.x || 0, z: p.z || 0 };
   }
 
+  function extractEntityXZ(ent) {
+    if (!ent) return null;
+    if (ent.mesh && ent.mesh.position) {
+      return { x: ent.mesh.position.x, z: ent.mesh.position.z, rotY: ent.mesh.rotation ? ent.mesh.rotation.y : 0 };
+    }
+    if (ent.position && typeof ent.position.x === 'number' && typeof ent.position.z === 'number') {
+      return { x: ent.position.x, z: ent.position.z, rotY: ent.rotation ? ent.rotation.y || 0 : 0 };
+    }
+    if (typeof ent.x === 'number' && typeof ent.z === 'number') {
+      return { x: ent.x, z: ent.z, rotY: ent.heading || ent.yaw || ent.rotY || 0 };
+    }
+    return null;
+  }
+
+  function collectLiveVehicles(S) {
+    const out = [];
+    const seen = new Set();
+    const pools = [S?.vehicles, S?.traffic, S?.cars, S?.boatTraffic, S?.boats];
+    for (const pool of pools) {
+      if (!Array.isArray(pool)) continue;
+      for (const v of pool) {
+        if (!v || seen.has(v)) continue;
+        seen.add(v);
+        const pos = extractEntityXZ(v);
+        if (!pos) continue;
+        const isCurrent = Boolean(
+          S?.currentVehicle === v || S?.vehicle === v || S?.player?.vehicle === v
+        );
+        out.push({ ...pos, isCurrent, isPolice: Boolean(v.isPolice || v.police || v.wanted) });
+      }
+    }
+    if (S?.scene && typeof S.scene.traverse === 'function') {
+      S.scene.traverse((obj) => {
+        if (!obj || !obj.userData) return;
+        if (!obj.userData.isVehicle && !obj.userData.vehicle && !obj.name?.toLowerCase?.().includes('vehicle')) return;
+        if (seen.has(obj)) return;
+        seen.add(obj);
+        const p = obj.position;
+        if (!p || typeof p.x !== 'number' || typeof p.z !== 'number') return;
+        out.push({ x: p.x, z: p.z, rotY: obj.rotation ? obj.rotation.y || 0 : 0, isCurrent: false, isPolice: false });
+      });
+    }
+    return out;
+  }
+
   function getDistanceToPipBoyPlot(S) {
     const pos = getPlayerXZ(S);
     if (!pos) return Infinity;
@@ -511,10 +556,10 @@ window.GTA7 = window.GTA7 || {};
     const zoneIds = new Set(zoneRooms.map((r) => r.id));
     const S = GTA7.State;
     const pPos = getPlayerXZ(S) || { x: kiosk.x, z: kiosk.z };
-    const viewRadius = blockId === 3 ? 1350 : 720;
+    const viewRadius = blockId === 3 ? 950 : 480;
     const cx = mapBox.x + mapBox.w / 2;
     const cy = mapBox.y + mapBox.h / 2;
-    const maxR = Math.min(mapBox.w, mapBox.h) * 0.44;
+    const maxR = Math.min(mapBox.w, mapBox.h) * 0.45;
     const scale = maxR / viewRadius;
     const phase = (now * 0.0024) % 1;
     const pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
@@ -527,11 +572,11 @@ window.GTA7 = window.GTA7 || {};
     ctx.fillStyle = '#030b16';
     ctx.fillRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
 
-    // Live scrolling radar grid centered on the player
-    const gridStep = 180 * scale;
+    // Scrolling road / sector grid centered on player
+    const gridStep = 120 * scale;
     const offX = ((-pPos.x * scale) % gridStep + gridStep) % gridStep;
     const offY = ((-pPos.z * scale) % gridStep + gridStep) % gridStep;
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
     ctx.lineWidth = 1.5;
     for (let gx = mapBox.x + offX; gx < mapBox.x + mapBox.w; gx += gridStep) {
       ctx.beginPath(); ctx.moveTo(gx, mapBox.y); ctx.lineTo(gx, mapBox.y + mapBox.h); ctx.stroke();
@@ -540,13 +585,17 @@ window.GTA7 = window.GTA7 || {};
       ctx.beginPath(); ctx.moveTo(mapBox.x, gy); ctx.lineTo(mapBox.x + mapBox.w, gy); ctx.stroke();
     }
 
-    // Radar range rings
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.lineWidth = 1.5;
-    for (const frac of [0.35, 0.7, 1]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, maxR * frac, 0, Math.PI * 2);
-      ctx.stroke();
+    // Major avenue crosshairs every 360m
+    const majorStep = 360 * scale;
+    const mOffX = ((-pPos.x * scale) % majorStep + majorStep) % majorStep;
+    const mOffY = ((-pPos.z * scale) % majorStep + majorStep) % majorStep;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 3;
+    for (let gx = mapBox.x + mOffX; gx < mapBox.x + mapBox.w; gx += majorStep) {
+      ctx.beginPath(); ctx.moveTo(gx, mapBox.y); ctx.lineTo(gx, mapBox.y + mapBox.h); ctx.stroke();
+    }
+    for (let gy = mapBox.y + mOffY; gy < mapBox.y + mapBox.h; gy += majorStep) {
+      ctx.beginPath(); ctx.moveTo(mapBox.x, gy); ctx.lineTo(mapBox.x + mapBox.w, gy); ctx.stroke();
     }
 
     const toScreen = (wx, wz) => ({
@@ -554,7 +603,25 @@ window.GTA7 = window.GTA7 || {};
       y: cy + (wz - pPos.z) * scale
     });
 
-    // Zone-scoped link lines and animated pulses
+    // Placed base structures & turret range rings
+    for (const st of State.placedStructures) {
+      if (st.hp <= 0) continue;
+      const pt = toScreen(st.x, st.z);
+      if (st.type === 'turret') {
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, CFG.turretRange * scale, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(pt.x - 4, pt.y - 4, 8, 8);
+      } else {
+        ctx.fillStyle = st.type === 'shelter' ? '#60a5fa' : '#94a3b8';
+        ctx.fillRect(pt.x - 5, pt.y - 5, 10, 10);
+      }
+    }
+
+    // Zone supply lines & pulses
     for (const key of State.linkPairs) {
       const [aId, bId] = key.split('::');
       if (!zoneIds.has(aId) || !zoneIds.has(bId)) continue;
@@ -574,22 +641,42 @@ window.GTA7 = window.GTA7 || {};
       ctx.fill();
     }
 
-    if (State.pendingLink && zoneIds.has(State.pendingLink.fromId) && zoneIds.has(State.pendingLink.toId)) {
-      const aRoom = getRoomMeta(State.pendingLink.fromId);
-      const bRoom = getRoomMeta(State.pendingLink.toId);
-      if (aRoom && bRoom) {
-        const a = toScreen(aRoom.x, aRoom.z);
-        const b = toScreen(bRoom.x, bRoom.z);
-        ctx.save();
-        ctx.setLineDash([12, 10]);
-        ctx.lineDashOffset = -(now * 0.04);
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        ctx.restore();
+    // Pedestrians & night zombies
+    let zombieCount = 0;
+    const peds = Array.isArray(S?.pedestrians) ? S.pedestrians : [];
+    for (const ped of peds) {
+      if (!ped || (ped.mesh && ped.mesh.visible === false)) continue;
+      const pos = extractEntityXZ(ped);
+      if (!pos) continue;
+      const pt = toScreen(pos.x, pos.z);
+      if (pt.x < mapBox.x || pt.x > mapBox.x + mapBox.w || pt.y < mapBox.y || pt.y > mapBox.y + mapBox.h) continue;
+      if (ped.isZombie && (ped.zombieHp || 0) > 0) {
+        zombieCount++;
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
       }
     }
 
+    // Live traffic & vehicles driving past
+    const vehicles = collectLiveVehicles(S);
+    for (const v of vehicles) {
+      const pt = toScreen(v.x, v.z);
+      if (pt.x < mapBox.x || pt.x > mapBox.x + mapBox.w || pt.y < mapBox.y || pt.y > mapBox.y + mapBox.h) continue;
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(-v.rotY);
+      ctx.fillStyle = v.isCurrent ? '#ffffff' : v.isPolice ? '#60a5fa' : '#f97316';
+      ctx.strokeStyle = '#030b16';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-6, -3.5, 12, 7);
+      ctx.strokeRect(-6, -3.5, 12, 7);
+      ctx.restore();
+    }
+
+    // Zone kiosks (clamped to radar edge when outside viewRadius)
     const supplyIds = getSupplyLineNodeIds(blockId);
     for (const room of zoneRooms) {
       const pt = toScreen(room.x, room.z);
@@ -630,8 +717,9 @@ window.GTA7 = window.GTA7 || {};
 
     const nextZone = getNextZoneTarget(blockId);
     const completedNets = getCompletedNetworksCount();
+    const turretCount = State.placedStructures.filter((s) => s.type === 'turret' && s.hp > 0).length;
     const ly = mapBox.y + mapBox.h + 46;
-    ctx.font = 'bold 18px monospace';
+    ctx.font = 'bold 17px monospace';
     ctx.fillStyle = meta.css;
     ctx.fillText(
       nextZone
@@ -640,8 +728,10 @@ window.GTA7 = window.GTA7 || {};
       38,
       ly
     );
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(`VEH:${vehicles.length} ZMB:${zombieCount} TUR:${turretCount}`, 435, ly);
     ctx.fillStyle = completedNets === 3 ? '#4ade80' : '#facc15';
-    ctx.fillText(completedNets === 3 ? 'MAX OUTPUT (3/3)' : `FULL GRIDS: ${completedNets}/3`, w - 290, ly);
+    ctx.fillText(completedNets === 3 ? 'MAX OUTPUT (3/3)' : `GRIDS: ${completedNets}/3`, w - 235, ly);
   }
 
   function findMinimapCanvases() {
@@ -1561,6 +1651,7 @@ window.GTA7 = window.GTA7 || {};
     isBlockNetworkFull,
     getCompletedNetworksCount,
     isMaxOutputReached,
+    collectLiveVehicles,
     findMinimapCanvases,
     syncMapMarkers,
     redrawAllKiosks,
