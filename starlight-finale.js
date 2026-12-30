@@ -927,4 +927,3 @@ else if (py < FINALE_CONFIG.roofDeckY - 12) rideLiftTo(FINALE_CONFIG.crownPadY, 
     };
   }
 })();
-so 
