@@ -238,7 +238,7 @@ window.GTA7 = window.GTA7 || {};
     if (Overhaul.shootBound) return;
     Overhaul.shootBound = true;
     window.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.defaultPrevented) return;
       const S = GTA7.State;
       const p = S && S.player;
       if (!p || p.activeModal) return;
