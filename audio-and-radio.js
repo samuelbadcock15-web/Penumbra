@@ -58,6 +58,17 @@ window.GTA7 = window.GTA7 || {};
     recapOrder: [],
     recapPos: 0,
 
+    customSegments: {
+      prisonEscapeUpdate:
+        'Live update on one-oh-six point seven: Kalean Vex has been double-crossed by Vinny. Victor has escaped custody, taken Maya captive as collateral, and seized control of Starlight Plaza.',
+      prisonEscapeBreaking:
+        'Breaking news: Kalean Vex just made a daring escape from Tartarus Supermax, stealing a used project car and tearing straight toward Starlight Plaza.',
+      policeDispatchPlaza:
+        'All police radios, be advised: suspect Kalean Vex is en route to Starlight Plaza. All units converge on the plaza immediately.',
+      postCreditsHero:
+        'Special bulletin from Vice-Leonida Live News: Kalean Vex is hailed a hero once again. Maya has been saved, and both Victor and Vinny are right where they belong—locked away on the offshore Supermax Island Prison.'
+    },
+
     tunes: {
       synth: {
         bass: [
@@ -965,7 +976,8 @@ window.GTA7 = window.GTA7 || {};
       }
 
       const now = Date.now();
-      if (!isIntro && !forceFourYears && now - this.lastSpokeAt < this.djCooldownMs) return;
+      const isCustomSegment = Boolean(this.customSegments && this.customSegments[style]);
+      if (!isIntro && !forceFourYears && !isCustomSegment && now - this.lastSpokeAt < this.djCooldownMs) return;
 
       if (forceFourYears || style === 'fourYears') {
         const recapPool = this.fourYearsLines || [];
@@ -981,7 +993,9 @@ window.GTA7 = window.GTA7 || {};
 
       const st = this.stations[this.stationIdx];
       let line = '';
-      if (isIntro && st) {
+      if (isCustomSegment) {
+        line = this.customSegments[style];
+      } else if (isIntro && st) {
         line = `Tuned to ${st.name}.`;
       } else if (style === 'story') {
         line = this.getStoryLine();
@@ -995,8 +1009,8 @@ window.GTA7 = window.GTA7 || {};
       if (!line) return;
       this.lastSpokeAt = now;
       const utter = new SpeechSynthesisUtterance(line);
-      utter.rate = style === 'pirate' ? 1.14 : style === 'news' ? 1.08 : 1.02;
-      utter.pitch = style === 'news' ? 0.96 : style === 'story' ? 0.94 : 1.05;
+      utter.rate = style === 'pirate' ? 1.14 : style === 'news' || isCustomSegment ? 1.08 : 1.02;
+      utter.pitch = style === 'news' || isCustomSegment ? 0.96 : style === 'story' ? 0.94 : 1.05;
       utter.volume = 0.85;
       window.speechSynthesis.speak(utter);
     },
