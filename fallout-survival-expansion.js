@@ -619,6 +619,46 @@ window.GTA7 = window.GTA7 || {};
     return null;
   }
 
+  function findPcRingGeometry() {
+    const pills = [...document.querySelectorAll('button, div, span')].filter((el) => {
+      if (el.closest && (el.closest('#gta7-pc-dash-icons') || el.closest('#gta7-mobile-dash-icons'))) return false;
+      const t = (el.textContent || '').trim();
+      if (t !== 'W' && t !== 'A' && t !== 'S' && t !== 'D') return false;
+      const r = el.getBoundingClientRect();
+      return (
+        r.width > 16 && r.width < 80 && r.height > 16 && r.height < 80 &&
+        r.left > window.innerWidth * 0.65 && r.top > window.innerHeight * 0.55
+      );
+    });
+
+    const wEl = pills.find((el) => el.textContent.trim() === 'W');
+    const aEl = pills.find((el) => el.textContent.trim() === 'A');
+    const sEl = pills.find((el) => el.textContent.trim() === 'S');
+    const dEl = pills.find((el) => el.textContent.trim() === 'D');
+
+    if (wEl && aEl) {
+      const wr = wEl.getBoundingClientRect();
+      const ar = aEl.getBoundingClientRect();
+      const wcx = wr.left + wr.width / 2;
+      const wcy = wr.top + wr.height / 2;
+      const acx = ar.left + ar.width / 2;
+      const acy = ar.top + ar.height / 2;
+      const scy = sEl ? sEl.getBoundingClientRect().top + sEl.getBoundingClientRect().height / 2 : acy + (acy - wcy);
+      const dcx = dEl ? dEl.getBoundingClientRect().left + dEl.getBoundingClientRect().width / 2 : wcx + (wcx - acx);
+      const cx = (acx + dcx) / 2;
+      const cy = (wcy + scy) / 2;
+      const radius = ((wcx - acx) + (scy - wcy)) / 4 || 76;
+      return { cx, cy, radius };
+    }
+
+    const r = findPcDashBounds();
+    return {
+      cx: r ? r.left + r.width / 2 : window.innerWidth - 102,
+      cy: r ? r.top + r.height / 2 : window.innerHeight - 102,
+      radius: r ? Math.max(r.width, r.height) * 0.5 + 28 : 92
+    };
+  }
+
   function placeAtPolar(el, cx, cy, radius, deg, size) {
     const rad = (deg * Math.PI) / 180;
     const x = cx + Math.cos(rad) * radius;
@@ -634,22 +674,18 @@ window.GTA7 = window.GTA7 || {};
   function positionPcArcIcons(inCar) {
     if (!State.pcClusterEl) return;
     const { pipBtn, penBtn, sirenBtn } = State.pcClusterEl;
-    const r = findPcDashBounds();
-    const cx = r ? r.left + r.width / 2 : window.innerWidth - 102;
-    const cy = r ? r.top + r.height / 2 : window.innerHeight - 102;
-    const baseRadius = r ? Math.max(r.width, r.height) * 0.5 : 64;
-    const arcRadius = baseRadius + 28;
+    const { cx, cy, radius } = findPcRingGeometry();
     const size = 28;
 
     if (sirenBtn) sirenBtn.style.display = 'none';
 
     if (inCar) {
-      placeAtPolar(penBtn, cx, cy, arcRadius, -124, size);
+      placeAtPolar(penBtn, cx, cy, radius, -180, size);
       return;
     }
 
-    placeAtPolar(pipBtn, cx, cy, arcRadius, -102, size);
-    placeAtPolar(penBtn, cx, cy, arcRadius, -134, size);
+    placeAtPolar(pipBtn, cx, cy, radius, -90, size);
+    placeAtPolar(penBtn, cx, cy, radius, -180, size);
   }
 
   function findMobileRecycleButton() {
