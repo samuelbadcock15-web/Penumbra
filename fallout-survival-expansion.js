@@ -14,7 +14,7 @@ window.GTA7 = window.GTA7 || {};
       css: '#38bdf8',
       outlayLabel: 'OUTLAY I: SALVAGE GRID',
       nextBlock: 2,
-      nextLabel: 'B2 CASINO BRIDGE',
+      nextLabel: 'B2 NEW LEONIDA COUNTY',
       restockIntervalMs: 16000,
       maxStockCap: 4,
       baseSlots: 4,
@@ -22,7 +22,7 @@ window.GTA7 = window.GTA7 || {};
     },
     2: {
       id: 2,
-      name: 'BLOCK 2 // CASINO BRIDGE',
+      name: 'BLOCK 2 // NEW LEONIDA',
       colorHex: 0xef4444,
       css: '#f87171',
       outlayLabel: 'OUTLAY II: HEAVY FOUNDRY',
@@ -56,10 +56,10 @@ window.GTA7 = window.GTA7 || {};
       { id: 'storage_east', name: 'ARCHIVE STORAGE EAST', block: 1, x: -245, z: -134, icon: 'scroll' },
       { id: 'salvage_depot_1', name: 'SALVAGE ANNEX NORTH', block: 1, x: 145, z: -66, icon: 'scroll' },
       { id: 'salvage_depot_2', name: 'SALVAGE ANNEX SOUTH', block: 1, x: -145, z: 135, icon: 'scroll' },
-      // Block 2 (Red — Across the Bridge / Casino World)
-      { id: 'crimson_hub_n', name: 'CASINO RIDGE RELAY', block: 2, x: 880, z: -260, icon: 'scroll' },
-      { id: 'crimson_hub_e', name: 'ROYAL MIRAGE KIOSK', block: 2, x: 1060, z: 40, icon: 'scroll' },
-      { id: 'crimson_hub_s', name: 'BRIDGEHEAD VAULT', block: 2, x: 760, z: 240, icon: 'scroll' },
+      // Block 2 (Red — New Leonida County / Bridgehead, Casino & Outlaw Customs)
+      { id: 'crimson_hub_n', name: 'CASINO RIDGE RELAY', block: 2, x: -1180, z: -880, icon: 'scroll' },
+      { id: 'crimson_hub_e', name: 'ROYAL MIRAGE KIOSK', block: 2, x: -1600, z: -300, icon: 'scroll' },
+      { id: 'crimson_hub_s', name: 'BRIDGEHEAD VAULT', block: 2, x: -735, z: 80, icon: 'scroll' },
       // Block 3 (Purple — Apex Coast, Sea, Dunes & Quadbikes)
       { id: 'violet_spire_w', name: 'SUNSET MARINA PIER', block: 3, x: -5740, z: -380, icon: 'scroll' },
       { id: 'violet_spire_n', name: 'GOLDEN DUNES NORTH', block: 3, x: -5580, z: -1180, icon: 'scroll' },
@@ -556,7 +556,7 @@ window.GTA7 = window.GTA7 || {};
     const zoneIds = new Set(zoneRooms.map((r) => r.id));
     const S = GTA7.State;
     const pPos = getPlayerXZ(S) || { x: kiosk.x, z: kiosk.z };
-    const viewRadius = blockId === 3 ? 1600 : 480;
+    const viewRadius = blockId === 3 ? 1600 : blockId === 2 ? 780 : 480;
     const cx = mapBox.x + mapBox.w / 2;
     const cy = mapBox.y + mapBox.h / 2;
     const maxR = Math.min(mapBox.w, mapBox.h) * 0.45;
