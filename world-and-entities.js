@@ -1141,18 +1141,46 @@ GTA7.getAimDistanceFromClick = function (originX, originY, originZ, aimNDC) {
   const S = GTA7.State;
   const cam = S.camera;
   const target = aimNDC || (S.mouse && S.mouse.hasMoved ? { ndcX: S.mouse.ndcX, ndcY: S.mouse.ndcY } : null);
-  if (!target || !cam || !window.THREE || !S.aimTargets || !S.aimTargets.length) return null;
+  if (!target || !cam || !window.THREE) return null;
 
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(new THREE.Vector2(target.ndcX, target.ndcY), cam);
-  const hits = raycaster.intersectObjects(S.aimTargets, true);
-  for (let i = 0; i < hits.length; i++) {
-    if (hits[i].distance > 2.5) {
-      const pt = hits[i].point;
-      return Math.hypot(pt.x - originX, pt.y - originY, pt.z - originZ);
+
+  if (S.aimTargets && S.aimTargets.length > 0) {
+    const hits = raycaster.intersectObjects(S.aimTargets, true);
+    for (let i = 0; i < hits.length; i++) {
+      if (hits[i].distance > 2.5) {
+        const pt = hits[i].point;
+        return Math.hypot(pt.x - originX, pt.y - originY, pt.z - originZ);
+      }
     }
   }
-  return null;
+
+  // Fallback: check nearest living entity close to the aim ray
+  const ray = raycaster.ray;
+  const tmp = new THREE.Vector3();
+  let closestEntityDist = null;
+  const pools = [S.cops, S.pedestrians];
+  for (const list of pools) {
+    if (!Array.isArray(list)) continue;
+    for (const ent of list) {
+      if (!ent || ent.state === 'injured' || ent.state === 'faded' || ent.state === 'dead' || ent.state === 'in_car') continue;
+      const ex = ent.x ?? (ent.mesh && ent.mesh.position.x);
+      const ez = ent.z ?? (ent.mesh && ent.mesh.position.z);
+      if (typeof ex !== 'number' || typeof ez !== 'number') continue;
+      const ey = (ent.y ?? (ent.mesh && ent.mesh.position.y) ?? 0) + (ent.isDog ? 0.9 : 2.2);
+      tmp.set(ex, ey, ez);
+
+      if (ray.distanceToPoint(tmp) <= (ent.radius || 1.8) + 2.2) {
+        const d = Math.hypot(ex - originX, ey - originY, ez - originZ);
+        if (closestEntityDist === null || d < closestEntityDist) {
+          closestEntityDist = d;
+        }
+      }
+    }
+  }
+
+  return closestEntityDist;
 };
 
 GTA7.fireTankCannon = function (tank) {
