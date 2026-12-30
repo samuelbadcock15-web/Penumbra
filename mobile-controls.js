@@ -1,1478 +1,1778 @@
 window.GTA7 = window.GTA7 || {};
 
-GTA7.WEAPON_SPECS = {
-  pistol:  { cooldown: 16, damage: 45,  spread: 0.02,  pellets: 1, speed: 5.5, maxRange: 120, explosive: false },
-  shotgun: { cooldown: 38, damage: 35,  spread: 0.14,  pellets: 5, speed: 4.8, maxRange: 55,  explosive: false },
-  rifle:   { cooldown: 8,  damage: 34,  spread: 0.03,  pellets: 1, speed: 6.2, maxRange: 180, explosive: false },
-  sniper:  { cooldown: 45, damage: 120, spread: 0.004, pellets: 1, speed: 8.8, maxRange: 380, explosive: false },
-  rpg:     { cooldown: 65, damage: 220, spread: 0.015, pellets: 1, speed: 4.0, maxRange: 260, explosive: true }
-};
+(function () {
+  function initMobileControls() {
+    if (document.getElementById('gta7-mobile-controls')) return;
 
-GTA7.initWorld = function (scene) {
-  const S = GTA7.State;
-  S.scene = scene;
-  S.colliders = [];
-  S.roofs = [];
-  S.interactiveSpots = [];
-  S.allBuildings = [];
-  S.vehicles = [];
-  S.pedestrians = [];
-  S.cops = [];
-  S.bullets = [];
-  S.grenades = [];
-  S.smokeClouds = [];
-  S.aimTargets = [];
+    const style = document.createElement('style');
+    style.id = 'gta7-mobile-styles';
+    style.textContent = `
+      #gta7-mobile-controls {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 35;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        display: none;
+      }
 
-  const skyDome = GTA7.Models.createSkyDome();
-  skyDome.raycast = () => {};
-  scene.add(skyDome);
-  S.skyDome = skyDome;
+      #gta7-mobile-controls.hidden {
+        display: none !important;
+      }
 
-  const terrainTex = GTA7.Models.createTerrainTexture();
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(2400, 2400),
-    new THREE.MeshStandardMaterial({ map: terrainTex, roughness: 0.88, metalness: 0.05 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  scene.add(ground);
-  S.aimTargets.push(ground);
+      #mob-aim-reticle {
+        position: fixed;
+        width: 28px;
+        height: 28px;
+        margin-left: -14px;
+        margin-top: -14px;
+        border: 2px solid rgba(56, 189, 248, 0.9);
+        border-radius: 50%;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+        pointer-events: none;
+        z-index: 34;
+        display: none;
+      }
 
-  const asphalt = GTA7.Models.createAsphaltTextures();
-  const roadCoords = [-300, -100, 100, 300];
-  const roadMat = new THREE.MeshStandardMaterial({
-    map: asphalt.map,
-    roughnessMap: asphalt.roughnessMap,
-    roughness: 0.42,
-    metalness: 0.35
-  });
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-  S.streetLamps = [];
+      #mob-aim-reticle::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 4px;
+        height: 4px;
+        margin-left: -2px;
+        margin-top: -2px;
+        border-radius: 50%;
+        background: #facc15;
+      }
 
-  roadCoords.forEach((pos) => {
-    const rH = new THREE.Mesh(new THREE.PlaneGeometry(660, 28), roadMat);
-    rH.rotation.x = -Math.PI / 2;
-    rH.position.set(0, 0.05, pos);
-    rH.receiveShadow = true;
-    rH.raycast = () => {};
-    scene.add(rH);
-
-    const lH = new THREE.Mesh(new THREE.PlaneGeometry(640, 0.65), lineMat);
-    lH.rotation.x = -Math.PI / 2;
-    lH.position.set(0, 0.08, pos);
-    lH.raycast = () => {};
-    scene.add(lH);
-
-    const rV = new THREE.Mesh(new THREE.PlaneGeometry(28, 660), roadMat);
-    rV.rotation.x = -Math.PI / 2;
-    rV.position.set(pos, 0.06, 0);
-    rV.receiveShadow = true;
-    rV.raycast = () => {};
-    scene.add(rV);
-
-    const lV = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 640), lineMat);
-    lV.rotation.x = -Math.PI / 2;
-    lV.position.set(pos, 0.08, 0);
-    lV.raycast = () => {};
-    scene.add(lV);
-
-    for (let offset = -240; offset <= 240; offset += 120) {
-      const lx = offset;
-      const lz = pos - 16;
-      const lamp = GTA7.Models.createStreetLamp(lx, lz);
-      const lampCollider = { x: lx, z: lz, halfW: 0.75, halfD: 0.75 };
-
-      const mats = [];
-      lamp.traverse((child) => {
-        if (child.isMesh && child.material) {
-          child.material = child.material.clone();
-          mats.push(child.material);
+      @media (pointer: coarse) and (max-width: 900px) {
+        html, body, #hud, #canvas-container {
+          user-select: none !important;
+          -webkit-user-select: none !important;
+          -webkit-touch-callout: none !important;
+          touch-action: none !important;
         }
-      });
+        #gta7-mobile-controls {
+          display: block;
+        }
+        #health-bar-wrap,
+        #armor-bar-wrap,
+        #controls-hint,
+        #throwable-info,
+        #gta7-nitro-hud {
+          display: none !important;
+        }
+        #radar-canvas {
+          width: 112px !important;
+          height: 112px !important;
+          bottom: auto !important;
+          top: 12px !important;
+          left: 12px !important;
+        }
+        .hud-top-left {
+          left: 132px !important;
+          top: 12px !important;
+        }
+        #district-name { font-size: 14px !important; }
+        #money-display { font-size: 18px !important; }
+        #wanted-stars { font-size: 16px !important; }
+        .hud-top-right {
+          top: 12px !important;
+          right: 12px !important;
+          gap: 4px !important;
+        }
+        #weapon-info, #vehicle-info {
+          font-size: 10px !important;
+          padding: 4px 8px !important;
+        }
+        #story-tab-btn {
+          top: auto !important;
+          bottom: 12px !important;
+          left: 50% !important;
+          font-size: 10px !important;
+          padding: 6px 12px !important;
+        }
+        #radio-hud-badge,
+        [id*="radio-banner"],
+        [id*="radio-msg"],
+        [id*="dj-line"],
+        #customs-wall-toast,
+        #venue-world-toast,
+        #wall-shop-toast,
+        #mirage-arcade-toast,
+        #mirage-full-toast {
+          top: 126px !important;
+          bottom: auto !important;
+          left: 50% !important;
+          right: auto !important;
+          transform: translateX(-50%) !important;
+          max-width: 92vw !important;
+          z-index: 45 !important;
+        }
+        #radio-hud-badge {
+          top: 158px !important;
+          font-size: 10px !important;
+          white-space: nowrap;
+        }
+      }
 
-      lamp.userData.materials = mats;
-      lamp.userData.collider = lampCollider;
-      lamp.userData.lampState = {
-        x: lx,
-        z: lz,
-        knockedDown: false,
-        faded: false,
-        fallTimer: 0,
-        fadeTimer: 0,
-        respawnTimer: 0,
-        fallAxis: 'x',
-        fallDir: 1
+      #mob-joy-zone {
+        position: fixed;
+        bottom: 16px;
+        right: 16px;
+        width: 196px;
+        height: 196px;
+        border-radius: 50%;
+        background:
+          radial-gradient(circle at center, rgba(14, 165, 233, 0.24) 0%, rgba(15, 23, 42, 0.58) 68%, rgba(2, 6, 23, 0.76) 100%);
+        border: 2px solid rgba(56, 189, 248, 0.6);
+        box-shadow: 0 0 26px rgba(14, 165, 233, 0.3), inset 0 0 22px rgba(56, 189, 248, 0.18);
+        backdrop-filter: blur(6px);
+        pointer-events: auto;
+        touch-action: none;
+        overflow: visible;
+      }
+
+      #mob-joy-vitals-svg {
+        position: absolute;
+        inset: -10px;
+        width: calc(100% + 20px);
+        height: calc(100% + 20px);
+        pointer-events: none;
+        z-index: 5;
+        overflow: visible;
+      }
+
+      #mob-joy-web {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        opacity: 0.88;
+      }
+
+      .mob-web-arrow {
+        position: absolute;
+        width: 54px;
+        height: 54px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.82);
+        border: 2px solid rgba(125, 211, 252, 0.68);
+        color: #e0f2fe;
+        font-size: 22px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+        transition: transform 0.08s ease, background 0.08s ease, box-shadow 0.08s ease, color 0.08s ease;
+      }
+
+      .mob-web-arrow.active {
+        background: linear-gradient(135deg, #38bdf8, #0284c7);
+        border-color: #ffffff;
+        color: #020617;
+        transform: scale(0.92);
+        box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
+      }
+
+      #mob-arrow-left { left: 6px; top: 56%; margin-top: -27px; }
+      #mob-arrow-right { right: 6px; top: 56%; margin-top: -27px; }
+
+      #mob-joy-knob {
+        position: absolute;
+        left: 50%;
+        top: 56%;
+        width: 52px;
+        height: 52px;
+        margin-left: -26px;
+        margin-top: -26px;
+        z-index: 2;
+        border-radius: 50%;
+        background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7 65%, #0c4a6e);
+        border: 2px solid #e0f2fe;
+        box-shadow: 0 0 20px rgba(56, 189, 248, 0.75);
+        transform: translate(0px, 0px);
+        transition: transform 0.04s linear;
+        pointer-events: none;
+      }
+
+      #mob-btn-recycle-wpn {
+        position: absolute;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 4;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 1.5px solid #38bdf8;
+        background: rgba(9, 15, 34, 0.92);
+        color: #38bdf8;
+        font-size: 15px;
+        line-height: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+      }
+      #mob-btn-recycle-wpn:active,
+      #mob-btn-recycle-wpn.active {
+        background: #38bdf8;
+        color: #020617;
+        transform: translateX(-50%) scale(0.9);
+      }
+
+      #mob-btn-map-web {
+        position: absolute;
+        top: 32px;
+        right: 16px;
+        z-index: 4;
+        width: 26px;
+        height: 24px;
+        padding: 0;
+        border-radius: 999px;
+        border: 1.5px solid rgba(56, 189, 248, 0.85);
+        background: rgba(9, 15, 34, 0.92);
+        color: #e0f2fe;
+        font-size: 11px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+      }
+      #mob-btn-map-web:active,
+      #mob-btn-map-web.active {
+        background: #38bdf8;
+        color: #020617;
+        transform: scale(0.9);
+      }
+
+      #mob-btn-mute-web {
+        position: absolute;
+        top: 32px;
+        left: 16px;
+        z-index: 4;
+        width: 26px;
+        height: 24px;
+        border-radius: 999px;
+        border: 1.5px solid rgba(56, 189, 248, 0.85);
+        background: rgba(9, 15, 34, 0.92);
+        color: #e2e8f0;
+        font-size: 11px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+      }
+      #mob-btn-mute-web:active,
+      #mob-btn-mute-web.active {
+        background: #38bdf8;
+        color: #020617;
+        transform: scale(0.9);
+      }
+
+      #mob-radio-web {
+        position: absolute;
+        top: 54px;
+        left: 34px;
+        z-index: 4;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1.5px solid #38bdf8;
+        background: rgba(9, 15, 34, 0.94);
+        color: #7dd3fc;
+        font-size: 11px;
+        line-height: 1;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+      }
+      #mob-radio-web.show {
+        display: flex;
+      }
+      #mob-radio-web.muted-station {
+        border-color: #64748b;
+        color: #94a3b8;
+        opacity: 0.75;
+      }
+      #mob-radio-web:active,
+      #mob-radio-web.active {
+        background: #38bdf8;
+        color: #020617;
+        transform: scale(0.9);
+      }
+
+      #mob-engine-light-web {
+        position: absolute;
+        top: 54px;
+        right: 32px;
+        z-index: 4;
+        min-width: 26px;
+        height: 22px;
+        padding: 0 5px;
+        border-radius: 999px;
+        border: 1.5px solid #22c55e;
+        background: rgba(20, 83, 45, 0.94);
+        color: #dcfce7;
+        font-family: monospace;
+        font-size: 10px;
+        font-weight: 900;
+        line-height: 1;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        box-shadow: 0 0 10px rgba(34, 197, 94, 0.55);
+        transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+      }
+      #mob-engine-light-web.show {
+        display: flex;
+      }
+      #mob-engine-light-web.on-fire {
+        animation: mobEngineFirePulse 0.45s infinite alternate;
+      }
+
+      @keyframes mobEngineFirePulse {
+        from { transform: scale(1); filter: brightness(1); }
+        to { transform: scale(1.12); filter: brightness(1.3); }
+      }
+
+      #mob-n2o-level-web {
+        position: absolute;
+        top: 52px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 5;
+        min-width: 26px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        border: 1.5px solid #38bdf8;
+        background: rgba(9, 15, 34, 0.94);
+        color: #7dd3fc;
+        font-family: monospace;
+        font-size: 9px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: 0.3px;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+        transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+      }
+      #mob-n2o-level-web.show {
+        display: flex;
+      }
+
+      #mob-btn-nade-se {
+        position: absolute;
+        bottom: 18px;
+        right: 18px;
+        z-index: 4;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1.5px solid rgba(248, 113, 113, 0.9);
+        background: rgba(9, 15, 34, 0.94);
+        color: #fca5a5;
+        font-size: 13px;
+        line-height: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 10px rgba(248, 113, 113, 0.45);
+      }
+      #mob-btn-nade-se:active,
+      #mob-btn-nade-se.active {
+        background: rgba(239, 68, 68, 0.95);
+        color: #fff;
+        transform: scale(0.9);
+      }
+
+      #mob-btn-flash-sw {
+        position: absolute;
+        bottom: 18px;
+        left: 18px;
+        z-index: 4;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1.5px solid rgba(250, 204, 21, 0.9);
+        background: rgba(9, 15, 34, 0.94);
+        color: #fde047;
+        font-size: 13px;
+        line-height: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        box-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
+      }
+      #mob-btn-flash-sw:active,
+      #mob-btn-flash-sw.active {
+        background: rgba(250, 204, 21, 0.95);
+        color: #090d16;
+        transform: scale(0.9);
+      }
+
+      #mob-btn-jump-web {
+        position: absolute;
+        bottom: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 4;
+        min-width: 56px;
+        height: 34px;
+        padding: 0 10px;
+        border-radius: 999px;
+        border: 2px solid #6ee7b7;
+        background: rgba(16, 185, 129, 0.88);
+        color: #022c22;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: none;
+        box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
+      }
+      #mob-btn-jump-web:active,
+      #mob-btn-jump-web.active {
+        transform: translateX(-50%) scale(0.92);
+        filter: brightness(1.25);
+      }
+
+      #mob-left-cluster {
+        position: fixed;
+        bottom: 18px;
+        left: 18px;
+        width: 224px;
+        height: 204px;
+        pointer-events: none;
+      }
+
+      .mob-fb-arrow {
+        position: absolute;
+        pointer-events: auto;
+        touch-action: none;
+        width: 62px;
+        height: 54px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.82);
+        border: 2px solid rgba(56, 189, 248, 0.72);
+        color: #e0f2fe;
+        font-size: 22px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+        transition: transform 0.08s ease, background 0.08s ease;
+      }
+
+      .mob-fb-arrow.active {
+        background: linear-gradient(135deg, #38bdf8, #0284c7);
+        border-color: #ffffff;
+        color: #020617;
+        transform: scale(0.92);
+      }
+
+      #mob-arrow-fwd { left: 6px; bottom: 86px; }
+      #mob-arrow-back { left: 6px; bottom: 18px; }
+
+      .mob-btn {
+        position: absolute;
+        pointer-events: auto;
+        touch-action: none;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        background: rgba(15, 23, 42, 0.76);
+        color: #fff;
+        font-weight: 900;
+        font-size: 11px;
+        letter-spacing: 0.5px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        backdrop-filter: blur(6px);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+        transition: transform 0.08s ease, background 0.08s ease;
+      }
+
+      .mob-btn.active,
+      .mob-btn:active {
+        transform: scale(0.9);
+        filter: brightness(1.3);
+      }
+
+      #mob-btn-q {
+        left: 82px;
+        bottom: 78px;
+        width: 54px;
+        height: 54px;
+        background: rgba(139, 92, 246, 0.85);
+        border-color: #c4b5fd;
+        font-size: 12px;
+      }
+
+      #mob-btn-e {
+        left: 82px;
+        bottom: 14px;
+        width: 54px;
+        height: 54px;
+        background: rgba(168, 85, 247, 0.85);
+        border-color: #d8b4fe;
+        font-size: 12px;
+      }
+
+      #mob-btn-interact {
+        left: 148px;
+        bottom: 94px;
+        width: 58px;
+        height: 58px;
+        background: rgba(234, 179, 8, 0.88);
+        border-color: #fef08a;
+        color: #090d16;
+      }
+
+      #mob-btn-alt-up {
+        left: 152px;
+        bottom: 162px;
+        width: 44px;
+        height: 44px;
+        background: rgba(2, 132, 199, 0.9);
+        border-color: #7dd3fc;
+        font-size: 10px;
+        display: none;
+      }
+
+      #mob-btn-alt-down {
+        left: 92px;
+        bottom: 162px;
+        width: 44px;
+        height: 44px;
+        background: rgba(2, 132, 199, 0.9);
+        border-color: #7dd3fc;
+        font-size: 10px;
+        display: none;
+      }
+
+      #mob-utility-bar {
+        position: fixed;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 6px;
+        pointer-events: auto;
+      }
+
+      .mob-pill {
+        border: 1px solid rgba(56, 189, 248, 0.55);
+        background: rgba(9, 15, 34, 0.82);
+        color: #e2e8f0;
+        border-radius: 999px;
+        padding: 5px 10px;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        touch-action: manipulation;
+      }
+
+      #mob-btn-horn { display: none; }
+
+      #mob-btn-map-close {
+        position: fixed;
+        top: 16px;
+        right: 16px;
+        z-index: 2147483647;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 2px solid #fda4af;
+        background: rgba(225, 29, 72, 0.95);
+        color: #fff;
+        font-size: 16px;
+        font-weight: 900;
+        line-height: 1;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+      }
+
+      #mob-btn-map-close.show {
+        display: flex;
+      }
+    `;
+    document.head.appendChild(style);
+
+    const root = document.createElement('div');
+    root.id = 'gta7-mobile-controls';
+    root.innerHTML = `
+      <div id="mob-aim-reticle"></div>
+
+      <div id="mob-utility-bar">
+        <button class="mob-pill" id="mob-btn-horn">📣 HORN</button>
+      </div>
+
+      <div id="mob-joy-zone">
+        <svg id="mob-joy-vitals-svg" viewBox="0 0 216 216">
+          <path id="mob-hp-arc-bg"
+            d="M 21.39 58 A 100 100 0 0 1 194.61 58"
+            fill="none" stroke="rgba(15, 23, 42, 0.72)" stroke-width="8" stroke-linecap="round" />
+          <path id="mob-hp-arc-fill"
+            d="M 21.39 58 A 100 100 0 0 1 194.61 58"
+            fill="none" stroke="#22c55e" stroke-width="7" stroke-linecap="round" />
+          <path id="mob-shield-arc-fill"
+            d="M 21.39 58 A 100 100 0 0 1 194.61 58"
+            fill="none" stroke="rgba(56, 189, 248, 0.58)" stroke-width="7" stroke-linecap="round" />
+        </svg>
+        <svg id="mob-joy-web" viewBox="0 0 196 196">
+          <circle cx="98" cy="108" r="64" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.55"/>
+          <circle cx="98" cy="108" r="40" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.45"/>
+          <line x1="98" y1="36" x2="98" y2="176" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+          <line x1="22" y1="108" x2="174" y2="108" stroke="#38bdf8" stroke-width="2" opacity="0.55"/>
+          <line x1="46" y1="56" x2="150" y2="160" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+          <line x1="150" y1="56" x2="46" y2="160" stroke="#38bdf8" stroke-width="1.5" opacity="0.38"/>
+          <g id="mob-web-speedo-layer" style="display:none;"></g>
+          <line id="mob-web-tether" x1="98" y1="108" x2="98" y2="108" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+        </svg>
+        <button id="mob-btn-mute-web" title="Mute / Unmute">🔊</button>
+        <button id="mob-btn-recycle-wpn" title="Cycle Weapon">♻</button>
+        <button id="mob-btn-map-web" title="Map">🗺️</button>
+        <button id="mob-radio-web" aria-label="Radio">📻</button>
+        <div id="mob-n2o-level-web" aria-label="N2O Level">N0</div>
+        <div id="mob-engine-light-web" aria-label="Engine Level">L0</div>
+        <button id="mob-btn-nade-se" title="Frag Grenade (G)">💣</button>
+        <button id="mob-btn-flash-sw" title="Flashbang (G)">⚡</button>
+        <div class="mob-web-arrow" id="mob-arrow-left">◄</div>
+        <div class="mob-web-arrow" id="mob-arrow-right">►</div>
+        <div id="mob-joy-knob"></div>
+        <button id="mob-btn-jump-web">JUMP</button>
+      </div>
+
+      <div id="mob-left-cluster">
+        <button class="mob-fb-arrow" id="mob-arrow-fwd">▲</button>
+        <button class="mob-fb-arrow" id="mob-arrow-back">▼</button>
+        <button class="mob-btn" id="mob-btn-q">Q</button>
+        <button class="mob-btn" id="mob-btn-e">E</button>
+        <button class="mob-btn" id="mob-btn-interact">USE /<br/>CAR</button>
+        <button class="mob-btn" id="mob-btn-alt-up">UP</button>
+        <button class="mob-btn" id="mob-btn-alt-down">DN</button>
+      </div>
+    `;
+    document.body.appendChild(root);
+
+    const mapCloseBtn = document.createElement('button');
+    mapCloseBtn.id = 'mob-btn-map-close';
+    mapCloseBtn.textContent = '✕';
+    mapCloseBtn.setAttribute('aria-label', 'Close Map');
+    document.body.appendChild(mapCloseBtn);
+
+    const S = GTA7.State;
+    if (!S) return;
+
+    const reticleEl = document.getElementById('mob-aim-reticle');
+    let reticleTimeout = null;
+
+    function showAimReticle(clientX, clientY) {
+      if (!reticleEl) return;
+      reticleEl.style.left = `${clientX}px`;
+      reticleEl.style.top = `${clientY}px`;
+      reticleEl.style.display = 'block';
+      clearTimeout(reticleTimeout);
+      reticleTimeout = setTimeout(() => {
+        reticleEl.style.display = 'none';
+      }, 650);
+    }
+
+    const isMobileViewport = () =>
+      window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+
+    const hpArcFill = document.getElementById('mob-hp-arc-fill');
+    const shieldArcFill = document.getElementById('mob-shield-arc-fill');
+    const arcTotalLen = hpArcFill && typeof hpArcFill.getTotalLength === 'function'
+      ? hpArcFill.getTotalLength()
+      : 210;
+
+    if (hpArcFill) {
+      hpArcFill.style.strokeDasharray = String(arcTotalLen);
+      hpArcFill.style.strokeDashoffset = '0';
+    }
+    if (shieldArcFill) {
+      shieldArcFill.style.strokeDasharray = String(arcTotalLen);
+      shieldArcFill.style.strokeDashoffset = String(arcTotalLen);
+    }
+
+    function updateCurvedVitals(p) {
+      if (!p || !hpArcFill || !shieldArcFill) return;
+      const rawHp = p.hp ?? p.health ?? 100;
+      const maxHp = p.maxHp ?? p.maxHealth ?? 100;
+      const hpRatio = Math.max(0, Math.min(1, maxHp > 0 ? rawHp / maxHp : 0));
+
+      const rawArmor = p.armor ?? p.shield ?? 0;
+      const maxArmor = p.maxArmor ?? p.maxShield ?? 100;
+      const armorRatio = Math.max(0, Math.min(1, maxArmor > 0 ? rawArmor / maxArmor : 0));
+
+      hpArcFill.style.strokeDashoffset = String(arcTotalLen * (1 - hpRatio));
+      hpArcFill.setAttribute('stroke', hpRatio > 0.45 ? '#22c55e' : hpRatio > 0.2 ? '#eab308' : '#ef4444');
+
+      shieldArcFill.style.strokeDashoffset = String(arcTotalLen * (1 - armorRatio));
+      shieldArcFill.style.opacity = armorRatio > 0 ? '1' : '0';
+    }
+
+    const radioWebBtn = document.getElementById('mob-radio-web');
+    const n2oLevelEl = document.getElementById('mob-n2o-level-web');
+    const engineLightEl = document.getElementById('mob-engine-light-web');
+    const nadeSeBtn = document.getElementById('mob-btn-nade-se');
+    const flashSwBtn = document.getElementById('mob-btn-flash-sw');
+    const speedoLayer = document.getElementById('mob-web-speedo-layer');
+
+    function getNitroColor(pct) {
+      if (pct > 72) return '#22c55e';
+      if (pct > 50) return '#84cc16';
+      if (pct > 30) return '#f59e0b';
+      if (pct > 12) return '#b45309';
+      return '#ef4444';
+    }
+
+    function getVehicleNitroInfo(v) {
+      if (!v) return { hasN2O: false, level: 0, cur: 0, max: 100, pct: 0, hasCharge: false };
+      const rawN2oLevel = Number(
+        v.n2oLevel ?? v.n2oTier ?? v.nitroTier ?? v.nitroLevel ?? (v.hasNitro ? 1 : 0)
+      ) || 0;
+      const hasN2O = Boolean(
+        v.hasNitro || v.hasN2o || v.n2oInstalled || v.nitroInstalled || rawN2oLevel > 0
+      );
+      const level = hasN2O ? Math.max(1, Math.min(5, rawN2oLevel || 1)) : 0;
+      const max = Number(v.maxNitro || v.nitroMax || (level > 0 ? level * 100 : 100)) || 100;
+      const cur = typeof v.nitro === 'number'
+        ? v.nitro
+        : (typeof v.n2o === 'number' ? v.n2o : (hasN2O ? max : 0));
+      const pct = hasN2O ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0;
+      const hasCharge = hasN2O && cur > 0.01;
+      return { hasN2O, level, cur, max, pct, hasCharge };
+    }
+
+    function getVehicleTopMphForMobile(v) {
+      const baseMax = typeof v.baseMaxSpeed === 'number' && v.baseMaxSpeed > 0
+        ? v.baseMaxSpeed
+        : Math.min(2.4, Math.max(0.6, v.maxSpeed || 1.1));
+      const eng = Math.max(0, Math.min(5, Number(v.engineTier || 0)));
+      const tur = Math.max(0, Math.min(5, Number(v.turboTier || 0)));
+      const mult = Math.min(1.65, 1 + eng * 0.08 + tur * 0.04);
+      return Math.max(20, Math.round(baseMax * mult * 65));
+    }
+
+    function updateWebSpeedoOverlay(v, mph, topMph, accentHex, hasN2O, nitroPct) {
+      if (!speedoLayer) return;
+      if (!isMobileViewport() || !v || v.exploded) {
+        speedoLayer.style.display = 'none';
+        speedoLayer.innerHTML = '';
+        return;
+      }
+
+      speedoLayer.style.display = 'block';
+      const cx = 98;
+      const cy = 108;
+      const r = 74;
+      const startDeg = 135;
+      const sweepDeg = 270;
+      const ratio = Math.max(0, Math.min(1, mph / Math.max(1, topMph)));
+      const activeDeg = startDeg + sweepDeg * ratio;
+
+      const polar = (deg, rad) => {
+        const a = (deg * Math.PI) / 180;
+        return { x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad };
       };
 
-      scene.add(lamp);
-      S.streetLamps.push(lamp);
-      S.aimTargets.push(lamp);
+      const arcPath = (d1, d2, rad) => {
+        const p1 = polar(d1, rad);
+        const p2 = polar(d2, rad);
+        const large = Math.abs(d2 - d1) > 180 ? 1 : 0;
+        return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${rad} ${rad} 0 ${large} 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+      };
+
+      let ticksSvg = '';
+      const numTicks = 6;
+      for (let i = 0; i <= numTicks; i++) {
+        const frac = i / numTicks;
+        const deg = startDeg + sweepDeg * frac;
+        const pIn = polar(deg, r - 6);
+        const pOut = polar(deg, r + 2);
+        const activeTick = frac <= ratio;
+        ticksSvg += `<line x1="${pIn.x.toFixed(1)}" y1="${pIn.y.toFixed(1)}" x2="${pOut.x.toFixed(1)}" y2="${pOut.y.toFixed(1)}" stroke="${activeTick ? accentHex : 'rgba(226,232,240,0.45)'}" stroke-width="${i % 2 === 0 ? '2' : '1.2'}" />`;
+      }
+
+      const activeArc = ratio > 0.005
+        ? `<path d="${arcPath(startDeg, activeDeg, r - 2)}" fill="none" stroke="${accentHex}" stroke-width="4" stroke-linecap="round" opacity="0.92"/>`
+        : '';
+
+      let n2oSvg = '';
+      if (hasN2O) {
+        const nStart = 205;
+        const nSweep = 130;
+        const nRatio = Math.max(0, Math.min(1, (nitroPct || 0) / 100));
+        const nEnd = nStart + nSweep * nRatio;
+        const nColor = getNitroColor(nitroPct || 0);
+        const nActive = nRatio > 0.005
+          ? `<path d="${arcPath(nStart, nEnd, r - 11)}" fill="none" stroke="${nColor}" stroke-width="4.5" stroke-linecap="round" opacity="0.96"/>`
+          : '';
+        n2oSvg = `
+          <path d="${arcPath(nStart, nStart + nSweep, r - 11)}" fill="none" stroke="rgba(56,189,248,0.22)" stroke-width="4.5" stroke-linecap="round"/>
+          ${nActive}
+        `;
+      }
+
+      speedoLayer.innerHTML = `
+        <path d="${arcPath(startDeg, startDeg + sweepDeg, r - 2)}" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="4" stroke-linecap="round"/>
+        ${activeArc}
+        ${n2oSvg}
+        ${ticksSvg}
+      `;
     }
-  });
 
-  S.tramTrack = [
-    { x: -300, z: -300 },
-    { x: 300, z: -300 },
-    { x: 300, z: 300 },
-    { x: -300, z: 300 }
-  ];
+    function updateVehicleDashIndicators(p) {
+      if (!radioWebBtn || !engineLightEl) return;
+      const v = p && p.inVehicle && !p.inVehicle.exploded ? p.inVehicle : null;
+      if (!v) {
+        radioWebBtn.classList.remove('show', 'muted-station');
+        engineLightEl.classList.remove('show', 'on-fire');
+        engineLightEl.textContent = 'L0';
+        if (n2oLevelEl) {
+          n2oLevelEl.classList.remove('show');
+          n2oLevelEl.textContent = 'N0';
+        }
+        updateWebSpeedoOverlay(null, 0, 100, '#22c55e', false, 0);
+        return;
+      }
 
-  S.busRoute = [
-    { x: -106.5, z: -106.5 },
-    { x: 106.5, z: -106.5 },
-    { x: 106.5, z: 106.5 },
-    { x: -106.5, z: 106.5 }
-  ];
+      const engLv = Math.max(0, Math.min(5, Number(v.engineTier || 0)));
+      const mph = Math.round(Math.abs(v.speed || 0) * 65);
+      const topMph = getVehicleTopMphForMobile(v);
 
-  const railMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 });
-  for (let i = 0; i < S.tramTrack.length; i++) {
-    const a = S.tramTrack[i];
-    const b = S.tramTrack[(i + 1) % S.tramTrack.length];
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    const rail = new THREE.Mesh(
-      a.x === b.x ? new THREE.BoxGeometry(2.4, 0.28, len) : new THREE.BoxGeometry(len, 0.28, 2.4),
-      railMat
-    );
-    rail.position.set((a.x + b.x) / 2, 0.14, (a.z + b.z) / 2);
-    rail.raycast = () => {};
-    scene.add(rail);
-  }
+      radioWebBtn.classList.add('show');
+      if (GTA7.Audio && Array.isArray(GTA7.Audio.stations)) {
+        const st = GTA7.Audio.stations[GTA7.Audio.stationIdx || 0];
+        radioWebBtn.textContent = '📻';
+        radioWebBtn.classList.toggle('muted-station', Boolean(st && st.id === 'off'));
+      }
 
-  const tarmac = new THREE.Mesh(
-    new THREE.PlaneGeometry(360, 700),
-    new THREE.MeshStandardMaterial({ color: 0x242933, roughness: 0.72, metalness: 0.2 })
-  );
-  tarmac.rotation.x = -Math.PI / 2;
-  tarmac.position.set(570, 0.05, 0);
-  tarmac.receiveShadow = true;
-  tarmac.raycast = () => {};
-  scene.add(tarmac);
+      const n2oInfo = getVehicleNitroInfo(v);
 
-  const runway = new THREE.Mesh(
-    new THREE.PlaneGeometry(58, 620),
-    new THREE.MeshStandardMaterial({ color: 0x090c12, roughness: 0.55, metalness: 0.3 })
-  );
-  runway.rotation.x = -Math.PI / 2;
-  runway.position.set(630, 0.09, 0);
-  runway.receiveShadow = true;
-  runway.raycast = () => {};
-  scene.add(runway);
+      if (n2oLevelEl) {
+        if (n2oInfo.hasN2O) {
+          const nColor = getNitroColor(n2oInfo.pct);
+          n2oLevelEl.classList.add('show');
+          n2oLevelEl.textContent = `N${n2oInfo.level}`;
+          n2oLevelEl.style.borderColor = nColor;
+          n2oLevelEl.style.color = nColor;
+          n2oLevelEl.style.boxShadow = `0 0 8px ${nColor}88`;
+        } else {
+          n2oLevelEl.classList.remove('show');
+          n2oLevelEl.textContent = 'N0';
+        }
+      }
 
-  for (let z = -280; z <= 280; z += 25) {
-    const stripe = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 11),
-      new THREE.MeshBasicMaterial({ color: 0xf8fafc })
-    );
-    stripe.rotation.x = -Math.PI / 2;
-    stripe.position.set(630, 0.12, z);
-    stripe.raycast = () => {};
-    scene.add(stripe);
-  }
+      const maxHp = v.maxHp || 130;
+      const curHp = typeof v.hp === 'number' ? v.hp : maxHp;
+      const ratio = Math.max(0, Math.min(1, curHp / maxHp));
 
-  const helipadBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(24, 24, 0.25, 32),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
-  );
-  helipadBase.position.set(520, 0.12, -180);
-  helipadBase.raycast = () => {};
-  scene.add(helipadBase);
+      engineLightEl.classList.add('show');
+      engineLightEl.textContent = `L${engLv}`;
 
-  const helipadRing = new THREE.Mesh(
-    new THREE.RingGeometry(19, 21.5, 32),
-    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
-  );
-  helipadRing.rotation.x = -Math.PI / 2;
-  helipadRing.position.set(520, 0.26, -180);
-  helipadRing.raycast = () => {};
-  scene.add(helipadRing);
+      if (v.onFire) {
+        engineLightEl.classList.add('on-fire');
+        engineLightEl.style.background = 'rgba(234, 88, 12, 0.95)';
+        engineLightEl.style.borderColor = '#facc15';
+        engineLightEl.style.color = '#fef08a';
+        engineLightEl.style.boxShadow = '0 0 12px rgba(249, 115, 22, 0.9)';
+        updateWebSpeedoOverlay(v, mph, topMph, '#f97316', n2oInfo.hasN2O, n2oInfo.pct);
+        return;
+      }
 
-  // === TARTARUS SUPERMAX PRISON (AT NORTH END OF RUNWAY: x=630, z=-310) ===
-  const prisonCfg = {
-    name: 'TARTARUS SUPERMAX PRISON',
-    x: 630,
-    z: -457,
-    w: 340,
-    d: 290,
-    gateOffsetZ: 147,
-    cellCenterX: 0,
-    cellCenterZ: -78
-  };
+      engineLightEl.classList.remove('on-fire');
+      let accentHex = '#22c55e';
+      if (ratio > 0.72) {
+        accentHex = '#22c55e';
+        engineLightEl.style.background = 'rgba(34, 197, 94, 0.95)';
+        engineLightEl.style.borderColor = '#bbf7d0';
+        engineLightEl.style.color = '#052e16';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(34, 197, 94, 0.7)';
+      } else if (ratio > 0.5) {
+        accentHex = '#84cc16';
+        engineLightEl.style.background = 'rgba(101, 163, 13, 0.94)';
+        engineLightEl.style.borderColor = '#d9f99d';
+        engineLightEl.style.color = '#1a2e05';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(132, 204, 22, 0.6)';
+      } else if (ratio > 0.3) {
+        accentHex = '#f59e0b';
+        engineLightEl.style.background = 'rgba(245, 158, 11, 0.95)';
+        engineLightEl.style.borderColor = '#fef08a';
+        engineLightEl.style.color = '#451a03';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(245, 158, 11, 0.75)';
+      } else if (ratio > 0.12) {
+        accentHex = '#d97706';
+        engineLightEl.style.background = 'rgba(146, 64, 14, 0.96)';
+        engineLightEl.style.borderColor = '#fdba74';
+        engineLightEl.style.color = '#ffedd5';
+        engineLightEl.style.boxShadow = '0 0 10px rgba(180, 83, 9, 0.8)';
+      } else {
+        accentHex = '#ef4444';
+        engineLightEl.style.background = 'rgba(220, 38, 38, 0.96)';
+        engineLightEl.style.borderColor = '#fecaca';
+        engineLightEl.style.color = '#ffffff';
+        engineLightEl.style.boxShadow = '0 0 12px rgba(239, 68, 68, 0.9)';
+      }
 
-  S.prisonConfig = prisonCfg;
-
-  const prisonGroup = new THREE.Group();
-  prisonGroup.name = 'tartarusSupermaxCompound';
-  prisonGroup.position.set(prisonCfg.x, 0, prisonCfg.z);
-
-  const pWallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
-  const pDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
-  const pFloorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 });
-  const pBarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.25 });
-  const pAlertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-
-  const pFloor = new THREE.Mesh(
-    new THREE.BoxGeometry(prisonCfg.w + 50, 0.3, prisonCfg.d + 50),
-    pFloorMat
-  );
-  pFloor.position.y = 0.15;
-  pFloor.raycast = () => {};
-  prisonGroup.add(pFloor);
-
-  const pWallH = 22,
-    pWallT = 5,
-    pGateW = 54,
-    pSegW = (prisonCfg.w - pGateW) / 2;
-  const pNorth = new THREE.Mesh(new THREE.BoxGeometry(prisonCfg.w, pWallH, pWallT), pWallMat);
-  pNorth.position.set(0, pWallH / 2, -prisonCfg.d / 2);
-  const pWest = new THREE.Mesh(new THREE.BoxGeometry(pWallT, pWallH, prisonCfg.d), pWallMat);
-  pWest.position.set(-prisonCfg.w / 2, pWallH / 2, 0);
-  const pEast = new THREE.Mesh(new THREE.BoxGeometry(pWallT, pWallH, prisonCfg.d), pWallMat);
-  pEast.position.set(prisonCfg.w / 2, pWallH / 2, 0);
-  const pSouthL = new THREE.Mesh(new THREE.BoxGeometry(pSegW, pWallH, pWallT), pWallMat);
-  pSouthL.position.set(-(prisonCfg.w / 2 - pSegW / 2), pWallH / 2, prisonCfg.d / 2);
-  const pSouthR = new THREE.Mesh(new THREE.BoxGeometry(pSegW, pWallH, pWallT), pWallMat);
-  pSouthR.position.set(prisonCfg.w / 2 - pSegW / 2, pWallH / 2, prisonCfg.d / 2);
-  prisonGroup.add(pNorth, pWest, pEast, pSouthL, pSouthR);
-
-  const pGate = new THREE.Group();
-  pGate.name = 'tartarusGateBars';
-  pGate.position.set(0, 0, prisonCfg.d / 2);
-  for (let i = -9; i <= 9; i++) {
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 17, 6), pBarMat);
-    bar.position.set(i * 2.8, 8.5, 0);
-    pGate.add(bar);
-  }
-  const pLintel = new THREE.Mesh(new THREE.BoxGeometry(pGateW + 6, 4.5, pWallT + 2.5), pDarkMat);
-  pLintel.position.set(0, 19.2, 0);
-  const pSign = new THREE.Mesh(new THREE.BoxGeometry(44, 3.2, 1.2), pAlertMat);
-  pSign.position.set(0, 23.2, 2.2);
-  pGate.add(pLintel, pSign);
-  prisonGroup.add(pGate);
-
-  // === 360° CELL #09 CAGE (BARS ON ALL 4 SIDES SO YOU CANNOT GHOST OUT REAR) ===
-  const cellW = 48,
-    cellD = 38,
-    cellH = 14;
-  const cellCage = new THREE.Group();
-  cellCage.name = 'cell09BarsAllSides';
-  cellCage.position.set(prisonCfg.cellCenterX, 0, prisonCfg.cellCenterZ);
-
-  const addBarRow = (count, span, axis, fixedOffset) => {
-    const step = span / Math.max(1, count - 1);
-    for (let i = 0; i < count; i++) {
-      const p = -span / 2 + i * step;
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, cellH, 6), pBarMat);
-      if (axis === 'x') bar.position.set(p, cellH / 2, fixedOffset);
-      else bar.position.set(fixedOffset, cellH / 2, p);
-      cellCage.add(bar);
+      updateWebSpeedoOverlay(v, mph, topMph, accentHex, n2oInfo.hasN2O, n2oInfo.pct);
     }
-  };
 
-  addBarRow(15, cellW, 'x', -cellD / 2);
-  addBarRow(15, cellW, 'x', cellD / 2);
-  addBarRow(13, cellD, 'z', -cellW / 2);
-  addBarRow(13, cellD, 'z', cellW / 2);
+    function liftToastsAndRadioToTopOnMobile() {
+      if (!isMobileViewport()) return;
 
-  const cageRoof = new THREE.Mesh(new THREE.BoxGeometry(cellW + 1, 1.2, cellD + 1), pDarkMat);
-  cageRoof.position.set(0, cellH + 0.6, 0);
-  cageRoof.raycast = () => {};
-  cellCage.add(cageRoof);
-  prisonGroup.add(cellCage);
-
-  scene.add(prisonGroup);
-  S.aimTargets.push(prisonGroup);
-
-  const gateWorldZ = prisonCfg.z + prisonCfg.gateOffsetZ;
-  const gateCollider = {
-    x: prisonCfg.x,
-    z: gateWorldZ,
-    halfW: pGateW / 2,
-    halfD: 4.5,
-    isPrisonGate: true
-  };
-
-  S.prisonGate = {
-    x: prisonCfg.x,
-    z: gateWorldZ,
-    name: prisonCfg.name,
-    mesh: pGate,
-    collider: gateCollider,
-    broken: false
-  };
-
-  const cellWorldX = prisonCfg.x + prisonCfg.cellCenterX;
-  const cellWorldZ = prisonCfg.z + prisonCfg.cellCenterZ;
-
-  S.colliders.push(
-    { x: prisonCfg.x, z: prisonCfg.z - prisonCfg.d / 2, halfW: prisonCfg.w / 2, halfD: pWallT / 2 },
-    { x: prisonCfg.x - prisonCfg.w / 2, z: prisonCfg.z, halfW: pWallT / 2, halfD: prisonCfg.d / 2 },
-    { x: prisonCfg.x + prisonCfg.w / 2, z: prisonCfg.z, halfW: pWallT / 2, halfD: prisonCfg.d / 2 },
-    {
-      x: prisonCfg.x - (prisonCfg.w / 2 - pSegW / 2),
-      z: prisonCfg.z + prisonCfg.d / 2,
-      halfW: pSegW / 2,
-      halfD: pWallT / 2
-    },
-    {
-      x: prisonCfg.x + (prisonCfg.w / 2 - pSegW / 2),
-      z: prisonCfg.z + prisonCfg.d / 2,
-      halfW: pSegW / 2,
-      halfD: pWallT / 2
-    },
-    { x: cellWorldX, z: cellWorldZ - cellD / 2, halfW: cellW / 2, halfD: 2.2 },
-    { x: cellWorldX, z: cellWorldZ + cellD / 2, halfW: cellW / 2, halfD: 2.2 },
-    { x: cellWorldX - cellW / 2, z: cellWorldZ, halfW: 2.2, halfD: cellD / 2 },
-    { x: cellWorldX + cellW / 2, z: cellWorldZ, halfW: 2.2, halfD: cellD / 2 },
-    gateCollider
-  );
-
-  S.allBuildings.push({
-    name: prisonCfg.name,
-    x: prisonCfg.x,
-    z: prisonCfg.z,
-    w: prisonCfg.w,
-    d: prisonCfg.d,
-    interiorType: 'office',
-    modal: null
-  });
-
-  const spawnPrisonGuard = (gx, gz, yaw) => {
-    const gMesh = GTA7.Models.createHumanMesh({ isCop: true });
-    gMesh.position.set(gx, 0, gz);
-    gMesh.rotation.y = yaw;
-    scene.add(gMesh);
-    S.aimTargets.push(gMesh);
-    S.cops.push({
-      cruiser: null,
-      side: 0,
-      isPrisonGuard: true,
-      isDog: false,
-      radius: 1.5,
-      x: gx,
-      z: gz,
-      yaw,
-      health: 120,
-      state: 'combat',
-      deathTimer: 1080,
-      fadeAlpha: 1,
-      fireCooldown: 25 + Math.floor(Math.random() * 35),
-      stunTimer: 0,
-      walkCycle: Math.random() * 10,
-      mesh: gMesh
-    });
-  };
-
-  const spawnPoliceDog = (dx, dz, yaw) => {
-    const dogGroup = new THREE.Group();
-    dogGroup.name = 'policeDog';
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 0.85, 0.72),
-      new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.85 })
-    );
-    body.position.y = 0.82;
-    const head = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.62, 0.62),
-      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 })
-    );
-    head.position.set(0.85, 1.05, 0);
-    const snout = new THREE.Mesh(
-      new THREE.BoxGeometry(0.45, 0.32, 0.36),
-      new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.8 })
-    );
-    snout.position.set(1.25, 0.96, 0);
-    dogGroup.add(body, head, snout);
-    dogGroup.position.set(dx, 0, dz);
-    dogGroup.rotation.y = yaw;
-    scene.add(dogGroup);
-    S.aimTargets.push(dogGroup);
-
-    S.cops.push({
-      cruiser: null,
-      side: 0,
-      isPrisonGuard: true,
-      isDog: true,
-      radius: 1.4,
-      x: dx,
-      z: dz,
-      yaw,
-      health: 75,
-      state: 'combat',
-      deathTimer: 1080,
-      fadeAlpha: 1,
-      fireCooldown: 999999,
-      stunTimer: 0,
-      walkCycle: Math.random() * 10,
-      mesh: dogGroup
-    });
-  };
-
-  [
-    [-36, 118],
-    [36, 118],
-    [-65, 55],
-    [65, 55],
-    [-28, -42],
-    [28, -42]
-  ].forEach(([ox, oz]) => spawnPrisonGuard(prisonCfg.x + ox, prisonCfg.z + oz, Math.PI));
-
-  [
-    [-18, 126],
-    [18, 126],
-    [-48, 78],
-    [48, 78],
-    [0, 35]
-  ].forEach(([ox, oz]) => spawnPoliceDog(prisonCfg.x + ox, prisonCfg.z + oz, Math.PI));
-
-  const walkInBuildings = [
-    { name: 'VICE-NEO TOWER', x: -200, z: -200, w: 68, h: 175, d: 68, color: '#1e293b', sky: true, neon: 0x38bdf8, interiorType: 'office' },
-    { name: 'STARLIGHT PLAZA', x: 0, z: -200, w: 64, h: 140, d: 64, color: '#334155', sky: true, neon: 0xff2a85, interiorType: 'office' },
-    { name: 'FIB HEADQUARTERS', x: 0, z: 0, w: 72, h: 205, d: 72, color: '#0f172a', sky: true, neon: 0x38bdf8, interiorType: 'office' },
-    { name: 'LSPD CENTRAL HQ', x: -200, z: 0, w: 72, h: 44, d: 64, color: '#1d4ed8', sky: false, neon: 0x60a5fa, interiorType: 'office' },
-    { name: 'ALL SAINTS HOSPITAL', x: 200, z: -200, w: 76, h: 50, d: 68, color: '#dc2626', sky: false, neon: 0xf87171, interiorType: 'hospital', yaw: Math.PI },
-    { name: 'GTA 7 AIRBASE TERMINAL', x: 430, z: 0, w: 58, h: 38, d: 180, color: '#0f766e', sky: false, neon: 0x2dd4bf, interiorType: 'office' },
-    { name: 'AMMU-NATION DOWNTOWN', x: -200, z: -134, w: 46, h: 22, d: 42, color: '#450a0a', sky: false, neon: 0xf43f5e, interiorType: 'gunstore', modal: 'gunstore' },
-    { name: 'VICE STYLE HAIR & CLOTHING', x: -200, z: 135, w: 46, h: 22, d: 42, color: '#3b0764', sky: false, neon: 0xc084fc, interiorType: 'style', modal: 'style' },
-    { name: '24/7 SUPERMARKET', x: 0, z: -66, w: 44, h: 20, d: 40, color: '#064e3b', sky: false, neon: 0x34d399, interiorType: 'shop', modal: 'shop' },
-    { name: 'SAFEHOUSE #101 (OCEAN VIEW)', x: -210, z: 200, w: 44, h: 20, d: 38, color: '#78350f', sky: false, neon: 0x4ade80, interiorType: 'house', modal: 'house' },
-    { name: 'SAFEHOUSE #201 (NEON MANOR)', x: -10, z: 205, w: 44, h: 20, d: 38, color: '#0369a1', sky: false, neon: 0x4ade80, interiorType: 'house', modal: 'house' }
-  ];
-
-  walkInBuildings.forEach((b) => {
-    const built = GTA7.Models.createWalkInBuilding(b);
-    scene.add(built.group);
-    S.aimTargets.push(built.group);
-    S.colliders.push(...built.colliders);
-    if (built.roof) S.roofs.push(built.roof);
-
-    S.allBuildings.push({
-      name: b.name,
-      x: b.x,
-      z: b.z,
-      w: b.w,
-      d: b.d,
-      interiorType: b.interiorType || 'office',
-      modal: b.modal || null
-    });
-
-    if (b.modal) {
-      const spotX = b.x - b.w * 0.05;
-      const spotZ = b.z;
-      const pad = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.6, 2.6, 0.3, 24),
-        new THREE.MeshBasicMaterial({ color: b.neon })
-      );
-      pad.position.set(spotX, 0.25, spotZ);
-      pad.raycast = () => {};
-      scene.add(pad);
-
-      S.interactiveSpots.push({
-        name: b.name,
-        modal: b.modal,
-        x: spotX,
-        z: spotZ,
-        radius: 6.5,
-        requiresVehicle: false
+      const fixedIds = [
+        'radio-hud-badge',
+        'customs-wall-toast',
+        'venue-world-toast',
+        'wall-shop-toast',
+        'mirage-arcade-toast',
+        'mirage-full-toast'
+      ];
+      fixedIds.forEach((id, idx) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.style.top = `${126 + idx * 14}px`;
+          el.style.bottom = 'auto';
+          el.style.left = '50%';
+          el.style.right = 'auto';
+          el.style.transform = 'translateX(-50%)';
+        }
       });
     }
-  });
 
-  const customsGarage = GTA7.Models.createWalkInBuilding({
-    name: 'VICE CUSTOMS GARAGE',
-    x: 135,
-    z: -200,
-    w: 36,
-    h: 18,
-    d: 36,
-    color: '#713f12',
-    sky: false,
-    neon: 0xfacc15,
-    interiorType: 'office'
-  });
-  scene.add(customsGarage.group);
-  S.aimTargets.push(customsGarage.group);
-  S.colliders.push(...customsGarage.colliders);
-  if (customsGarage.roof) S.roofs.push(customsGarage.roof);
+    function stripTabMapHint() {
+      if (!isMobileViewport()) return;
+      const hud = document.getElementById('hud') || document.body;
+      const candidates = hud.querySelectorAll('span, div, small, p');
+      for (const el of candidates) {
+        if (el.children.length > 0 || el.closest('#gta7-mobile-controls')) continue;
+        const txt = el.textContent || '';
+        if (/tab/i.test(txt) && /map/i.test(txt)) {
+          const cleaned = txt
+            .replace(/\s*[•·|\-\/]?\s*(\[?\s*tab\s*\]?\s*[:\-]?\s*map)\s*/gi, ' ')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+          if (cleaned !== txt.trim()) {
+            el.textContent = cleaned;
+          }
+        }
+      }
+    }
 
-  S.allBuildings.push({
-    name: 'VICE CUSTOMS GARAGE',
-    x: 135,
-    z: -200,
-    w: 36,
-    d: 36,
-    interiorType: 'customs',
-    modal: 'customs'
-  });
+    function clearTextSelection() {
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (sel && sel.rangeCount > 0) {
+        sel.removeAllRanges();
+      }
+    }
 
-  const customsPad = new THREE.Mesh(
-    new THREE.RingGeometry(4.5, 6.2, 32),
-    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
-  );
-  customsPad.rotation.x = -Math.PI / 2;
-  customsPad.position.set(100, 0.16, -200);
-  customsPad.raycast = () => {};
-  scene.add(customsPad);
+    document.addEventListener('selectionchange', () => {
+      if (isMobileViewport()) {
+        clearTextSelection();
+      }
+    });
 
-  S.interactiveSpots.push({
-    name: 'VICE CUSTOMS TUNING BAY',
-    modal: 'customs',
-    x: 100,
-    z: -200,
-    radius: 9.5,
-    requiresVehicle: true
-  });
+    document.addEventListener('selectstart', (e) => {
+      if (isMobileViewport()) {
+        e.preventDefault();
+      }
+    }, { passive: false });
 
-  S.player.mesh = GTA7.Models.createHumanMesh({
-    isPlayer: true,
-    jacketHex: 0x0f172a,
-    accentHex: 0xff2a85,
-    pantsHex: 0x111827,
-    skinHex: 0xe0ac69,
-    hairHex: 0x18181b
-  });
-  S.player.mesh.position.set(S.player.x, S.player.y, S.player.z);
+    const joyZone = document.getElementById('mob-joy-zone');
+    const joyKnob = document.getElementById('mob-joy-knob');
+    const webTether = document.getElementById('mob-web-tether');
+    const arrowLeft = document.getElementById('mob-arrow-left');
+    const arrowRight = document.getElementById('mob-arrow-right');
+    const arrowFwd = document.getElementById('mob-arrow-fwd');
+    const arrowBack = document.getElementById('mob-arrow-back');
+    const jumpWebBtn = document.getElementById('mob-btn-jump-web');
 
-  S.player.parachuteMesh = GTA7.Models.createParachuteMesh();
-  S.player.parachuteMesh.visible = false;
-  S.player.mesh.add(S.player.parachuteMesh);
-  scene.add(S.player.mesh);
+    let joyTouchId = null;
+    const maxRadius = 52;
+    let stickUpActive = false;
+    let stickDownActive = false;
+    let fwdBtnHeld = false;
+    let backBtnHeld = false;
 
-  const spawnVehicle = (type, name, x, z, yaw, color, maxSpeed) => {
-    const mesh = GTA7.Models.createVehicleMesh(type, color);
-    mesh.position.set(x, 0, z);
-    mesh.rotation.y = yaw;
-    scene.add(mesh);
-    S.aimTargets.push(mesh);
+    let lookTouchId = null;
+    let lookStartX = 0;
+    let lookStartY = 0;
+    let lastLookX = 0;
+    let lastLookY = 0;
+    let movedDuringTouch = false;
 
-    const maxHp =
-      type === 'tank'
-        ? 450
-        : type === 'plane' || type === 'jet'
-        ? 260
-        : type === 'helicopter' || type === 'bus' || type === 'tram'
-        ? 220
-        : 130;
+    function ensureKeysObject() {
+      if (!S.keys || typeof S.keys !== 'object') {
+        S.keys = {};
+      }
+    }
 
-    const veh = {
-      type,
-      name,
-      x,
-      y: 0,
-      z,
-      yaw,
-      speed: 0,
-      maxSpeed,
-      baseMaxSpeed: maxSpeed,
-      engineTier: 0,
-      turboTier: 0,
-      n2oTier: 0,
-      n2oLevel: 0,
-      hp: maxHp,
-      maxHp,
-      hasNitro: false,
-      nitro: 0,
-      maxNitro: 0,
-      onFire: false,
-      burnTimer: 260,
-      exploded: false,
-      fireMesh: null,
-      mesh,
-      sirenOn: false,
-      aiState: type === 'tram' ? 'tram_route' : type === 'bus' ? 'bus_route' : 'patrol',
-      waypointIdx: 1,
-      stopTimer: 0,
-      targetPed: null,
-      doorsOpen: false,
-      officers: [],
-      fireCooldown: 0
+    function syncForwardBackKeys() {
+      ensureKeysObject();
+      S.keys['w'] = Boolean(fwdBtnHeld || stickUpActive);
+      S.keys['s'] = Boolean(backBtnHeld || stickDownActive);
+    }
+
+    function resetJoystick() {
+      joyTouchId = null;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      webTether.setAttribute('x2', '98');
+      webTether.setAttribute('y2', '108');
+      ensureKeysObject();
+      S.keys['a'] = false;
+      S.keys['d'] = false;
+      stickUpActive = false;
+      stickDownActive = false;
+      syncForwardBackKeys();
+      arrowLeft.classList.remove('active');
+      arrowRight.classList.remove('active');
+    }
+
+    function resetAllMovementInputs() {
+      ensureKeysObject();
+      joyTouchId = null;
+      lookTouchId = null;
+      movedDuringTouch = false;
+      stickUpActive = false;
+      stickDownActive = false;
+      fwdBtnHeld = false;
+      backBtnHeld = false;
+      S.mobileNitroHeld = false;
+      S.keys['w'] = false;
+      S.keys['s'] = false;
+      S.keys['a'] = false;
+      S.keys['d'] = false;
+      S.keys[' '] = false;
+      S.keys['q'] = false;
+      S.keys['e'] = false;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      webTether.setAttribute('x2', '98');
+      webTether.setAttribute('y2', '108');
+      arrowLeft.classList.remove('active');
+      arrowRight.classList.remove('active');
+      arrowFwd.classList.remove('active');
+      arrowBack.classList.remove('active');
+      jumpWebBtn.classList.remove('active');
+    }
+
+    function findActiveMapBox() {
+      const allEls = document.querySelectorAll('div, section, aside, canvas');
+      for (const el of allEls) {
+        if (el === root || root.contains(el) || el === mapCloseBtn || el.id === 'radar-canvas') continue;
+        const cs = window.getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        if (
+          cs.display === 'none' ||
+          cs.visibility === 'hidden' ||
+          parseFloat(cs.opacity || '1') <= 0 ||
+          rect.width < 120 ||
+          rect.height < 120
+        ) {
+          continue;
+        }
+        const txt = (el.textContent || '').toLowerCase();
+        const idOrClass = `${el.id || ''} ${el.className || ''}`.toLowerCase();
+        if (
+          (txt.includes('tab') && txt.includes('close')) ||
+          (txt.includes('esc') && txt.includes('close')) ||
+          idOrClass.includes('minimap') ||
+          idOrClass.includes('map-modal') ||
+          idOrClass.includes('map-overlay')
+        ) {
+          return { el, rect };
+        }
+      }
+      return null;
+    }
+
+    function positionCloseBtnAtMinimapTopRight() {
+      const box = findActiveMapBox();
+      if (!box) {
+        mapCloseBtn.style.top = '16px';
+        mapCloseBtn.style.right = '16px';
+        mapCloseBtn.style.left = 'auto';
+        return;
+      }
+      const topPos = Math.max(8, Math.round(box.rect.top - 8));
+      const rightPos = Math.max(8, Math.round(window.innerWidth - box.rect.right - 8));
+      mapCloseBtn.style.top = `${topPos}px`;
+      mapCloseBtn.style.right = `${rightPos}px`;
+      mapCloseBtn.style.left = 'auto';
+    }
+
+    const closeMapOverlay = (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      clearTextSelection();
+      resetAllMovementInputs();
+
+      if (S.player) S.player.activeModal = null;
+      if (S.mapOpen !== undefined) S.mapOpen = false;
+      if (S.isMapOpen !== undefined) S.isMapOpen = false;
+      if (S.showMap !== undefined) S.showMap = false;
+
+      for (const k of [
+        { key: 'Escape', code: 'Escape', keyCode: 27, which: 27 },
+        { key: 'Tab', code: 'Tab', keyCode: 9, which: 9 }
+      ]) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { ...k, bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { ...k, bubbles: true }));
+      }
+
+      const box = findActiveMapBox();
+      if (box && box.el && box.el.tagName !== 'CANVAS') {
+        box.el.classList.remove('open', 'active', 'visible', 'show');
+        box.el.style.display = 'none';
+      }
+
+      resetAllMovementInputs();
+      mapCloseBtn.classList.remove('show');
     };
 
-    if (type === 'police') {
-      [-1, 1].forEach((side) => {
-        const copMesh = GTA7.Models.createHumanMesh({ isCop: true });
-        copMesh.visible = false;
-        scene.add(copMesh);
-        S.aimTargets.push(copMesh);
+    GTA7.forceCloseMap = closeMapOverlay;
 
-        const officer = {
-          cruiser: veh,
-          side,
-          x,
-          z,
-          yaw,
-          health: 100,
-          state: 'in_car',
-          deathTimer: 1080,
-          fadeAlpha: 1,
-          fireCooldown: 30 + Math.floor(Math.random() * 35),
-          stunTimer: 0,
-          walkCycle: 0,
-          mesh: copMesh
-        };
-        veh.officers.push(officer);
-        S.cops.push(officer);
-      });
-    }
+    mapCloseBtn.addEventListener('pointerdown', closeMapOverlay);
+    mapCloseBtn.addEventListener('touchstart', closeMapOverlay, { passive: false });
+    mapCloseBtn.addEventListener('click', closeMapOverlay);
 
-    S.vehicles.push(veh);
-  };
+    function aimAndFireAtScreenPoint(clientX, clientY) {
+      const p = S.player;
+      if (!p || p.activeModal || p.inVehicle || p.isFreefalling) return;
 
-  spawnVehicle('sedan', 'Banshee GT Supercar', -106.5, -140, 0, 0xff2a85, 1.85);
-  spawnVehicle('sedan', 'Comet Retro Turbo', -140, -93.5, Math.PI / 2, 0x38bdf8, 1.75);
-  spawnVehicle('sedan', 'Downtown Taxi', 93.5, -50, 0, 0xfacc15, 1.45);
-  spawnVehicle('police', 'LSPD Interceptor #1', -100, 15, Math.PI / 2, 0x0f172a, 1.9);
-  spawnVehicle('police', 'LSPD Interceptor #2', 100, 140, Math.PI, 0x0f172a, 1.9);
-  spawnVehicle('ambulance', 'All Saints EMS', 100, -165, Math.PI, 0xf8fafc, 1.75);
-  spawnVehicle('tram', 'Vice-Neo Metro Tram', -300, -300, Math.PI / 2, 0x0284c7, 0.95);
-  spawnVehicle('bus', 'City Express Bus', -106.5, -106.5, Math.PI / 2, 0xf59e0b, 0.85);
+      const canvas =
+        document.getElementById('gameCanvas') ||
+        document.querySelector('#canvas-container canvas') ||
+        document.querySelector('canvas');
 
-  spawnVehicle('helicopter', 'LSPD Buzzard Chopper', 520, -180, -Math.PI / 2, 0x0f172a, 2.35);
-  spawnVehicle('jet', 'P-996 Lazer Fighter Jet', 535, 140, 0, 0x475569, 4.4);
-  spawnVehicle('plane', 'GTA-747 Airliner', 630, -220, 0, 0xf8fafc, 3.2);
-  spawnVehicle('tank', 'Rhino M1A2 Battle Tank #1', 515, -40, -Math.PI / 2, 0x3f4e3c, 0.95);
-  spawnVehicle('tank', 'Rhino M1A2 Battle Tank #2', 565, 220, -Math.PI / 2, 0x3f4e3c, 0.95);
+      let aimNDC = null;
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+          const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+          aimNDC = { ndcX, ndcY };
 
-  const jacketPalette = [0x38bdf8, 0xff2a85, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xef4444, 0x14b8a6];
-  const skinPalette = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524];
-  const hairPalette = [0x090d16, 0x3f2305, 0x713f12, 0xd97706, 0x94a3b8];
-
-  for (let i = 0; i < 32; i++) {
-    const px = -280 + Math.random() * 560;
-    const pz = -280 + Math.random() * 560;
-    const mesh = GTA7.Models.createHumanMesh({
-      isPlayer: false,
-      jacketHex: jacketPalette[i % jacketPalette.length],
-      accentHex: jacketPalette[(i + 2) % jacketPalette.length],
-      skinHex: skinPalette[i % skinPalette.length],
-      hairHex: hairPalette[i % hairPalette.length]
-    });
-    mesh.position.set(px, 0, pz);
-    scene.add(mesh);
-    S.aimTargets.push(mesh);
-
-    S.pedestrians.push({
-      x: px,
-      z: pz,
-      yaw: Math.random() * Math.PI * 2,
-      speed: 0.14 + Math.random() * 0.08,
-      state: 'walking',
-      health: 100,
-      deathTimer: 1080,
-      fadeAlpha: 1,
-      stunTimer: 0,
-      walkCycle: Math.random() * 10,
-      turnTimer: 60 + Math.floor(Math.random() * 120),
-      mesh
-    });
-  }
-
-  if (typeof GTA7.initBlock2 === 'function') {
-    GTA7.initBlock2(scene);
-  }
-  if (typeof GTA7.initBlock3 === 'function') {
-    GTA7.initBlock3(scene);
-  }
-
-  GTA7.bindShopUIEvents();
-};
-
-GTA7.isPlayerInCellSanctuary = function () {
-  const S = GTA7.State;
-  const p = S && S.player;
-  const m = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
-  const f = GTA7.StarlightFinale && GTA7.StarlightFinale.state;
-  return Boolean((p && p.inCellSanctuary) || (m && m.phase === 'imprisoned_in_cell' && !(f && f.active)));
-};
-
-GTA7.breachPrisonGateIfHit = function (veh) {
-  const S = GTA7.State;
-  const gate = S && S.prisonGate;
-  if (!veh || !gate || gate.broken) return false;
-  const speed = Math.abs(veh.speed || 0);
-  const dist = Math.hypot((veh.x || 0) - gate.x, (veh.z || 0) - gate.z);
-  if (dist < 34 && speed > 0.25) {
-    gate.broken = true;
-    if (gate.mesh) {
-      gate.mesh.rotation.x = -Math.PI / 2;
-      gate.mesh.position.y = 0.25;
-    }
-    if (S.colliders && gate.collider) {
-      const idx = S.colliders.indexOf(gate.collider);
-      if (idx !== -1) S.colliders.splice(idx, 1);
-    }
-    if (GTA7.PrisonPoliceOverhaul && GTA7.PrisonPoliceOverhaul.state) {
-      GTA7.PrisonPoliceOverhaul.state.pursuitActive = true;
-    }
-    return true;
-  }
-  return false;
-};
-
-GTA7.canVehicleMoveTo = function (x, z, radius = 1.6) {
-  const S = GTA7.State;
-  const gate = S && S.prisonGate;
-  if (gate && !gate.broken && gate.collider) {
-    const c = gate.collider;
-    if (Math.abs(x - c.x) < c.halfW + radius * 0.65 && Math.abs(z - c.z) < c.halfD + radius * 0.65) {
-      return false;
-    }
-  }
-  const m = GTA7.VinnyPrisonMission && GTA7.VinnyPrisonMission.state;
-  if (m && m.cellDoorCollider) {
-    const dc = m.cellDoorCollider;
-    if (Math.abs(x - dc.x) < dc.halfW + radius * 0.5 && Math.abs(z - dc.z) < dc.halfD + radius * 0.5) {
-      return false;
-    }
-  }
-  if (typeof GTA7.collidesWithWorld !== 'function') return true;
-  return !GTA7.collidesWithWorld(x, z, radius * 0.65, true);
-};
-
-GTA7.stepVehicleWithSlide = function (veh, dx, dz, radius = 1.6) {
-  if (!veh) return;
-  const effRadius = veh.type === 'ambulance' ? radius * 0.85 : radius;
-
-  if (GTA7.canVehicleMoveTo(veh.x + dx, veh.z, effRadius)) {
-    veh.x += dx;
-  } else {
-    GTA7.breachPrisonGateIfHit(veh);
-  }
-  if (GTA7.canVehicleMoveTo(veh.x, veh.z + dz, effRadius)) {
-    veh.z += dz;
-  } else {
-    GTA7.breachPrisonGateIfHit(veh);
-  }
-
-  const S = GTA7.State;
-  const speed = Math.abs(veh.speed || 0);
-  if (S && Array.isArray(S.cops) && speed > 0.25) {
-    for (const cop of S.cops) {
-      if (!cop || cop.state === 'injured' || cop.state === 'faded' || cop.state === 'in_car') continue;
-      if (Math.hypot((cop.x || 0) - veh.x, (cop.z || 0) - veh.z) < (cop.radius || 1.5) + radius + 1.2) {
-        cop.health = 0;
-        cop.state = 'injured';
-        cop.speed = 0;
-        cop.vx = 0;
-        cop.vz = 0;
-        cop.deathTimer = 1080;
-        cop.recoverTimer = null;
-        if (cop.mesh) {
-          cop.mesh.rotation.set(0, cop.yaw || 0, Math.PI / 2);
-          cop.mesh.position.set(cop.x, 0.55, cop.z);
-        }
-        if (S.player && !GTA7.isPlayerInCellSanctuary()) {
-          S.player.wantedLevel = Math.min(5, (S.player.wantedLevel || 0) + 1);
+          if (!S.mouse || typeof S.mouse !== 'object') S.mouse = {};
+          S.mouse.ndcX = ndcX;
+          S.mouse.ndcY = ndcY;
+          S.mouse.hasMoved = true;
         }
       }
-    }
-  }
 
-  if (typeof GTA7.unstickVehicle === 'function') {
-    GTA7.unstickVehicle(veh, effRadius);
-  }
+      showAimReticle(clientX, clientY);
 
-  if (veh.mesh) {
-    veh.mesh.position.set(veh.x, veh.y || 0, veh.z);
-    veh.mesh.rotation.y = veh.yaw;
-  }
-};
-
-GTA7.unstickVehicle = function (veh, radius = 1.6) {
-  const S = GTA7.State;
-  if (!veh) return;
-
-  if (typeof GTA7.collidesWithWorld === 'function' && GTA7.collidesWithWorld(veh.x, veh.z, radius * 0.65, true)) {
-    const dirs = [
-      [1, 0], [-1, 0], [0, 1], [0, -1],
-      [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]
-    ];
-    for (const [nx, nz] of dirs) {
-      for (const step of [1.5, 3.0, 5.0]) {
-        const tx = veh.x + nx * step;
-        const tz = veh.z + nz * step;
-        if (!GTA7.collidesWithWorld(tx, tz, radius * 0.65, true)) {
-          veh.x = tx;
-          veh.z = tz;
-          return;
-        }
+      if (typeof GTA7.firePlayerWeapon === 'function') {
+        GTA7.firePlayerWeapon(aimNDC);
       }
     }
-  }
 
-  if (veh.type === 'ambulance' && S) {
-    const minVehGap = 5.2;
-    for (const other of S.vehicles || []) {
-      if (other === veh || other.exploded || other.type !== 'police') continue;
-      const dist = Math.hypot(veh.x - other.x, veh.z - other.z);
-      if (dist > 0.001 && dist < minVehGap) {
-        const push = (minVehGap - dist) * 0.65;
-        const nx = (veh.x - other.x) / dist;
-        const nz = (veh.z - other.z) / dist;
-        const nextX = veh.x + nx * push;
-        const nextZ = veh.z + nz * push;
-        if (GTA7.canVehicleMoveTo(nextX, nextZ, radius)) {
-          veh.x = nextX;
-          veh.z = nextZ;
-        }
-      }
-    }
-  }
-};
+    function triggerMobileThrowable(type) {
+      const p = S.player;
+      if (!p || p.inVehicle || p.activeModal) return;
+      p.throwables = p.throwables || {};
+      const count = Number(p.throwables[type] || 0);
+      if (count <= 0) return;
 
-GTA7.bindShopUIEvents = function () {
-  if (GTA7._shopUIBound) return;
-  GTA7._shopUIBound = true;
-
-  const S = GTA7.State;
-  const p = S.player;
-
-  const sleepBtn = document.getElementById('btn-sleep');
-  if (sleepBtn) {
-    sleepBtn.addEventListener('click', () => {
-      S.timeOfDay = (S.timeOfDay + 6) % 24;
-      p.health = p.maxHealth;
-      const st = document.getElementById('house-status');
-      if (st) st.textContent = 'Slept 6 Hours • Health 100%';
-    });
-  }
-  const exitHouse = document.getElementById('btn-exit-house');
-  if (exitHouse) exitHouse.addEventListener('click', GTA7.closeAllModals);
-
-  document.querySelectorAll('#gunstore-modal button[data-weapon]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const item = btn.getAttribute('data-weapon');
-      const cost = parseInt(btn.getAttribute('data-cost'), 10);
-      const statusEl = document.getElementById('gunstore-status');
-
-      if (p.money < cost) {
-        if (statusEl) statusEl.textContent = 'Insufficient Funds!';
-        return;
-      }
-      p.money -= cost;
-
-      if (item === 'armor') {
-        p.armor = 100;
-        if (statusEl) statusEl.textContent = 'Equipped Kevlar Body Armor (+100)!';
-      } else if (['frag', 'flash', 'smoke'].includes(item)) {
-        p.throwables[item] = (p.throwables[item] || 0) + 3;
-        p.currentThrowable = item;
-        if (statusEl) statusEl.textContent = `Stocked +3 ${item.toUpperCase()} Grenades!`;
+      p.currentThrowable = type;
+      if (typeof GTA7.throwThrowable === 'function') {
+        GTA7.throwThrowable(type);
+      } else if (typeof GTA7.useThrowable === 'function') {
+        GTA7.useThrowable(type);
+      } else if (type === 'grenade' && typeof GTA7.throwGrenade === 'function') {
+        GTA7.throwGrenade();
       } else {
-        if (!p.weapons.includes(item)) p.weapons.push(item);
-        p.currentWeapon = item;
-        if (statusEl) statusEl.textContent = `Purchased & Equipped ${item.toUpperCase()}!`;
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
+      }
+      if (Number(p.throwables[type] || 0) === count) {
+        p.throwables[type] = Math.max(0, count - 1);
+      }
+    }
+
+    function isArmed() {
+      const w = S.player && S.player.currentWeapon;
+      return Boolean(w && w !== 'fists');
+    }
+
+    function setStrafeState(left, right, upFromStick, downFromStick) {
+      ensureKeysObject();
+      S.keys['a'] = left;
+      S.keys['d'] = right;
+      stickUpActive = Boolean(upFromStick);
+      stickDownActive = Boolean(downFromStick);
+      syncForwardBackKeys();
+      arrowLeft.classList.toggle('active', left);
+      arrowRight.classList.toggle('active', right);
+    }
+
+    function updateJoystick(clientX, clientY) {
+      const rect = joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height * 0.56;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > maxRadius) {
+        dx = (dx / dist) * maxRadius;
+        dy = (dy / dist) * maxRadius;
+      }
+
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      webTether.setAttribute('x2', String(98 + dx));
+      webTether.setAttribute('y2', String(108 + dy));
+
+      const threshold = 12;
+      setStrafeState(
+        dx < -threshold,
+        dx > threshold,
+        dy < -threshold * 1.25,
+        dy > threshold * 1.25
+      );
+    }
+
+    joyZone.addEventListener('touchstart', (e) => {
+      if (e.target.closest('#mob-btn-recycle-wpn, #mob-btn-map-web, #mob-btn-mute-web, #mob-btn-jump-web, #mob-radio-web, #mob-btn-nade-se, #mob-btn-flash-sw')) return;
+      e.preventDefault();
+      if (joyTouchId === null) {
+        const t = e.changedTouches[0];
+        joyTouchId = t.identifier;
+        updateJoystick(t.clientX, t.clientY);
+      }
+    }, { passive: false });
+
+    joyZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          updateJoystick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    joyZone.addEventListener('touchend', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) resetJoystick();
       }
     });
-  });
-  const exitGun = document.getElementById('btn-exit-gunstore');
-  if (exitGun) exitGun.addEventListener('click', GTA7.closeAllModals);
+    joyZone.addEventListener('touchcancel', resetJoystick);
 
-  document.querySelectorAll('#style-modal button[data-hair]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const hex = parseInt(btn.getAttribute('data-hair'), 16);
-      if (p.money < 150) return;
-      p.money -= 150;
-      const head = p.mesh && p.mesh.userData && p.mesh.userData.rig && p.mesh.userData.rig.headGroup;
-      if (head) {
-        head.children.forEach((child, idx) => {
-          if (idx === 1 || idx === 2) child.material.color.setHex(hex);
-        });
-      }
-      p.wantedLevel = Math.max(0, p.wantedLevel - 1);
-      const st = document.getElementById('style-status');
-      if (st) st.textContent = 'New Hairstyle Applied! (-1 Wanted Star)';
-    });
-  });
+    const canvasWrap = document.getElementById('canvas-container');
+    if (canvasWrap) {
+      canvasWrap.addEventListener('touchstart', (e) => {
+        if (!isMobileViewport()) return;
+        if (e.target.closest('#gta7-mobile-controls, #mob-btn-map-close')) return;
+        e.preventDefault();
+        clearTextSelection();
+        const t = e.changedTouches[0];
+        lookTouchId = t.identifier;
+        lookStartX = t.clientX;
+        lookStartY = t.clientY;
+        lastLookX = t.clientX;
+        lastLookY = t.clientY;
+        movedDuringTouch = false;
+      }, { passive: false });
 
-  document.querySelectorAll('#style-modal button[data-outfit]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const outfit = btn.getAttribute('data-outfit');
-      if (p.money < 350) return;
-      p.money -= 350;
+      canvasWrap.addEventListener('touchmove', (e) => {
+        if (!isMobileViewport() || lookTouchId === null) return;
+        e.preventDefault();
+        clearTextSelection();
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookTouchId) {
+            const dx = t.clientX - lastLookX;
+            const dy = t.clientY - lastLookY;
+            if (Math.hypot(t.clientX - lookStartX, t.clientY - lookStartY) > 10) {
+              movedDuringTouch = true;
+            }
+            lastLookX = t.clientX;
+            lastLookY = t.clientY;
+            if (!S.mouse || typeof S.mouse !== 'object') S.mouse = {};
+            S.mouse.lookOffset = (S.mouse.lookOffset || 0) - dx * 0.008;
+            S.mouse.pitch = Math.max(0.12, Math.min(1.1, (S.mouse.pitch || 0.4) + dy * 0.005));
+            break;
+          }
+        }
+      }, { passive: false });
 
-      const palettes = {
-        suit: { jacket: 0x0f172a, accent: 0x38bdf8, pants: 0x090d16 },
-        street: { jacket: 0xff2a85, accent: 0xfacc15, pants: 0x1e293b },
-        tactical: { jacket: 0x14532d, accent: 0x4ade80, pants: 0x052e16 },
-        casual: { jacket: 0xf8fafc, accent: 0x0284c7, pants: 0xd97706 }
+      const endLookOrTapFire = (e) => {
+        if (!isMobileViewport()) return;
+        e.preventDefault();
+        clearTextSelection();
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookTouchId) {
+            const wasTap = !movedDuringTouch;
+            lookTouchId = null;
+            if (wasTap && !(S.player && S.player.activeModal) && !(S.player && S.player.inVehicle)) {
+              aimAndFireAtScreenPoint(t.clientX, t.clientY);
+            }
+            break;
+          }
+        }
       };
-      const pal = palettes[outfit];
-      const mats = p.mesh && p.mesh.userData && p.mesh.userData.materials;
-      if (mats && pal) {
-        mats[1].color.setHex(pal.jacket);
-        mats[2].color.setHex(pal.accent);
-        mats[3].color.setHex(pal.pants);
-      }
-      p.wantedLevel = Math.max(0, p.wantedLevel - 2);
-      S.pendingDispatch = null;
-      const st = document.getElementById('style-status');
-      if (st) st.textContent = `Equipped ${outfit.toUpperCase()} Outfit! Cops lost your description (-2 Stars)!`;
-    });
-  });
-  const exitStyle = document.getElementById('btn-exit-style');
-  if (exitStyle) exitStyle.addEventListener('click', GTA7.closeAllModals);
 
-  document.querySelectorAll('#customs-modal button[data-paint]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const v = p.inVehicle;
-      if (!v || p.money < 300) return;
-      p.money -= 300;
-      const hex = parseInt(btn.getAttribute('data-paint'), 16);
-      if (v.mesh && v.mesh.userData) {
-        if (v.mesh.userData.bodyMat) v.mesh.userData.bodyMat.color.setHex(hex);
-        if (v.mesh.userData.cabinMat) v.mesh.userData.cabinMat.color.setHex(hex);
-      }
-      p.wantedLevel = 0;
-      S.pendingDispatch = null;
-      const st = document.getElementById('customs-status');
-      if (st) st.textContent = 'Respray Complete! Vehicle APB & Wanted Level Cleared!';
-    });
-  });
+      canvasWrap.addEventListener('touchend', endLookOrTapFire, { passive: false });
+      canvasWrap.addEventListener('touchcancel', () => {
+        lookTouchId = null;
+      }, { passive: true });
+    }
 
-  document.querySelectorAll('#customs-modal button[data-mod]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const v = p.inVehicle;
-      const mod = btn.getAttribute('data-mod');
-      if (!v) return;
-      const statusEl = document.getElementById('customs-status');
+    const bindHoldKey = (id, keyName) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      const down = (e) => {
+        e.preventDefault();
+        ensureKeysObject();
+        btn.classList.add('active');
+        if (keyName === 'w') {
+          fwdBtnHeld = true;
+          syncForwardBackKeys();
+        } else if (keyName === 's') {
+          backBtnHeld = true;
+          syncForwardBackKeys();
+        } else {
+          S.keys[keyName] = true;
+          if (keyName === ' ' && S.player && S.player.inVehicle) {
+            S.mobileNitroHeld = getVehicleNitroInfo(S.player.inVehicle).hasCharge;
+          }
+        }
+      };
+      const up = (e) => {
+        e.preventDefault();
+        ensureKeysObject();
+        btn.classList.remove('active');
+        if (keyName === 'w') {
+          fwdBtnHeld = false;
+          syncForwardBackKeys();
+        } else if (keyName === 's') {
+          backBtnHeld = false;
+          syncForwardBackKeys();
+        } else {
+          S.keys[keyName] = false;
+          if (keyName === ' ') {
+            S.mobileNitroHeld = false;
+          }
+        }
+      };
+      btn.addEventListener('touchstart', down, { passive: false });
+      btn.addEventListener('touchend', up, { passive: false });
+      btn.addEventListener('touchcancel', up, { passive: false });
+      btn.addEventListener('mousedown', down);
+      btn.addEventListener('mouseup', up);
+      btn.addEventListener('mouseleave', up);
+    };
 
-      if (mod === 'spoiler' && p.money >= 650) {
-        p.money -= 650;
-        if (v.mesh && v.mesh.userData && v.mesh.userData.spoiler) v.mesh.userData.spoiler.visible = true;
-        if (statusEl) statusEl.textContent = 'Installed Carbon GT Wing Spoiler!';
-      } else if (mod === 'neon' && p.money >= 500) {
-        p.money -= 500;
-        if (v.mesh && v.mesh.userData && v.mesh.userData.neonGlow) v.mesh.userData.neonGlow.visible = true;
-        if (statusEl) statusEl.textContent = 'Installed Electric Cyan Neon Underglow!';
-      } else if (mod === 'turbo' && p.money >= 1500) {
-        if ((v.turboTier || 0) >= 5) {
-          if (statusEl) statusEl.textContent = 'Turbo Already Maxed (T5)!';
+    const bindTap = (id, handler) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      const trigger = (e) => {
+        e.preventDefault();
+        btn.classList.add('active');
+        handler();
+        setTimeout(() => btn.classList.remove('active'), 110);
+      };
+      btn.addEventListener('touchstart', trigger, { passive: false });
+      btn.addEventListener('mousedown', trigger);
+    };
+
+    bindHoldKey('mob-arrow-fwd', 'w');
+    bindHoldKey('mob-arrow-back', 's');
+    const jumpWebBtnEl = document.getElementById('mob-btn-jump-web');
+    if (jumpWebBtnEl) {
+      const onJumpOrChute = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const p = S.player;
+        if (p && !p.inVehicle && (p.isFreefalling || p.parachuteOpen)) {
+          jumpWebBtnEl.classList.add('active');
+          if (typeof GTA7.toggleParachute === 'function') {
+            GTA7.toggleParachute();
+          }
+          setTimeout(() => jumpWebBtnEl.classList.remove('active'), 110);
           return;
         }
-        p.money -= 1500;
-        if (typeof v.baseMaxSpeed !== 'number' || v.baseMaxSpeed <= 0) {
-          v.baseMaxSpeed = v.maxSpeed || 1.1;
+        ensureKeysObject();
+        jumpWebBtnEl.classList.add('active');
+        S.keys[' '] = true;
+        if (p && p.inVehicle) {
+          S.mobileNitroHeld = getVehicleNitroInfo(p.inVehicle).hasCharge;
         }
-        v.turboTier = Math.min(5, (v.turboTier || 0) + 1);
-        const speedMult = Math.min(1.65, 1 + (v.engineTier || 0) * 0.08 + v.turboTier * 0.04);
-        v.maxSpeed = v.baseMaxSpeed * speedMult;
-        if (statusEl) statusEl.textContent = `Twin Turbo Upgraded to T${v.turboTier}! Top Speed Boosted!`;
-      } else if (mod === 'nitro' && p.money >= 1200) {
-        if ((v.n2oTier || 0) >= 5) {
-          if (statusEl) statusEl.textContent = 'N2O Already Maxed (T5)!';
-          return;
-        }
-        p.money -= 1200;
-        v.hasNitro = true;
-        v.n2oTier = Math.min(5, (v.n2oTier || 0) + 1);
-        v.n2oLevel = v.n2oTier;
-        v.maxNitro = v.n2oTier * 100;
-        v.nitro = v.maxNitro;
-        if (statusEl) statusEl.textContent = `Nitrous Upgraded to T${v.n2oTier} (${v.maxNitro} Cap)! Hold [SPACE] to Boost!`;
-      } else if (mod === 'repair' && p.money >= 250) {
-        p.money -= 250;
-        p.health = p.maxHealth;
-        v.hp = v.maxHp;
-        if (v.hasNitro) v.nitro = v.maxNitro || 100;
-        v.onFire = false;
-        if (v.fireMesh) {
-          S.scene.remove(v.fireMesh);
-          v.fireMesh = null;
-        }
-        if (statusEl) statusEl.textContent = 'Chassis & Engine Restored to 100%!';
-      }
-    });
-  });
-  const exitCustoms = document.getElementById('btn-exit-customs');
-  if (exitCustoms) exitCustoms.addEventListener('click', GTA7.closeAllModals);
-
-  document.querySelectorAll('#shop-modal button[data-snack]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const heal = parseInt(btn.getAttribute('data-snack'), 10);
-      const cost = parseInt(btn.getAttribute('data-cost'), 10);
-      if (p.money < cost) return;
-      p.money -= cost;
-      p.health = Math.min(p.maxHealth, p.health + heal);
-      const st = document.getElementById('shop-status');
-      if (st) st.textContent = `Restored +${heal} HP!`;
-    });
-  });
-  const exitShop = document.getElementById('btn-exit-shop');
-  if (exitShop) exitShop.addEventListener('click', GTA7.closeAllModals);
-};
-
-GTA7.closeAllModals = function () {
-  GTA7.State.player.activeModal = null;
-  ['house-modal', 'gunstore-modal', 'style-modal', 'customs-modal', 'shop-modal'].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.classList.add('hidden');
-  });
-};
-
-GTA7.reportCrimeAt = function (x, z) {
-  const S = GTA7.State;
-  if (S.player.smokeConcealTimer > 0 || GTA7.isPlayerInCellSanctuary()) return;
-  if (S.player.wantedLevel === 0 && !S.pendingDispatch) {
-    S.pendingDispatch = { x, z, timer: 420 };
-  } else if (S.player.wantedLevel > 0) {
-    S.player.wantedLevel = Math.min(5, S.player.wantedLevel + 1);
-  }
-};
-
-GTA7.triggerMelee = function (type) {
-  const S = GTA7.State;
-  const p = S.player;
-  if (p.inVehicle || p.activeModal || p.isFreefalling || p.meleeTimer > 0) return;
-
-  p.meleeType = type;
-  p.meleeTimer = type === 'kick' ? 20 : 15;
-  if (type === 'punch') p.punchHand = p.punchHand === 'right' ? 'left' : 'right';
-
-  const reach = type === 'kick' ? 3.2 : 2.5;
-  const damage = type === 'kick' ? 65 : 40;
-  const knockback = type === 'kick' ? 3.6 : 2.0;
-
-  const strikeX = p.x + Math.sin(p.yaw) * reach;
-  const strikeZ = p.z + Math.cos(p.yaw) * reach;
-
-  let hitAny = false;
-  for (const ped of S.pedestrians) {
-    if (ped.state !== 'walking') continue;
-    if (Math.hypot(ped.x - strikeX, ped.z - strikeZ) < 3.6) {
-      ped.x += Math.sin(p.yaw) * knockback;
-      ped.z += Math.cos(p.yaw) * knockback;
-      ped.health -= damage;
-      if (ped.health <= 0) {
-        ped.state = 'injured';
-        ped.speed = 0;
-        ped.vx = 0;
-        ped.vz = 0;
-        ped.deathTimer = 1080;
-        ped.recoverTimer = null;
-        if (ped.mesh) {
-          ped.mesh.rotation.set(0, ped.yaw || 0, Math.PI / 2);
-          ped.mesh.position.set(ped.x, 0.55, ped.z);
-        }
-        GTA7.reportCrimeAt(ped.x, ped.z);
-      }
-      hitAny = true;
+      };
+      const releaseJumpOrChute = (e) => {
+        e.preventDefault();
+        ensureKeysObject();
+        jumpWebBtnEl.classList.remove('active');
+        S.keys[' '] = false;
+        S.mobileNitroHeld = false;
+      };
+      jumpWebBtnEl.addEventListener('touchstart', onJumpOrChute, { passive: false });
+      jumpWebBtnEl.addEventListener('touchend', releaseJumpOrChute, { passive: false });
+      jumpWebBtnEl.addEventListener('touchcancel', releaseJumpOrChute, { passive: false });
+      jumpWebBtnEl.addEventListener('mousedown', onJumpOrChute);
+      jumpWebBtnEl.addEventListener('mouseup', releaseJumpOrChute);
+      jumpWebBtnEl.addEventListener('mouseleave', releaseJumpOrChute);
     }
-  }
 
-  for (const cop of S.cops) {
-    if (cop.state !== 'combat') continue;
-    if (Math.hypot(cop.x - strikeX, cop.z - strikeZ) < 3.8) {
-      cop.x += Math.sin(p.yaw) * knockback;
-      cop.z += Math.cos(p.yaw) * knockback;
-      cop.health -= damage;
-      if (cop.health <= 0) {
-        cop.state = 'injured';
-        cop.speed = 0;
-        cop.vx = 0;
-        cop.vz = 0;
-        cop.deathTimer = 1080;
-        cop.recoverTimer = null;
-        if (cop.mesh) {
-          cop.mesh.rotation.set(0, cop.yaw || 0, Math.PI / 2);
-          cop.mesh.position.set(cop.x, 0.55, cop.z);
+    const recycleBtn = document.getElementById('mob-btn-recycle-wpn');
+    const mapWebBtn = document.getElementById('mob-btn-map-web');
+
+    bindTap('mob-btn-recycle-wpn', () => {
+      const p = S.player;
+      if (!p) return;
+
+      if (p.inVehicle && !p.inVehicle.exploded) {
+        const v = p.inVehicle;
+        if (typeof GTA7.toggleEmergencySiren === 'function') {
+          GTA7.toggleEmergencySiren(v);
+        } else if (v.type === 'police' || v.type === 'ambulance') {
+          v.sirenOn = !v.sirenOn;
         }
-        if (!GTA7.isPlayerInCellSanctuary()) {
-          p.wantedLevel = Math.min(5, p.wantedLevel + 1);
-        }
-      }
-      hitAny = true;
-    }
-  }
-  return hitAny;
-};
-
-GTA7.getAimDirectionFromClick = function (originX, originY, originZ, aimNDC) {
-  const S = GTA7.State;
-  const p = S.player;
-  const cam = S.camera;
-  const target = aimNDC || (S.mouse.hasMoved ? { ndcX: S.mouse.ndcX, ndcY: S.mouse.ndcY } : null);
-
-  const fallback = {
-    x: Math.sin(p.yaw),
-    y: 0,
-    z: Math.cos(p.yaw)
-  };
-
-  if (!target || !cam || !window.THREE) {
-    return fallback;
-  }
-
-  const raycaster = new THREE.Raycaster();
-  raycaster.setFromCamera(new THREE.Vector2(target.ndcX, target.ndcY), cam);
-
-  let aimPoint = null;
-  if (S.aimTargets && S.aimTargets.length > 0) {
-    const hits = raycaster.intersectObjects(S.aimTargets, true);
-    for (let i = 0; i < hits.length; i++) {
-      if (hits[i].distance > 2.5) {
-        aimPoint = hits[i].point.clone();
-        if (aimPoint.y < 0.5 && Math.hypot(aimPoint.x - originX, aimPoint.z - originZ) > 3) {
-          aimPoint.y = 0.5;
-        }
-        break;
-      }
-    }
-  }
-
-  if (!aimPoint) {
-    const orig = raycaster.ray.origin;
-    const dir = raycaster.ray.direction;
-    aimPoint = new THREE.Vector3(
-      orig.x + dir.x * 180,
-      orig.y + dir.y * 180,
-      orig.z + dir.z * 180
-    );
-  }
-
-  const dx = aimPoint.x - originX;
-  const dy = aimPoint.y - originY;
-  const dz = aimPoint.z - originZ;
-  const len = Math.hypot(dx, dy, dz);
-
-  if (len < 0.05) return fallback;
-  return { x: dx / len, y: dy / len, z: dz / len };
-};
-
-GTA7.getAimDistanceFromClick = function (originX, originY, originZ, aimNDC) {
-  const S = GTA7.State;
-  const cam = S.camera;
-  const target = aimNDC || (S.mouse && S.mouse.hasMoved ? { ndcX: S.mouse.ndcX, ndcY: S.mouse.ndcY } : null);
-  if (!target || !cam || !window.THREE || !S.aimTargets || !S.aimTargets.length) return null;
-
-  const raycaster = new THREE.Raycaster();
-  raycaster.setFromCamera(new THREE.Vector2(target.ndcX, target.ndcY), cam);
-  const hits = raycaster.intersectObjects(S.aimTargets, true);
-  for (let i = 0; i < hits.length; i++) {
-    if (hits[i].distance > 2.5) {
-      const pt = hits[i].point;
-      return Math.hypot(pt.x - originX, pt.y - originY, pt.z - originZ);
-    }
-  }
-  return null;
-};
-
-GTA7.fireTankCannon = function (tank) {
-  if (!tank || tank.exploded || GTA7.isPlayerInCellSanctuary()) return;
-  if ((tank.fireCooldown || 0) > 0) return;
-
-  tank.fireCooldown = 45;
-
-  const muzzleX = tank.x + Math.sin(tank.yaw) * 7.5;
-  const muzzleY = (tank.y || 0) + 2.9;
-  const muzzleZ = tank.z + Math.cos(tank.yaw) * 7.5;
-
-  const straightDir = {
-    x: Math.sin(tank.yaw),
-    y: 0,
-    z: Math.cos(tank.yaw)
-  };
-
-  GTA7.spawnBullet(muzzleX, muzzleY, muzzleZ, straightDir, 5.2, 220, 'player', true, 75);
-  GTA7.reportCrimeAt(tank.x, tank.z);
-};
-
-GTA7.firePlayerWeapon = function (aimNDC = null) {
-  const S = GTA7.State;
-  const p = S.player;
-  if (p.activeModal || p.isFreefalling) return { fired: false, outOfRange: false };
-
-  if (p.inVehicle) {
-    if (p.inVehicle.type === 'tank') {
-      GTA7.fireTankCannon(p.inVehicle);
-      return { fired: true, outOfRange: false };
-    }
-    return { fired: false, outOfRange: false };
-  }
-
-  if (p.currentWeapon === 'fists' || p.fireCooldown > 0) return { fired: false, outOfRange: false };
-
-  const cfg = GTA7.WEAPON_SPECS[p.currentWeapon];
-  if (!cfg) return { fired: false, outOfRange: false };
-
-  const startX = p.x + Math.sin(p.yaw) * 1.4;
-  const startY = p.y + 3.1;
-  const startZ = p.z + Math.cos(p.yaw) * 1.4;
-
-  const aimDist = GTA7.getAimDistanceFromClick(startX, startY, startZ, aimNDC);
-  if (aimDist !== null && aimDist > cfg.maxRange) {
-    p.fireCooldown = 10;
-    const promptEl = document.getElementById('prompt-banner');
-    if (promptEl) {
-      promptEl.textContent = `OUT OF RANGE (${Math.round(aimDist)}m / ${cfg.maxRange}m max)`;
-      promptEl.classList.remove('hidden');
-      setTimeout(() => promptEl.classList.add('hidden'), 650);
-    }
-    return { fired: false, outOfRange: true, distance: aimDist, maxRange: cfg.maxRange };
-  }
-
-  const baseDir = GTA7.getAimDirectionFromClick(startX, startY, startZ, aimNDC);
-  const bulletLife = Math.ceil(cfg.maxRange / cfg.speed);
-
-  p.fireCooldown = cfg.cooldown;
-  GTA7.reportCrimeAt(p.x, p.z);
-
-  for (let i = 0; i < cfg.pellets; i++) {
-    const yawJitter = (Math.random() - 0.5) * cfg.spread;
-    const pitchJitter = (Math.random() - 0.5) * cfg.spread;
-    const cosJ = Math.cos(yawJitter);
-    const sinJ = Math.sin(yawJitter);
-    const dx = baseDir.x * cosJ - baseDir.z * sinJ;
-    const dz = baseDir.x * sinJ + baseDir.z * cosJ;
-    const dy = baseDir.y + pitchJitter;
-    const nLen = Math.hypot(dx, dy, dz) || 1;
-
-    GTA7.spawnBullet(
-      startX,
-      startY,
-      startZ,
-      { x: dx / nLen, y: dy / nLen, z: dz / nLen },
-      cfg.speed,
-      cfg.damage,
-      'player',
-      cfg.explosive,
-      bulletLife
-    );
-  }
-
-  return { fired: true, outOfRange: false, distance: aimDist, maxRange: cfg.maxRange };
-};
-
-GTA7.throwGrenade = function () {
-  const S = GTA7.State;
-  const p = S.player;
-  if (p.inVehicle || p.activeModal || p.isFreefalling) return;
-
-  const type = p.currentThrowable;
-  if (!p.throwables[type] || p.throwables[type] <= 0) return;
-  p.throwables[type]--;
-
-  const colorMap = { frag: 0x16a34a, flash: 0xe0f2fe, smoke: 0x94a3b8 };
-  const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.35, 10, 10),
-    new THREE.MeshStandardMaterial({ color: colorMap[type], roughness: 0.3 })
-  );
-  mesh.position.set(p.x, p.y + 3.2, p.z);
-  S.scene.add(mesh);
-
-  S.grenades.push({
-    type,
-    x: p.x,
-    y: p.y + 3.2,
-    z: p.z,
-    vx: Math.sin(p.yaw) * 1.15,
-    vy: 0.45,
-    vz: Math.cos(p.yaw) * 1.15,
-    fuse: 95,
-    mesh
-  });
-};
-
-GTA7.spawnBullet = function (x, y, z, dirOrYaw, speed, damage, owner, explosive = false, life = 75) {
-  const S = GTA7.State;
-  const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(explosive ? 0.5 : 0.26, 8, 8),
-    new THREE.MeshBasicMaterial({ color: explosive ? 0xf97316 : owner === 'player' ? 0xfacc15 : 0x38bdf8 })
-  );
-  mesh.position.set(x, y, z);
-  S.scene.add(mesh);
-
-  const dirVec =
-    typeof dirOrYaw === 'object' && dirOrYaw !== null
-      ? dirOrYaw
-      : { x: Math.sin(dirOrYaw), y: 0, z: Math.cos(dirOrYaw) };
-
-  S.bullets.push({
-    x,
-    y,
-    z,
-    vx: dirVec.x * speed,
-    vy: dirVec.y * speed,
-    vz: dirVec.z * speed,
-    speed,
-    damage,
-    owner,
-    explosive,
-    life,
-    mesh
-  });
-};
-
-GTA7.handleInteract = function () {
-  const S = GTA7.State;
-  const p = S.player;
-
-  if (p.activeModal) {
-    GTA7.closeAllModals();
-    return;
-  }
-
-  if (p.isFreefalling && !p.parachuteOpen) {
-    p.parachuteOpen = true;
-    p.vy = -0.35;
-    if (p.parachuteMesh) p.parachuteMesh.visible = true;
-    return;
-  }
-
-  if (p.inVehicle) {
-    for (const spot of S.interactiveSpots) {
-      if (spot.requiresVehicle && Math.hypot(p.inVehicle.x - spot.x, p.inVehicle.z - spot.z) < spot.radius) {
-        p.activeModal = spot.modal;
-        const modalEl = document.getElementById(`${spot.modal}-modal`);
-        if (modalEl) modalEl.classList.remove('hidden');
         return;
       }
+
+      const list = p.weapons && p.weapons.length ? p.weapons : ['fists'];
+      const next = (list.indexOf(p.currentWeapon) + 1) % list.length;
+      p.currentWeapon = list[next];
+    });
+
+    if (mapWebBtn) {
+      let hornActive = false;
+
+      const onMapOrHornDown = (e) => {
+        e.preventDefault();
+        mapWebBtn.classList.add('active');
+        const p = S.player;
+
+        if (p && p.inVehicle && !p.inVehicle.exploded) {
+          hornActive = true;
+          const audio = GTA7.Audio || {};
+          if (typeof audio.playHorn === 'function') audio.playHorn();
+          else if (typeof audio.honk === 'function') audio.honk();
+          else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+          return;
+        }
+
+        resetAllMovementInputs();
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true })
+        );
+      };
+
+      const onMapOrHornUp = (e) => {
+        e.preventDefault();
+        mapWebBtn.classList.remove('active');
+        if (hornActive) {
+          hornActive = false;
+          const audio = GTA7.Audio || {};
+          if (typeof audio.stopHorn === 'function') audio.stopHorn();
+          else window.dispatchEvent(new KeyboardEvent('keyup', { key: 'h', bubbles: true }));
+        }
+      };
+
+      mapWebBtn.addEventListener('touchstart', onMapOrHornDown, { passive: false });
+      mapWebBtn.addEventListener('touchend', onMapOrHornUp, { passive: false });
+      mapWebBtn.addEventListener('touchcancel', onMapOrHornUp, { passive: false });
+      mapWebBtn.addEventListener('mousedown', onMapOrHornDown);
+      mapWebBtn.addEventListener('mouseup', onMapOrHornUp);
+      mapWebBtn.addEventListener('mouseleave', onMapOrHornUp);
     }
 
-    const v = p.inVehicle;
-    let exitX = v.x + Math.cos(v.yaw) * 6.5;
-    let exitZ = v.z - Math.sin(v.yaw) * 6.5;
-    if (typeof GTA7.collidesWithWorld === 'function' && GTA7.collidesWithWorld(exitX, exitZ, 1.4, true)) {
-      exitX = v.x - Math.cos(v.yaw) * 6.5;
-      exitZ = v.z + Math.sin(v.yaw) * 6.5;
-    }
-
-    p.x = exitX;
-    p.z = exitZ;
-    p.y = v.y || 0;
-    p.inVehicle = null;
-    if (p.mesh) p.mesh.visible = true;
-
-    if (v.type === 'tram') {
-      v.aiState = 'tram_route';
-    } else if (v.type === 'bus') {
-      v.aiState = 'bus_route';
-    } else if (Math.abs(v.speed || 0) > 0.04) {
-      v.aiState = 'bailing_stop';
-    } else {
-      v.speed = 0;
-      v.aiState = 'parked';
-    }
-
-    const surfaceY = typeof GTA7.getSurfaceHeightAt === 'function' ? GTA7.getSurfaceHeightAt(p.x, p.z, p.y) : 0;
-    if (p.y - surfaceY > 4) {
-      p.isFreefalling = true;
-      p.parachuteOpen = false;
-      p.vy = -0.15;
-    } else {
-      p.y = surfaceY;
-    }
-    return;
-  }
-
-  for (const spot of S.interactiveSpots) {
-    if (!spot.requiresVehicle && Math.hypot(p.x - spot.x, p.z - spot.z) < spot.radius) {
-      p.activeModal = spot.modal;
-      if (spot.modal === 'house') {
-        p.health = p.maxHealth;
-        const titleEl = document.getElementById('house-title');
-        if (titleEl) titleEl.textContent = spot.name;
+    bindTap('mob-btn-mute-web', () => {
+      if (GTA7.Audio && typeof GTA7.Audio.toggleMute === 'function') {
+        GTA7.Audio.toggleMute();
+        const mb = document.getElementById('mob-btn-mute-web');
+        if (mb) mb.textContent = GTA7.Audio.muted ? '🔇' : '🔊';
       }
-      const modalEl = document.getElementById(`${spot.modal}-modal`);
-      if (modalEl) modalEl.classList.remove('hidden');
-      return;
-    }
-  }
+    });
 
-  if (GTA7.isPlayerInCellSanctuary()) return;
-
-  let closest = null;
-  let minDist = 13;
-  for (const v of S.vehicles || []) {
-    if (!v || v.exploded) continue;
-    const dist = Math.hypot((v.x || 0) - p.x, (v.z || 0) - p.z);
-    if (dist < minDist) {
-      minDist = dist;
-      closest = v;
-    }
-  }
-
-  if (closest) {
-    // Reparent prison cruisers out of tartarusSupermaxCompound into world space on enter
-    if (closest.isPrisonCruiser && closest.mesh && closest.mesh.parent && closest.mesh.parent !== S.scene) {
-      const parent = closest.mesh.parent;
-      parent.remove(closest.mesh);
-      closest.mesh.position.set(closest.x, closest.y || 0, closest.z);
-      closest.mesh.rotation.y = closest.yaw || 0;
-      S.scene.add(closest.mesh);
-      if (Array.isArray(S.aimTargets) && !S.aimTargets.includes(closest.mesh)) {
-        S.aimTargets.push(closest.mesh);
+    bindTap('mob-radio-web', () => {
+      if (GTA7.Audio && typeof GTA7.Audio.cycleRadioStation === 'function') {
+        GTA7.Audio.cycleRadioStation();
       }
+    });
+
+    bindTap('mob-btn-nade-se', () => triggerMobileThrowable('grenade'));
+    bindTap('mob-btn-flash-sw', () => triggerMobileThrowable('flash'));
+
+    function bind360FireButton(btn, meleeType) {
+      if (!btn) return;
+      let timer = null;
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let dragged = false;
+      let aimOffsetX = 0;
+      let aimOffsetY = 0;
+
+      const emitAimedShot = () => {
+        const p = S.player;
+        if (!p || p.activeModal || p.inVehicle) return;
+        const canvas =
+          document.getElementById('gameCanvas') ||
+          document.querySelector('#canvas-container canvas') ||
+          document.querySelector('canvas');
+        const rect = canvas ? canvas.getBoundingClientRect() : {
+          left: 0,
+          top: 0,
+          width: window.innerWidth,
+          height: window.innerHeight
+        };
+
+        const centerX = rect.left + rect.width * 0.5;
+        const centerY = rect.top + rect.height * 0.5;
+        const targetX = dragged
+          ? Math.max(rect.left + 12, Math.min(rect.right - 12, centerX + aimOffsetX))
+          : centerX;
+        const targetY = dragged
+          ? Math.max(rect.top + 12, Math.min(rect.bottom - 12, centerY + aimOffsetY))
+          : centerY;
+
+        aimAndFireAtScreenPoint(targetX, targetY);
+      };
+
+      const start = (e) => {
+        e.preventDefault();
+        btn.classList.add('active');
+        const pt = e.changedTouches ? e.changedTouches[0] : e;
+        dragStartX = pt.clientX;
+        dragStartY = pt.clientY;
+        dragged = false;
+        aimOffsetX = 0;
+        aimOffsetY = 0;
+
+        if (isArmed()) {
+          emitAimedShot();
+          if (!timer) {
+            timer = setInterval(emitAimedShot, 120);
+          }
+        } else if (typeof GTA7.triggerMelee === 'function') {
+          GTA7.triggerMelee(meleeType);
+        }
+      };
+
+      const move = (e) => {
+        if (!timer || !isArmed()) return;
+        e.preventDefault();
+        const pt = e.changedTouches ? e.changedTouches[0] : e;
+        const dx = pt.clientX - dragStartX;
+        const dy = pt.clientY - dragStartY;
+        if (Math.hypot(dx, dy) > 8) {
+          dragged = true;
+          aimOffsetX = dx * 5.5;
+          aimOffsetY = dy * 5.5;
+        }
+      };
+
+      const stop = () => {
+        btn.classList.remove('active');
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+        dragged = false;
+        aimOffsetX = 0;
+        aimOffsetY = 0;
+      };
+
+      btn.addEventListener('touchstart', start, { passive: false });
+      btn.addEventListener('touchmove', move, { passive: false });
+      btn.addEventListener('touchend', stop);
+      btn.addEventListener('touchcancel', stop);
+      btn.addEventListener('mousedown', start);
+      window.addEventListener('mousemove', (e) => {
+        if (timer) move(e);
+      });
+      window.addEventListener('mouseup', stop);
+      btn.addEventListener('mouseleave', stop);
     }
 
-    if (typeof closest.maxSpeed !== 'number') closest.maxSpeed = 1.9;
-    if (typeof closest.baseMaxSpeed !== 'number') closest.baseMaxSpeed = closest.maxSpeed;
-    if (typeof closest.hp !== 'number') closest.hp = 180;
-    if (typeof closest.maxHp !== 'number') closest.maxHp = 180;
+    const qBtn = document.getElementById('mob-btn-q');
+    const eBtn = document.getElementById('mob-btn-e');
+    bind360FireButton(qBtn, 'punch');
+    bind360FireButton(eBtn, 'kick');
 
-    const wasDrivenByNpc =
-      closest.type !== 'police' &&
-      closest.aiState !== 'player_driven' &&
-      closest.aiState !== 'parked' &&
-      closest.aiState !== 'bailing_stop';
-
-    p.inVehicle = closest;
-    p.isFreefalling = false;
-    p.parachuteOpen = false;
-    if (p.parachuteMesh) p.parachuteMesh.visible = false;
-    if (p.mesh) p.mesh.visible = false;
-    closest.aiState = 'player_driven';
-    if (closest.isPrisonCruiser) closest.stolenByPlayer = true;
-
-    if (wasDrivenByNpc && typeof GTA7.ejectDriverFromVehicle === 'function') {
-      GTA7.ejectDriverFromVehicle(closest);
-    }
-
-    if (closest.type === 'police' && Array.isArray(closest.officers)) {
-      closest.doorsOpen = true;
-      for (const off of closest.officers) {
-        if (!off || !off.mesh) continue;
-        if (off.state === 'in_car') {
-          const sideX = Math.cos(closest.yaw) * (off.side * 3.4);
-          const sideZ = -Math.sin(closest.yaw) * (off.side * 3.4);
-          off.x = closest.x + sideX;
-          off.z = closest.z + sideZ;
-          off.yaw = closest.yaw + off.side * (Math.PI * 0.5);
-          off.state = 'combat';
-          off.stunTimer = 95;
-          off.fireCooldown = 20;
-          off.mesh.visible = true;
-          off.mesh.position.set(off.x, 0.55, off.z);
-          off.mesh.rotation.y = off.yaw;
-          off.mesh.rotation.z = Math.PI / 2;
+    bindTap('mob-btn-interact', () => {
+      const p = S.player;
+      if (p && !p.inVehicle && (p.isFreefalling || p.parachuteOpen)) {
+        if (typeof GTA7.toggleParachute === 'function') {
+          GTA7.toggleParachute();
+          return;
         }
       }
-    }
+      if (typeof GTA7.handleInteract === 'function') GTA7.handleInteract();
+    });
 
-    if (
-      (closest.type === 'police' || closest.type === 'tank') &&
-      !closest.isKaleanCruiser &&
-      p.wantedLevel < 2 &&
-      !GTA7.isPlayerInCellSanctuary()
-    ) {
-      p.wantedLevel = closest.type === 'tank' ? 5 : 2;
-      closest.sirenOn = true;
-    }
-  }
-};
+    bindHoldKey('mob-btn-alt-up', 'q');
+    bindHoldKey('mob-btn-alt-down', 'e');
 
-GTA7.getDistrictName = function (x, z) {
-  const f = GTA7.StarlightFinale && GTA7.StarlightFinale.state;
-  if (f && f.active) return 'STARLIGHT PLAZA TOWER';
-  if (x > 460 && x < 800 && z < -300 && z > -610) return 'TARTARUS SUPERMAX PRISON';
-  if (GTA7.Block3 && typeof GTA7.Block3.getDistrictName === 'function') {
-    const b3Name = GTA7.Block3.getDistrictName(x, z);
-    if (b3Name) return b3Name;
+    bindTap('mob-btn-horn', () => {
+      if (GTA7.Audio && typeof GTA7.Audio.playHorn === 'function') {
+        GTA7.Audio.playHorn();
+      }
+    });
+
+    const interactBtn = document.getElementById('mob-btn-interact');
+    const altUpBtn = document.getElementById('mob-btn-alt-up');
+    const altDnBtn = document.getElementById('mob-btn-alt-down');
+    const hornBtn = document.getElementById('mob-btn-horn');
+
+    let wasModalOpen = false;
+
+    setInterval(() => {
+      const p = S.player;
+      if (!p) return;
+
+      updateCurvedVitals(p);
+      updateVehicleDashIndicators(p);
+      stripTabMapHint();
+      liftToastsAndRadioToTopOnMobile();
+
+      const mapBox = findActiveMapBox();
+      const modalOpen = Boolean(p.activeModal) || Boolean(mapBox);
+
+      if (modalOpen !== wasModalOpen) {
+        wasModalOpen = modalOpen;
+        resetAllMovementInputs();
+      }
+
+      root.classList.toggle('hidden', modalOpen);
+
+      if (isMobileViewport() && modalOpen) {
+        positionCloseBtnAtMinimapTopRight();
+        mapCloseBtn.classList.add('show');
+      } else {
+        mapCloseBtn.classList.remove('show');
+      }
+
+      const armed = isArmed();
+      qBtn.textContent = armed ? 'Q 🔥' : 'Q';
+      eBtn.textContent = armed ? 'E 🔥' : 'E';
+
+      const inVeh = Boolean(p.inVehicle && !p.inVehicle.exploded);
+      const fragCount = Math.max(0, Number((p.throwables && p.throwables.grenade) || 0));
+      const flashCount = Math.max(0, Number((p.throwables && p.throwables.flash) || 0));
+
+      if (nadeSeBtn) {
+        nadeSeBtn.style.display = inVeh ? 'none' : 'flex';
+        nadeSeBtn.style.opacity = fragCount > 0 ? '1' : '0.45';
+        nadeSeBtn.title = `Frag (${fragCount}) — G`;
+      }
+      if (flashSwBtn) {
+        flashSwBtn.style.display = inVeh ? 'none' : 'flex';
+        flashSwBtn.style.opacity = flashCount > 0 ? '1' : '0.45';
+        flashSwBtn.title = `Flashbang (${flashCount}) — G`;
+      }
+
+      if (inVeh) {
+        const isAir = ['plane', 'jet', 'helicopter'].includes(p.inVehicle.type);
+        const isEmergency = p.inVehicle.type === 'police' || p.inVehicle.type === 'ambulance';
+        const n2oInfo = getVehicleNitroInfo(p.inVehicle);
+        if (!n2oInfo.hasCharge) {
+          S.mobileNitroHeld = false;
+        }
+        interactBtn.innerHTML = 'EXIT<br/>CAR';
+        jumpWebBtn.textContent = isAir ? 'TRIM' : n2oInfo.hasCharge ? 'N2O' : 'BRAKE';
+        altUpBtn.style.display = isAir ? 'flex' : 'none';
+        altDnBtn.style.display = isAir ? 'flex' : 'none';
+        hornBtn.style.display = 'inline-block';
+
+        if (recycleBtn) {
+          recycleBtn.textContent = '🚨';
+          recycleBtn.title = isEmergency ? 'Toggle Siren' : 'No Siren';
+          recycleBtn.style.opacity = isEmergency ? '1' : '0.4';
+          recycleBtn.style.borderColor =
+            isEmergency && p.inVehicle.sirenOn ? '#ef4444' : '#38bdf8';
+          recycleBtn.style.background =
+            isEmergency && p.inVehicle.sirenOn
+              ? 'rgba(220, 38, 38, 0.95)'
+              : 'rgba(9, 15, 34, 0.92)';
+        }
+        if (mapWebBtn) {
+          mapWebBtn.textContent = '📯';
+          mapWebBtn.title = 'Horn';
+          mapWebBtn.style.borderColor = '#4ade80';
+        }
+      } else if (p.isFreefalling) {
+        interactBtn.innerHTML = p.parachuteOpen ? 'DROP<br/>CHUTE' : 'OPEN<br/>CHUTE';
+        jumpWebBtn.textContent = p.parachuteOpen ? 'FALL' : 'CHUTE';
+        altUpBtn.style.display = 'none';
+        altDnBtn.style.display = 'none';
+        hornBtn.style.display = 'none';
+      } else {
+        interactBtn.innerHTML = 'USE /<br/>CAR';
+        jumpWebBtn.textContent = 'JUMP';
+        altUpBtn.style.display = 'none';
+        altDnBtn.style.display = 'none';
+        hornBtn.style.display = 'none';
+
+        if (recycleBtn) {
+          recycleBtn.textContent = '♻';
+          recycleBtn.title = 'Cycle Weapon';
+          recycleBtn.style.opacity = '1';
+          recycleBtn.style.borderColor = '#38bdf8';
+          recycleBtn.style.background = 'rgba(9, 15, 34, 0.92)';
+        }
+        if (mapWebBtn) {
+          mapWebBtn.textContent = '🗺️';
+          mapWebBtn.title = 'Map';
+          mapWebBtn.style.borderColor = 'rgba(56, 189, 248, 0.85)';
+        }
+      }
+    }, 120);
   }
-  if (GTA7.Block2 && typeof GTA7.Block2.getDistrictName === 'function') {
-    const b2Name = GTA7.Block2.getDistrictName(x, z);
-    if (b2Name) return b2Name;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initMobileControls);
+  } else {
+    initMobileControls();
   }
-  if (x > 385) return 'GTA 7 MILITARY AIRBASE';
-  if (z > 140 && x < 60) return 'PALM RESIDENTIAL';
-  if (x > 130 && z < -130) return 'ALL SAINTS MEDICAL';
-  return 'VICE-NEO DOWNTOWN';
-};
+})();
