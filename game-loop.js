@@ -444,8 +444,6 @@ window.GTA7 = window.GTA7 || {};
 
   const webFragBtn = document.getElementById('web-frag-btn');
   const webFlashBtn = document.getElementById('web-flash-btn');
-  const webFragCount = document.getElementById('web-frag-count');
-  const webFlashCount = document.getElementById('web-flash-count');
 
   function triggerThrowableFromDash(type) {
     const S = GTA7.State;
@@ -737,11 +735,9 @@ window.GTA7 = window.GTA7 || {};
       veh && (veh.type === 'plane' || veh.type === 'jet' || veh.type === 'helicopter')
     );
 
-    // Keep legacy floating horn button hidden (#mob-btn-map-web handles Horn in vehicles)
     mobileHornBtn.classList.add('hidden');
     mobileHornBtn.style.setProperty('display', 'none', 'important');
 
-    // Exclude #gta7-mobile-controls so game-loop.js never hides or repositions the dial buttons
     const allButtons = Array.from(document.querySelectorAll('button, [role="button"]')).filter(
       (el) =>
         el !== mobileRadioBtn &&
@@ -930,6 +926,9 @@ window.GTA7 = window.GTA7 || {};
 <span>🛒 24/7 Shop</span>
 <span>🏠 Safehouse</span>
 <span>🏦 Bank</span>
+<span style="color:#38bdf8;">K1 Grid</span>
+<span style="color:#f87171;">K2 Casino</span>
+<span style="color:#c084fc;">K3 Sea</span>
 <span style="color:#38bdf8;">🚨 Patrol</span>
 <span style="color:#4ade80;">▲ You</span>
 </div>
@@ -2866,6 +2865,14 @@ window.GTA7 = window.GTA7 || {};
     ctx.restore();
   }
 
+  function getSurvivalKioskRooms(S) {
+    const fs = GTA7.FalloutSurvival;
+    if (fs && fs.config && Array.isArray(fs.config.storageRooms)) {
+      return fs.config.storageRooms;
+    }
+    return Array.isArray(S && S.mapPins) ? S.mapPins : [];
+  }
+
   function drawRadar() {
     if (!rCtx) return;
     const S = GTA7.State;
@@ -2974,6 +2981,35 @@ window.GTA7 = window.GTA7 || {};
       rCtx.translate(sx, sz);
       rCtx.rotate(-((p.yaw || 0) + Math.PI));
       drawBuildingSymbol(rCtx, spot.modal, 0, 0, 12);
+      rCtx.restore();
+    }
+
+    for (const room of getSurvivalKioskRooms(S)) {
+      let kx = (room.x - p.x) * scale;
+      let kz = (room.z - p.z) * scale;
+      const dRadar = Math.hypot(kx, kz);
+      if (dRadar > maxRadarDist && dRadar > 0.001) {
+        kx = (kx / dRadar) * maxRadarDist;
+        kz = (kz / dRadar) * maxRadarDist;
+      }
+      const blockId = room.block || 1;
+      const blockColor = blockId === 2 ? '#f87171' : blockId === 3 ? '#c084fc' : '#38bdf8';
+
+      rCtx.save();
+      rCtx.translate(kx, kz);
+      rCtx.rotate(-((p.yaw || 0) + Math.PI));
+      rCtx.fillStyle = '#070c17';
+      rCtx.strokeStyle = blockColor;
+      rCtx.lineWidth = 2;
+      rCtx.beginPath();
+      rCtx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      rCtx.fill();
+      rCtx.stroke();
+      rCtx.fillStyle = blockColor;
+      rCtx.font = 'bold 8px monospace';
+      rCtx.textAlign = 'center';
+      rCtx.textBaseline = 'middle';
+      rCtx.fillText(`K${blockId}`, 0, 0.5);
       rCtx.restore();
     }
 
@@ -3088,6 +3124,26 @@ window.GTA7 = window.GTA7 || {};
       wmCtx.fillStyle = '#e2e8f0';
       wmCtx.font = '9px monospace';
       wmCtx.fillText((spot.name || '').split(' ')[0], mx + 10, my + 3);
+    }
+
+    for (const room of getSurvivalKioskRooms(S)) {
+      const mx = toMapX(room.x);
+      const my = toMapY(room.z);
+      const blockId = room.block || 1;
+      const blockColor = blockId === 2 ? '#f87171' : blockId === 3 ? '#c084fc' : '#38bdf8';
+
+      wmCtx.save();
+      wmCtx.fillStyle = '#070c17';
+      wmCtx.strokeStyle = blockColor;
+      wmCtx.lineWidth = 2.2;
+      wmCtx.beginPath();
+      wmCtx.arc(mx, my, 6.5, 0, Math.PI * 2);
+      wmCtx.fill();
+      wmCtx.stroke();
+      wmCtx.fillStyle = blockColor;
+      wmCtx.font = 'bold 9px monospace';
+      wmCtx.fillText(`K${blockId}`, mx + 9, my + 3);
+      wmCtx.restore();
     }
 
     for (const v of S.vehicles || []) {
@@ -3354,7 +3410,6 @@ window.GTA7 = window.GTA7 || {};
       }
     }
 
-    // Keep legacy floating PC stacks hidden; render the 3 mini buttons in the W-D arc instead
     throwableDash.style.display = 'none';
     weaponDashBtn.style.display = 'none';
 
