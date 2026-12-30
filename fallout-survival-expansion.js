@@ -82,7 +82,7 @@ window.GTA7 = window.GTA7 || {};
     aluminum: 2, wood: 10, copper: 2, glass: 2, cloth: 2, screws: 2
   };
 
-  const KIOSK_TABS = ['LOOT', 'LINK', 'BANK', 'SCRAP'];
+  const KIOSK_TABS = ['LOOT', 'LINK', 'MAP', 'BANK', 'SCRAP'];
 
   const PIPBOY_ICON_SVG = `
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -138,7 +138,8 @@ window.GTA7 = window.GTA7 || {};
     mobileClusterEl: null,
     builtRooms: false,
     uiBound: false,
-    lastTickMs: 0
+    lastTickMs: 0,
+    lastMapRedrawMs: 0
   };
 
   function pairKey(a, b) {
@@ -408,6 +409,150 @@ window.GTA7 = window.GTA7 || {};
     if (anyRestocked) redrawAllKiosks();
   }
 
+  function projectWorldToMap(x, z, box) {
+    const span = 420;
+    const nx = Math.max(-1, Math.min(1, x / span));
+    const nz = Math.max(-1, Math.min(1, z / span));
+    return {
+      mx: box.x + box.w / 2 + nx * (box.w * 0.44),
+      my: box.y + box.h / 2 + nz * (box.h * 0.44)
+    };
+  }
+
+  function drawKioskNetworkMap(ctx, kiosk, bodyTop, w, h, now) {
+    const mapBox = { x: 38, y: bodyTop + 12, w: w - 76, h: h - bodyTop - 96 };
+    const phase = (now * 0.0022) % 1;
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
+
+    // Map frame & subtle living grid
+    ctx.fillStyle = '#030b16';
+    ctx.fillRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
+    ctx.strokeStyle = '#1e3a5f';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.lineWidth = 1.5;
+    for (let g = 1; g < 4; g++) {
+      const gx = mapBox.x + (mapBox.w / 4) * g;
+      const gy = mapBox.y + (mapBox.h / 4) * g;
+      ctx.beginPath();
+      ctx.moveTo(gx, mapBox.y);
+      ctx.lineTo(gx, mapBox.y + mapBox.h);
+      ctx.moveTo(mapBox.x, gy);
+      ctx.lineTo(mapBox.x + mapBox.w, gy);
+      ctx.stroke();
+    }
+
+    const posById = new Map();
+    for (const room of CFG.storageRooms) {
+      posById.set(room.id, { room, pt: projectWorldToMap(room.x, room.z, mapBox) });
+    }
+
+    // Draw connection lines between linked kiosks
+    for (const key of State.linkPairs) {
+      const [aId, bId] = key.split('::');
+      const a = posById.get(aId);
+      const b = posById.get(bId);
+      if (!a || !b) continue;
+      const meta = BLOCK_META[a.room.block] || BLOCK_META[1];
+
+      ctx.save();
+      ctx.strokeStyle = meta.css;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(a.pt.mx, a.pt.my);
+      ctx.lineTo(b.pt.mx, b.pt.my);
+      ctx.stroke();
+
+      // Animated data pulse moving along the link
+      const px = a.pt.mx + (b.pt.mx - a.pt.mx) * phase;
+      const py = a.pt.my + (b.pt.my - a.pt.my) * phase;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw active link-in-progress line
+    if (State.pendingLink) {
+      const a = posById.get(State.pendingLink.fromId);
+      const b = posById.get(State.pendingLink.toId);
+      if (a && b) {
+        ctx.save();
+        ctx.setLineDash([12, 10]);
+        ctx.lineDashOffset = -(now * 0.04);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(a.pt.mx, a.pt.my);
+        ctx.lineTo(b.pt.mx, b.pt.my);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Draw kiosk nodes + DONE rings
+    for (const room of CFG.storageRooms) {
+      const entry = posById.get(room.id);
+      if (!entry) continue;
+      const { mx, my } = entry.pt;
+      const meta = BLOCK_META[room.block] || BLOCK_META[1];
+      const liveKiosk = State.kiosks.find((k) => k.roomId === room.id);
+      const isDone = liveKiosk ? liveKiosk.stock.length === 0 : false;
+      const isLinked = getLinkedRoomsFor(room.id).length > 0;
+      const isOrigin = State.linkOriginRoomId === room.id;
+      const isCurrent = room.id === kiosk.roomId;
+
+      if (isLinked || isOrigin) {
+        ctx.strokeStyle = isOrigin ? '#facc15' : meta.css;
+        ctx.globalAlpha = 0.35 + pulse * 0.4;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(mx, my, 18 + pulse * 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.fillStyle = isDone ? '#052e16' : '#0f172a';
+      ctx.strokeStyle = isOrigin ? '#facc15' : meta.css;
+      ctx.lineWidth = isCurrent ? 5 : 3.5;
+      ctx.beginPath();
+      ctx.arc(mx, my, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (isDone) {
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(mx - 6, my);
+        ctx.lineTo(mx - 1, my + 5);
+        ctx.lineTo(mx + 7, my - 5);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = isDone ? '#4ade80' : '#e2e8f0';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`B${room.block}${isDone ? '✓' : ''}`, mx + 18, my + 5);
+    }
+
+    // Legend bar
+    const ly = mapBox.y + mapBox.h + 44;
+    ctx.font = 'bold 19px monospace';
+    ctx.fillStyle = BLOCK_META[1].css;
+    ctx.fillText('● B1 GRID', 38, ly);
+    ctx.fillStyle = BLOCK_META[2].css;
+    ctx.fillText('● B2 CRIMSON', 175, ly);
+    ctx.fillStyle = BLOCK_META[3].css;
+    ctx.fillText('● B3 VIOLET', 355, ly);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillText('✓ DONE', 525, ly);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(isMaxOutputReached() ? 'MAX OUTPUT REACHED' : `LINKS: ${State.linkPairs.length}`, w - 310, ly);
+  }
+
   function redrawKioskScreen(kiosk) {
     if (!kiosk || !kiosk.canvas || !kiosk.texture) return;
     const ctx = kiosk.canvas.getContext('2d');
@@ -443,7 +588,7 @@ window.GTA7 = window.GTA7 || {};
     );
 
     kiosk.hitRegions = { tabs: [], collectAll: null, rows: [], linkPrimary: null, linkSecondary: null, scrapAll: null };
-    const tabGap = 14;
+    const tabGap = 12;
     const tabW = (w - 76 - tabGap * (KIOSK_TABS.length - 1)) / KIOSK_TABS.length;
     const tabY = 124;
     const tabH = 56;
@@ -457,14 +602,16 @@ window.GTA7 = window.GTA7 || {};
       ctx.lineWidth = 3;
       ctx.strokeRect(tx, tabY, tabW, tabH);
       ctx.fillStyle = active ? '#05101f' : '#94a3b8';
-      ctx.font = 'bold 24px monospace';
-      ctx.fillText(tab, tx + tabW * 0.25, tabY + 37);
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(tab, tx + tabW * 0.22, tabY + 37);
       kiosk.hitRegions.tabs.push({ tab, x: tx, y: tabY, bw: tabW, bh: tabH });
     });
 
     const bodyTop = 204;
 
-    if (State.activeTab === 'LOOT') {
+    if (State.activeTab === 'MAP') {
+      drawKioskNetworkMap(ctx, kiosk, bodyTop, w, h, now);
+    } else if (State.activeTab === 'LOOT') {
       const allBtn = { x: w - 300, y: bodyTop, bw: 262, bh: 62 };
       kiosk.hitRegions.collectAll = allBtn;
       ctx.fillStyle = kiosk.stock.length ? '#22c55e' : '#1e293b';
@@ -480,7 +627,7 @@ window.GTA7 = window.GTA7 || {};
       if (!kiosk.stock.length) {
         ctx.fillStyle = '#4ade80';
         ctx.font = 'bold 30px monospace';
-        ctx.fillText('DEPLETED — LINK BLOCK FOR RESTOCK', 38, bodyTop + 130);
+        ctx.fillText('DONE — LINK BLOCK FOR RESTOCK', 38, bodyTop + 130);
       } else {
         const startY = bodyTop + 82;
         const rowH = 82;
@@ -742,22 +889,7 @@ window.GTA7 = window.GTA7 || {};
     const staleTextBtn = document.getElementById('bank-hud-btn');
     if (staleTextBtn) staleTextBtn.remove();
 
-    const S = GTA7.State || {};
-    S.mapPins = S.mapPins || [];
     CFG.storageRooms.forEach((room, rIdx) => {
-      const meta = BLOCK_META[room.block] || BLOCK_META[1];
-      if (!S.mapPins.some((pin) => pin.id === room.id)) {
-        S.mapPins.push({
-          id: room.id,
-          label: `[B${room.block}] ${room.name}`,
-          x: room.x,
-          z: room.z,
-          icon: room.icon || 'scroll',
-          category: 'storage',
-          color: meta.css,
-          block: room.block
-        });
-      }
       const stock = buildInitialStockForRoom(room, rIdx);
       const kiosk = createLargeKiosk(room, stock);
       scene.add(kiosk.group);
@@ -984,7 +1116,7 @@ window.GTA7 = window.GTA7 || {};
         }).join('')
       : `<div style="padding:8px;border:1px dashed #4ade80;border-radius:8px;font-size:11px;"><b>BASE BUILDER LOCKED</b><br>Stand inside the Pip-Boy kiosk plot (${CFG.pipBoySquare.x}, ${CFG.pipBoySquare.z}). ${Number.isFinite(plotDist) ? `Distance: ${plotDist}m` : ''}</div>`;
 
-    el.innerHTML = `<div style="position:sticky;top:-12px;background:rgba(4,24,14,0.98);padding:4px 0 8px;border-bottom:1px solid #4ade80;margin-bottom:8px;z-index:2;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong style="font-size:11px;">PIP-BOY • ${isMaxOutputReached() ? 'MAX OUTPUT' : `SCRAP ${totalScrap}`}</strong><div style="display:flex;gap:5px;"><button data-pb-tab="SCRAP" style="padding:3px 7px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;font-size:10px;">BANK</button><button data-pb-tab="BUILD" style="padding:3px 7px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;font-size:10px;">BUILD</button><button data-pb-close="1" style="padding:3px 7px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;font-size:10px;">✕</button></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">${blockLines}</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${partsHtml}</div></div>${State.pipBoyTab === 'BUILD' ? buildHtml : `<div style="margin-bottom:6px;"><button id="pb-scrap-all" style="padding:5px 9px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;font-size:10px;">SCRAP ALL BANKED</button></div>${bankHtml}`}`;
+    el.innerHTML = `<div style="position:sticky;top:-12px;background:rgba(4,24,14,0.98);padding:4px 0 8px;border-bottom:1px solid #4ade80;margin-bottom:8px;z-index:2;"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong style="font-size:11px;">PIP-BOY • ${isMaxOutputReached() ? 'MAX OUTPUT' : `SCRAP ${totalScrap}`}</strong><div style="display:flex;gap:5px;"><button data-pb-tab="SCRAP" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'SCRAP' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'SCRAP' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;">BANK</button><button data-pb-tab="BUILD" style="padding:3px 7px;cursor:pointer;background:${State.pipBoyTab === 'BUILD' ? '#22c55e' : '#14532d'};color:${State.pipBoyTab === 'BUILD' ? '#052e16' : '#fff'};border:1px solid #4ade80;border-radius:6px;font-size:10px;">BUILD</button><button data-pb-close="1" style="padding:3px 7px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;font-size:10px;">✕</button></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">${blockLines}</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${partsHtml}</div></div>${State.pipBoyTab === 'BUILD' ? buildHtml : `<div style="margin-bottom:6px;"><button id="pb-scrap-all" style="padding:5px 9px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;font-size:10px;">SCRAP ALL BANKED</button></div>${bankHtml}`}`;
 
     el.querySelectorAll('[data-pb-tab]').forEach((b) => { b.onclick = () => { State.pipBoyTab = b.getAttribute('data-pb-tab'); renderPipBoy(); }; });
     el.querySelectorAll('[data-bank-drop]').forEach((b) => { b.onclick = () => dropBankItemAt(parseInt(b.getAttribute('data-bank-drop'), 10)); });
@@ -1158,6 +1290,11 @@ window.GTA7 = window.GTA7 || {};
 
     if (State.pendingLink && now >= State.pendingLink.finishAtMs) completePendingLink();
     else if (State.pendingLink && State.activeTab === 'LINK') redrawAllKiosks();
+
+    if (State.activeTab === 'MAP' && now - State.lastMapRedrawMs > 120) {
+      State.lastMapRedrawMs = now;
+      redrawAllKiosks();
+    }
 
     processLinkedBlockRestocks(now);
 
