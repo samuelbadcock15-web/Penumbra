@@ -494,34 +494,6 @@ window.GTA7 = window.GTA7 || {};
     if (anyRestocked) redrawAllKiosks();
   }
 
-  function getZoneBounds(blockId) {
-    const rooms = CFG.storageRooms.filter((r) => r.block === blockId);
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const r of rooms) {
-      if (r.x < minX) minX = r.x;
-      if (r.x > maxX) maxX = r.x;
-      if (r.z < minZ) minZ = r.z;
-      if (r.z > maxZ) maxZ = r.z;
-    }
-    const pad = blockId === 3 ? 340 : 260;
-    return {
-      minX: minX - pad,
-      maxX: maxX + pad,
-      minZ: minZ - pad,
-      maxZ: maxZ + pad
-    };
-  }
-
-  function projectZoneToMap(x, z, box, bounds) {
-    const spanX = Math.max(1, bounds.maxX - bounds.minX);
-    const spanZ = Math.max(1, bounds.maxZ - bounds.minZ);
-    const pad = 34;
-    return {
-      mx: box.x + pad + ((x - bounds.minX) / spanX) * (box.w - pad * 2),
-      my: box.y + pad + ((z - bounds.minZ) / spanZ) * (box.h - pad * 2)
-    };
-  }
-
   function getNextZoneTarget(blockId) {
     const meta = BLOCK_META[blockId] || BLOCK_META[1];
     const nextRooms = CFG.storageRooms.filter((r) => r.block === meta.nextBlock);
@@ -537,185 +509,152 @@ window.GTA7 = window.GTA7 || {};
     const meta = BLOCK_META[blockId] || BLOCK_META[1];
     const zoneRooms = CFG.storageRooms.filter((r) => r.block === blockId);
     const zoneIds = new Set(zoneRooms.map((r) => r.id));
-    const bounds = getZoneBounds(blockId);
+    const S = GTA7.State;
+    const pPos = getPlayerXZ(S) || { x: kiosk.x, z: kiosk.z };
+    const viewRadius = blockId === 3 ? 1350 : 720;
+    const cx = mapBox.x + mapBox.w / 2;
+    const cy = mapBox.y + mapBox.h / 2;
+    const maxR = Math.min(mapBox.w, mapBox.h) * 0.44;
+    const scale = maxR / viewRadius;
     const phase = (now * 0.0024) % 1;
     const pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
+    ctx.clip();
+
     ctx.fillStyle = '#030b16';
     ctx.fillRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
-    ctx.strokeStyle = meta.css;
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
 
-    // Fine sector grid + coordinate ticks
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    // Live scrolling radar grid centered on the player
+    const gridStep = 180 * scale;
+    const offX = ((-pPos.x * scale) % gridStep + gridStep) % gridStep;
+    const offY = ((-pPos.z * scale) % gridStep + gridStep) % gridStep;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
     ctx.lineWidth = 1.5;
-    for (let g = 1; g < 6; g++) {
-      const gx = mapBox.x + (mapBox.w / 6) * g;
+    for (let gx = mapBox.x + offX; gx < mapBox.x + mapBox.w; gx += gridStep) {
+      ctx.beginPath(); ctx.moveTo(gx, mapBox.y); ctx.lineTo(gx, mapBox.y + mapBox.h); ctx.stroke();
+    }
+    for (let gy = mapBox.y + offY; gy < mapBox.y + mapBox.h; gy += gridStep) {
+      ctx.beginPath(); ctx.moveTo(mapBox.x, gy); ctx.lineTo(mapBox.x + mapBox.w, gy); ctx.stroke();
+    }
+
+    // Radar range rings
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1.5;
+    for (const frac of [0.35, 0.7, 1]) {
       ctx.beginPath();
-      ctx.moveTo(gx, mapBox.y);
-      ctx.lineTo(gx, mapBox.y + mapBox.h);
+      ctx.arc(cx, cy, maxR * frac, 0, Math.PI * 2);
       ctx.stroke();
     }
-    for (let g = 1; g < 4; g++) {
-      const gy = mapBox.y + (mapBox.h / 4) * g;
-      ctx.beginPath();
-      ctx.moveTo(mapBox.x, gy);
-      ctx.lineTo(mapBox.x + mapBox.w, gy);
-      ctx.stroke();
-    }
 
-    // Zone-specific terrain hints so the player can read the local sector
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
-    ctx.font = 'bold 16px monospace';
-    if (blockId === 1) {
-      ctx.fillText('SECTOR: DOWNTOWN GRID / ARCHIVES', mapBox.x + 14, mapBox.y + 26);
-    } else if (blockId === 2) {
-      ctx.fillText('SECTOR: BRIDGE SPAN / CASINO RIDGE', mapBox.x + 14, mapBox.y + 26);
-    } else {
-      ctx.fillText('SECTOR: DEEP SEA / QUADS & JET-SKIS', mapBox.x + 14, mapBox.y + 26);
-    }
+    const toScreen = (wx, wz) => ({
+      x: cx + (wx - pPos.x) * scale,
+      y: cy + (wz - pPos.z) * scale
+    });
 
-    const posById = new Map();
-    for (const room of zoneRooms) {
-      posById.set(room.id, { room, pt: projectZoneToMap(room.x, room.z, mapBox, bounds) });
-    }
-
-    // Only draw links inside THIS zone's network
+    // Zone-scoped link lines and animated pulses
     for (const key of State.linkPairs) {
       const [aId, bId] = key.split('::');
       if (!zoneIds.has(aId) || !zoneIds.has(bId)) continue;
-      const a = posById.get(aId);
-      const b = posById.get(bId);
-      if (!a || !b) continue;
+      const aRoom = getRoomMeta(aId);
+      const bRoom = getRoomMeta(bId);
+      if (!aRoom || !bRoom) continue;
+      const a = toScreen(aRoom.x, aRoom.z);
+      const b = toScreen(bRoom.x, bRoom.z);
 
-      ctx.save();
       ctx.strokeStyle = meta.css;
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(a.pt.mx, a.pt.my);
-      ctx.lineTo(b.pt.mx, b.pt.my);
-      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
 
-      const px = a.pt.mx + (b.pt.mx - a.pt.mx) * phase;
-      const py = a.pt.my + (b.pt.my - a.pt.my) * phase;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(px, py, 6, 0, Math.PI * 2);
+      ctx.arc(a.x + (b.x - a.x) * phase, a.y + (b.y - a.y) * phase, 5.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
 
-    // Pending link line if both nodes belong to this zone
     if (State.pendingLink && zoneIds.has(State.pendingLink.fromId) && zoneIds.has(State.pendingLink.toId)) {
-      const a = posById.get(State.pendingLink.fromId);
-      const b = posById.get(State.pendingLink.toId);
-      if (a && b) {
+      const aRoom = getRoomMeta(State.pendingLink.fromId);
+      const bRoom = getRoomMeta(State.pendingLink.toId);
+      if (aRoom && bRoom) {
+        const a = toScreen(aRoom.x, aRoom.z);
+        const b = toScreen(bRoom.x, bRoom.z);
         ctx.save();
         ctx.setLineDash([12, 10]);
         ctx.lineDashOffset = -(now * 0.04);
         ctx.strokeStyle = '#facc15';
         ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(a.pt.mx, a.pt.my);
-        ctx.lineTo(b.pt.mx, b.pt.my);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         ctx.restore();
       }
     }
 
-    // Player live marker inside this zone
-    const pPos = getPlayerXZ(GTA7.State);
-    if (pPos) {
-      const pPt = projectZoneToMap(pPos.x, pPos.z, mapBox, bounds);
-      const clampedX = Math.max(mapBox.x + 12, Math.min(mapBox.x + mapBox.w - 12, pPt.mx));
-      const clampedY = Math.max(mapBox.y + 12, Math.min(mapBox.y + mapBox.h - 12, pPt.my));
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.moveTo(clampedX, clampedY - 9);
-      ctx.lineTo(clampedX + 7, clampedY + 7);
-      ctx.lineTo(clampedX - 7, clampedY + 7);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Directional vector toward the next zone so players know how to reach it
-    const nextZone = getNextZoneTarget(blockId);
-    if (nextZone) {
-      const dx = nextZone.x - kiosk.x;
-      const dz = nextZone.z - kiosk.z;
-      const angle = Math.atan2(dz, dx);
-      const dist = Math.round(Math.hypot(dx, dz));
-      const compassX = mapBox.x + mapBox.w - 135;
-      const compassY = mapBox.y + 34;
-
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-      ctx.fillRect(compassX - 115, compassY - 22, 235, 42);
-      ctx.strokeStyle = BLOCK_META[nextZone.block].css;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(compassX - 115, compassY - 22, 235, 42);
-
-      const ax = compassX - 90 + Math.cos(angle) * 11;
-      const ay = compassY - 1 + Math.sin(angle) * 11;
-      ctx.strokeStyle = BLOCK_META[nextZone.block].css;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(compassX - 90, compassY - 1);
-      ctx.lineTo(ax, ay);
-      ctx.stroke();
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 14px monospace';
-      ctx.fillText(`NEXT: ${nextZone.label} (${dist}m)`, compassX - 70, compassY + 4);
-    }
-
     const supplyIds = getSupplyLineNodeIds(blockId);
     for (const room of zoneRooms) {
-      const entry = posById.get(room.id);
-      if (!entry) continue;
-      const { mx, my } = entry.pt;
-      const liveKiosk = State.kiosks.find((k) => k.roomId === room.id);
-      const slotsLeft = liveKiosk ? liveKiosk.stock.length : 0;
-      const isDone = slotsLeft === 0;
-      const onSupplyLine = supplyIds.has(room.id);
-      const isOrigin = State.linkOriginRoomId === room.id;
-      const isCurrent = room.id === kiosk.roomId;
+      const pt = toScreen(room.x, room.z);
+      const dx = pt.x - cx;
+      const dy = pt.y - cy;
+      const distPx = Math.hypot(dx, dy);
+      const clamped = distPx > maxR ? { x: cx + (dx / distPx) * maxR, y: cy + (dy / distPx) * maxR } : pt;
+      const live = State.kiosks.find((k) => k.roomId === room.id);
+      const slotsLeft = live ? live.stock.length : 0;
 
-      if (onSupplyLine || isOrigin) {
-        ctx.strokeStyle = isOrigin ? '#facc15' : meta.css;
+      if (supplyIds.has(room.id) || State.linkOriginRoomId === room.id) {
+        ctx.strokeStyle = State.linkOriginRoomId === room.id ? '#facc15' : meta.css;
         ctx.globalAlpha = 0.35 + pulse * 0.4;
         ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(mx, my, 20 + pulse * 6, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(clamped.x, clamped.y, 19 + pulse * 5, 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = 1;
       }
 
-      ctx.fillStyle = isDone ? '#052e16' : '#0f172a';
-      ctx.strokeStyle = isOrigin ? '#facc15' : meta.css;
-      ctx.lineWidth = isCurrent ? 5 : 3.5;
-      ctx.beginPath();
-      ctx.arc(mx, my, 15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.fillStyle = slotsLeft === 0 ? '#052e16' : '#0f172a';
+      ctx.strokeStyle = room.id === kiosk.roomId ? '#ffffff' : meta.css;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(clamped.x, clamped.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-      ctx.fillStyle = isDone ? '#4ade80' : '#f8fafc';
-      ctx.font = 'bold 15px monospace';
-      ctx.fillText(`${room.name.split(' ')[0]} (${slotsLeft}/${meta.maxStockCap})`, mx + 20, my + 5);
+      ctx.fillStyle = slotsLeft === 0 ? '#4ade80' : '#f8fafc';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`${room.name.split(' ')[0]} (${slotsLeft}/${meta.maxStockCap})`, clamped.x + 18, clamped.y + 5);
     }
 
-    // Bottom legend: THIS zone's status + how many total networks are fully connected
+    // Centered live player reticle
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    ctx.strokeStyle = meta.css;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(mapBox.x, mapBox.y, mapBox.w, mapBox.h);
+
+    const nextZone = getNextZoneTarget(blockId);
     const completedNets = getCompletedNetworksCount();
     const ly = mapBox.y + mapBox.h + 46;
-    ctx.font = 'bold 19px monospace';
+    ctx.font = 'bold 18px monospace';
     ctx.fillStyle = meta.css;
-    ctx.fillText(`ZONE ${blockId} ONLY • ${isBlockNetworkFull(blockId) ? 'FULL' : 'ACTIVE'}`, 38, ly);
-    ctx.fillStyle = completedNets === 3 ? '#4ade80' : '#facc15';
     ctx.fillText(
-      completedNets === 3 ? 'MAX OUTPUT REACHED (3/3 GRIDS)' : `FULL GRIDS: ${completedNets}/3`,
-      w - 375,
+      nextZone
+        ? `NEXT: ${nextZone.label} (${Math.round(Math.hypot(nextZone.x - pPos.x, nextZone.z - pPos.z))}m)`
+        : `ZONE ${blockId}`,
+      38,
       ly
     );
+    ctx.fillStyle = completedNets === 3 ? '#4ade80' : '#facc15';
+    ctx.fillText(completedNets === 3 ? 'MAX OUTPUT (3/3)' : `FULL GRIDS: ${completedNets}/3`, w - 290, ly);
+  }
+
+  function findMinimapCanvases() {
+    const ids = ['radar-canvas', 'world-map-canvas', 'map-canvas', 'minimap-canvas'];
+    const found = new Set(ids.map((id) => document.getElementById(id)).filter(Boolean));
+    for (const c of document.querySelectorAll('canvas')) {
+      if (c.closest && (c.closest('#gta7-pc-dash-icons') || c.closest('#gta7-mobile-dash-icons'))) continue;
+      const r = c.getBoundingClientRect();
+      if (r.width >= 90 && r.width <= 260 && r.height >= 90 && r.height <= 260 && r.left < 320 && r.bottom > window.innerHeight - 320) {
+        found.add(c);
+      }
+    }
+    return [...found];
   }
 
   function syncMapMarkers() {
@@ -739,9 +678,8 @@ window.GTA7 = window.GTA7 || {};
     }
 
     const pPos = getPlayerXZ(S);
-    for (const id of ['radar-canvas', 'world-map-canvas', 'map-canvas']) {
-      const c = document.getElementById(id);
-      if (!c || !c.getContext) continue;
+    for (const c of findMinimapCanvases()) {
+      if (!c.getContext) continue;
       const ctx = c.getContext('2d');
       const cx = c.width / 2;
       const cy = c.height / 2;
@@ -1623,6 +1561,7 @@ window.GTA7 = window.GTA7 || {};
     isBlockNetworkFull,
     getCompletedNetworksCount,
     isMaxOutputReached,
+    findMinimapCanvases,
     syncMapMarkers,
     redrawAllKiosks,
     startKioskLink,
@@ -1645,6 +1584,7 @@ window.GTA7 = window.GTA7 || {};
       GTA7.updateStreetLife = function () {
         const res = prev.apply(this, arguments);
         tick();
+        syncMapMarkers();
         return res;
       };
     }
