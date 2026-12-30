@@ -172,18 +172,6 @@ window.GTA7 = window.GTA7 || {};
     if (backdrop) backdrop.classList.remove('hidden');
   }
 
-  function triggerSirenToggle(S) {
-    if (typeof GTA7.toggleSiren === 'function') {
-      GTA7.toggleSiren();
-      return;
-    }
-    if (S) S.sirenActive = !S.sirenActive;
-    if (GTA7.Audio && typeof GTA7.Audio.playSiren === 'function') {
-      GTA7.Audio.playSiren();
-    }
-    toast(S && S.sirenActive ? 'SIREN ON' : 'SIREN OFF');
-  }
-
   function getCarryWeight() {
     return State.inventory.reduce((sum, item) => sum + (item.weight || 0), 0);
   }
@@ -625,17 +613,19 @@ window.GTA7 = window.GTA7 || {};
     const r = findPcDashBounds();
     const cx = r ? r.left + r.width / 2 : window.innerWidth - 102;
     const cy = r ? r.top + r.height / 2 : window.innerHeight - 102;
-    const arcRadius = r ? Math.max(66, r.width * 0.56) : 72;
+    const baseRadius = r ? Math.max(r.width, r.height) * 0.5 : 64;
+    const arcRadius = baseRadius + 22;
     const size = 28;
 
+    if (sirenBtn) sirenBtn.style.display = 'none';
+
     if (inCar) {
-      placeAtPolar(sirenBtn, cx, cy, arcRadius, -125, size);
+      placeAtPolar(penBtn, cx, cy, arcRadius, -142, size);
       return;
     }
 
-    // Curve along the upper-left (W-A) rim of the dash
-    placeAtPolar(pipBtn, cx, cy, arcRadius, -144, size);
-    placeAtPolar(penBtn, cx, cy, arcRadius, -112, size);
+    placeAtPolar(pipBtn, cx, cy, arcRadius, -162, size);
+    placeAtPolar(penBtn, cx, cy, arcRadius, -124, size);
   }
 
   function findMobileRecycleButton() {
@@ -734,11 +724,9 @@ window.GTA7 = window.GTA7 || {};
       const sirenBtn = document.createElement('button');
       sirenBtn.id = 'pc-siren-icon-btn';
       sirenBtn.type = 'button';
-      sirenBtn.title = 'Siren [H]';
-      sirenBtn.setAttribute('aria-label', 'Siren');
+      sirenBtn.setAttribute('aria-hidden', 'true');
       sirenBtn.innerHTML = SIREN_ICON_SVG;
-      sirenBtn.style.cssText = `${baseStyle}background:rgba(36,10,18,0.92);border:1.5px solid #f43f5e;color:#fda4af;display:none;`;
-      sirenBtn.onclick = () => triggerSirenToggle(GTA7.State);
+      sirenBtn.style.cssText = `${baseStyle}display:none;`;
 
       wrap.append(pipBtn, penBtn, sirenBtn);
       root.appendChild(wrap);
@@ -783,8 +771,8 @@ window.GTA7 = window.GTA7 || {};
     if (State.pcClusterEl) {
       State.pcClusterEl.wrap.style.display = mobile ? 'none' : 'block';
       State.pcClusterEl.pipBtn.style.display = inCar ? 'none' : 'flex';
-      State.pcClusterEl.penBtn.style.display = inCar ? 'none' : 'flex';
-      State.pcClusterEl.sirenBtn.style.display = inCar ? 'flex' : 'none';
+      State.pcClusterEl.penBtn.style.display = 'flex';
+      State.pcClusterEl.sirenBtn.style.display = 'none';
       positionPcArcIcons(inCar);
     }
 
@@ -987,7 +975,7 @@ window.GTA7 = window.GTA7 || {};
       if (k === 'b' && !isPlayerInVehicle(GTA7.State)) {
         State.pipBoyOpen = !State.pipBoyOpen;
         renderPipBoy();
-      } else if (k === 'p' && !isPlayerInVehicle(GTA7.State)) {
+      } else if (k === 'p') {
         openPenumbraDash();
       }
     });
