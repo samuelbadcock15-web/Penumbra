@@ -754,17 +754,50 @@ window.GTA7 = window.GTA7 || {};
       );
     }
 
+    function findNearestEntityDistAlongRay(startX, startY, startZ, aimNDC) {
+      const cam = S.camera;
+      if (!cam || !window.THREE) return null;
+
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(new THREE.Vector2(aimNDC.ndcX, aimNDC.ndcY), cam);
+      const ray = raycaster.ray;
+      const tmp = new THREE.Vector3();
+
+      let closestEntityDist = null;
+      const pools = [S.cops, S.pedestrians];
+      for (const list of pools) {
+        if (!Array.isArray(list)) continue;
+        for (const ent of list) {
+          if (!ent || ent.state === 'injured' || ent.state === 'faded' || ent.state === 'dead' || ent.state === 'in_car') continue;
+          const ex = ent.x ?? (ent.mesh && ent.mesh.position.x);
+          const ez = ent.z ?? (ent.mesh && ent.mesh.position.z);
+          if (typeof ex !== 'number' || typeof ez !== 'number') continue;
+          const ey = (ent.y ?? (ent.mesh && ent.mesh.position.y) ?? 0) + (ent.isDog ? 0.9 : 2.2);
+          tmp.set(ex, ey, ez);
+
+          const distToRay = ray.distanceToPoint(tmp);
+          if (distToRay <= (ent.radius || 1.8) + 2.2) {
+            const d = Math.hypot(ex - startX, ey - startY, ez - startZ);
+            if (closestEntityDist === null || d < closestEntityDist) {
+              closestEntityDist = d;
+            }
+          }
+        }
+      }
+      return closestEntityDist;
+    }
+
     function evaluateAimRange(clientX, clientY) {
       const p = S.player;
       const specs = GTA7.WEAPON_SPECS;
       if (!p || !specs || !specs[p.currentWeapon] || p.currentWeapon === 'fists') {
-        return { outOfRange: false, aimNDC: null };
+        return { outOfRange: false, aimNDC: null, distance: null, maxRange: null };
       }
       const cfg = specs[p.currentWeapon];
       const canvas = getCanvasEl();
-      if (!canvas) return { outOfRange: false, aimNDC: null };
+      if (!canvas) return { outOfRange: false, aimNDC: null, distance: null, maxRange: cfg.maxRange };
       const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return { outOfRange: false, aimNDC: null };
+      if (!rect.width || !rect.height) return { outOfRange: false, aimNDC: null, distance: null, maxRange: cfg.maxRange };
 
       const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
       const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -774,13 +807,19 @@ window.GTA7 = window.GTA7 || {};
       const startY = (p.y || 0) + 3.1;
       const startZ = (p.z || 0) + Math.cos(p.yaw || 0) * 1.4;
 
-      const dist = typeof GTA7.getAimDistanceFromClick === 'function'
+      let dist = typeof GTA7.getAimDistanceFromClick === 'function'
         ? GTA7.getAimDistanceFromClick(startX, startY, startZ, aimNDC)
         : null;
 
+      if (dist === null) {
+        dist = findNearestEntityDistAlongRay(startX, startY, startZ, aimNDC);
+      }
+
       return {
         outOfRange: dist !== null && dist > cfg.maxRange,
-        aimNDC
+        aimNDC,
+        distance: dist,
+        maxRange: cfg.maxRange
       };
     }
 
