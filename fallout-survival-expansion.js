@@ -15,7 +15,7 @@ window.GTA7 = window.GTA7 || {};
       { id: 'salvage_depot_2', name: 'SALVAGE ANNEX SOUTH', x: -145, z: 135, icon: 'scroll' }
     ],
     pipBoySquare: { x: -80, z: 95, radius: 10 },
-    kioskInteractRadius: 24,
+    kioskInteractRadius: 28,
     fogSpreadSpeed: 0.004,
     fogMaxDensity: 0.022,
     turretRange: 85,
@@ -77,12 +77,13 @@ window.GTA7 = window.GTA7 || {};
 
   const State = {
     carryWeightMax: CFG.carryWeightMax,
-    inventory: [], // Active carry bag (capped at 100 weight)
-    savedBank: [], // Persistent saved item bank for later scrapping/building
+    inventory: [],
+    savedBank: [],
     components: { ...DEFAULT_COMPONENTS },
-    kiosks: [], // { roomId, name, x, z, mesh, stock }
+    kiosks: [],
     activeKioskRoomId: null,
-    kioskOpen: false,
+    kioskDocked: true,
+    kioskDismissedRoomId: null,
     pipBoyPickedUp: false,
     pipBoyBeacon: null,
     pipBoyWristMesh: null,
@@ -101,7 +102,7 @@ window.GTA7 = window.GTA7 || {};
     builtRooms: false,
     uiBound: false,
     lastTickMs: 0,
-    lastKioskPromptAt: 0
+    lastRenderedKey: ''
   };
 
   function saveBankToStorage() {
@@ -142,12 +143,11 @@ window.GTA7 = window.GTA7 || {};
 
   function toast(text) {
     const el = document.getElementById('prompt-banner');
-    if (el) {
-      el.textContent = text;
-      el.classList.remove('hidden');
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => el.classList.add('hidden'), 2200);
-    }
+    if (!el) return;
+    el.textContent = text;
+    el.classList.remove('hidden');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.add('hidden'), 2000);
   }
 
   function makeItemInstance(item) {
@@ -167,19 +167,19 @@ window.GTA7 = window.GTA7 || {};
     if (!kiosk || !kiosk.stock[index]) return;
     const [picked] = kiosk.stock.splice(index, 1);
 
-    // Always bank the item for later; also mirror into carry bag while under 100 WT
     depositItemToBank(picked);
     const curWt = getCarryWeight();
     if (curWt + (picked.weight || 0) <= State.carryWeightMax) {
       State.inventory.push(makeItemInstance(picked));
       toast(`BANKED +${picked.name} (${getCarryWeight()}/${State.carryWeightMax} WT)`);
     } else {
-      toast(`BANKED +${picked.name} (Carry bag full — saved in Bank)`);
+      toast(`BANKED +${picked.name} (Carry full — saved in Bank)`);
     }
 
     const p = GTA7.State && GTA7.State.player;
     if (p) p.carryWeight = getCarryWeight();
-    renderKioskModal();
+    State.lastRenderedKey = '';
+    renderLiveKioskDock();
     renderPipBoy();
   }
 
@@ -199,7 +199,8 @@ window.GTA7 = window.GTA7 || {};
     const p = GTA7.State && GTA7.State.player;
     if (p) p.carryWeight = getCarryWeight();
     toast(`COLLECTED ALL (${count}) INTO ITEM BANK`);
-    renderKioskModal();
+    State.lastRenderedKey = '';
+    renderLiveKioskDock();
     renderPipBoy();
   }
 
@@ -253,12 +254,12 @@ window.GTA7 = window.GTA7 || {};
     return true;
   }
 
-  function createKioskMesh(name) {
+  function createLargeKioskMesh(name) {
     const g = new THREE.Group();
     g.name = `lootKiosk_${name}`;
 
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(3.2, 4.2, 32),
+      new THREE.RingGeometry(5.5, 7.2, 36),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
@@ -267,25 +268,31 @@ window.GTA7 = window.GTA7 || {};
     g.add(ring);
 
     const base = new THREE.Mesh(
-      new THREE.BoxGeometry(3.2, 4.6, 1.8),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.35 })
+      new THREE.BoxGeometry(5.4, 7.6, 2.8),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.3 })
     );
-    base.position.y = 2.3;
+    base.position.y = 3.8;
+
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(4.7, 4.4, 0.35),
+      new THREE.MeshBasicMaterial({ color: 0x0284c7 })
+    );
+    frame.position.set(0, 4.8, 1.42);
 
     const screen = new THREE.Mesh(
-      new THREE.BoxGeometry(2.5, 2.2, 0.25),
+      new THREE.BoxGeometry(4.2, 3.8, 0.4),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
-    screen.position.set(0, 2.8, 0.92);
+    screen.position.set(0, 4.8, 1.52);
 
     const beacon = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.75, 0),
+      new THREE.OctahedronGeometry(1.35, 0),
       new THREE.MeshBasicMaterial({ color: 0xfacc15 })
     );
-    beacon.position.y = 5.8;
+    beacon.position.y = 9.4;
     g.userData.beacon = beacon;
 
-    g.add(base, screen, beacon);
+    g.add(base, frame, screen, beacon);
     return g;
   }
 
@@ -308,7 +315,7 @@ window.GTA7 = window.GTA7 || {};
         });
       }
 
-      const mesh = createKioskMesh(room.id);
+      const mesh = createLargeKioskMesh(room.id);
       mesh.position.set(room.x, 0, room.z);
       scene.add(mesh);
 
@@ -328,26 +335,26 @@ window.GTA7 = window.GTA7 || {};
     });
   }
 
-  function ensureKioskModal() {
+  function ensureLiveKioskDock() {
     if (State.kioskEl) return State.kioskEl;
-    const el = document.createElement('div');
-    el.id = 'gta7-loot-kiosk-modal';
+    const el = document.createElement('aside');
+    el.id = 'gta7-live-kiosk-dock';
     el.style.cssText = [
       'position:fixed',
-      'left:50%',
-      'top:50%',
-      'transform:translate(-50%,-50%)',
-      'width:min(560px,94vw)',
-      'max-height:80vh',
+      'right:18px',
+      'top:110px',
+      'width:min(380px,42vw)',
+      'max-height:calc(100vh - 250px)',
       'overflow:auto',
-      'background:rgba(9,15,28,0.97)',
+      'background:rgba(7,14,26,0.88)',
       'border:2px solid #38bdf8',
-      'box-shadow:0 0 34px rgba(56,189,248,0.35)',
+      'box-shadow:0 0 24px rgba(56,189,248,0.28)',
       'color:#e0f2fe',
       'font-family:monospace',
       'border-radius:12px',
-      'padding:14px',
-      'z-index:1250',
+      'padding:12px',
+      'z-index:260',
+      'pointer-events:auto',
       'display:none'
     ].join(';');
     document.body.appendChild(el);
@@ -355,57 +362,48 @@ window.GTA7 = window.GTA7 || {};
     return el;
   }
 
-  function openKioskModal(roomId) {
-    State.activeKioskRoomId = roomId;
-    State.kioskOpen = true;
-    State.pipBoyOpen = false;
-    renderPipBoy();
-    renderKioskModal();
-  }
-
-  function closeKioskModal() {
-    State.kioskOpen = false;
-    renderKioskModal();
-  }
-
-  function renderKioskModal() {
-    const el = ensureKioskModal();
+  function renderLiveKioskDock() {
+    const el = ensureLiveKioskDock();
     const kiosk = State.kiosks.find((k) => k.roomId === State.activeKioskRoomId);
-    if (!State.kioskOpen || !kiosk) {
+    if (!State.kioskDocked || !kiosk) {
       el.style.display = 'none';
+      State.lastRenderedKey = '';
       return;
     }
+
+    const renderKey = `${kiosk.roomId}:${kiosk.stock.length}:${State.savedBank.length}:${getCarryWeight()}`;
+    if (el.style.display === 'block' && State.lastRenderedKey === renderKey) return;
+    State.lastRenderedKey = renderKey;
     el.style.display = 'block';
 
     const rows = kiosk.stock.length
       ? kiosk.stock
           .map(
             (item, idx) => `
-              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;border-bottom:1px solid rgba(56,189,248,0.22);font-size:12px;">
-                <div>
-                  <b>${item.name}</b>
-                  <span style="color:#94a3b8;">(${item.weight} WT)</span>
-                </div>
-                <button data-kiosk-take="${idx}" style="background:#0284c7;color:#f8fafc;border:1px solid #7dd3fc;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:800;">
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 2px;border-bottom:1px solid rgba(56,189,248,0.2);font-size:11px;">
+                <span><b>${item.name}</b> <span style="color:#94a3b8;">(${item.weight} WT)</span></span>
+                <button data-kiosk-take="${idx}" style="background:#0284c7;color:#f8fafc;border:1px solid #7dd3fc;border-radius:6px;padding:3px 9px;cursor:pointer;font-weight:800;">
                   COLLECT
                 </button>
               </div>
             `
           )
           .join('')
-      : '<div style="padding:12px 0;color:#94a3b8;font-size:12px;">Kiosk empty — all items moved to your Saved Item Bank.</div>';
+      : '<div style="padding:8px 0;color:#94a3b8;font-size:11px;">Stock banked — press [B] to scrap or build.</div>';
 
     el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #38bdf8;padding-bottom:8px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:1px solid #38bdf8;padding-bottom:7px;margin-bottom:8px;">
         <div>
-          <strong style="color:#38bdf8;">${kiosk.name} — LOOT KIOSK</strong>
-          <div style="font-size:11px;color:#94a3b8;">Bank: ${State.savedBank.length} items • Carry: ${getCarryWeight()}/${State.carryWeightMax} WT</div>
+          <div style="font-size:12px;font-weight:900;color:#38bdf8;">${kiosk.name} KIOSK</div>
+          <div style="font-size:10px;color:#94a3b8;">LIVE • Bank: ${State.savedBank.length} • Carry: ${getCarryWeight()}/${State.carryWeightMax} WT</div>
         </div>
-        <div style="display:flex;gap:6px;">
-          <button id="kiosk-collect-all" ${kiosk.stock.length ? '' : 'disabled'} style="background:#22c55e;color:#052e16;border:none;border-radius:6px;padding:5px 10px;cursor:pointer;font-weight:900;">
+        <div style="display:flex;gap:5px;flex-shrink:0;">
+          <button id="kiosk-collect-all" ${kiosk.stock.length ? '' : 'disabled'} style="background:#22c55e;color:#052e16;border:none;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:10px;font-weight:900;">
             COLLECT ALL
           </button>
-          <button id="kiosk-close" style="background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;padding:5px 9px;cursor:pointer;font-weight:800;">✕</button>
+          <button id="kiosk-dock-hide" title="Minimize dock" style="background:#1e293b;color:#e2e8f0;border:1px solid #64748b;border-radius:6px;padding:4px 7px;cursor:pointer;font-size:10px;font-weight:800;">
+            —
+          </button>
         </div>
       </div>
       <div>${rows}</div>
@@ -416,30 +414,36 @@ window.GTA7 = window.GTA7 || {};
     });
     const allBtn = el.querySelector('#kiosk-collect-all');
     if (allBtn) allBtn.onclick = () => collectAllFromKiosk(kiosk.roomId);
-    const closeBtn = el.querySelector('#kiosk-close');
-    if (closeBtn) closeBtn.onclick = closeKioskModal;
+    const hideBtn = el.querySelector('#kiosk-dock-hide');
+    if (hideBtn) {
+      hideBtn.onclick = () => {
+        State.kioskDismissedRoomId = kiosk.roomId;
+        State.kioskDocked = false;
+        renderLiveKioskDock();
+      };
+    }
   }
 
   function ensurePipBoyUi() {
     if (State.pipBoyEl) return State.pipBoyEl;
-    const el = document.createElement('div');
+    const el = document.createElement('aside');
     el.id = 'gta7-pipboy-dash';
     el.style.cssText = [
       'position:fixed',
-      'left:50%',
-      'top:50%',
-      'transform:translate(-50%,-50%)',
-      'width:min(660px,94vw)',
-      'max-height:82vh',
+      'left:18px',
+      'top:145px',
+      'width:min(440px,46vw)',
+      'max-height:calc(100vh - 270px)',
       'overflow:auto',
-      'background:rgba(4,24,14,0.96)',
+      'background:rgba(4,24,14,0.92)',
       'border:2px solid #4ade80',
-      'box-shadow:0 0 36px rgba(74,222,128,0.35)',
+      'box-shadow:0 0 28px rgba(74,222,128,0.28)',
       'color:#86efac',
       'font-family:monospace',
       'border-radius:12px',
-      'padding:14px',
-      'z-index:1200',
+      'padding:12px',
+      'z-index:265',
+      'pointer-events:auto',
       'display:none'
     ].join(';');
     document.body.appendChild(el);
@@ -459,7 +463,7 @@ window.GTA7 = window.GTA7 || {};
     const partsHtml = Object.entries(State.components)
       .map(
         ([k, v]) =>
-          `<span style="padding:3px 7px;border:1px solid #22c55e;border-radius:6px;font-size:11px;">${k.toUpperCase()}: <b>${v}</b></span>`
+          `<span style="padding:2px 6px;border:1px solid #22c55e;border-radius:6px;font-size:10px;">${k.toUpperCase()}: <b>${v}</b></span>`
       )
       .join(' ');
 
@@ -467,16 +471,16 @@ window.GTA7 = window.GTA7 || {};
       ? State.savedBank
           .map(
             (it, idx) =>
-              `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:12px;">
+              `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;">
                 <span>${it.name} (${it.weight} WT)</span>
-                <div style="display:flex;gap:6px;">
-                  <button data-bank-carry="${idx}" style="background:#0f172a;color:#7dd3fc;border:1px solid #38bdf8;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800;">CARRY</button>
-                  <button data-scrap-idx="${idx}" style="background:#14532d;color:#dcfce7;border:1px solid #4ade80;border-radius:6px;padding:3px 9px;cursor:pointer;font-weight:800;">SCRAP</button>
+                <div style="display:flex;gap:5px;">
+                  <button data-bank-carry="${idx}" style="background:#0f172a;color:#7dd3fc;border:1px solid #38bdf8;border-radius:6px;padding:2px 7px;cursor:pointer;font-weight:800;">CARRY</button>
+                  <button data-scrap-idx="${idx}" style="background:#14532d;color:#dcfce7;border:1px solid #4ade80;border-radius:6px;padding:2px 8px;cursor:pointer;font-weight:800;">SCRAP</button>
                 </div>
               </div>`
           )
           .join('')
-      : '<div style="font-size:12px;opacity:0.75;">Saved Item Bank is empty. Open a storage Kiosk to collect items.</div>';
+      : '<div style="font-size:11px;opacity:0.75;">Saved Item Bank is empty. Walk near a Kiosk to collect items.</div>';
 
     const buildHtml = Object.entries(BUILD_BLUEPRINTS)
       .map(([key, bp]) => {
@@ -484,27 +488,27 @@ window.GTA7 = window.GTA7 || {};
           .map(([k, v]) => `${v} ${k}`)
           .join(', ');
         const ok = canAfford(bp.cost);
-        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:12px;">
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(74,222,128,0.2);font-size:11px;">
           <div><b>${bp.label}</b> <span style="opacity:0.8;">(${costText})</span></div>
-          <button data-build-key="${key}" ${ok ? '' : 'disabled'} style="background:${ok ? '#22c55e' : '#1e293b'};color:${ok ? '#052e16' : '#64748b'};border:none;border-radius:6px;padding:5px 11px;cursor:pointer;font-weight:900;">PLACE</button>
+          <button data-build-key="${key}" ${ok ? '' : 'disabled'} style="background:${ok ? '#22c55e' : '#1e293b'};color:${ok ? '#052e16' : '#64748b'};border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:900;">PLACE</button>
         </div>`;
       })
       .join('');
 
     el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #4ade80;padding-bottom:8px;margin-bottom:10px;">
-        <strong>PIP-BOY 3000 • BANK ${State.savedBank.length} • WT ${weight}/${State.carryWeightMax} • FOG ${State.fogCleared ? 'CLEARED' : Math.round(State.fogProgress * 100) + '%'}</strong>
-        <div style="display:flex;gap:6px;">
-          <button data-pb-tab="SCRAP" style="padding:4px 9px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;">BANK / SCRAP</button>
-          <button data-pb-tab="BUILD" style="padding:4px 9px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;">BUILD</button>
-          <button data-pb-close="1" style="padding:4px 9px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;">✕</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #4ade80;padding-bottom:6px;margin-bottom:8px;">
+        <strong style="font-size:11px;">PIP-BOY • BANK ${State.savedBank.length} • WT ${weight}/${State.carryWeightMax}</strong>
+        <div style="display:flex;gap:5px;">
+          <button data-pb-tab="SCRAP" style="padding:3px 7px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;font-size:10px;">BANK</button>
+          <button data-pb-tab="BUILD" style="padding:3px 7px;cursor:pointer;background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:6px;font-size:10px;">BUILD</button>
+          <button data-pb-close="1" style="padding:3px 7px;cursor:pointer;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:6px;font-size:10px;">✕</button>
         </div>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${partsHtml}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">${partsHtml}</div>
       ${
         State.pipBoyTab === 'BUILD'
           ? buildHtml
-          : `<div style="margin-bottom:8px;"><button id="pb-scrap-all" style="padding:5px 10px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;">SCRAP ALL BANKED ITEMS</button></div>${bankHtml}`
+          : `<div style="margin-bottom:6px;"><button id="pb-scrap-all" style="padding:4px 8px;background:#22c55e;color:#052e16;border:none;border-radius:6px;font-weight:900;cursor:pointer;font-size:10px;">SCRAP ALL BANKED</button></div>${bankHtml}`
       }
     `;
 
@@ -526,8 +530,6 @@ window.GTA7 = window.GTA7 || {};
     el.querySelectorAll('[data-build-key]').forEach((b) => {
       b.onclick = () => {
         State.buildMode = b.getAttribute('data-build-key');
-        State.pipBoyOpen = false;
-        renderPipBoy();
         toast(`Click/Tap ground to place ${BUILD_BLUEPRINTS[State.buildMode].label}`);
       };
     });
@@ -549,10 +551,8 @@ window.GTA7 = window.GTA7 || {};
     btn.type = 'button';
     btn.textContent = '🎒 BANK / PIP-BOY [B]';
     btn.style.cssText =
-      'position:fixed;bottom:92px;right:20px;background:rgba(4,24,14,0.92);border:1px solid #4ade80;color:#4ade80;padding:6px 12px;border-radius:8px;font-family:monospace;font-size:12px;font-weight:900;z-index:25;cursor:pointer;';
+      'position:fixed;bottom:92px;right:20px;background:rgba(4,24,14,0.92);border:1px solid #4ade80;color:#4ade80;padding:6px 12px;border-radius:8px;font-family:monospace;font-size:12px;font-weight:900;z-index:260;cursor:pointer;';
     btn.onclick = () => {
-      State.kioskOpen = false;
-      renderKioskModal();
       State.pipBoyOpen = !State.pipBoyOpen;
       renderPipBoy();
     };
@@ -697,7 +697,10 @@ window.GTA7 = window.GTA7 || {};
     window.addEventListener('pointerdown', (e) => {
       const S = GTA7.State;
       const p = S && S.player;
-      if (!S || !p || State.kioskOpen || State.pipBoyOpen) return;
+      if (!S || !p) return;
+      if (e.target && e.target.closest && (e.target.closest('#gta7-live-kiosk-dock') || e.target.closest('#gta7-pipboy-dash') || e.target.closest('#bank-hud-btn'))) {
+        return;
+      }
 
       if (State.buildMode && S.scene && S.camera && window.THREE) {
         const canvas = document.querySelector('canvas');
@@ -724,8 +727,6 @@ window.GTA7 = window.GTA7 || {};
 
       const key = e.key.toLowerCase();
       if (key === 'b') {
-        State.kioskOpen = false;
-        renderKioskModal();
         State.pipBoyOpen = !State.pipBoyOpen;
         renderPipBoy();
         return;
@@ -734,14 +735,13 @@ window.GTA7 = window.GTA7 || {};
       if (key === 'e' || key === 'r') {
         const S = GTA7.State;
         const near = findNearestKiosk(S && S.player);
-        if (near && !State.kioskOpen) {
-          openKioskModal(near.roomId);
+        if (near) {
+          State.activeKioskRoomId = near.roomId;
+          State.kioskDismissedRoomId = null;
+          State.kioskDocked = true;
+          State.lastRenderedKey = '';
+          renderLiveKioskDock();
         }
-      } else if (key === 'escape') {
-        State.kioskOpen = false;
-        State.pipBoyOpen = false;
-        renderKioskModal();
-        renderPipBoy();
       }
     });
   }
@@ -908,16 +908,21 @@ window.GTA7 = window.GTA7 || {};
     for (const k of State.kiosks) {
       if (k.mesh && k.mesh.userData && k.mesh.userData.beacon) {
         k.mesh.userData.beacon.rotation.y += 0.04;
-        k.mesh.userData.beacon.position.y = 5.8 + Math.sin(t) * 0.35;
+        k.mesh.userData.beacon.position.y = 9.4 + Math.sin(t) * 0.45;
       }
     }
 
-    if (!State.kioskOpen && !State.pipBoyOpen) {
-      const near = findNearestKiosk(p);
-      if (near && now - State.lastKioskPromptAt > 1400) {
-        State.lastKioskPromptAt = now;
-        toast(`Press [E] / [R] for ${near.name} Loot Kiosk (${near.stock.length} items)`);
+    const near = findNearestKiosk(p);
+    if (near) {
+      State.activeKioskRoomId = near.roomId;
+      if (State.kioskDismissedRoomId !== near.roomId) {
+        State.kioskDocked = true;
       }
+      renderLiveKioskDock();
+    } else {
+      State.activeKioskRoomId = null;
+      State.kioskDismissedRoomId = null;
+      renderLiveKioskDock();
     }
 
     const creditsDone = Boolean(
@@ -948,8 +953,17 @@ window.GTA7 = window.GTA7 || {};
     state: State,
     catalog: JUNK_CATALOG,
     blueprints: BUILD_BLUEPRINTS,
-    openKioskModal,
-    closeKioskModal,
+    openKioskModal: (roomId) => {
+      State.activeKioskRoomId = roomId;
+      State.kioskDismissedRoomId = null;
+      State.kioskDocked = true;
+      State.lastRenderedKey = '';
+      renderLiveKioskDock();
+    },
+    closeKioskModal: () => {
+      State.kioskDocked = false;
+      renderLiveKioskDock();
+    },
     collectKioskItem,
     collectAllFromKiosk,
     scrapBankItemAt,
