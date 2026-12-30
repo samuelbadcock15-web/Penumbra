@@ -2865,51 +2865,109 @@ window.GTA7 = window.GTA7 || {};
     ctx.restore();
   }
 
-  const fsWm = GTA7.FalloutSurvival;
-    const linkedIdsWm = new Set();
-    if (fsWm && fsWm.state && Array.isArray(fsWm.state.linkPairs)) {
-      for (const key of fsWm.state.linkPairs) {
-        const [a, b] = key.split('::');
-        if (a) linkedIdsWm.add(a);
-        if (b) linkedIdsWm.add(b);
-      }
+  function getSurvivalKioskRooms(S) {
+    const fs = GTA7.FalloutSurvival;
+    if (fs && fs.config && Array.isArray(fs.config.storageRooms)) {
+      return fs.config.storageRooms;
     }
+    return Array.isArray(S && S.mapPins) ? S.mapPins : [];
+  }
 
-    for (const room of getSurvivalKioskRooms(S)) {
-      const mx = toMapX(room.x);
-      const my = toMapY(room.z);
-      const blockId = room.block || 1;
-      const blockColor = blockId === 2 ? '#f87171' : blockId === 3 ? '#c084fc' : '#38bdf8';
-      const isLinked = Boolean(room.id && linkedIdsWm.has(room.id));
+  function drawRadar() {
+    if (!rCtx) return;
+    const S = GTA7.State;
+    const p = S.player;
+    if (!p) return;
+    const cx = radarCanvas.width / 2;
+    const cy = radarCanvas.height / 2;
+    const scale = 0.23;
+    const maxRadarDist = cx - 10;
 
-      wmCtx.save();
-      wmCtx.fillStyle = isLinked ? 'rgba(7, 12, 23, 0.95)' : '#070c17';
-      wmCtx.strokeStyle = blockColor;
-      wmCtx.lineWidth = isLinked ? 2.6 : 2.2;
-      wmCtx.beginPath();
-      wmCtx.arc(mx, my, isLinked ? 7.5 : 6.5, 0, Math.PI * 2);
-      wmCtx.fill();
-      wmCtx.stroke();
+    rCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
+    rCtx.save();
+    rCtx.beginPath();
+    rCtx.arc(cx, cy, cx - 3, 0, Math.PI * 2);
+    rCtx.clip();
 
-      if (isLinked) {
-        wmCtx.strokeStyle = blockColor;
-        wmCtx.lineWidth = 2.2;
-        wmCtx.lineCap = 'round';
-        wmCtx.lineJoin = 'round';
-        wmCtx.beginPath();
-        wmCtx.moveTo(mx - 3.6, my + 0.2);
-        wmCtx.lineTo(mx - 0.9, my + 3.1);
-        wmCtx.lineTo(mx + 4.1, my - 2.9);
-        wmCtx.stroke();
+    rCtx.fillStyle = '#070c17';
+    rCtx.fillRect(0, 0, radarCanvas.width, radarCanvas.height);
+
+    rCtx.translate(cx, cy);
+    rCtx.rotate((p.yaw || 0) + Math.PI);
+
+    const localAxes =
+      typeof GTA7.getLocalRoadAxes === 'function'
+        ? GTA7.getLocalRoadAxes(p.x, p.z)
+        : { xAxes: GTA7.ROAD_AXES || [-300, -100, 100, 300], zAxes: GTA7.ROAD_AXES || [-300, -100, 100, 300] };
+
+    rCtx.strokeStyle = '#334155';
+    rCtx.lineWidth = 4.5;
+
+    const minX = Math.min(...localAxes.xAxes) - 30;
+    const maxX = Math.max(...localAxes.xAxes) + 30;
+    const minZ = Math.min(...localAxes.zAxes) - 30;
+    const maxZ = Math.max(...localAxes.zAxes) + 30;
+
+    localAxes.xAxes.forEach((coord) => {
+      rCtx.beginPath();
+      rCtx.moveTo((coord - p.x) * scale, (minZ - p.z) * scale);
+      rCtx.lineTo((coord - p.x) * scale, (maxZ - p.z) * scale);
+      rCtx.stroke();
+    });
+    localAxes.zAxes.forEach((coord) => {
+      rCtx.beginPath();
+      rCtx.moveTo((minX - p.x) * scale, (coord - p.z) * scale);
+      rCtx.lineTo((maxX - p.x) * scale, (coord - p.z) * scale);
+      rCtx.stroke();
+    });
+
+    for (const v of S.vehicles || []) {
+      if (!v || v.exploded) continue;
+      let rx = (v.x - p.x) * scale;
+      let rz = (v.z - p.z) * scale;
+      const dRadar = Math.hypot(rx, rz);
+      if (dRadar > maxRadarDist && dRadar > 0.001) {
+        rx = (rx / dRadar) * maxRadarDist;
+        rz = (rz / dRadar) * maxRadarDist;
+      }
+
+      if (v.type === 'police') {
+        drawDramaticCopIcon(rCtx, rx, rz, v.yaw || 0, v.sirenOn || (p.wantedLevel || 0) > 0, S.sirenTick || 0);
       } else {
-        wmCtx.fillStyle = blockColor;
-        wmCtx.font = 'bold 9px monospace';
-        wmCtx.textAlign = 'center';
-        wmCtx.textBaseline = 'middle';
-        wmCtx.fillText(`K${blockId}`, mx, my + 0.5);
+        if (v.type === 'tank') rCtx.fillStyle = '#84cc16';
+        else if (v.type === 'ambulance') rCtx.fillStyle = '#f87171';
+        else if (v.type === 'tram' || v.type === 'bus') rCtx.fillStyle = '#facc15';
+        else if (v.type === 'boat') rCtx.fillStyle = '#38bdf8';
+        else if (v.type === 'quad') rCtx.fillStyle = '#fb923c';
+        else if (v.type === 'plane' || v.type === 'jet' || v.type === 'helicopter') rCtx.fillStyle = '#c084fc';
+        else rCtx.fillStyle = '#94a3b8';
+        rCtx.fillRect(rx - 2.5, rz - 2.5, 5, 5);
       }
-      wmCtx.restore();
     }
+
+    const spots = S.interactiveSpots || [];
+    const allBldgs = S.allBuildings || [];
+    for (const b of allBldgs) {
+      const alreadyDrawnSpot = spots.some(
+        (sp) => sp.modal === b.modal && Math.hypot(sp.x - b.x, sp.z - b.z) < 25
+      );
+      if (alreadyDrawnSpot) continue;
+
+      let bx = (b.x - p.x) * scale;
+      let bz = (b.z - p.z) * scale;
+      const dRadar = Math.hypot(bx, bz);
+      if (dRadar > maxRadarDist && dRadar > 0.001) {
+        bx = (bx / dRadar) * maxRadarDist;
+        bz = (bz / dRadar) * maxRadarDist;
+      }
+
+      rCtx.save();
+      rCtx.translate(bx, bz);
+      rCtx.rotate(-((p.yaw || 0) + Math.PI));
+      drawBuildingSymbol(rCtx, b.modal || b.interiorType || 'office', 0, 0, 10);
+      rCtx.restore();
+    }
+
     for (const spot of spots) {
       let sx = (spot.x - p.x) * scale;
       let sz = (spot.z - p.z) * scale;
@@ -2926,6 +2984,16 @@ window.GTA7 = window.GTA7 || {};
       rCtx.restore();
     }
 
+    const fs = GTA7.FalloutSurvival;
+    const linkedIds = new Set();
+    if (fs && fs.state && Array.isArray(fs.state.linkPairs)) {
+      for (const key of fs.state.linkPairs) {
+        const [a, b] = key.split('::');
+        if (a) linkedIds.add(a);
+        if (b) linkedIds.add(b);
+      }
+    }
+
     for (const room of getSurvivalKioskRooms(S)) {
       let kx = (room.x - p.x) * scale;
       let kz = (room.z - p.z) * scale;
@@ -2936,22 +3004,36 @@ window.GTA7 = window.GTA7 || {};
       }
       const blockId = room.block || 1;
       const blockColor = blockId === 2 ? '#f87171' : blockId === 3 ? '#c084fc' : '#38bdf8';
+      const isLinked = Boolean(room.id && linkedIds.has(room.id));
 
       rCtx.save();
       rCtx.translate(kx, kz);
       rCtx.rotate(-((p.yaw || 0) + Math.PI));
-      rCtx.fillStyle = '#070c17';
+      rCtx.fillStyle = isLinked ? 'rgba(7, 12, 23, 0.95)' : '#070c17';
       rCtx.strokeStyle = blockColor;
-      rCtx.lineWidth = 2;
+      rCtx.lineWidth = isLinked ? 2.4 : 2;
       rCtx.beginPath();
-      rCtx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      rCtx.arc(0, 0, isLinked ? 6.5 : 5.5, 0, Math.PI * 2);
       rCtx.fill();
       rCtx.stroke();
-      rCtx.fillStyle = blockColor;
-      rCtx.font = 'bold 8px monospace';
-      rCtx.textAlign = 'center';
-      rCtx.textBaseline = 'middle';
-      rCtx.fillText(`K${blockId}`, 0, 0.5);
+
+      if (isLinked) {
+        rCtx.strokeStyle = blockColor;
+        rCtx.lineWidth = 2;
+        rCtx.lineCap = 'round';
+        rCtx.lineJoin = 'round';
+        rCtx.beginPath();
+        rCtx.moveTo(-3.2, 0.2);
+        rCtx.lineTo(-0.8, 2.8);
+        rCtx.lineTo(3.6, -2.6);
+        rCtx.stroke();
+      } else {
+        rCtx.fillStyle = blockColor;
+        rCtx.font = 'bold 8px monospace';
+        rCtx.textAlign = 'center';
+        rCtx.textBaseline = 'middle';
+        rCtx.fillText(`K${blockId}`, 0, 0.5);
+      }
       rCtx.restore();
     }
 
@@ -3068,23 +3150,49 @@ window.GTA7 = window.GTA7 || {};
       wmCtx.fillText((spot.name || '').split(' ')[0], mx + 10, my + 3);
     }
 
+    const fsWm = GTA7.FalloutSurvival;
+    const linkedIdsWm = new Set();
+    if (fsWm && fsWm.state && Array.isArray(fsWm.state.linkPairs)) {
+      for (const key of fsWm.state.linkPairs) {
+        const [a, b] = key.split('::');
+        if (a) linkedIdsWm.add(a);
+        if (b) linkedIdsWm.add(b);
+      }
+    }
+
     for (const room of getSurvivalKioskRooms(S)) {
       const mx = toMapX(room.x);
       const my = toMapY(room.z);
       const blockId = room.block || 1;
       const blockColor = blockId === 2 ? '#f87171' : blockId === 3 ? '#c084fc' : '#38bdf8';
+      const isLinked = Boolean(room.id && linkedIdsWm.has(room.id));
 
       wmCtx.save();
-      wmCtx.fillStyle = '#070c17';
+      wmCtx.fillStyle = isLinked ? 'rgba(7, 12, 23, 0.95)' : '#070c17';
       wmCtx.strokeStyle = blockColor;
-      wmCtx.lineWidth = 2.2;
+      wmCtx.lineWidth = isLinked ? 2.6 : 2.2;
       wmCtx.beginPath();
-      wmCtx.arc(mx, my, 6.5, 0, Math.PI * 2);
+      wmCtx.arc(mx, my, isLinked ? 7.5 : 6.5, 0, Math.PI * 2);
       wmCtx.fill();
       wmCtx.stroke();
-      wmCtx.fillStyle = blockColor;
-      wmCtx.font = 'bold 9px monospace';
-      wmCtx.fillText(`K${blockId}`, mx + 9, my + 3);
+
+      if (isLinked) {
+        wmCtx.strokeStyle = blockColor;
+        wmCtx.lineWidth = 2.2;
+        wmCtx.lineCap = 'round';
+        wmCtx.lineJoin = 'round';
+        wmCtx.beginPath();
+        wmCtx.moveTo(mx - 3.6, my + 0.2);
+        wmCtx.lineTo(mx - 0.9, my + 3.1);
+        wmCtx.lineTo(mx + 4.1, my - 2.9);
+        wmCtx.stroke();
+      } else {
+        wmCtx.fillStyle = blockColor;
+        wmCtx.font = 'bold 9px monospace';
+        wmCtx.textAlign = 'center';
+        wmCtx.textBaseline = 'middle';
+        wmCtx.fillText(`K${blockId}`, mx, my + 0.5);
+      }
       wmCtx.restore();
     }
 
