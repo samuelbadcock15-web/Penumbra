@@ -1102,8 +1102,8 @@ GTA7.getAimDirectionFromClick = function (originX, originY, originZ, aimNDC) {
     for (let i = 0; i < hits.length; i++) {
       if (hits[i].distance > 2.5) {
         aimPoint = hits[i].point.clone();
-        if (aimPoint.y < 1.8 && Math.hypot(aimPoint.x - originX, aimPoint.z - originZ) > 3) {
-          aimPoint.y = Math.max(aimPoint.y, 2.2);
+        if (aimPoint.y < 0.5 && Math.hypot(aimPoint.x - originX, aimPoint.z - originZ) > 3) {
+          aimPoint.y = 0.5;
         }
         break;
       }
